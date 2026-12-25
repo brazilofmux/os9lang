@@ -24,7 +24,7 @@ VCC_INI="$W/run.ini" VCC_DISK1="$W/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$W/s
     timeout 100 "$VCC/build/vcc-headless" "$HOME/roms/coco3.rom" "$FRAMES" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
-$(p 4)forth63 $FORTH_ARGS <$first >out
+$(p 4)date -t;forth63 $FORTH_ARGS <$first >out;date -t
 " > "$W/log" 2>&1 || { tail -5 "$W/log"; echo "run: VCC failed"; exit 1; }
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w && os9 copy -l d1.dsk,out out' ||
     { echo "run: no output"; sed '/^ *$/d' "$W/screen"; exit 1; }

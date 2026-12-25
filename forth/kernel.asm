@@ -47,6 +47,7 @@ vTOP    equ     $20             end of the dictionary space
 vLASTX  equ     $22             xt of the newest definition
 vLBUF   equ     $24             line buffers
 vLEAVE  equ     $26
+vMSG    equ     $28             ABORT"'s message: length, address
 NBUF    equ     $40             a counted, upper case name
 
 LBUFSZ  equ     130
@@ -1055,10 +1056,13 @@ BYE     clrb
         SYS     $06             F$Exit
 
 * ---- exceptions ----
-* A frame, from U up: S, the older frame, IP, >IN, the source
+* A frame, from U up: S, the older frame, IP, >IN, the source, and the top
+* item under the xt (it lives in D, and calls use its place on the stack)
         HDR     5
         fcc     "CATCH"
-CATCH   ldx     vLEVEL
+CATCH   ldx     ,s
+        pshu    x
+        ldx     vLEVEL
         pshu    x
         ldx     vSID
         pshu    x
@@ -1082,7 +1086,7 @@ CTHRD   fdb     CDONE
 CDONE   ldx     2,u
         stx     vHND
         ldy     4,u
-        leau    16,u
+        leau    18,u
         pshs    d
         clrd
         NEXT
@@ -1092,8 +1096,14 @@ THROW   tstd
         bne     thro1
         puls    d
         NEXT
-thro1   ldu     vHND
+thro1   tfr     s,x
+        ldu     vHND
         lds     ,u
+        cmpx    ,u
+        bls     thro2           something is still in that place
+        ldw     16,u
+        stw     ,s
+thro2
         ldx     2,u
         stx     vHND
         ldy     4,u
@@ -1107,7 +1117,7 @@ thro1   ldu     vHND
         stx     vSID
         ldx     14,u
         stx     vLEVEL
-        leau    16,u
+        leau    18,u
         NEXT
 
 * ---- high level ----
@@ -1204,7 +1214,11 @@ PAREN   jsr     DOCOL
         HDR     7
         fcc     "NUMBER?"
 NUMQ    jsr     DOCOL
-        fdb     BASE,AT,TOR
+        fdb     DUPE,LIT,3,EQUAL,ZBRAN,num0     'c'
+        fdb     OVER,CAT,LIT,$27,EQUAL,ZBRAN,num0
+        fdb     OVER,LIT,2,PLUS,CAT,LIT,$27,EQUAL,ZBRAN,num0
+        fdb     DROP,ONEP,CAT,LIT,1,EXIT
+num0    fdb     BASE,AT,TOR
         fdb     OVER,CAT,LIT,'$,EQUAL,ZBRAN,num1,LIT,16,BRAN,num3
 num1    fdb     OVER,CAT,LIT,'#,EQUAL,ZBRAN,num2,LIT,10,BRAN,num3
 num2    fdb     OVER,CAT,LIT,'%,EQUAL,ZBRAN,num4,LIT,2
@@ -1297,9 +1311,13 @@ incl2   fdb     EXIT
         fcc     "INCLUDE"
 INCLU   jsr     DOCOL
         fdb     PNAME,INCLUD,EXIT
+        HDR     4
+        fcc     "AMSG"
+AMSG    CON     vMSG
         HDR     5
         fcc     "ABORT"
-ABORT   ldd     #-1
+ABORT   pshs    d
+        ldd     #-1
         lbra    THROW
 
         HDR     4
@@ -1313,7 +1331,10 @@ QUIT    ldu     vR0
         NEXT
 QLOOP   fdb     REFILL,ZBRAN,qbye
 QENTRY  fdb     LIT,INTERP,CATCH,QDUP,ZBRAN,qok
-        fdb     LIT,QMSG,LIT,QMSGL,TYPE,DOT,CR,SPSTO,QUIT
+        fdb     DUPE,LIT,-1,EQUAL,ZBRAN,qer1,BRAN,qer3
+qer1    fdb     DUPE,LIT,-2,EQUAL,ZBRAN,qer2,AMSG,DAT,TYPE,BRAN,qer3
+qer2    fdb     LIT,QMSG,LIT,QMSGL,TYPE,DUPE,DOT
+qer3    fdb     CR,SPSTO,QUIT
 qok     fdb     STATE,AT,ZBRAN,qok1,BRAN,QLOOP
 qok1    fdb     LIT,QOKM,LIT,3,TYPE,CR,BRAN,QLOOP
 qbye    fdb     BYE
