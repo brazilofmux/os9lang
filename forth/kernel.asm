@@ -1,0 +1,1356 @@
+* A Forth for the 6309 under NitrOS-9 Level 2: the kernel image.
+*
+* The image runs at a fixed address in the process's data area (which starts
+* at 0 in Level 2); boot.asm is the OS-9 module that copies it there.
+*
+* Direct threaded: a thread is a list of code addresses.
+*   D  top of the data stack      S  the rest of the data stack
+*   Y  instruction pointer        U  return stack
+*   X, W and the temporaries below are free inside a word
+        setdp   0
+IMAGE   equ     $0100
+
+NEXT    macro
+        jmp     [,y++]
+        endm
+SYS     macro
+        swi2
+        fcb     \1
+        endm
+* HDR count(+flags); the name follows. Names are stored in upper case.
+IMM     equ     $80
+HID     equ     $40
+LINK    set     0
+HDR     macro
+        fdb     LINK
+LINK    set     *-2
+        fcb     \1
+        endm
+
+T0      equ     $00             temporaries
+T1      equ     $02
+T2      equ     $04
+vS0     equ     $06             bottoms of the stacks
+vR0     equ     $08
+vDP     equ     $0A             HERE
+vLATST  equ     $0C             newest header
+vSTATE  equ     $0E
+vBASE   equ     $10
+vTOIN   equ     $12
+vSRC    equ     $14             the input source: address, length, id, level
+vSLEN   equ     $16
+vSID    equ     $18
+vLEVEL  equ     $1A
+vHND    equ     $1C             newest exception frame
+vHLD    equ     $1E
+vTOP    equ     $20             end of the dictionary space
+vLASTX  equ     $22             xt of the newest definition
+vLBUF   equ     $24             line buffers
+vLEAVE  equ     $26
+NBUF    equ     $40             a counted, upper case name
+
+LBUFSZ  equ     130
+LEVELS  equ     4
+
+        org     IMAGE
+        lbra    COLD
+iEND    fdb     IMGEND          HERE and LATEST to start with
+iLATST  fdb     LASTHD
+
+* ---- inner interpreter ----
+DOCOL   pshu    y               jsr DOCOL: the thread's address is on S
+        puls    y
+        NEXT
+DOVAR   ldx     ,s
+        std     ,s
+        tfr     x,d
+        NEXT
+DOCON   ldx     ,s
+        std     ,s
+        ldd     ,x
+        NEXT
+DODOES  pshu    y               jsr DODOES in the DOES> part, jsr'ed by the word
+        puls    y
+        ldx     ,s
+        std     ,s
+        tfr     x,d
+        NEXT
+DODEFR  puls    x
+        jmp     [,x]
+
+        HDR     4
+        fcc     "EXIT"
+EXIT    pulu    y
+        NEXT
+        HDR     3
+        fcc     "LIT"
+LIT     pshs    d
+        ldd     ,y++
+        NEXT
+        HDR     7
+        fcc     "EXECUTE"
+EXECUT  tfr     d,x
+        puls    d
+        jmp     ,x
+        HDR     6
+        fcc     "BRANCH"
+BRAN    ldy     ,y
+        NEXT
+        HDR     7
+        fcc     "0BRANCH"
+ZBRAN   tstd
+        puls    d
+        beq     BRAN
+        leay    2,y
+        NEXT
+        HDR     4
+        fcc     "(DO)"
+XDO     ldx     ,s++
+        pshu    x
+        pshu    d
+        puls    d
+        NEXT
+        HDR     5
+        fcc     "(?DO)"
+XQDO    cmpd    ,s
+        beq     qdo1
+        leay    2,y
+        bra     XDO
+qdo1    leas    2,s
+        puls    d
+        ldy     ,y
+        NEXT
+        HDR     6
+        fcc     "(LOOP)"
+XLOOP   ldx     ,u
+        leax    1,x
+        cmpx    2,u
+        beq     loop1
+        stx     ,u
+        ldy     ,y
+        NEXT
+loop1   leau    4,u
+        leay    2,y
+        NEXT
+        HDR     7
+        fcc     "(+LOOP)"
+XPLOOP  std     T0
+        ldd     ,u
+        subd    2,u
+        eora    #$80
+        addd    T0
+        bvs     ploop1
+        ldd     ,u
+        addd    T0
+        std     ,u
+        puls    d
+        ldy     ,y
+        NEXT
+ploop1  puls    d
+        bra     loop1
+        HDR     1
+        fcc     "I"
+IX      pshs    d
+        ldd     ,u
+        NEXT
+        HDR     1
+        fcc     "J"
+JX      pshs    d
+        ldd     4,u
+        NEXT
+        HDR     6
+        fcc     "UNLOOP"
+UNLOOP  leau    4,u
+        NEXT
+        HDR     7
+        fcc     "(DOES>)"
+XDOES   ldx     vLASTX
+        sty     1,x
+        pulu    y
+        NEXT
+        HDR     4
+        fcc     '(S")'
+XSQUO   pshs    d
+        ldb     ,y+
+        clra
+        pshs    y
+        leay    d,y
+        NEXT
+
+* ---- stack ----
+        HDR     3
+        fcc     "DUP"
+DUPE    pshs    d
+        NEXT
+        HDR     4
+        fcc     "?DUP"
+QDUP    tstd
+        beq     qdup1
+        pshs    d
+qdup1   NEXT
+        HDR     4
+        fcc     "DROP"
+DROP    puls    d
+        NEXT
+        HDR     4
+        fcc     "SWAP"
+SWAP    ldx     ,s
+        std     ,s
+        tfr     x,d
+        NEXT
+        HDR     4
+        fcc     "OVER"
+OVER    pshs    d
+        ldd     2,s
+        NEXT
+        HDR     3
+        fcc     "ROT"
+ROT     ldx     ,s
+        ldw     2,s
+        stx     2,s
+        std     ,s
+        tfr     w,d
+        NEXT
+        HDR     3
+        fcc     "NIP"
+NIP     leas    2,s
+        NEXT
+        HDR     4
+        fcc     "TUCK"
+TUCK    ldx     ,s
+        std     ,s
+        pshs    x
+        NEXT
+        HDR     4
+        fcc     "PICK"
+PICK    asld
+        ldd     d,s
+        NEXT
+        HDR     4
+        fcc     "2DUP"
+DDUP    ldx     ,s
+        pshs    d
+        pshs    x
+        NEXT
+        HDR     5
+        fcc     "2DROP"
+DDROP   leas    2,s
+        puls    d
+        NEXT
+        HDR     5
+        fcc     "2SWAP"
+DSWAP   ldx     ,s
+        ldw     4,s
+        stx     4,s
+        stw     ,s
+        ldx     2,s
+        std     2,s
+        tfr     x,d
+        NEXT
+        HDR     5
+        fcc     "2OVER"
+DOVER   pshs    d
+        ldx     6,s
+        ldd     4,s
+        pshs    x
+        NEXT
+        HDR     5
+        fcc     "DEPTH"
+DEPTH   tfr     s,x
+        pshs    d
+        ldd     vS0
+        subr    x,d
+        asrd
+        NEXT
+        HDR     3
+        fcc     "SP!"
+SPSTO   lds     vS0
+        NEXT
+        HDR     2
+        fcc     ">R"
+TOR     pshu    d
+        puls    d
+        NEXT
+        HDR     2
+        fcc     "R>"
+RFROM   pshs    d
+        pulu    d
+        NEXT
+        HDR     2
+        fcc     "R@"
+RAT     pshs    d
+        ldd     ,u
+        NEXT
+        HDR     3
+        fcc     "2>R"
+DTOR    ldx     ,s++
+        pshu    x
+        pshu    d
+        puls    d
+        NEXT
+        HDR     3
+        fcc     "2R>"
+DRFROM  pshs    d
+        pulu    d
+        pulu    x
+        pshs    x
+        NEXT
+        HDR     3
+        fcc     "2R@"
+DRAT    pshs    d
+        ldd     2,u
+        pshs    d
+        ldd     ,u
+        NEXT
+
+* ---- arithmetic and logic ----
+        HDR     1
+        fcc     "+"
+PLUS    addd    ,s++
+        NEXT
+        HDR     1
+        fcc     "-"
+MINUS   subd    ,s++
+        negd
+        NEXT
+        HDR     1
+        fcc     "*"
+STAR    muld    ,s++
+        tfr     w,d
+        NEXT
+        HDR     3
+        fcc     "UM*"
+UMSTAR  std     T0              MULD is signed: put the high half right
+        muld    ,s
+        tst     ,s
+        bpl     ums1
+        addd    T0
+ums1    tst     T0
+        bpl     ums2
+        addd    ,s
+ums2    stw     ,s
+        NEXT
+        HDR     2
+        fcc     "M*"
+MSTAR   muld    ,s
+        stw     ,s
+        NEXT
+* D:W / T0, unsigned: quotient in W, remainder in D
+UDIV    ldx     #16
+        andcc   #$FE
+udiv1   rolw
+        rold
+        bcs     udiv2
+        cmpd    T0
+        blo     udiv3
+udiv2   subd    T0
+        orcc    #1
+        bra     udiv4
+udiv3   andcc   #$FE
+udiv4   leax    -1,x
+        bne     udiv1
+        rolw
+        rts
+        HDR     6
+        fcc     "UM/MOD"
+UMMOD   std     T0
+        beq     DIVZ
+        ldq     ,s
+        leas    2,s
+        jsr     UDIV
+        std     ,s
+        tfr     w,d
+        NEXT
+DIVZ    ldd     #-10
+        lbra    THROW
+        HDR     4
+        fcc     "/MOD"
+SLMOD   std     T0
+        beq     DIVZ
+        ldw     ,s
+        sexw
+        divq    T0
+        std     ,s
+        tfr     w,d
+        NEXT
+        HDR     1
+        fcc     "/"
+SLASH   std     T0
+        beq     DIVZ
+        ldw     ,s++
+        sexw
+        divq    T0
+        tfr     w,d
+        NEXT
+        HDR     3
+        fcc     "MOD"
+MOD     std     T0
+        beq     DIVZ
+        ldw     ,s++
+        sexw
+        divq    T0
+        NEXT
+        HDR     2
+        fcc     "1+"
+ONEP    addd    #1
+        NEXT
+        HDR     2
+        fcc     "1-"
+ONEM    subd    #1
+        NEXT
+        HDR     2
+        fcc     "2*"
+TWOST   asld
+        NEXT
+        HDR     2
+        fcc     "2/"
+TWOSL   asrd
+        NEXT
+        HDR     6
+        fcc     "NEGATE"
+NEGATE  negd
+        NEXT
+        HDR     3
+        fcc     "ABS"
+ABSV    tsta
+        bpl     abs1
+        negd
+abs1    NEXT
+        HDR     7
+        fcc     "DNEGATE"
+DNEG    comd
+        com     ,s
+        com     1,s
+        ldx     ,s
+        leax    1,x
+        stx     ,s
+        bne     dneg1
+        addd    #1
+dneg1   NEXT
+        HDR     2
+        fcc     "D+"
+DPLUS   ldx     ,s              low half of the top number
+        ldw     4,s
+        addr    x,w
+        stw     4,s
+        adcd    2,s
+        leas    4,s
+        NEXT
+        HDR     6
+        fcc     "INVERT"
+INVERT  comd
+        NEXT
+        HDR     3
+        fcc     "AND"
+ANDX    andd    ,s++
+        NEXT
+        HDR     2
+        fcc     "OR"
+ORX     ord     ,s++
+        NEXT
+        HDR     3
+        fcc     "XOR"
+XORX    eord    ,s++
+        NEXT
+        HDR     6
+        fcc     "LSHIFT"
+LSHIFT  tfr     d,x
+        puls    d
+        cmpx    #0
+        beq     lsh2
+lsh1    asld
+        leax    -1,x
+        bne     lsh1
+lsh2    NEXT
+        HDR     6
+        fcc     "RSHIFT"
+RSHIFT  tfr     d,x
+        puls    d
+        cmpx    #0
+        beq     rsh2
+rsh1    lsrd
+        leax    -1,x
+        bne     rsh1
+rsh2    NEXT
+
+* ---- comparison ----
+        HDR     1
+        fcc     "="
+EQUAL   cmpd    ,s++
+        beq     TRUEX
+FALSEX  clrd
+        NEXT
+TRUEX   ldd     #-1
+        NEXT
+        HDR     2
+        fcc     "<>"
+NOTEQ   cmpd    ,s++
+        bne     TRUEX
+        bra     FALSEX
+        HDR     1
+        fcc     "<"
+LESS    cmpd    ,s++
+        bgt     TRUEX
+        bra     FALSEX
+        HDR     1
+        fcc     ">"
+GREAT   cmpd    ,s++
+        blt     TRUEX
+        bra     FALSEX
+        HDR     2
+        fcc     "U<"
+ULESS   cmpd    ,s++
+        bhi     TRUEX
+        bra     FALSEX
+        HDR     2
+        fcc     "U>"
+UGREAT  cmpd    ,s++
+        blo     TRUEX
+        bra     FALSEX
+        HDR     2
+        fcc     "0="
+ZEQ     tstd
+        beq     TRUEX
+        bra     FALSEX
+        HDR     2
+        fcc     "0<"
+ZLESS   tsta
+        bmi     TRUEX
+        bra     FALSEX
+
+* ---- memory ----
+        HDR     1
+        fcc     "@"
+AT      tfr     d,x
+        ldd     ,x
+        NEXT
+        HDR     1
+        fcc     "!"
+STORE   tfr     d,x
+        puls    d
+        std     ,x
+        puls    d
+        NEXT
+        HDR     2
+        fcc     "C@"
+CAT     tfr     d,x
+        ldb     ,x
+        clra
+        NEXT
+        HDR     2
+        fcc     "C!"
+CSTOR   tfr     d,x
+        puls    d
+        stb     ,x
+        puls    d
+        NEXT
+        HDR     2
+        fcc     "+!"
+PSTOR   tfr     d,x
+        puls    d
+        addd    ,x
+        std     ,x
+        puls    d
+        NEXT
+        HDR     2
+        fcc     "2@"
+DAT     tfr     d,x
+        ldd     2,x
+        pshs    d
+        ldd     ,x
+        NEXT
+        HDR     2
+        fcc     "2!"
+DSTOR   tfr     d,x
+        puls    d
+        std     ,x
+        puls    d
+        std     2,x
+        puls    d
+        NEXT
+        HDR     5
+        fcc     "CMOVE"
+CMOVE   tfr     d,w
+        ldx     2,s
+        pshu    y
+        ldy     ,s
+cmov1   tfm     x+,y+
+cmov2   pulu    y
+        leas    4,s
+        puls    d
+        NEXT
+        HDR     4
+        fcc     "MOVE"
+MOVE    tfr     d,w
+        ldx     2,s
+        pshu    y
+        ldy     ,s
+        cmpx    ,s
+        bhs     cmov1
+cmov3   addr    w,x             from the top down
+        leax    -1,x
+        addr    w,y
+        leay    -1,y
+        tfm     x-,y-
+        bra     cmov2
+        HDR     6
+        fcc     "CMOVE>"
+CMOVUP  tfr     d,w
+        ldx     2,s
+        pshu    y
+        ldy     ,s
+        bra     cmov3
+        HDR     4
+        fcc     "FILL"
+FILL    stb     T0
+        ldw     ,s
+        ldx     2,s
+        pshu    y
+        ldy     #T0
+        tfm     y,x+
+        bra     cmov2
+
+* ---- system variables and constants ----
+CON     macro
+        jsr     DOCON
+        fdb     \1
+        endm
+        HDR     5
+        fcc     "STATE"
+STATE   CON     vSTATE
+        HDR     4
+        fcc     "BASE"
+BASE    CON     vBASE
+        HDR     3
+        fcc     ">IN"
+TOIN    CON     vTOIN
+        HDR     2
+        fcc     "DP"
+DPV     CON     vDP
+        HDR     6
+        fcc     "LATEST"
+LATEST  CON     vLATST
+        HDR     6
+        fcc     "LASTXT"
+LASTXT  CON     vLASTX
+        HDR     6
+        fcc     "LEAVES"
+LEAVES  CON     vLEAVE
+        HDR     3
+        fcc     "HLD"
+HLD     CON     vHLD
+        HDR     3
+        fcc     "TOP"
+TOPV    CON     vTOP
+        HDR     2
+        fcc     "BL"
+BL      CON     $20
+        HDR     5
+        fcc     "DOCOL"
+XCOL    CON     DOCOL
+        HDR     5
+        fcc     "DOVAR"
+XVAR    CON     DOVAR
+        HDR     5
+        fcc     "DOCON"
+XCON    CON     DOCON
+        HDR     6
+        fcc     "DODOES"
+XDODO   CON     DODOES
+        HDR     7
+        fcc     "DODEFER"
+XDEFR   CON     DODEFR
+VSRC    CON     vSRC
+VSLEN   CON     vSLEN
+VSID    CON     vSID
+VLEVEL  CON     vLEVEL
+VLBUF   CON     vLBUF
+        HDR     4
+        fcc     "HERE"
+HERE    pshs    d
+        ldd     vDP
+        NEXT
+        HDR     6
+        fcc     "SOURCE"
+SOURCE  pshs    d
+        ldd     vSRC
+        pshs    d
+        ldd     vSLEN
+        NEXT
+        HDR     9
+        fcc     "SOURCE-ID"
+SRCID   pshs    d
+        ldd     vSID
+        NEXT
+
+* ---- dictionary ----
+        HDR     1
+        fcc     ","
+COMMA   ldx     vDP
+        std     ,x++
+        stx     vDP
+        puls    d
+        NEXT
+        HDR     2
+        fcc     "C,"
+CCOMMA  ldx     vDP
+        stb     ,x+
+        stx     vDP
+        puls    d
+        NEXT
+        HDR     5
+        fcc     "ALLOT"
+ALLOT   addd    vDP
+        std     vDP
+        puls    d
+        NEXT
+FOLD    cmpa    #'a
+        blo     fold1
+        cmpa    #'z
+        bhi     fold1
+        suba    #32
+fold1   rts
+* ( c-addr u -- nt | 0 )
+        HDR     9
+        fcc     "FIND-NAME"
+FNAME   puls    x
+        tstd
+        beq     fnam9
+        cmpd    #31
+        bhi     fnam8
+        pshu    y
+        ldy     #NBUF
+        stb     ,y+
+fnam1   lda     ,x+
+        jsr     FOLD
+        sta     ,y+
+        decb
+        bne     fnam1
+        ldx     vLATST
+fnam2   beq     fnam7
+        lda     2,x
+        anda    #$5F            a hidden name never matches
+        cmpa    NBUF
+        bne     fnam4
+        lda     3,x
+        cmpa    NBUF+1
+        bne     fnam4
+        stx     T2
+        leax    4,x
+        ldy     #NBUF+2
+        ldb     NBUF
+fnam3   decb
+        beq     fnam5
+        lda     ,x+
+        cmpa    ,y+
+        beq     fnam3
+        ldx     T2
+fnam4   ldx     ,x
+        bra     fnam2
+fnam5   ldd     T2
+        pulu    y
+        NEXT
+fnam7   pulu    y
+fnam8   clrd
+fnam9   NEXT
+* ( nt -- xt )
+        HDR     8
+        fcc     "NAME>INT"
+NTOX    tfr     d,x
+        ldb     2,x
+        andb    #$1F
+        addb    #3
+        abx
+        tfr     x,d
+        NEXT
+* ( nt -- flag )
+        HDR     4
+        fcc     "IMM?"
+IMMQ    tfr     d,x
+        ldb     2,x
+        clra
+        andb    #IMM
+        NEXT
+* ( c-addr u -- ) a new header at HERE
+        HDR     6
+        fcc     "HEADER"
+HEADER  tstd
+        bne     hdr1
+        ldd     #-16
+        lbra    THROW
+hdr1    cmpd    #31
+        bls     hdr2
+        ldd     #-19
+        lbra    THROW
+hdr2    tfr     d,w
+        ldx     vDP
+        pshu    y
+        ldy     vLATST
+        sty     ,x
+        stx     vLATST
+        ldy     ,s++
+        stf     2,x
+        leax    3,x
+hdr3    lda     ,y+
+        jsr     FOLD
+        sta     ,x+
+        decf
+        bne     hdr3
+        stx     vDP
+        stx     vLASTX
+        pulu    y
+        puls    d
+        NEXT
+HIDE    ldx     vLATST
+        oim     #HID;2,x
+        NEXT
+REVEAL  ldx     vLATST
+        aim     #$BF;2,x
+        NEXT
+        HDR     9
+        fcc     "IMMEDIATE"
+IMMED   ldx     vLATST
+        oim     #IMM;2,x
+        NEXT
+
+* ---- parsing ----
+* X at >IN, T0 the end of the source
+PSETUP  ldd     vSRC
+        addd    vSLEN
+        std     T0
+        ldd     vSRC
+        addd    vTOIN
+        tfr     d,x
+        rts
+        HDR     10
+        fcc     "PARSE-NAME"
+PNAME   pshs    d
+        jsr     PSETUP
+pnam1   cmpx    T0
+        bhs     pnam2
+        ldb     ,x+
+        cmpb    #$20
+        bls     pnam1
+        leax    -1,x
+pnam2   pshs    x
+pnam3   cmpx    T0
+        bhs     pars2
+        ldb     ,x+
+        cmpb    #$20
+        bhi     pnam3
+pars1   tfr     x,d             the delimiter is used up
+        subd    vSRC
+        std     vTOIN
+        leax    -1,x
+        bra     pars3
+pars2   tfr     x,d
+        subd    vSRC
+        std     vTOIN
+pars3   tfr     x,d
+        subd    ,s
+        NEXT
+        HDR     5
+        fcc     "PARSE"
+PARSE   stb     T1
+        jsr     PSETUP
+        pshs    x
+pars4   cmpx    T0
+        bhs     pars2
+        ldb     ,x+
+        cmpb    T1
+        bne     pars4
+        bra     pars1
+* ( char -- char ) step over any of these
+        HDR     4
+        fcc     "SKIP"
+SKIPCH  std     T1
+        jsr     PSETUP
+skip1   cmpx    T0
+        bhs     skip2
+        ldb     ,x+
+        cmpb    T1+1
+        beq     skip1
+        leax    -1,x
+skip2   tfr     x,d
+        subd    vSRC
+        std     vTOIN
+        ldd     T1
+        NEXT
+
+* ---- numbers ----
+        HDR     7
+        fcc     ">NUMBER"
+TONUM   std     T0
+tonu1   ldd     T0
+        beq     tonu9
+        ldx     ,s
+        ldb     ,x
+        subb    #'0
+        blo     tonu8
+        cmpb    #9
+        bls     tonu2
+        subb    #7
+        cmpb    #10
+        blo     tonu8
+        cmpb    #36
+        blo     tonu2
+        subb    #32
+        cmpb    #10
+        blo     tonu8
+tonu2   cmpb    vBASE+1
+        bhs     tonu8
+        stb     T1
+        ldd     4,s
+        muld    vBASE
+        tst     4,s
+        bpl     tonu3
+        addd    vBASE
+tonu3   stw     4,s
+        std     T2
+        ldd     2,s
+        muld    vBASE
+        tfr     w,d
+        addd    T2
+        std     2,s
+        ldd     4,s
+        addb    T1
+        adca    #0
+        std     4,s
+        ldd     2,s
+        adcb    #0
+        adca    #0
+        std     2,s
+        ldx     ,s
+        leax    1,x
+        stx     ,s
+        ldd     T0
+        subd    #1
+        std     T0
+        bra     tonu1
+tonu8   ldd     T0
+tonu9   NEXT
+        HDR     1
+        fcc     "#"
+SHARP   ldx     vBASE
+        stx     T0
+        tfr     d,w
+        clrd
+        jsr     UDIV
+        stw     T1
+        ldw     ,s
+        jsr     UDIV
+        stw     ,s
+        cmpb    #10
+        blo     shrp1
+        addb    #7
+shrp1   addb    #'0
+        ldx     vHLD
+        stb     ,-x
+        stx     vHLD
+        ldd     T1
+        NEXT
+        HDR     4
+        fcc     "HOLD"
+HOLD    ldx     vHLD
+        stb     ,-x
+        stx     vHLD
+        puls    d
+        NEXT
+
+* ---- OS-9 ----
+        HDR     4
+        fcc     "TYPE"
+TYPE    pshu    y
+        tfr     d,y
+        ldx     ,s++
+        cmpy    #0
+        beq     type1
+        lda     #1
+        SYS     $8A             I$Write
+type1   pulu    y
+        puls    d
+        NEXT
+        HDR     4
+        fcc     "EMIT"
+EMIT    stb     T0
+        pshu    y
+        ldx     #T0
+emit1   ldy     #1
+        lda     #1
+        SYS     $8A
+        bra     type1
+        HDR     2
+        fcc     "CR"
+CR      pshs    d
+        lda     #$0D
+        sta     T0
+        pshu    y
+        ldx     #T0
+        ldy     #1
+        lda     #1
+        SYS     $8C             I$WritLn adds the line feed
+        bra     type1
+        HDR     3
+        fcc     "KEY"
+KEY     pshs    d
+        pshu    y
+        ldx     #T0
+        ldy     #1
+        clra
+        SYS     $89             I$Read
+        pulu    y
+        lbcs    BYE
+        ldb     T0
+        clra
+        NEXT
+* ( c-addr u path -- u' ior ) one line, without its CR
+        HDR     9
+        fcc     "READ-CRLN"
+RDLN    stb     T0
+        puls    d
+        pshu    y
+        tfr     d,y
+        ldx     ,s
+        lda     T0
+        SYS     $8B             I$ReadLn
+        bcs     sysbad
+        tfr     y,w
+        addr    y,x
+        lda     ,-x
+        cmpa    #$0D
+        bne     rdln1
+        decw
+rdln1   stw     ,s
+        pulu    y
+        clrd
+        NEXT
+sysbad  clra
+        ldx     #0
+        stx     ,s
+        pulu    y
+        NEXT
+* ( c-addr mode -- path ior ) the name must end in a CR
+        HDR     6
+        fcc     "(OPEN)"
+XOPEN   tfr     b,a
+        ldx     ,s
+        pshu    y
+        SYS     $84             I$Open
+        bcs     sysbad
+        tfr     a,b
+        clra
+        std     ,s
+        pulu    y
+        clrd
+        NEXT
+        HDR     7
+        fcc     "(CLOSE)"
+XCLOSE  tfr     b,a
+        SYS     $8F             I$Close
+        puls    d
+        NEXT
+        HDR     3
+        fcc     "BYE"
+BYE     clrb
+        SYS     $06             F$Exit
+
+* ---- exceptions ----
+* A frame, from U up: S, the older frame, IP, >IN, the source
+        HDR     5
+        fcc     "CATCH"
+CATCH   ldx     vLEVEL
+        pshu    x
+        ldx     vSID
+        pshu    x
+        ldx     vSLEN
+        pshu    x
+        ldx     vSRC
+        pshu    x
+        ldx     vTOIN
+        pshu    x
+        pshu    y
+        ldx     vHND
+        pshu    x
+        tfr     s,x
+        pshu    x
+        stu     vHND
+        tfr     d,x
+        puls    d
+        ldy     #CTHRD
+        jmp     ,x
+CTHRD   fdb     CDONE
+CDONE   ldx     2,u
+        stx     vHND
+        ldy     4,u
+        leau    16,u
+        pshs    d
+        clrd
+        NEXT
+        HDR     5
+        fcc     "THROW"
+THROW   tstd
+        bne     thro1
+        puls    d
+        NEXT
+thro1   ldu     vHND
+        lds     ,u
+        ldx     2,u
+        stx     vHND
+        ldy     4,u
+        ldx     6,u
+        stx     vTOIN
+        ldx     8,u
+        stx     vSRC
+        ldx     10,u
+        stx     vSLEN
+        ldx     12,u
+        stx     vSID
+        ldx     14,u
+        stx     vLEVEL
+        leau    16,u
+        NEXT
+
+* ---- high level ----
+        HDR     2
+        fcc     "<#"
+LSHARP  jsr     DOCOL
+        fdb     PAD,HLD,STORE,EXIT
+        HDR     3
+        fcc     "PAD"
+PAD     jsr     DOCOL
+        fdb     HERE,LIT,110,PLUS,EXIT
+        HDR     2
+        fcc     "#S"
+SHARPS  jsr     DOCOL
+shps1   fdb     SHARP,DDUP,ORX,ZEQ,ZBRAN,shps1,EXIT
+        HDR     2
+        fcc     "#>"
+SHARPG  jsr     DOCOL
+        fdb     DDROP,HLD,AT,PAD,OVER,MINUS,EXIT
+        HDR     4
+        fcc     "SIGN"
+SIGN    jsr     DOCOL
+        fdb     ZLESS,ZBRAN,sign1,LIT,'-,HOLD
+sign1   fdb     EXIT
+        HDR     5
+        fcc     "SPACE"
+SPACE   jsr     DOCOL
+        fdb     BL,EMIT,EXIT
+        HDR     1
+        fcc     "."
+DOT     jsr     DOCOL
+        fdb     DUPE,ABSV,LIT,0,LSHARP,SHARPS,ROT,SIGN,SHARPG,TYPE,SPACE,EXIT
+        HDR     2
+        fcc     "U."
+UDOT    jsr     DOCOL
+        fdb     LIT,0,LSHARP,SHARPS,SHARPG,TYPE,SPACE,EXIT
+        HDR     5
+        fcc     "COUNT"
+COUNT   jsr     DOCOL
+        fdb     DUPE,ONEP,SWAP,CAT,EXIT
+        HDR     1+IMM
+        fcc     "["
+LBRAK   jsr     DOCOL
+        fdb     LIT,0,STATE,STORE,EXIT
+        HDR     1
+        fcc     "]"
+RBRAK   jsr     DOCOL
+        fdb     LIT,-1,STATE,STORE,EXIT
+* ( c-addr u -- xt ) or throw -13
+QFIND   jsr     DOCOL
+        fdb     DDUP,FNAME,QDUP,ZBRAN,qfnd1,NIP,NIP,EXIT
+qfnd1   fdb     UNDEF
+UNDEF   jsr     DOCOL           say what it was
+        fdb     TYPE,SPACE,LIT,-13,THROW
+        HDR     1
+        fcc     "'"
+TICK    jsr     DOCOL
+        fdb     PNAME,QFIND,NTOX,EXIT
+        HDR     6
+        fcc     "CREATE"
+CREATE  jsr     DOCOL
+        fdb     PNAME,HEADER,LIT,$BD,CCOMMA,XVAR,COMMA,EXIT
+        HDR     1
+        fcc     ":"
+COLON   jsr     DOCOL
+        fdb     PNAME,HEADER,HIDE,LIT,$BD,CCOMMA,XCOL,COMMA,RBRAK,EXIT
+        HDR     7
+        fcc     ":NONAME"
+NONAME  jsr     DOCOL
+        fdb     HERE,DUPE,LASTXT,STORE,LIT,$BD,CCOMMA,XCOL,COMMA,RBRAK,EXIT
+        HDR     1+IMM
+        fcc     ";"
+SEMI    jsr     DOCOL
+        fdb     LIT,EXIT,COMMA,REVEAL,LBRAK,EXIT
+        HDR     7+IMM
+        fcc     "LITERAL"
+LITER   jsr     DOCOL
+        fdb     LIT,LIT,COMMA,COMMA,EXIT
+        HDR     8+IMM
+        fcc     "POSTPONE"
+POSTP   jsr     DOCOL
+        fdb     PNAME,QFIND,DUPE,NTOX,SWAP,IMMQ,ZBRAN,post1,COMMA,EXIT
+post1   fdb     LITER,LIT,COMMA,COMMA,EXIT
+        HDR     1+IMM
+        fcc     "\"
+BSLASH  jsr     DOCOL
+        fdb     VSLEN,AT,TOIN,STORE,EXIT
+        HDR     1+IMM
+        fcc     "("
+PAREN   jsr     DOCOL
+        fdb     LIT,'),PARSE,DDROP,EXIT
+
+* ( c-addr u -- n 1 | d 2 | 0 ) with $ # % prefixes, - and a final point
+        HDR     7
+        fcc     "NUMBER?"
+NUMQ    jsr     DOCOL
+        fdb     BASE,AT,TOR
+        fdb     OVER,CAT,LIT,'$,EQUAL,ZBRAN,num1,LIT,16,BRAN,num3
+num1    fdb     OVER,CAT,LIT,'#,EQUAL,ZBRAN,num2,LIT,10,BRAN,num3
+num2    fdb     OVER,CAT,LIT,'%,EQUAL,ZBRAN,num4,LIT,2
+num3    fdb     BASE,STORE,ONEM,SWAP,ONEP,SWAP
+num4    fdb     DUPE,ZBRAN,numbad
+        fdb     OVER,CAT,LIT,'-,EQUAL,DUPE,TOR,ZBRAN,num5
+        fdb     ONEM,SWAP,ONEP,SWAP,DUPE,ZBRAN,numbd2
+num5    fdb     OVER,CAT,LIT,'.,EQUAL,ZBRAN,num5a,BRAN,numbd2
+num5a   fdb     DTOR,LIT,0,LIT,0,DRFROM,TONUM
+        fdb     DUPE,ZEQ,ZBRAN,num7
+        fdb     DDROP,DROP,RFROM,ZBRAN,num6,NEGATE
+num6    fdb     LIT,1,BRAN,num9
+num7    fdb     ONEM,ZBRAN,num7a,BRAN,numbd4
+num7a   fdb     CAT,LIT,'.,EQUAL,ZBRAN,numbd3
+        fdb     RFROM,ZBRAN,num8,DNEG
+num8    fdb     LIT,2
+num9    fdb     RFROM,BASE,STORE,EXIT
+numbd4  fdb     DROP
+numbd3  fdb     LIT,0           so that three cells go
+        fdb     DROP
+numbd2  fdb     RFROM,DROP
+numbad  fdb     DDROP,LIT,0,RFROM,BASE,STORE,EXIT
+
+        HDR     9
+        fcc     "INTERPRET"
+INTERP  jsr     DOCOL
+int1    fdb     PNAME,DUPE,ZBRAN,int9
+        fdb     DDUP,FNAME,QDUP,ZBRAN,int4
+        fdb     NIP,NIP,DUPE,NTOX,SWAP,IMMQ,STATE,AT,ZEQ,ORX,ZBRAN,int3
+        fdb     EXECUT,DEPTH,ZLESS,ZBRAN,int1,LIT,-4,THROW
+int3    fdb     COMMA,BRAN,int1
+int4    fdb     DDUP,TOR,TOR,NUMQ,QDUP,ZBRAN,int7
+        fdb     RFROM,RFROM,DDROP
+        fdb     STATE,AT,ZBRAN,int6
+        fdb     ONEM,ZBRAN,int5,SWAP,LITER
+int5    fdb     LITER,BRAN,int1
+int6    fdb     DROP,BRAN,int1
+int7    fdb     RFROM,RFROM,UNDEF
+int9    fdb     DDROP,EXIT
+
+        HDR     6
+        fcc     "REFILL"
+REFILL  jsr     DOCOL
+        fdb     VSID,AT,ZLESS,ZBRAN,ref1,LIT,0,EXIT
+ref1    fdb     VLEVEL,AT,LIT,LBUFSZ,STAR,VLBUF,AT,PLUS
+        fdb     DUPE,LIT,128,VSID,AT,RDLN,ZBRAN,ref2
+        fdb     DDROP,LIT,0,EXIT
+ref2    fdb     VSLEN,STORE,VSRC,STORE,LIT,0,TOIN,STORE,LIT,-1,EXIT
+
+* The source is kept by CATCH's frame only when something throws
+        HDR     8
+        fcc     "EVALUATE"
+EVAL    jsr     DOCOL
+        fdb     SAVSRC,VSLEN,STORE,VSRC,STORE,LIT,-1,VSID,STORE
+        fdb     LIT,0,TOIN,STORE,INTERP,RSTSRC,EXIT
+SAVSRC  ldx     vLEVEL
+        pshu    x
+        ldx     vSID
+        pshu    x
+        ldx     vSLEN
+        pshu    x
+        ldx     vSRC
+        pshu    x
+        ldx     vTOIN
+        pshu    x
+        NEXT
+RSTSRC  pulu    x
+        stx     vTOIN
+        pulu    x
+        stx     vSRC
+        pulu    x
+        stx     vSLEN
+        pulu    x
+        stx     vSID
+        pulu    x
+        stx     vLEVEL
+        NEXT
+        HDR     8
+        fcc     "INCLUDED"
+INCLUD  jsr     DOCOL
+        fdb     VLEVEL,AT,LIT,LEVELS-1,EQUAL,ZBRAN,inc0,LIT,-9,THROW
+inc0    fdb     DUPE,TOR,PAD,SWAP,MOVE,LIT,13,PAD,RFROM,PLUS,CSTOR
+        fdb     PAD,LIT,1,XOPEN,ZBRAN,inc1,DROP,LIT,-38,THROW
+inc1    fdb     SAVSRC,DUPE,VSID,STORE,TOR,LIT,1,VLEVEL,PSTOR
+        fdb     LIT,INCLP,CATCH,RFROM,XCLOSE,RSTSRC,THROW,EXIT
+INCLP   jsr     DOCOL
+incl1   fdb     REFILL,ZBRAN,incl2,INTERP,BRAN,incl1
+incl2   fdb     EXIT
+        HDR     7
+        fcc     "INCLUDE"
+INCLU   jsr     DOCOL
+        fdb     PNAME,INCLUD,EXIT
+        HDR     5
+        fcc     "ABORT"
+ABORT   ldd     #-1
+        lbra    THROW
+
+        HDR     4
+        fcc     "QUIT"
+QUIT    ldu     vR0
+        clrd
+        std     vSTATE
+        std     vSID
+        std     vLEVEL
+        ldy     #QLOOP
+        NEXT
+QLOOP   fdb     REFILL,ZBRAN,qbye
+QENTRY  fdb     LIT,INTERP,CATCH,QDUP,ZBRAN,qok
+        fdb     LIT,QMSG,LIT,QMSGL,TYPE,DOT,CR,SPSTO,QUIT
+qok     fdb     STATE,AT,ZBRAN,qok1,BRAN,QLOOP
+qok1    fdb     LIT,QOKM,LIT,3,TYPE,CR,BRAN,QLOOP
+qbye    fdb     BYE
+QMSG    fcc     "? error "
+QMSGL   equ     *-QMSG
+QOKM    fcc     " ok"
+
+* From boot.asm: X the parameters, D their length, Y the end of the memory.
+* From the top: parameters, data stack, return stack, line buffers.
+COLD    leas    -16,s
+        sts     vS0
+        stx     vSRC
+        tstd
+        beq     cold1
+        subd    #1              not the CR
+cold1   std     vSLEN
+        tfr     s,d
+        subd    #256
+        std     vR0
+        tfr     d,u
+        subd    #256+LBUFSZ*LEVELS
+        std     vLBUF
+        std     vTOP
+        ldd     iEND
+        std     vDP
+        ldd     iLATST
+        std     vLATST
+        clrd
+        std     vSTATE
+        std     vTOIN
+        std     vSID
+        std     vLEVEL
+        std     vHND
+        std     vLEAVE
+        ldd     #10
+        std     vBASE
+        ldy     #QENTRY
+        NEXT
+LASTHD  equ     LINK
+IMGEND  equ     *
