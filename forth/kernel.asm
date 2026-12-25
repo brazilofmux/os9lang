@@ -57,6 +57,7 @@ LEVELS  equ     4
         lbra    COLD
 iEND    fdb     IMGEND          HERE and LATEST to start with
 iLATST  fdb     LASTHD
+iMAIN   fdb     0               a saved program's word, or 0
 
 * ---- inner interpreter ----
 DOCOL   pshu    y               jsr DOCOL: the thread's address is on S
@@ -1050,6 +1051,61 @@ XCLOSE  tfr     b,a
         SYS     $8F             I$Close
         puls    d
         NEXT
+* ( c-addr mode:attributes -- path ior ) as (OPEN)
+        HDR     8
+        fcc     "(CREATE)"
+XCREAT  ldx     ,s
+        pshu    y
+        SYS     $83             I$Create
+        lbcs    sysbad
+        tfr     a,b
+        clra
+        std     ,s
+        pulu    y
+        clrd
+        NEXT
+* ( c-addr u path -- ior )
+        HDR     7
+        fcc     "(WRITE)"
+XWRITE  stb     T0
+        puls    d
+        pshu    y
+        tfr     d,y
+        puls    x
+        lda     T0
+        SYS     $8A             I$Write
+        bcs     xwri1
+        clrb
+xwri1   clra
+        pulu    y
+        NEXT
+* ( c-addr u accumulator -- ) add to a module's CRC
+        HDR     5
+        fcc     "(CRC)"
+XCRC    ldw     ,s
+        ldx     2,s
+        leas    4,s
+        pshu    y
+        stu     T2
+        tfr     w,y
+        tfr     d,u
+        SYS     $17             F$CRC
+        ldu     T2
+        pulu    y
+        puls    d
+        NEXT
+        HDR     5
+        fcc     "IMAGE"
+XIMAGE  CON     IMAGE
+        HDR     4
+        fcc     "STUB"
+STUB    pshs    d               ( -- c-addr u )
+        ldd     #stublen
+        pshs    d
+        ldd     #stubend-stublen
+        NEXT
+        include stub.asm
+IMGLEN  equ     IMGEND-IMAGE
         HDR     3
         fcc     "BYE"
 BYE     clrb
@@ -1372,6 +1428,14 @@ cold1   std     vSLEN
         ldd     #10
         std     vBASE
         ldy     #QENTRY
-        NEXT
+        ldd     iMAIN
+        beq     cold2
+        ldy     #MENTRY
+cold2   NEXT
+* A saved program: the rest of the command line is its source
+MENTRY  fdb     CATCH,QDUP,ZBRAN,main1
+        fdb     DUPE,LIT,-2,EQUAL,ZBRAN,main2,AMSG,DAT,TYPE,CR,BRAN,main1
+main2   fdb     LIT,QMSG+2,LIT,QMSGL-2,TYPE,DOT,CR
+main1   fdb     BYE
 LASTHD  equ     LINK
 IMGEND  equ     *

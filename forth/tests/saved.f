@@ -1,0 +1,4 @@
+: CUBE DUP DUP * * ;
+7 CUBE .
+UNUSED U.
+BYE
