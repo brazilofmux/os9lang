@@ -1,6 +1,6 @@
 # A BASIC for NitrOS-9: design
 
-Decided 2026-12-25. Built so far: steps 1 to 3, and of step 4 `SUB` and `FUNCTION`. Cycles were measured in VCC; a figure
+Decided 2026-12-25. Built so far: steps 1 to 3, and of step 4 `SUB`, `FUNCTION`, `TYPE` and `STRING * n`. Cycles were measured in VCC; a figure
 marked "guess" was not.
 
 ## What it is for
@@ -138,6 +138,25 @@ program's own data.
 - `DECLARE` is not needed, and not looked at: the compiler reads the program once for the
   procedures alone.
 
+## TYPE and STRING * n
+
+- A record is its fields' bytes, one after the other; its variables, arrays and locals are
+  like others. A field of a variable costs what a variable does: the compiler adds the
+  field's offset. `A.X = I` takes 35 cycles, `Q(5).X = I` 157, a copy of a record of 14
+  bytes 142 and `A.S = "hello"` 380.
+- A `STRING * n` is n bytes, at first `CHR$(0)`s, which are shown as blanks. What is stored
+  is cut, or filled with blanks. To be read it becomes a string that points to the bytes;
+  nothing is copied, unless the statement calls a function that could change them.
+- A record goes to a procedure by its address, an element of an array too. Its field goes
+  like a variable; a field of an element, and a `STRING * n`, are copied and copied back.
+- `SWAP` exchanges the bytes, so a parameter that is a part of one of the two sees the new
+  ones.
+- `LSET` of a record copies the bytes that both have, whatever their `TYPE`s are.
+- Not in a `TYPE`: strings without a length, and arrays; in QBasic neither.
+
+An assignment to an element, in a statement that calls a function, finds the value first and
+then the indexes, as QBasic does: `A(I) = F(X)`, where `F` changes `I`.
+
 ## How it is built
 
 - **The engine, `brun`,** has the core of Pascal's `prun` (dispatch, calls, pages,
@@ -151,7 +170,7 @@ program's own data.
   Pascal, and be pages of P-code like the program's own.
 - **The compiler** is written in our Pascal, so it runs on the Mac and on the
   CoCo from the start, as p7 does. It reads the program twice: for the names of
-  procedures, labels, types and constants, then to compile. So far the first reading looks only for SUBs and FUNCTIONs. It writes the same
+  procedures, labels, types and constants, then to compile. So far the first reading looks only for SUBs and FUNCTIONs; a `TYPE` comes before its use. It writes the same
   P-code text, so the assembler we have does the rest, with another table.
 - **`bc prog`** compiles and assembles `prog.bas`, and `brun prog` runs it.
 
@@ -207,8 +226,8 @@ Each ends with something that runs on the CoCo.
    Not as in QBasic: an array must have its `DIM` before it is used, or it has indexes
    to 10; a `DEF FN` too comes before its use; at most 400 names and numbered lines; `INPUT ;` does not keep the cursor on
    the line, as OS-9 has shown the Enter already.
-4. `SUB`, `FUNCTION`, `SHARED`, `STATIC`, `DEF FN` of several lines: **done**. `TYPE`,
-   `STRING * n`, `ON ERROR`, files, `PRINT USING`: next. Not as in QBasic: `SHARED A()`
+4. `SUB`, `FUNCTION`, `SHARED`, `STATIC`, `DEF FN` of several lines, `TYPE`,
+   `STRING * n`, `LSET`, `RSET`: **done**. `ON ERROR`, files, `PRINT USING`: next. Not as in QBasic: `SHARED A()`
    needs the array's `DIM` before it, and so does passing `A()`.
 5. `bc` on the CoCo, a disk, a release.
 6. `basic`: type and run.

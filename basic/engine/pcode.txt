@@ -192,6 +192,11 @@ hex
 oct
 val
 mids
+fixl
+sfix
+rfix
+lset
+rset
 rest
 rdi
 rdf

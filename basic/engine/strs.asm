@@ -700,8 +700,65 @@ ms3     tfm     y+,x+
 ms4     equ     *
         ldx     ,s
         lbsr    spop
+        ldx     6,s             (a STRING * n came as one of TEMPS)
+        lbsr    spop
         leas    8,s
         lbra    rtend
+
+* fixl(address, n): the n bytes there as a string
+r_fixl  clrd
+        lbsr    snew
+        ldx     <TDES
+        puls    d
+        std     2,x
+        puls    d
+        std     ,x
+        tfr     x,d
+        lbra    rtres
+* sfix(address, s, n), rfix: s to the left or right in n bytes, blanks in the rest.
+* lset(t, s), rset: the same with the bytes of string t
+r_rfix  lda     #1
+        bra     sf0
+r_sfix  clra
+sf0     sta     <SCNT
+        puls    d
+        ldy     2,s
+        bra     sf1
+r_rset  lda     #1
+        bra     sf0a
+r_lset  clra
+sf0a    sta     <SCNT
+        ldx     2,s
+        ldy     ,x
+        ldd     2,x
+        beq     sf9
+sf1     ldx     ,s
+        ldw     2,x
+        cmpr    d,w             s, or as much of it as there is room for
+        bls     sf2
+        tfr     d,w
+sf2     ldx     ,x
+        subr    w,d             blanks
+        std     <T0
+        tst     <SCNT
+        bne     sf3
+        tfm     x+,y+
+        ldw     <T0
+        bsr     blanks
+        bra     sf9
+sf3     stw     <T1
+        tfr     d,w
+        bsr     blanks
+        ldw     <T1
+        tfm     x+,y+
+sf9     ldx     ,s
+        lbsr    spop
+        leas    4,s
+        lbra    rtend
+blanks  lda     #32
+        pshs    a
+        tfm     s,y+
+        puls    a,pc
 
 * ------------------------------------------------------ DATA and INPUT
 * the DATA is in pages of the code: each item its length and characters; 255: on at the
@@ -1158,12 +1215,12 @@ sp2     ldd     #4
         pshs    d
 r_nswap ldx     2,s
         ldy     4,s
-        ldb     1,s
+        ldw     ,s
 sp3     lda     ,x
-        lde     ,y
+        ldb     ,y
         sta     ,y+
-        ste     ,x+
-        decb
+        stb     ,x+
+        decw
         bne     sp3
         leas    6,s
         lbra    rtend
@@ -1192,7 +1249,7 @@ ad1     ldd     4,s
 ad1a    std     4,x
         ldd     2,s
         std     2,x
-        clra
+        anda    #$7F
         std     <T1             bytes so far
         ldb     5,s
         stb     <SCNT
@@ -1375,11 +1432,12 @@ r_aeras ldy     ,s
         pshs    d
         tfr     e,b
         clra
+        andb    #$80
         pshs    d
         bra     r_aclr
 ae0     tfr     d,x
         ldb     2,y
-        beq     ae1
+        bpl     ae1
         ldd     -4,x
         subd    #4
         bsr     sclear

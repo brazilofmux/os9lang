@@ -45,7 +45,7 @@ const
 type
    token = (tname, tint, treal, tstr, teol, tcolon, tcomma, tsemi, tlpar, trpar,
             tplus, tminus, tstar, tslash, tback, tpower, teq, tne, tlt, tle, tgt,
-            tge, thash, tother,
+            tge, thash, tdot, tother,
             { reserved words, in the order of kw }
             kabs, kand, kas, kasc, katn, kbeep, kcall, kcase, kcdbl, kchrs,
             kcint, kclng, kcls, kconst, kcos, kcsng, kdata, kdates, kdeclare, kdef, kdefint, kdefsng,
@@ -53,15 +53,17 @@ type
             kend, kendif, keqv, kerase, kexit, kexp, kfix, kfor, kfunction, kgo, kgosub,
             kgoto, khexs, kif, kimp, kinkeys, kinput, kinputs, kinstr, kint,
             kinteger, kis, klbound, klcases, klefts, klen, klet, kline,
-            klocate, klog, klong, kloop, kltrims, kmids, kmod, knext, knot,
+            klocate, klog, klong, kloop, klset, kltrims, kmids, kmod, knext, knot,
             kocts, kon, koption, kor, kprint, krandom, kread, kredim, krem,
-            krestore, kreturn, krights, krnd, krtrims, kselect, ksgn, kshared,
+            krestore, kreturn, krights, krnd, krset, krtrims, kselect, ksgn, kshared,
             ksin, ksingle, ksleep, kspaces, kspc, ksqr, kstatic, kstep, kstop, kstrs,
             kstring, kstrings, ksub, kswap, ksystem, ktab, ktan, kthen, ktimes,
-            ktimer, kto, kubound, kucases, kuntil, kval, kwend, kwhile, kxor);
-   typ = (tyint, tylng, tysng, tydbl, tystr);
+            ktimer, kto, ktype, kubound, kucases, kuntil, kval, kwend, kwhile, kxor);
+   { tyfix: STRING * n, tyrec: a TYPE. Both need another number, sx: n, or the
+     entry of the TYPE }
+   typ = (tyint, tylng, tysng, tydbl, tystr, tyfix, tyrec);
    { sfixed: a CONST that the program works out as it runs }
-   sort = (svar, sconst, sfixed, slabel, sarray, sfunc, sproc);
+   sort = (svar, sconst, sfixed, slabel, sarray, sfunc, sproc, srec, sfield);
    word9 = packed array [1..kwlen] of char;
    names = packed array [1..namemax] of char;
    { an expression: a constant not loaded yet, or code that leaves its value.
@@ -78,11 +80,17 @@ type
              minus: boolean
           end;
    { where a value goes: a variable's place, or its address is on the stack }
-   spot = record g: integer; ty: typ; onstack: boolean end;
+   spot = record
+             g, off: integer;   { off: how far on it is, in a record }
+             ty: typ; x: integer;
+             onstack: boolean;
+             k, a: integer      { the entry of a whole variable; of an element's array }
+          end;
    block = (bif, belse, bfor, bdo, bwhile, bselect, bline);
    modes = (normal, own, mains);
 
 var
+   kw: array [kabs..kxor] of word9;
    line: packed array [1..linemax] of char;
    llen, lp: integer;           { its length, the next character }
    lineno: integer;             { from 1 }
@@ -104,11 +112,11 @@ var
    tsuf: char;                  { a name's or number's suffix, or a blank }
    name: names;
    nlen: integer;
+   dot: integer;                { the first "." in it, or 0 }
    str: packed array [1..strmax] of char;
    slen: integer;
 
    big: packed array [1..9] of char;    { of 2147483647 }
-   kw: array [kabs..kxor] of word9;
    first: array [char] of token;        { the first word with that letter }
    deft: array ['A'..'Z'] of typ;
 
@@ -138,6 +146,10 @@ var
                                           a parameter's G and type. The parameters
                                           of a SUB or FUNCTION: type, 16 more for
                                           an array }
+                                        { A TYPE: sval is its size, 0 if it is not
+                                          known yet. Its field: sval is the place in
+                                          it, sb the TYPE }
+   sx: array [1..symmax] of integer;    { see typ }
    svis: array [1..symmax] of integer;  { a procedure's own: -1. The main program's:
                                           0, or shared, or the procedure that it is
                                           SHARED in. A procedure: has it been seen? }
@@ -167,6 +179,9 @@ var
    auto: boolean;               { variables are in its frame }
    flow: integer;               { how large that is }
    cres: integer;               { the entry of a function's value }
+   frec: integer;               { the TYPE whose fields entry looks at }
+   intype: integer;             { the TYPE that is being defined, or 0 }
+   tx: integer;                 { the other number of astype's type }
    emode: modes;                { which names entry looks at }
    lexit, lpro, lbody, pfrom, pnest: integer;
    msym, mpool, mbound: integer;        { how many there were before it }
@@ -177,11 +192,12 @@ var
    litout: boolean;             { a literal may be waiting on TEMPS }
    scall: integer;              { does the statement call a function? as swide }
    { arguments: a stack }
-   apl, aty, akd, ads: array [1..actmax] of integer;
+   apl, aty, akd, ads, afx: array [1..actmax] of integer;
    nact: integer;
    { variables for the values of arguments, used again in the next statement }
    tpl: array [1..tmpmax] of integer;
    ttyp: array [1..tmpmax] of typ;
+   tpx: array [1..tmpmax] of integer;
    tused: array [1..tmpmax] of boolean;
    ntmp: integer;
    i: integer;
@@ -239,7 +255,11 @@ begin
    46: write(output, 'SUB not defined');
    47: write(output, 'SUB, FUNCTION or DEF within another, or within a statement');
    48: write(output, 'END or EXIT without SUB, FUNCTION or DEF');
-   49: write(output, 'SUB, FUNCTION or DEF without END')
+   49: write(output, 'SUB, FUNCTION or DEF without END');
+   50: write(output, 'type not defined');
+   51: write(output, 'element not defined');
+   52: write(output, 'STRING * n expected');
+   53: write(output, 'TYPE without END TYPE')
    end
 end;
 
@@ -307,10 +327,11 @@ end;
 procedure word;
 var c: char; k: token; w: word9; i: integer; more: boolean;
 begin
-   nlen := 0; c := look;
+   nlen := 0; dot := 0; c := look;
    while letter(c) or digit(c) or (c = '.') do begin
       if nlen = namemax then error(3);
-      nlen := nlen + 1; name[nlen] := c; lp := lp + 1; c := look
+      nlen := nlen + 1; name[nlen] := c;
+      if c = '.' then if dot = 0 then dot := nlen; lp := lp + 1; c := look
    end;
    if (nlen = 2) and (c = ' ') then if (name[1] = 'F') and (name[2] = 'N') then begin
       while (lp < llen) and (look = ' ') do lp := lp + 1;       { FN A is FNA }
@@ -452,6 +473,13 @@ begin
    if tok = tint then nlit := tat else tlen := nlit - tat
 end;
 
+{ is the "." at lp followed by a letter? }
+function dotted: boolean;
+begin
+   dotted := false;
+   if lp < llen then dotted := line[lp + 1] in ['A' .. 'Z', 'a' .. 'z']
+end;
+
 procedure next;
 var c: char; on: boolean;
    procedure one(t: token);
@@ -467,6 +495,9 @@ begin
    else begin
       c := look;
       if letter(c) then word
+      else if (c = '.') and dotted then begin
+         lp := lp + 1; word; tok := tdot
+      end
       else if digit(c) or (c = '.') then number
       else if c = '"' then begin
          lp := lp + 1; slen := 0; on := true;
@@ -516,7 +547,8 @@ function seen(k: integer): boolean;
 var v: integer;
 begin
    v := svis[k];
-   if ssort[k] in [slabel, sfunc, sproc] then seen := true
+   if ssort[k] = sfield then seen := sb[k] = frec
+   else if ssort[k] in [slabel, sfunc, sproc, srec] then seen := true
    else if emode = own then seen := (v = -1) or (cur = 0)
    else if emode = mains then seen := v <> -1
    else seen := (v = -1) or (cur = 0) or infn or (v = shared) or (v = cur) or
@@ -535,7 +567,8 @@ begin
    while (k <> 0) and not hit do begin
       o := ssort[k]; if (o = sconst) or (o = sfixed) then o := svar;
       if (slong[k] = nlen) and (o = like) then
-         if (like = slabel) or (sty[k] = t) or bare and sbare[k] then if seen(k) then begin
+         if (like in [slabel, srec, sfield]) or (sty[k] = t) or bare and sbare[k] or
+            (t = tystr) and (sty[k] = tyfix) then if seen(k) then begin
             i := 1; hit := true;
             while hit and (i <= nlen) do
                if pool[sat[k] + i] = name[i] then i := i + 1 else hit := false
@@ -550,13 +583,13 @@ begin
       npool := npool + nlen;
       sty[k] := t; sbare[k] := false; slink[k] := heads[h]; heads[h] := k;
       if like = sarray then arrays := true;
-      svis[k] := 0;
-      if not (like in [slabel, sfunc, sproc]) and (cur > 0) then
+      svis[k] := 0; sx[k] := 0; sb[k] := 0;
+      if not (like in [slabel, sfunc, sproc, srec, sfield]) and (cur > 0) then
          if emode = mains then svis[k] := cur
          else if (emode = own) or not infn then svis[k] := -1;
       ssort[k] := like; sval[k] := 0; sline[k] := 0; sn[k] := chr(0);
       if like = slabel then begin
-         nlab := nlab + 1; sval[k] := nlab; sline[k] := lineno; sb[k] := 0
+         nlab := nlab + 1; sval[k] := nlab; sline[k] := lineno
       end
    end;
    entry := k
@@ -583,6 +616,14 @@ function sizeof(t: typ): integer;
 begin
    if t = tyint then sizeof := 2 else if t = tydbl then sizeof := 8
    else sizeof := 4
+end;
+
+{ the same for all types }
+function size(t: typ; x: integer): integer;
+begin
+   if t < tyfix then size := sizeof(t)
+   else if t = tyfix then size := x
+   else begin if sval[x] = 0 then error(50); size := sval[x] end
 end;
 
 function kind(n: integer): typ;
@@ -620,12 +661,19 @@ begin
    else newvar := storage(sizeof(t))
 end;
 
+function newplace(t: typ; x: integer): integer;
+begin
+   if t < tyfix then newplace := newvar(t)
+   else if auto then newplace := local(size(t, x))
+   else newplace := storage(size(t, x))
+end;
+
 { the variable or constant just named; a variable gets its place }
 function variable: integer;
 var k: integer;
 begin
    k := entry(svar, typeof);
-   if (ssort[k] = svar) and (sval[k] = 0) then sval[k] := newvar(sty[k]);
+   if (ssort[k] = svar) and (sval[k] = 0) then sval[k] := newplace(sty[k], sx[k]);
    variable := k
 end;
 
@@ -671,13 +719,19 @@ begin op(m); writeln(obj, ' ', v: 1) end;
 procedure opg(m: word9; g: integer);
 begin op(m); writeln(obj, ' G', g: 1) end;
 
-{ the address of what is at a place }
-procedure address(g: integer);
+{ the address of what is o bytes on from a place }
+procedure addrat(g, o: integer);
 begin
-   if g >= parbase then op1('ldl      ', g - parbase)
-   else if g > 0 then opg('lag      ', g)
-   else op1('lal      ', g)
+   if g >= parbase then begin
+      op1('ldl      ', g - parbase); if o <> 0 then op1('adp      ', o)
+   end
+   else if g < 0 then op1('lal      ', g + o)
+   else if o = 0 then opg('lag      ', g)
+   else writeln(obj, ' lag G', g: 1, '+', o: 1)
 end;
+
+procedure address(g: integer);
+begin addrat(g, 0) end;
 
 procedure rtg(m: word9; g: integer);     { with the address of g }
 begin address(g); rt(m) end;
@@ -858,6 +912,66 @@ begin
    calling := scall = 2
 end;
 
+{ ------------------------------------------------------------- records }
+
+{ The type of what a name with dots means: from the place from on it names a field, or
+  one of a field that is a record. ty, x and off of p change. If names are only looked
+  for, one that is not there is a SINGLE }
+procedure fields(var p: spot; from: integer);
+var j, k, n: integer; full: names; sf: char; t: typ;
+begin
+   full := name; n := nlen; sf := tsuf;
+   while from <= n do begin
+      k := 0; j := 0;
+      while (from <= n) and (full[from] <> '.') do begin
+         j := j + 1; name[j] := full[from]; from := from + 1
+      end;
+      from := from + 1; nlen := j; tsuf := ' ';
+      if (p.ty = tyrec) and (j > 0) then begin
+         frec := p.x; t := tyint; j := ord(seek); seek := true;
+         k := entry(sfield, t); seek := j = 1
+      end;
+      if k = 0 then begin
+         if not seek then error(51);
+         p.ty := tysng; from := n + 1
+      end
+      else begin p.off := p.off + sval[k]; p.ty := sty[k]; p.x := sx[k] end
+   end;
+   name := full; nlen := n; tsuf := sf;
+   if (sf <> ' ') and not seek then begin
+      t := typeof;
+      if t <> p.ty then if (t <> tystr) or (p.ty <> tyfix) then error(51)
+   end
+end;
+
+{ the record variable whose name comes before the first dot, or 0 }
+function holder: integer;
+var k, n: integer; sf: char; was: boolean;
+begin
+   k := 0;
+   if dot > 1 then begin
+      n := nlen; sf := tsuf; was := seek; seek := true; nlen := dot - 1; tsuf := ' ';
+      k := entry(svar, typeof); seek := was; nlen := n; tsuf := sf;
+      if k <> 0 then if sty[k] <> tyrec then k := 0
+   end;
+   holder := k
+end;
+
+{ the type of the variable or array just named, without making one; p.x too }
+procedure looktype(var p: spot);
+var k: integer; was: boolean;
+begin
+   was := seek; seek := true; p.off := 0; p.x := 0; p.ty := typeof;
+   if nextpar then k := entry(sarray, typeof)
+   else begin
+      k := holder;
+      if k = 0 then k := entry(svar, typeof)
+      else begin p.ty := tyrec; p.x := sx[k]; fields(p, dot + 1); k := 0 end
+   end;
+   if k <> 0 then begin p.ty := sty[k]; p.x := sx[k] end;
+   seek := was
+end;
+
 { SINGLEs have 32 bits on the stack, and QBasic's 64. That is enough for what becomes
   a SINGLE, but not if a DOUBLE comes of it. So in a statement that has a LONG or a
   DOUBLE in it all of this is done with DOUBLEs. A number that a comparison comes
@@ -865,10 +979,13 @@ end;
 
   This looks through the statement; then the token that we have is read again }
 function wider: boolean;
-var at, k: integer; was: token; t: typ; on: boolean;
+const deep = 12;
+var at, k, d: integer; was: token; on: boolean; p: spot;
+    rs: array [1..deep] of integer;     { the TYPE of the array whose "(" this is }
 begin
    if swide = 0 then begin
       swide := 1; at := tokat; seek := true; lp := stat; next; was := teol; on := true;
+      d := 0; p.x := 0; p.ty := tyint; p.off := 0;
       while on do begin
          if (tok in [teol, tcolon, kdata]) or (swide = 2) then on := false
          else begin
@@ -878,15 +995,27 @@ begin
             end
             else if tok in [kval, kcdbl, kclng, kdouble, klong] then swide := 2
             else if tok = tname then begin
-               t := typeof;
+               p.ty := typeof; p.x := 0;
                k := procof(false);
-               if k <> 0 then
-               else if isfn then k := entry(sfunc, t)
-               else if nextpar then k := entry(sarray, t)
-               else k := entry(svar, t);
-               if k <> 0 then t := sty[k];
-               if (t = tylng) or (t = tydbl) then swide := 2
-            end;
+               if (k = 0) and isfn then k := entry(sfunc, p.ty);
+               if k <> 0 then p.ty := sty[k] else if not isfn then looktype(p)
+            end
+            else if tok = tlpar then begin
+               d := d + 1;
+               if d <= deep then begin
+                  rs[d] := 0; if (was = tname) and (p.ty = tyrec) then rs[d] := p.x
+               end
+            end
+            else if tok = trpar then begin
+               p.ty := tyint;
+               if (d > 0) and (d <= deep) then if rs[d] > 0 then begin
+                  p.ty := tyrec; p.x := rs[d]
+               end;
+               d := d - 1
+            end
+            else if tok = tdot then fields(p, 1);
+            if (tok = tname) or (tok = tdot) then
+               if (p.ty = tylng) or (p.ty = tydbl) then swide := 2;
             was := tok; next
          end
       end;
@@ -996,52 +1125,75 @@ begin load(x); if x.wide then convert(x, tysng) end;
 procedure toint(var x: item);
 begin convert(x, tyint) end;
 
-{ a variable's value, by its place; and what is on the stack stored there }
-procedure fetch(g: integer; t: typ);
+{ to or from o bytes on from a G }
+procedure opat(m: word9; g, o: integer);
 begin
-   if t = tystr then address(g)
-   else if t = tydbl then rtg('ldd      ', g)
-   else if global(g) then
-      case t of
-         tyint: opg('ldg      ', g);
-         tylng: begin writeln(obj, ' ldg G', g: 1, '+2'); opg('ldg      ', g) end;
-         tysng: opg('ldsg     ', g)
-      end
-   else if (t = tyint) and (g < 0) then op1('ldl      ', g)
-   else if (t = tylng) and (g < 0) then begin
-      op1('ldl      ', g + 2); op1('ldl      ', g)
+   op(m); write(obj, ' G', g: 1); if o <> 0 then write(obj, '+', o: 1);
+   writeln(obj)
+end;
+
+{ the value whose address is on the stack. That of a STRING * n is a string which is
+  where it is; a record has none }
+procedure load1(t: typ; x: integer);
+begin
+   case t of
+      tyint: op1('ldo      ', 0);
+      tylng: rt('ldl      ');
+      tysng: op0('ldsi     ');
+      tydbl: rt('ldd      ');
+      tystr: ;
+      tyfix: begin op1('con      ', x); rt('fixl     ') end;
+      tyrec: error(8)
    end
-   else if (t = tysng) and (g < 0) and (g >= -128) then op1('ldsl     ', g)
+end;
+
+{ a value from o bytes on from a place, and what is on the stack stored there }
+procedure fetchat(g, o: integer; t: typ; x: integer);
+begin
+   if global(g) and (t in [tyint, tylng, tysng]) then
+      case t of
+         tyint: opat('ldg      ', g, o);
+         tylng: begin opat('ldg      ', g, o + 2); opat('ldg      ', g, o) end;
+         tysng: opat('ldsg     ', g, o)
+      end
+   else if (t = tyint) and (g < 0) then op1('ldl      ', g + o)
+   else if (t = tylng) and (g < 0) then begin
+      op1('ldl      ', g + o + 2); op1('ldl      ', g + o)
+   end
+   else if (t = tysng) and (g < 0) and (g + o >= -128) then op1('ldsl     ', g + o)
+   else begin addrat(g, o); load1(t, x) end
+end;
+
+procedure fetch(g: integer; t: typ);
+begin fetchat(g, 0, t, 0) end;
+
+procedure putat(g, o: integer; t: typ);
+begin
+   if global(g) and (t in [tyint, tylng, tysng]) then
+      case t of
+         tyint: opat('stg      ', g, o);
+         tylng: begin opat('stg      ', g, o); opat('stg      ', g, o + 2) end;
+         tysng: opat('stsg     ', g, o)
+      end
+   else if (t = tyint) and (g < 0) then op1('stl      ', g + o)
+   else if (t = tylng) and (g < 0) then begin
+      op1('stl      ', g + o); op1('stl      ', g + o + 2)
+   end
+   else if (t = tysng) and (g < 0) and (g + o >= -128) then op1('stsl     ', g + o)
    else begin
-      address(g);
-      if t = tyint then op1('ldo      ', 0)
-      else if t = tylng then rt('ldl      ')
-      else op0('ldsi     ')
+      addrat(g, o);
+      case t of
+         tyint: begin op0('swp      '); op1('sto      ', 0) end;
+         tylng: rt('stlt     ');
+         tysng: rt('stst     ');
+         tydbl: rt('stdt     ');
+         tystr: begin op0('swp      '); rt('sasg     ') end
+      end
    end
 end;
 
 procedure put(g: integer; t: typ);
-begin
-   if t = tystr then begin address(g); op0('swp      '); rt('sasg     ') end
-   else if t = tydbl then rtg('stdt     ', g)
-   else if global(g) then
-      case t of
-         tyint: opg('stg      ', g);
-         tylng: begin opg('stg      ', g); writeln(obj, ' stg G', g: 1, '+2') end;
-         tysng: opg('stsg     ', g)
-      end
-   else if (t = tyint) and (g < 0) then op1('stl      ', g)
-   else if (t = tylng) and (g < 0) then begin
-      op1('stl      ', g); op1('stl      ', g + 2)
-   end
-   else if (t = tysng) and (g < 0) and (g >= -128) then op1('stsl     ', g)
-   else begin
-      address(g);
-      if t = tyint then begin op0('swp      '); op1('sto      ', 0) end
-      else if t = tylng then rt('stlt     ')
-      else rt('stst     ')
-   end
-end;
+begin putat(g, 0, t) end;
 
 { --------------------------------------------------------- expressions }
 
@@ -1234,6 +1386,8 @@ end;
 procedure sngarg(var x: item; m: word9);
 begin argument(x); convert(x, tysng); rt(m) end;
 
+procedure length(var x: item); forward;
+
 { a function of strings, or that makes one: what follows its name }
 procedure strfunc(t: token; var x: item);
 var y: item;
@@ -1243,7 +1397,7 @@ var y: item;
 begin
    x.con := false; x.pend := teol; x.ty := tystr;
    case t of
-      klen: onstr('len      ', tyint);
+      klen: length(x);
       kasc: onstr('asc      ', tyint);
       kval: begin
          open; valued(tystr); close; x.pend := kval; x.ty := tydbl
@@ -1320,7 +1474,7 @@ end;
 function bytes(k: integer): integer;
 var i, n: integer;
 begin
-   n := sizeof(sty[k]);
+   n := size(sty[k], sx[k]);
    for i := sb[k] + 1 to sb[k] + ord(sn[k]) do begin
       if (low[i] < 0) and (high[i] >= intmax + low[i]) then error(40);
       n := times(n, high[i] - low[i] + 1)
@@ -1338,7 +1492,7 @@ begin
    end;
    op1('con      ', m);
    if sty[k] = tystr then op1('con      ', minint + 4)
-   else op1('con      ', sizeof(sty[k]))
+   else op1('con      ', size(sty[k], sx[k]))
 end;
 
 { the place of array k, new, with bounds for all time: in the frame there is only its
@@ -1359,7 +1513,7 @@ begin
       sb[k] := nbound; if auto and (sline[k] <> 3) then sline[k] := 2 else sline[k] := 0
    end;
    fixed := sline[k] <= 0;
-   next; n := 0; step := sizeof(sty[k]); more := true;
+   next; n := 0; step := size(sty[k], sx[k]); more := true;
    while more do begin
       n := n + 1;
       if fresh then begin
@@ -1417,18 +1571,76 @@ begin
 end;
 
 { a variable for an argument's value }
-function temp(t: typ): integer;
+function temp(t: typ; x: integer): integer;
 var i, k: integer;
 begin
    k := 0;
    for i := 1 to ntmp do
-      if not tused[i] and (ttyp[i] = t) then k := i;
+      if not tused[i] and (ttyp[i] = t) and (tpx[i] = x) then k := i;
    if k > 0 then begin tused[k] := true; temp := tpl[k] end
    else begin
-      i := newvar(t); temp := i;
+      i := newplace(t, x); temp := i;
       if ntmp < tmpmax then begin
-         ntmp := ntmp + 1; tpl[ntmp] := i; ttyp[ntmp] := t; tused[ntmp] := true
+         ntmp := ntmp + 1; tpl[ntmp] := i; ttyp[ntmp] := t; tpx[ntmp] := x; tused[ntmp] := true
       end
+   end
+end;
+
+{ A variable, an element of an array, or a field of one of them: where it is. An
+  element's address is on the stack, and off still to be added }
+procedure locate(var p: spot);
+var k: integer;
+begin
+   if tok <> tname then error(27);
+   p.off := 0; p.k := 0; p.a := 0;
+   if nextpar then begin
+      k := entry(sarray, typeof); next; element(k); p.onstack := true; p.g := 0; p.a := k;
+      p.ty := sty[k]; p.x := sx[k];
+      if tok = tdot then begin fields(p, 1); next end
+   end
+   else begin
+      p.onstack := false; k := holder;
+      if k = 0 then begin
+         k := variable; p.k := k; p.ty := sty[k]; p.x := sx[k]
+      end
+      else begin
+         if sval[k] = 0 then error(50);
+         p.ty := tyrec; p.x := sx[k]; fields(p, dot + 1)
+      end;
+      p.g := sval[k]; next
+   end
+end;
+
+{ its address on the stack }
+procedure pushed(var p: spot);
+begin
+   if not p.onstack then addrat(p.g, p.off)
+   else if p.off <> 0 then op1('adp      ', p.off);
+   p.onstack := true; p.off := 0
+end;
+
+{ its value }
+procedure value(var p: spot; var x: item);
+begin
+   x.con := false; x.ty := p.ty; if p.ty = tyfix then x.ty := tystr;
+   if not p.onstack then fetchat(p.g, p.off, p.ty, p.x)
+   else if p.ty = tyint then op1('ldo      ', p.off)
+   else begin pushed(p); load1(p.ty, p.x) end;
+   if (p.ty = tyfix) or p.onstack and (p.ty = tystr) then
+      if calling then begin op0('lits     '); rt('scat     ') end   { it may change }
+end;
+
+{ to the address under it }
+procedure storeto(t: typ; x: integer);
+begin
+   case t of
+      tyint: op1('sto      ', 0);
+      tylng: rt('stl      ');
+      tysng: op0('stsi     ');
+      tydbl: rt('std      ');
+      tystr: rt('sasg     ');
+      tyfix: begin op1('con      ', x); rt('sfix     ') end;
+      tyrec: op1('mov      ', size(t, x))
    end
 end;
 
@@ -1444,7 +1656,8 @@ begin
          repeat
             if tok = tlpar then d := d + 1 else if tok = trpar then d := d - 1;
             next
-         until (d = 0) or (tok = teol)
+         until (d = 0) or (tok = teol);
+         if tok = tdot then next
       end
       else begin
          seek := true; k := entry(svar, typeof); seek := false;
@@ -1457,18 +1670,32 @@ begin
    plain := yes
 end;
 
-procedure act(place, t, kind, desc: integer);
+{ LEN(string), LEN(variable): its bytes }
+procedure length;
+var p: spot;
+begin
+   open; x.ty := tyint; p.ty := tystr;
+   if plain then looktype(p);
+   if p.ty <> tystr then begin
+      locate(p); if p.onstack then op0('drop     ');
+      x.con := true; x.v := size(p.ty, p.x); close
+   end
+   else begin valued(tystr); close; rt('len      ') end
+end;
+
+procedure act(place, t, kind, desc, x: integer);
 begin
    if nact = actmax then error(12);
    nact := nact + 1; apl[nact] := place; aty[nact] := t; akd[nact] := kind;
-   ads[nact] := desc
+   ads[nact] := desc; afx[nact] := x
 end;
 
-{ An argument for a parameter of kind c. A variable goes by its address. An element goes
-  by way of a variable, and comes back after the call: its address waits on the stack, or
-  how far it is in an array that may move. Others are values, each in a variable }
-procedure actual(c: integer);
-var k, g: integer; t: typ;
+{ An argument for a parameter of kind c, and x. A variable, a field of one, and any
+  record goes by its address. An element, a field of one, and a STRING * n go by way of a variable, and come
+  back after the call: the address waits on the stack, or how far it is in an array that
+  may move. Others are values, each in a variable }
+procedure actual(c, x: integer);
+var k, g: integer; t: typ; p: spot;
 begin
    t := kind(c);
    if c >= 16 then begin                        { a whole array }
@@ -1476,43 +1703,30 @@ begin
       seek := true; k := entry(sarray, typeof); seek := false;
       if k = 0 then error(42);
       if sval[k] = 0 then error(42);
-      if sty[k] <> t then error(44);
+      if (sty[k] <> t) or (sx[k] <> x) then error(44);
       next; if tok = tlpar then begin next; if tok = tint then next; close end;
-      act(k, c, 3, 0)
+      act(k, c, 3, 0, 0)
    end
    else if plain then begin
-      if nextpar then begin
-         k := entry(sarray, typeof); if sty[k] <> t then error(44);
-         next; element(k); g := temp(t);
-         op1('pick     ', 0);
-         case t of
-            tyint: op1('ldo      ', 0);
-            tylng: rt('ldl      ');
-            tysng: op0('ldsi     ');
-            tydbl: rt('ldd      ');
-            tystr:
-         end;
-         put(g, t);
-         if sline[k] <= 0 then act(g, c, 1, 0)
-         else begin rtg('aoff     ', sval[k]); act(g, c, 2, sval[k]) end
+      locate(p);
+      if p.ty <> t then begin if (p.ty <> tyfix) or (t <> tystr) then error(44) end
+      else if p.x <> x then error(44);
+      if (p.a = 0) and (p.ty <> tyfix) then act(p.g, c, 0, p.off, 0)
+      else if t = tyrec then begin
+         pushed(p); g := temp(tyint, 0); put(g, tyint); act(g, c, 4, 0, 0)
       end
       else begin
-         k := variable; if sty[k] <> t then error(44);
-         next; act(sval[k], c, 0, 0)
+         pushed(p); g := temp(t, x); op1('pick     ', 0);
+         load1(p.ty, p.x); put(g, t); if p.ty < tyfix then p.x := 0;
+         k := 1;
+         if p.a > 0 then if sline[p.a] > 0 then k := 2;
+         if k = 1 then act(g, c, 1, 0, p.x)
+         else begin rtg('aoff     ', sval[p.a]); act(g, c, 2, sval[p.a], p.x) end
       end
    end
-   else begin valued(t); g := temp(t); put(g, t); act(g, c, 0, 0) end
-end;
-
-{ to the address under it }
-procedure store(t: typ);
-begin
-   case t of
-      tyint: op1('sto      ', 0);
-      tylng: rt('stl      ');
-      tysng: op0('stsi     ');
-      tydbl: rt('std      ');
-      tystr: rt('sasg     ')
+   else begin
+      if t = tyrec then error(44);
+      valued(t); g := temp(t, 0); put(g, t); act(g, c, 0, 0, 0)
    end
 end;
 
@@ -1536,12 +1750,14 @@ begin
    for i := 1 to n do begin
       if i > 1 then begin if tok <> tcomma then error(45); next end;
       if tok in [trpar, teol, tcolon, tcomma] then error(45);
-      actual(low[sb[k] + i])
+      actual(low[sb[k] + i], high[sb[k] + i])
    end;
    if (tok = tcomma) and (paren or (sline[k] = 0)) then error(45);
    if paren then close;
    for i := first + 1 to nact do
-      if akd[i] < 3 then address(apl[i])
+      if akd[i] = 0 then addrat(apl[i], ads[i])
+      else if akd[i] = 4 then fetch(apl[i], tyint)
+      else if akd[i] < 3 then address(apl[i])
       else if sline[apl[i]] > 0 then address(sval[apl[i]])
       else begin
          if sline[apl[i]] = 0 then
@@ -1560,7 +1776,7 @@ begin
          if akd[i] = 2 then rtg('aref     ', ads[i]);
          fetch(apl[i], kind(aty[i]));
          if kind(aty[i]) = tystr then rt('smov     ');
-         store(kind(aty[i]))
+         if afx[i] > 0 then storeto(tyfix, afx[i]) else storeto(kind(aty[i]), 0)
       end;
    if parked then opg('ldg      ', park);
    nact := first
@@ -1651,7 +1867,7 @@ begin
 end;
 
 procedure primary(var x: item);
-var k, i: integer; t: token;
+var k, i: integer; t: token; p: spot;
 begin
    x.con := true; x.ty := tyint; x.v := 0; x.pend := teol; x.minus := false;
    x.wide := false;
@@ -1667,33 +1883,24 @@ begin
       if consting then error(31);
       funcall(procof(false), x)
    end
-   else if (tok = tname) and nextpar and not isfn then begin
-      if consting then error(31);
-      k := entry(sarray, typeof); next; element(k); x.con := false; x.ty := sty[k];
-      case x.ty of
-         tyint: op1('ldo      ', 0);
-         tylng: rt('ldl      ');
-         tysng: op0('ldsi     ');
-         tydbl: rt('ldd      ');
-         tystr:
-            if calling then begin       { it may change: a copy }
-               op0('lits     '); rt('scat     ')
-            end
-      end
-   end
    else if (tok = tname) and isfn then begin
+      if consting then error(31);
       k := entry(sfunc, typeof); next; called(k, x)
    end
    else if tok = tname then begin
-      k := variable; if consting and (ssort[k] = svar) then error(31);
-      next; x.ty := sty[k];
-      if ssort[k] <> sconst then begin
-         x.con := false; fetch(sval[k], x.ty)
-      end
-      else if x.ty = tyint then x.v := sval[k]
+      if consting and nextpar then error(31);
+      locate(p); k := p.k;
+      if consting then
+         if k = 0 then error(31) else if ssort[k] = svar then error(31);
+      if k <> 0 then if ssort[k] <> sconst then k := 0;
+      if k = 0 then value(p, x)
       else begin
-         x.at := nlit; x.len := abs(sline[k]); x.minus := sline[k] < 0;
-         for i := 1 to x.len do lit(pool[sval[k] + i])
+         x.ty := sty[k];
+         if x.ty = tyint then x.v := sval[k]
+         else begin
+            x.at := nlit; x.len := abs(sline[k]); x.minus := sline[k] < 0;
+            for i := 1 to x.len do lit(pool[sval[k] + i])
+         end
       end
    end
    else if tok in [kabs, katn, kcdbl, kclng, kcint, kcos, kcsng, kexp, kfix, kint, klog, krnd,
@@ -1862,28 +2069,89 @@ begin if tok <> teq then error(11); next end;
 { what gets a value: its G, or its address on the stack. With always it is the
   address }
 procedure goal(var p: spot; always: boolean);
-var k: integer;
 begin
-   if tok <> tname then error(27);
-   if nextpar then begin
-      k := entry(sarray, typeof); next; element(k); p.onstack := true
-   end
-   else begin
-      k := variable;
-      if isfn then if k <> cres then error(41);
-      next; if ssort[k] <> svar then error(29);
-      p.g := sval[k]; p.onstack := always or (sty[k] = tystr) or (p.g >= parbase);
-      if p.onstack then address(p.g)
-   end;
-   p.ty := sty[k]
+   if tok = tname then if isfn and not nextpar then
+      if cres = 0 then error(41) else if entry(svar, typeof) <> cres then error(41);
+   locate(p);
+   if p.k <> 0 then if ssort[p.k] <> svar then error(29);
+   if always or p.onstack or (p.ty >= tystr) or (p.g >= parbase) then pushed(p)
 end;
 
+{ of one TYPE? }
+procedure alike(var p, q: spot);
+begin if (p.ty <> q.ty) or (p.x <> q.x) then error(8) end;
+
+{ an expression's value for a t }
+procedure valuefor(t: typ);
+begin if t = tyfix then valued(tystr) else valued(t) end;
+
 procedure assign;
-var p: spot;
+var p, q: spot; at, n, back, d: integer; first, lc: boolean;
 begin
-   goal(p, false); equals; valued(p.ty);
-   if not p.onstack then put(p.g, p.ty)
-   else store(p.ty)
+   first := false;
+   if tok = tname then if nextpar then if calling then begin
+      { an element, and a function that may change its subscripts, or that they change
+        something with: the value comes first }
+      at := tokat; n := nlit; d := 0; lc := false; looktype(p); next;
+      repeat
+         if tok = tlpar then d := d + 1 else if tok = trpar then d := d - 1
+         else if tok = tname then if isfn or (procof(false) <> 0) then lc := true;
+         next
+      until (d = 0) or (tok = teol);
+      if (tok = tdot) and (p.ty = tyrec) then begin
+         seek := true; fields(p, 1); seek := false; next
+      end;
+      first := tok = teq;
+      if first then begin
+         nlit := n; next;
+         if p.ty = tyrec then goal(q, true)
+         else begin
+            valuefor(p.ty);
+            if lc and (p.ty in [tystr, tyfix]) then begin
+               op0('lits     '); rt('scat     ')           { it may change }
+            end
+         end;
+         back := tokat; lp := at; next; goal(p, true);
+         case p.ty of
+            tyint, tystr, tyfix, tyrec: begin
+               op0('swp      '); if p.ty = tyrec then alike(p, q); storeto(p.ty, p.x)
+            end;
+            tylng: rt('stlt     ');
+            tysng: rt('stst     ');
+            tydbl: rt('stdt     ')
+         end;
+         lp := back; next
+      end
+      else begin lp := at; nlit := n; next end
+   end;
+   if not first then begin
+      goal(p, false); equals;
+      if p.ty = tyrec then begin goal(q, true); alike(p, q) end else valuefor(p.ty);
+      if not p.onstack then putat(p.g, p.off, p.ty) else storeto(p.ty, p.x)
+   end
+end;
+
+{ LSET a = b, RSET a = b: a string to the left or right in the room there is; or a
+  record's bytes, whatever they mean }
+procedure justify(right: boolean);
+var p, q: spot; n: integer;
+begin
+   next; goal(p, true); equals;
+   if p.ty = tyrec then begin
+      if right then error(8);
+      goal(q, true); if q.ty <> tyrec then error(8);
+      n := size(tyrec, p.x); if size(tyrec, q.x) < n then n := size(tyrec, q.x);
+      op1('mov      ', n)
+   end
+   else begin
+      if p.ty < tystr then error(8);
+      valued(tystr);
+      if p.ty = tyfix then begin
+         op1('con      ', p.x);
+         if right then rt('rfix     ') else rt('sfix     ')
+      end
+      else if right then rt('rset     ') else rt('lset     ')
+   end
 end;
 
 procedure printed;
@@ -2045,9 +2313,10 @@ var k, s: integer; x: item; stepped: boolean; t: typ;
 begin
    next;
    if tok <> tname then error(27);
+   if holder <> 0 then error(27);
    k := variable; next;
    if ssort[k] <> svar then error(29);
-   t := sty[k]; if t = tystr then error(8);
+   t := sty[k]; if t >= tystr then error(8);
    equals; valued(t);
    if tok <> kto then error(18);
    next; valued(t);
@@ -2271,19 +2540,63 @@ begin
    lp := l; nlit := n; tok := tlpar; known := yes
 end;
 
-{ the type after an AS }
+{ the type after an AS; tx: how long a STRING * n is, or which TYPE }
 function astype: typ;
+var x: item; t: typ;
 begin
-   next; astype := tyint;
-   if tok = tname then error(5);
-   if tok = kinteger then astype := tyint
-   else if tok = ksingle then astype := tysng
-   else if tok = kstring then astype := tystr
-   else if tok = klong then astype := tylng
-   else if tok = kdouble then astype := tydbl
-   else error(6);
+   next; t := tyint; tx := 0;
    if tsuf <> ' ' then error(6);
-   next; if tok = tstar then error(5)
+   if tok = tname then begin
+      t := tyrec; seek := pass = 2; tx := entry(srec, tyint); seek := false;
+      if tx = 0 then error(50)
+   end
+   else if tok = ksingle then t := tysng
+   else if tok = kstring then t := tystr
+   else if tok = klong then t := tylng
+   else if tok = kdouble then t := tydbl
+   else if tok <> kinteger then error(6);
+   next;
+   if tok = tstar then begin
+      if t <> tystr then error(6);
+      next; consting := true; primary(x); consting := false;
+      if not x.con or (x.ty <> tyint) then error(31);
+      if x.v < 1 then error(31);
+      t := tyfix; tx := x.v
+   end;
+   astype := t
+end;
+
+{ TYPE name: up to END TYPE its fields come, instead of statements }
+procedure typed;
+var k: integer;
+begin
+   if (cur > 0) or (nest > 0) then error(47);
+   next; if tok <> tname then error(27);
+   k := entry(srec, tyint); if (sval[k] <> 0) or (svis[k] <> 0) then error(28);
+   svis[k] := 1; intype := k; next
+end;
+
+{ name AS type }
+procedure afield;
+var k, j, n: integer; nm: names; t: typ;
+begin
+   if tok = kend then begin
+      next; if tok <> ktype then error(53);
+      next; if sval[intype] = 0 then error(50);
+      intype := 0
+   end
+   else begin
+      if (tok <> tname) and (tok <= tother) or (tsuf <> ' ') or (dot > 0) then
+         error(6);
+      nm := name; n := nlen; next; if tok <> kas then error(6);
+      j := intype; intype := 0; t := astype; if t = tystr then error(52);
+      intype := j; if t = tyrec then if tx = j then error(50);
+      name := nm; nlen := n; tsuf := ' '; frec := intype;
+      k := entry(sfield, t); if sb[k] <> 0 then error(28);
+      sb[k] := intype; sx[k] := tx; sval[k] := sval[intype];
+      if intmax - size(t, tx) < sval[intype] then error(40);
+      sval[intype] := sval[intype] + size(t, tx)
+   end
 end;
 
 { DIM, REDIM and STATIC (which has only a "()"). Bounds that are constants make an array whose place is known,
@@ -2332,17 +2645,18 @@ begin
          until tok <> tcomma;
          close
       end;
-      if tok = kas then begin t := astype; bare := true end;
+      tx := 0; if tok = kas then begin t := astype; bare := true end;
       name := kept; nlen := n; if bare then tsuf := ' ' else tsuf := '?';
       if (how = 'S') or (how = 'D') and not infn then emode := own;
       if isarray then k := entry(sarray, t) else k := entry(svar, t);
       emode := normal;
       if all then svis[k] := shared;
+      if sval[k] = 0 then sx[k] := tx else if sx[k] <> tx then error(28);
       if not isarray then begin
          if ssort[k] <> svar then error(28);
          if bare then sbare[k] := true;
          if sval[k] = 0 then
-            if inframe then sval[k] := newvar(t) else sval[k] := storage(sizeof(t))
+            if inframe then sval[k] := newplace(t, tx) else sval[k] := storage(size(t, tx))
          else if how = 'S' then error(28)
       end
       else if how = 'S' then begin
@@ -2373,7 +2687,7 @@ begin
             if how = 'R' then rtg('aeras    ', sval[k]);
             op1('con      ', m);
             if t = tystr then op1('con      ', minint + 4)
-            else op1('con      ', sizeof(t));
+            else op1('con      ', size(t, tx));
             rtg('adim     ', sval[k])
          end
       end
@@ -2411,36 +2725,56 @@ begin
 end;
 
 procedure swaps;
-var a, b: spot;
+var a, b: spot; g: integer;
 begin
    next; goal(a, true); comma; goal(b, true);
-   if a.ty <> b.ty then error(8);
-   if a.ty = tystr then rt('sswap    ')
-   else begin op1('con      ', sizeof(a.ty)); rt('nswap    ') end
+   if (a.ty >= tystr) and (b.ty >= tystr) and (a.ty < tyrec) and (b.ty < tyrec) and
+      ((a.ty <> b.ty) or (a.x <> b.x)) then begin       { strings of two kinds }
+      g := temp(tystr, 0);
+      op1('pick     ', 0); load1(b.ty, b.x); put(g, tystr);
+      op1('pick     ', 1); load1(a.ty, a.x); storeto(b.ty, b.x);
+      address(g); rt('smov     '); storeto(a.ty, a.x)
+   end
+   else begin
+      alike(a, b);
+      if a.ty = tystr then rt('sswap    ')
+      else begin op1('con      ', size(a.ty, a.x)); rt('nswap    ') end
+   end
 end;
 
 { -------------------------------------------------- DATA, READ, INPUT }
 
-{ from here on, without code: what comes. The caller puts lp and nlit back }
-{ the kinds of a list of variables, as a literal: $ for a string }
+{ the kinds of the variables that come, as a literal: $ for a string. Nothing else is
+  done yet }
 procedure kinds;
-var l, n, depth, k: integer; t: typ;
-   procedure back; begin lp := l; nlit := n end;
+var at, n, depth: integer; p: spot;
+   procedure one;
+   begin if p.ty >= tystr then str[slen] := '$' else str[slen] := '#' end;
 begin
-   { lp is behind the token that we have, so that is done again by hand }
-   l := lp; n := nlit; depth := 0; slen := 0;
-   k := 0;
+   at := tokat; n := nlit; depth := 0; slen := 0;
    repeat
       if (tok = tname) and (depth = 0) then begin
-         if nextpar then k := entry(sarray, typeof) else k := entry(svar, typeof);
-         t := sty[k];
-         slen := slen + 1; if t = tystr then str[slen] := '$' else str[slen] := '#'
+         looktype(p); slen := slen + 1; one
+      end
+      else if (tok = tdot) and (depth = 0) then begin
+         seek := true; fields(p, 1); seek := false; one
       end;
       if tok = tlpar then depth := depth + 1
       else if tok = trpar then depth := depth - 1;
       if not (tok in [teol, tcolon]) then next
    until tok in [teol, tcolon, kelse];
-   k := slen; back
+   lp := at; nlit := n; next
+end;
+
+{ a string read by m, to the address on the stack }
+procedure stringto(m: word9; var p: spot);
+var g: integer;
+begin
+   if p.ty = tystr then rt(m)
+   else begin
+      g := temp(tystr, 0); address(g); rt(m); address(g); rt('smov     ');
+      storeto(p.ty, p.x)
+   end
 end;
 
 { a value read by routine 1, 2 or 3 of READ or INPUT into each variable }
@@ -2453,11 +2787,13 @@ begin
       case p.ty of
          tylng, tydbl: begin
             if input then rt('inn      ') else rt('rdn      ');
-            rt('dnum     '); change(tydbl, p.ty); store(p.ty)
+            rt('dnum     '); change(tydbl, p.ty); storeto(p.ty, 0)
          end;
          tyint: if input then rt('ini      ') else rt('rdi      ');
          tysng: if input then rt('inf      ') else rt('rdf      ');
-         tystr: if input then rt('ins      ') else rt('rds      ')
+         tystr, tyfix:
+            if input then stringto('ins      ', p) else stringto('rds      ', p);
+         tyrec: error(8)
       end;
       more := tok = tcomma; if more then next
    end
@@ -2465,8 +2801,7 @@ end;
 
 { INPUT ; "prompt" ; a, b }
 procedure inputs(whole: boolean);
-var mark: boolean; p: spot; t: token; l, n: integer; nm: names; nl: integer;
-    sf: char;
+var mark: boolean; p: spot;
 begin
    next; mark := not whole;
    if tok = thash then error(5);
@@ -2480,12 +2815,11 @@ begin
    else op0('lits     ');
    if tok <> tname then error(27);
    if whole then begin
-      goal(p, true); if p.ty <> tystr then error(8);
-      rt('inln     ')
+      goal(p, true); if not (p.ty in [tystr, tyfix]) then error(8);
+      stringto('inln     ', p)
    end
    else begin
-      t := tok; nm := name; nl := nlen; sf := tsuf; kinds; literal;
-      tok := t; name := nm; nlen := nl; tsuf := sf;
+      kinds; literal;
       op1('con      ', ord(mark)); rt('input    '); values(true)
    end
 end;
@@ -2546,7 +2880,8 @@ end;
 procedure midset;
 var p: spot;
 begin
-   next; open; goal(p, true); if p.ty <> tystr then error(8);
+   next; open; goal(p, true); if not (p.ty in [tystr, tyfix]) then error(8);
+   if p.ty = tyfix then load1(p.ty, p.x);
    comma; integral;
    if tok = tcomma then begin next; integral end
    else op1('con      ', intmax);
@@ -2644,7 +2979,7 @@ begin
          sat[j] := npool; slong[j] := slong[k]; npool := npool + slong[k];
          ssort[j] := ssort[k]; sty[j] := sty[k]; sbare[j] := sbare[k];
          sval[j] := sval[k]; svis[j] := svis[k]; sline[j] := sline[k]; sn[j] := sn[k];
-         sb[j] := sb[k]; slink[j] := heads[h]; heads[h] := j;
+         sb[j] := sb[k]; sx[j] := sx[k]; slink[j] := heads[h]; heads[h] := j;
          if ssort[j] in [sarray, sfunc] then kept := true
       end;
    if not kept then nbound := mbound
@@ -2694,19 +3029,20 @@ begin
          repeat
             if n > 0 then next;
             if tok <> tname then error(27);
-            n := n + 1; t := typeof; c := 0; kept := name; nl := nlen; sf := tsuf; next;
+            n := n + 1; t := typeof; c := 0; tx := 0; kept := name; nl := nlen; sf := tsuf; next;
             if tok = tlpar then begin
                c := 16; next; if tok = tint then next; close
             end;
             bare := tok = kas; if bare then t := astype;
+            if t = tyfix then error(6);
             c := c + ord(t);
-            if pass = 1 then newbound(c, 0)
+            if pass = 1 then newbound(c, tx)
             else begin
                name := kept; nlen := nl; tsuf := '?'; emode := own;
                if c >= 16 then i := entry(sarray, t) else i := entry(svar, t);
                emode := normal;
                if (sval[i] <> 0) or (n > ord(sn[k])) then error(28);
-               sbare[i] := bare; sval[i] := parbase + 7 + 2 * (ord(sn[k]) - n);
+               sbare[i] := bare; sx[i] := tx; sval[i] := parbase + 7 + 2 * (ord(sn[k]) - n);
                if c >= 16 then sline[i] := 1
             end
          until tok <> tcomma;
@@ -2753,6 +3089,7 @@ begin
          next; if tok <> tname then error(27);
          u := typeof; nm := name; nl := nlen; next;
          bare := tok = kas; if bare then u := astype;
+         if u > tystr then error(8);
          name := nm; nlen := nl; tsuf := '?'; emode := own; i := entry(svar, u);
          emode := normal; if sval[i] <> 0 then error(28);
          sbare[i] := bare; sval[i] := storage(sizeof(u));
@@ -2797,14 +3134,16 @@ begin
       next; if tok <> tname then error(27);
       t := typeof; nm := name; nl := nlen; sf := tsuf; next;
       arr := tok = tlpar; if arr then begin next; close end;
-      if tok = kas then begin t := astype; sf := ' ' end;
+      tx := 0; if tok = kas then begin t := astype; sf := ' ' end;
       name := nm; nlen := nl; tsuf := sf; emode := mains;
       if arr then k := entry(sarray, t) else k := entry(svar, t);
       emode := normal;
       if svis[k] <> shared then svis[k] := cur;
       if sval[k] = 0 then
          if arr then error(42)
-         else if ssort[k] = svar then sval[k] := storage(sizeof(t))
+         else if ssort[k] = svar then begin
+            sx[k] := tx; sval[k] := storage(size(t, tx))
+         end
    until tok <> tcomma
 end;
 
@@ -2843,6 +3182,8 @@ begin
       free := false; if not ending then mark;
       stat := tokat; swide := 0; scall := 0; litout := false;
       for i := 1 to ntmp do tused[i] := false;
+      if intype > 0 then begin if not ending then afield end
+      else
       if (tok = kelse) and (nest > 0) then begin
          if bkind[nest] = bif then begin otherwise; free := true end
       end
@@ -2871,7 +3212,7 @@ begin
                       kstop, ksystem, kdim, kconst, kswap, kdefint, kdefsng,
                       kdeflng, kdefdbl, kdefstr, krandom, kbeep, kcls,
                       kdata, kdef, kerase, kinput, kline, klocate, kmids, koption, kcall, kdeclare,
-                      ksub, kfunction, kshared, kstatic, kread, kredim, krestore, ksleep] then
+                      ksub, kfunction, kshared, kstatic, ktype, klset, krset, kread, kredim, krestore, ksleep] then
          case tok of
             kelseif: begin otherwise; free := true end;
             kend: ends;
@@ -2886,6 +3227,9 @@ begin
             kredim: dims('R');
             kstatic: begin if cur = 0 then error(6); dims('S') end;
             kshared: shares;
+            ktype: typed;
+            klset: justify(false);
+            krset: justify(true);
             kcall: calls;
             ksub, kfunction: procedures;
             kdeclare: while not (tok in [teol, tcolon]) do next;
@@ -2976,61 +3320,63 @@ end;
 
 procedure tables;
 var c: char; k: token;
+   procedure kword(k: token; w: word9);
+   begin kw[k] := w end;
 begin
-   kw[kabs] := 'ABS      ';   kw[kand] := 'AND      ';
-   kw[kas] := 'AS       ';   kw[kasc] := 'ASC      ';
-   kw[katn] := 'ATN      ';   kw[kbeep] := 'BEEP     ';
-   kw[kcdbl] := 'CDBL     ';   kw[kclng] := 'CLNG     ';
-   kw[kcall] := 'CALL     ';   kw[kcase] := 'CASE     ';
-   kw[kchrs] := 'CHR$     ';   kw[kcint] := 'CINT     ';
-   kw[kcls] := 'CLS      ';   kw[kconst] := 'CONST    ';
-   kw[kcos] := 'COS      ';   kw[kcsng] := 'CSNG     ';
-   kw[kdata] := 'DATA     ';   kw[kdates] := 'DATE$    ';
-   kw[kdeclare] := 'DECLARE  ';   kw[kdef] := 'DEF      ';   kw[kdefint] := 'DEFINT   ';
-   kw[kdefsng] := 'DEFSNG   ';   kw[kdefdbl] := 'DEFDBL   ';
-   kw[kdeflng] := 'DEFLNG   ';   kw[kdefstr] := 'DEFSTR   ';
-   kw[kdim] := 'DIM      ';   kw[kdo] := 'DO       ';
-   kw[kdouble] := 'DOUBLE   ';   kw[kelse] := 'ELSE     ';
-   kw[kelseif] := 'ELSEIF   ';   kw[kend] := 'END      ';
-   kw[kendif] := 'ENDIF    ';   kw[keqv] := 'EQV      ';
-   kw[kerase] := 'ERASE    ';   kw[kexit] := 'EXIT     ';
-   kw[kexp] := 'EXP      ';   kw[kfix] := 'FIX      ';
-   kw[kfor] := 'FOR      ';   kw[kfunction] := 'FUNCTION ';   kw[kgo] := 'GO       ';
-   kw[kgosub] := 'GOSUB    ';   kw[kgoto] := 'GOTO     ';
-   kw[khexs] := 'HEX$     ';   kw[kif] := 'IF       ';
-   kw[kimp] := 'IMP      ';   kw[kinkeys] := 'INKEY$   ';
-   kw[kinput] := 'INPUT    ';   kw[kinputs] := 'INPUT$   ';
-   kw[kinstr] := 'INSTR    ';   kw[kint] := 'INT      ';
-   kw[kinteger] := 'INTEGER  ';   kw[kis] := 'IS       ';
-   kw[klbound] := 'LBOUND   ';   kw[klcases] := 'LCASE$   ';
-   kw[klefts] := 'LEFT$    ';   kw[klen] := 'LEN      ';
-   kw[klet] := 'LET      ';   kw[kline] := 'LINE     ';
-   kw[klocate] := 'LOCATE   ';   kw[klog] := 'LOG      ';
-   kw[klong] := 'LONG     ';   kw[kloop] := 'LOOP     ';
-   kw[kltrims] := 'LTRIM$   ';   kw[kmids] := 'MID$     ';
-   kw[kmod] := 'MOD      ';   kw[knext] := 'NEXT     ';
-   kw[knot] := 'NOT      ';   kw[kocts] := 'OCT$     ';
-   kw[kon] := 'ON       ';   kw[koption] := 'OPTION   ';
-   kw[kor] := 'OR       ';   kw[kprint] := 'PRINT    ';
-   kw[krandom] := 'RANDOMIZE';   kw[kread] := 'READ     ';
-   kw[kredim] := 'REDIM    ';   kw[krem] := 'REM      ';
-   kw[krestore] := 'RESTORE  ';   kw[kreturn] := 'RETURN   ';
-   kw[krights] := 'RIGHT$   ';   kw[krnd] := 'RND      ';
-   kw[krtrims] := 'RTRIM$   ';   kw[kselect] := 'SELECT   ';
-   kw[ksgn] := 'SGN      ';   kw[kshared] := 'SHARED   ';
-   kw[ksin] := 'SIN      ';   kw[ksingle] := 'SINGLE   ';
-   kw[ksleep] := 'SLEEP    ';   kw[kspaces] := 'SPACE$   ';
-   kw[kspc] := 'SPC      ';   kw[ksqr] := 'SQR      ';
-   kw[kstatic] := 'STATIC   ';   kw[kstep] := 'STEP     ';   kw[kstop] := 'STOP     ';
-   kw[kstrs] := 'STR$     ';   kw[kstring] := 'STRING   ';
-   kw[kstrings] := 'STRING$  ';   kw[ksub] := 'SUB      ';   kw[kswap] := 'SWAP     ';
-   kw[ksystem] := 'SYSTEM   ';   kw[ktab] := 'TAB      ';
-   kw[ktan] := 'TAN      ';   kw[kthen] := 'THEN     ';
-   kw[ktimes] := 'TIME$    ';   kw[ktimer] := 'TIMER    ';
-   kw[kto] := 'TO       ';   kw[kubound] := 'UBOUND   ';
-   kw[kucases] := 'UCASE$   ';   kw[kuntil] := 'UNTIL    ';
-   kw[kval] := 'VAL      ';   kw[kwend] := 'WEND     ';
-   kw[kwhile] := 'WHILE    ';   kw[kxor] := 'XOR      ';
+   kword(kabs, 'ABS      ');   kword(kand, 'AND      ');
+   kword(kas, 'AS       ');   kword(kasc, 'ASC      ');
+   kword(katn, 'ATN      ');   kword(kbeep, 'BEEP     ');
+   kword(kcdbl, 'CDBL     ');   kword(kclng, 'CLNG     ');
+   kword(kcall, 'CALL     ');   kword(kcase, 'CASE     ');
+   kword(kchrs, 'CHR$     ');   kword(kcint, 'CINT     ');
+   kword(kcls, 'CLS      ');   kword(kconst, 'CONST    ');
+   kword(kcos, 'COS      ');   kword(kcsng, 'CSNG     ');
+   kword(kdata, 'DATA     ');   kword(kdates, 'DATE$    ');
+   kword(kdeclare, 'DECLARE  ');   kword(kdef, 'DEF      ');   kword(kdefint, 'DEFINT   ');
+   kword(kdefsng, 'DEFSNG   ');   kword(kdefdbl, 'DEFDBL   ');
+   kword(kdeflng, 'DEFLNG   ');   kword(kdefstr, 'DEFSTR   ');
+   kword(kdim, 'DIM      ');   kword(kdo, 'DO       ');
+   kword(kdouble, 'DOUBLE   ');   kword(kelse, 'ELSE     ');
+   kword(kelseif, 'ELSEIF   ');   kword(kend, 'END      ');
+   kword(kendif, 'ENDIF    ');   kword(keqv, 'EQV      ');
+   kword(kerase, 'ERASE    ');   kword(kexit, 'EXIT     ');
+   kword(kexp, 'EXP      ');   kword(kfix, 'FIX      ');
+   kword(kfor, 'FOR      ');   kword(kfunction, 'FUNCTION ');   kword(kgo, 'GO       ');
+   kword(kgosub, 'GOSUB    ');   kword(kgoto, 'GOTO     ');
+   kword(khexs, 'HEX$     ');   kword(kif, 'IF       ');
+   kword(kimp, 'IMP      ');   kword(kinkeys, 'INKEY$   ');
+   kword(kinput, 'INPUT    ');   kword(kinputs, 'INPUT$   ');
+   kword(kinstr, 'INSTR    ');   kword(kint, 'INT      ');
+   kword(kinteger, 'INTEGER  ');   kword(kis, 'IS       ');
+   kword(klbound, 'LBOUND   ');   kword(klcases, 'LCASE$   ');
+   kword(klefts, 'LEFT$    ');   kword(klen, 'LEN      ');
+   kword(klet, 'LET      ');   kword(kline, 'LINE     ');
+   kword(klocate, 'LOCATE   ');   kword(klog, 'LOG      ');
+   kword(klong, 'LONG     ');   kword(kloop, 'LOOP     ');
+   kword(klset, 'LSET     ');   kword(kltrims, 'LTRIM$   ');   kword(kmids, 'MID$     ');
+   kword(kmod, 'MOD      ');   kword(knext, 'NEXT     ');
+   kword(knot, 'NOT      ');   kword(kocts, 'OCT$     ');
+   kword(kon, 'ON       ');   kword(koption, 'OPTION   ');
+   kword(kor, 'OR       ');   kword(kprint, 'PRINT    ');
+   kword(krandom, 'RANDOMIZE');   kword(kread, 'READ     ');
+   kword(kredim, 'REDIM    ');   kword(krem, 'REM      ');
+   kword(krestore, 'RESTORE  ');   kword(kreturn, 'RETURN   ');
+   kword(krights, 'RIGHT$   ');   kword(krnd, 'RND      ');
+   kword(krset, 'RSET     ');   kword(krtrims, 'RTRIM$   ');   kword(kselect, 'SELECT   ');
+   kword(ksgn, 'SGN      ');   kword(kshared, 'SHARED   ');
+   kword(ksin, 'SIN      ');   kword(ksingle, 'SINGLE   ');
+   kword(ksleep, 'SLEEP    ');   kword(kspaces, 'SPACE$   ');
+   kword(kspc, 'SPC      ');   kword(ksqr, 'SQR      ');
+   kword(kstatic, 'STATIC   ');   kword(kstep, 'STEP     ');   kword(kstop, 'STOP     ');
+   kword(kstrs, 'STR$     ');   kword(kstring, 'STRING   ');
+   kword(kstrings, 'STRING$  ');   kword(ksub, 'SUB      ');   kword(kswap, 'SWAP     ');
+   kword(ksystem, 'SYSTEM   ');   kword(ktab, 'TAB      ');
+   kword(ktan, 'TAN      ');   kword(kthen, 'THEN     ');
+   kword(ktimes, 'TIME$    ');   kword(ktimer, 'TIMER    ');
+   kword(kto, 'TO       ');   kword(ktype, 'TYPE     ');   kword(kubound, 'UBOUND   ');
+   kword(kucases, 'UCASE$   ');   kword(kuntil, 'UNTIL    ');
+   kword(kval, 'VAL      ');   kword(kwend, 'WEND     ');
+   kword(kwhile, 'WHILE    ');   kword(kxor, 'XOR      ');
    for c := 'A' to 'Z' do begin first[c] := tother; deft[c] := tysng end;
    for k := kxor downto kabs do first[kw[k][1]] := k
 end;
@@ -3042,7 +3388,7 @@ begin
    lineno := 0; ended := false; seek := false; swide := 0; stat := 1; minint := -intmax - 1;
    for i := 0 to hashmax do heads[i] := 0;
    pass := 1; nproc := 0; cur := 0; curk := 0; pnest := 0; infn := false; auto := false; cres := 0;
-   emode := normal; nact := 0; ntmp := 0; park := 0; litout := false; scall := 0;
+   emode := normal; intype := 0; frec := 0; nact := 0; ntmp := 0; park := 0; litout := false; scall := 0;
    resg[tyint] := 0; resg[tylng] := 0; resg[tysng] := 0; resg[tydbl] := 0;
    resg[tystr] := 0;
    reset(src); rewrite(obj);
@@ -3053,6 +3399,12 @@ begin
    for i := nest downto 1 do            { an error in a line's IF }
       if bkind[i] = bline then nest := i - 1;
    emode := normal; seek := false; nact := 0;
+   if intype > 0 then begin             { and one before its END TYPE }
+      i := intype; intype := 0;
+      while tok <> teol do
+         if tok = kend then begin next; if tok = ktype then i := 0 end else next;
+      intype := i
+   end;
    readline;
    if not ended then begin
       if pass = 1 then prescan else compileline;
@@ -3064,6 +3416,7 @@ begin
       goto 90
    end;
    if cur > 0 then begin tell(49, pfrom); finish end;
+   if intype > 0 then tell(53, lineno);
    lineno := lineno + 1;
    while nest > 0 do unended;
    for i := 1 to nsym do

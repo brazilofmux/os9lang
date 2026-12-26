@@ -4,5 +4,4 @@ bc: line 4: overflow
 bc: line 5: not supported yet
 bc: line 6: type mismatch
 bc: line 7: type mismatch
-bc: line 8: not supported yet
-bc: 7 error(s)
+bc: 6 error(s)

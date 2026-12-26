@@ -61,7 +61,7 @@ done
 for n in $run; do
     { cat "$W/r/$n.x"; cat "$W/r/$n.e"; } > "$W/r/$n.got" 2>/dev/null
     if [ -f "$W/x/$n.val" ]; then vals="$vals $W/x/$n.val $W/r/$n.got"; continue; fi
-    if cmp -s "$W/r/$n.got" "$W/x/$n.exp"; then good=$((good+1)); else fail "$n"; [ -n "$V" ] && diff "$W/x/$n.exp" "$W/r/$n.got" | head -"$V"; fi
+    if cmp -s "$W/r/$n.got" "$W/x/$n.exp"; then good=$((good+1)); else fail "$n"; [ -n "$V" ] && diff -a "$W/x/$n.exp" "$W/r/$n.got" | head -"$V"; fi
 done
 fi
 [ -n "$vals" ] && { python3 tests/sng.py check $vals || fail "values"; }

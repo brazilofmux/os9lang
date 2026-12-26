@@ -1,0 +1,27 @@
+bc: line 1: STRING * n expected
+bc: line 2: duplicate definition
+bc: line 3: type not defined
+bc: line 4: type not defined
+bc: line 8: element not defined
+bc: line 9: element not defined
+bc: line 10: type mismatch
+bc: line 11: variable expected
+bc: line 12: type mismatch
+bc: line 13: type mismatch
+bc: line 14: type mismatch
+bc: line 15: type mismatch
+bc: line 16: type mismatch
+bc: line 17: element not defined
+bc: line 18: type mismatch
+bc: line 19: constant expected
+bc: line 20: type not defined
+bc: line 21: element not defined
+bc: line 22: parameter type mismatch
+bc: line 23: parameter type mismatch
+bc: line 24: variable expected
+bc: line 25: type mismatch
+bc: line 26: type mismatch
+bc: line 27: constant expected
+bc: line 29: SUB, FUNCTION or DEF within another, or within a statement
+bc: line 31: TYPE without END TYPE
+bc: 26 error(s)

@@ -291,6 +291,8 @@ ps1     lda     ,x+
         bra     ps3
 ps2     cmpa    #13
         beq     ps2a
+        tsta                    CHR$(0) shows as a blank
+        beq     ps2z
         cmpa    #10
         beq     ps2a
         cmpa    #9
@@ -300,6 +302,9 @@ ps2b    lda     #32             to the next stop of 8
         lda     <POS+1
         anda    #7
         bne     ps2b
+        bra     ps3
+ps2z    lda     #32
+        lbsr    putcol
         bra     ps3
 ps2c    equ     *
         lbsr    putc
