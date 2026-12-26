@@ -80,7 +80,7 @@ to a place that the caller gives.
   where it matters. Random programs for both, as for BASIC.
 - **It compiles itself** on the CoCo, and the result is the same, byte for byte, as that from the Mac.
 - Each test also with `-c`.
-- `tools/randomc.py` writes a random program and works out what it must print. Of 1,150 with one page of code and 10 with 2 to 4, all were right (2026-12-26).
+- `tools/randomc.py` writes a random program and works out what it must print. Of 864 with one page of code and 10 with 2 to 4, all were right (2026-12-26).
 
 ## Steps
 
