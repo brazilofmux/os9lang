@@ -13,7 +13,7 @@ for m in tok.finditer(s):
         pend.append(w); prevproc=None; res.append(t); continue
     if t=='(':par+=1
     if t==')':par-=1
-    if w=='forward' and pend and not inbody: pend.pop()
+    if w in('forward','external') and pend and not inbody: pend.pop()
     if w=='record' and not inbody: rec=1; res.append(t); inbody.append(['#rec',1]); continue
     if w in('begin','case') :
         if not inbody or inbody[-1][0]=='#rec' and w=='begin':

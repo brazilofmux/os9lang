@@ -6,17 +6,6 @@
   along it: 0 to find where all is, 1 to make the pages, 2 to write the table of lines.
   How much a page needs for jumps is guessed, too high, so that 0 and 1 cut alike. }
 
-procedure wbyte(v: integer);
-begin write(out, chr(v)) end;
-
-procedure wword(v: integer);
-var hi, lo: integer;
-begin bytesof(v, hi, lo); write(out, chr(hi), chr(lo)) end;
-
-{ line key k's number, in 16 bits }
-function erlof(k: integer): integer;
-begin if k < 0 then erlof := k + aword + 1 else erlof := k - aword - 1 end;
-
 { line i goes to what is not there; each is told once, as in bc }
 procedure undefined(i, how, v: integer);
 var k: integer; known: boolean;
@@ -315,10 +304,8 @@ begin
    end;
    if mode = 2 then begin
       if size > 0 then begin
-         wbyte(pg); wword(at); wword(erlof(lkey[li]));
-         if (s = 2) and (tail >= 0) then begin
-            wbyte(pg); wword(at + tail); wword(erlof(tline))
-         end
+         tabline(pg, at, lkey[li]);
+         if (s = 2) and (tail >= 0) then tabline(pg, at + tail, tline)
       end
    end
    else begin
@@ -442,11 +429,6 @@ begin
       end;
    if ndata > 0 then ending1(255, 0);
    dplace := o + 4
-end;
-
-procedure freejoined;
-begin
-   while npage0 > 0 do begin npage0 := npage0 - 1; blkfree(jblk[npage0], 1) end
 end;
 
 { RUN: joined is true if all is there. Else some label is not, or, nomemory,

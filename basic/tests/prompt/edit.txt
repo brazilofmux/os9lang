@@ -1,0 +1,110 @@
+10 print "hello"
+20 for i=1 to 3
+30 print i;
+40 next
+run
+run
+25 print "x";
+run
+25
+list
+50 prnt x
+run
+50 end
+LIST 20-30
+list 30-
+list -20
+list 40
+list 45
+list x
+70000 a
+frob
+list
+1 input a$
+45 print a$;
+RUN
+typed text
+35 print 1/0
+run
+delete 1
+delete 35
+delete 45-50
+delete 200-300
+delete
+run
+new
+n
+list 10
+save t1
+new
+list
+run
+load t1
+list
+save t1
+save "t2"
+60 rem
+new
+y
+load nothere
+list
+load pa
+LIST
+run
+save t1
+n
+save t1
+y
+load pb.bas
+list
+run
+15 ' changed
+run
+load "pc"
+y
+list
+new
+5 dim a(3)
+10 a(2)=7:print a(1);a(2)
+run
+5 dim a(1)
+run
+5 a(3)=1
+10 print b$;x;a(3)
+run
+new
+y
+10 sub q
+20 print "in q"
+30 end sub
+40 q
+5
+run
+20 print "changed"
+run
+20 print 1+
+run
+20 goto 77
+run
+run t2
+y
+new
+10 stop
+run
+10 end
+save sub/x
+run "t1"
+y
+load
+save ""
+new
+y
+0 print "zero"
+65529 print "last"
+30 goto 65529
+40 print "no"
+run
+save t3
+load t3
+list
+system

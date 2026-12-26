@@ -35,6 +35,9 @@ TMPNO   rmb     1               the last temporary file's number
 TNAME   rmb     8               its name
 STB     rmb     2               the block in the window STORE, for blkget
 STORE   equ     $FE             (no page has that number)
+CATCH   rmb     1               signals do not end the program (see breaks)
+SIGNO   rmb     1               the last one
+SCALL   rmb     4               a system call: swi2, which, rts
 OPENL   rmb     2               the open files, each with a link to the next
 * two reals at work: 53 bits, 16 more, the exponent and the sign
 XM      rmb     13
@@ -58,3 +61,6 @@ DPT     rmb     2
 STICKY  rmb     1               some that are not 0 were dropped
 IX      rmb     2
 FD      rmb     2               fraction digits
+        ifgt    .-$100
+        error   the direct page is full
+        endc

@@ -42,7 +42,7 @@ DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # 
 
 ops, rts, rrs, cur = [], [], [], None
 PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3}      # where they are in brunlib
-LIBVER, LIB1 = 1, 3            # its first word, and the number of its first routine
+LIBVER, LIB1 = 2, 3            # its first word, and the number of its first routine
 mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
@@ -440,11 +440,14 @@ def brunlib(out):
     there: a new one must be the last"""
     links = 3 * sum("jmp" in l for l in open(ENGINE + "links.asm"))
     part = {k: open(HERE + "/../../basic/build/" + k, "rb").read() for k in mods}
-    n = LIB1 + len(NATIVE); at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
+    n = LIB1 + len(NATIVE) + 1; at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
     table = [LIBVER, at["funcs"], at["strs"]]
     for k in mods:
         for i in range(len(mods[k])): table.append(at[k] + int.from_bytes(part[k][links + 2 * i:][:2], "big"))
+    # not for programs: where an error's line is found
+    table.append(at["strs"] + int.from_bytes(part["strs"][links + 2 * len(mods["strs"]):][:2], "big"))
     pages = [b"".join(t.to_bytes(2, "big") for t in table) + part["funcs"] + part["strs"], part["dbls"], part["files"], part["extra"]]
+    pages[3] = pages[3].ljust(PAGE - 1536, b"\0") + ERRORS         # for basic, a line each
     for k, p in enumerate(pages):
         if len(p) > PAGE: sys.exit(f"pasm: part {k} of brunlib is too large: {len(p)} bytes")
     open(out, "wb").write(b"".join(p.ljust(PAGE, b"\0") for p in pages))
@@ -717,12 +720,12 @@ def main(src, out, listing, calls):
 def tables(out):
     with open(out, "w") as f:
         f.write("* made by pasm.py from pcode.txt\nOPS     equ     %d\n" % len(ops))
-        if BASIC: f.write("MAXERR  equ     %d\n" % (ERRORS.count(b"\r") - 1))
+        if BASIC: f.write("RLINE   equ     %d\n" % (2 * (LIB1 + len(NATIVE))))
         if "setd" in OP: f.write("X.setd  equ     %d\n" % OP["setd"][0])
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))
     for k in mods if BASIC else ():            # and those of the native parts
-        with open(f"{os.path.dirname(out)}/{k}.inc", "w") as f: f.write("".join(f"        fdb     r_{n}\n" for n in mods[k]))
+        with open(f"{os.path.dirname(out)}/{k}.inc", "w") as f: f.write("MAXERR  equ     %d\n" % (ERRORS.count(b"\r") - 1) + "".join(f"        fdb     r_{n}\n" for n in mods[k]))
 
 # the assembler in Pascal: which operands are static storage (g: an id, h: an id
 # and an offset), and what a mnemonic of p7's is called while it is worked on

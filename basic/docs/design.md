@@ -262,7 +262,7 @@ with (`pasm.py --codes` makes them), so a `bcasm` of another version refuses the
 
 A BASIC should answer. `basic` is where you type numbered lines, and `RUN`. A line is
 compiled when it is entered, so a mistake shows at once, and `RUN` only joins the lines.
-Of the steps below the first two are built; what is measured is marked so, in the emulator.
+Of the steps below the first three are built; what is measured is marked so, in the emulator.
 
 **What a line costs** (measured, the compiler and the assembler run on whole programs):
 
@@ -301,9 +301,11 @@ way): `brun *NNNN` has the number of a block, four digits of 4 bits + $40. In th
 | 32 | the blocks of the program's pages, 2 bytes each, at most 60; then those of `brunlib`'s four |
 | 256 | the static data |
 
-`brun` has no lines and no messages then: `basic` tells what went wrong. On the other side `prun` has
+The error is 255 for a signal, as Break. `brun` has no lines and no messages then: `basic` tells what went wrong; the messages are at 6,144 in
+`brunlib`'s last part. On the other side `prun` has
 `blknew`, `blkfree`, `blkget`, `blkput` and `runit`, which a Pascal program declares as
-`external`. The block that was used last stays in a window.
+`external`. The block that was used last stays in a window. For the prompt there are `osio`, `fopen`, `breaks`,
+`cmdline` and `stkleft` too: files whose errors do not end the program, and signals.
 
 **Memory**, in blocks of 8K. NitrOS-9 leaves about 50 of a 512K machine's (measured, with one
 screen); the rest is an estimate:
@@ -340,6 +342,20 @@ things (shares of the lines in 99 games and 208 NBS programs):
 
 What must hold, and is tested with random editing (`tests/edits.py`): after any changes, `RUN` does what `bc`
 makes of the same text, errors too. If in doubt, everything is compiled again.
+
+**At the prompt** (built): a line with a number is entered, or changed, or goes if it has no text. `RUN`, `LIST`,
+`DELETE`, `LOAD`, `SAVE`, `NEW`, `SYSTEM`; before a program that is not saved is lost it asks. `LOAD` numbers
+a file's lines by 10 if none has a number; if some have, the others get the one after the line before them. It compiles
+as it goes, but says nothing of mistakes: a line may use a SUB that comes later. A line that begins a SUB
+or a FUNCTION is not compiled when it is typed, nor are those after it, until `RUN` has compiled all.
+Break ends a program, with its line, or `LOAD`, `RUN`'s compiling, `LIST`; `basic` stays. If the terminal last had to do
+with `basic`, the signal comes there, and `prun` sends it on. If memory runs out the program stays as it was.
+An expression with more than 12 parentheses, or 10 functions, in each other is too complex here: the stack must not run out, as that
+would end `basic`.
+
+Measured, for the game of 119 lines: `LOAD` 37 seconds, the first `RUN` 4, the next one, with nothing changed, less than half a
+second; all lines compiled again, after a new `DIM`, about 35. The largest program, 450 long lines, takes 47 of the 52 blocks
+that a 512K machine has free, and runs there.
 
 *How it is built* (`src/basic.pas`, `src/basic/`). The compiler is `bc`'s own source: parts of it between
 `{<name}` and `{name>}` are replaced by `basic`'s (`tools/parts.py`). A line's P-code stays in memory, is
@@ -399,11 +415,10 @@ Each ends with something that runs on the CoCo.
 5. **Done.** `bc` on the CoCo, and a disk.
 6. `basic`: type and run. In this order:
    1. **Done.** `brun` runs a program from blocks that it is given; `prun` has the routines
-      that copy to and from blocks, for `basic`. (`brun` has 7 bytes left of its 7,680.)
+      that copy to and from blocks, for `basic`. (`brun` has 146 bytes left of its 7,680, since what finds an error's line in a file is in `brunlib`.)
    2. **Done.** The compiler takes one line at a time from the store; the assembler for a line; joining.
-      Checked against `bc` with random editing, on the Mac and on the CoCo. (Only a test program
-      uses it so far, `build/lines`.)
-   3. The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
+      Checked against `bc` with random editing, on the Mac and on the CoCo. (`build/lines` is a test program for it.)
+   3. **Done.** The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
    4. Statements without a number, `STOP` and `CONT`.
 7. Large arrays outside the 64K. Graphics and sound.

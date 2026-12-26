@@ -9,6 +9,7 @@ OUTS    equ     WORK+100        as in fops.asm
         include links.asm
 * the routines, as in pcode.txt after %rr strs
         include strs.inc
+        fdb     errline         brun knows its place in the table, RLINE
 
 bad     ldb     #5
         lbra    rterr
@@ -1772,3 +1773,8 @@ el1     clrw
         pshs    d
         pshs    x
         lbra    rtend
+* a run-time error, where brun has not been told to leave that to another
+errline equ     *
+        include errline.asm
+        include inexec.asm
+        include digits.asm

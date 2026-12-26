@@ -258,7 +258,11 @@ fl0     ldb     f.flag,x
         SYS     I$WritLn
         bra     fl3
 fl1     SYS     I$Write
-fl3     lbcs    oserr
+fl3     bcc     fl2
+        tst     <CATCH          Break is not an error if it is asked for
+        lbeq    oserr
+        cmpb    #3
+        lbhi    oserr
 fl2     puls    d,x,y
 fl9     rts
 * character A to file X; all registers stay
@@ -1337,14 +1341,102 @@ ru2     lda     ,y+
         clrb
         SYS     F$Fork
         bcs     ru8
-        SYS     F$Wait
-        bcs     ru8
+        pshs    a
+ru4     ldb     <SIGNO          Break goes to the child if it came here
+        beq     ru5
+        clr     <SIGNO
+        lda     ,s
+        SYS     F$Send
+ru5     SYS     F$Wait
+        bcs     ru7
+        cmpa    ,s
+        bne     ru4             only a signal
         clra
+        leas    1,s
         bra     ru9
+ru7     leas    1,s
 ru8     lda     #$FF
 ru9     puls    u
         leas    2,s
         lbra    rtres
+
+* osio(what, path, var buffer, index there, n): the system call what, I$Read and the like: how
+* many bytes; an error is below 0, and does not end the program
+r_osio  lbsr    flushout
+        ldd     #$103F
+        std     <SCALL
+        lda     9,s
+        ldb     #$39            rts
+        std     <SCALL+2
+        ldd     4,s
+        addd    2,s
+        tfr     d,x
+        ldy     ,s
+        lda     7,s
+        jsr     SCALL
+        bcs     oi1
+        tfr     y,d
+        bra     oi2
+oi1     clra
+        negd
+oi2     leas    10,s
+        lbra    rtres
+* fopen(how, var name, index there): a path to read from it, 0, or to write it anew, 1; an
+* error is below 0
+r_fopen puls    d
+        addd    ,s++
+        tfr     d,x
+        puls    d
+        pshs    u
+        tstb
+        bne     fo1
+        lbsr    inexec
+        SYS     I$Open
+        bra     fo3
+fo1     pshs    x
+        lda     #2
+        ldb     #$0B
+        SYS     I$Create
+        puls    x
+        bcc     fo4
+        cmpb    #218
+        bne     fo5
+        lda     #2
+        SYS     I$Open
+        bcs     fo5
+        pshs    a
+        lbsr    empty
+        puls    a
+        bra     fo4
+fo3     bcs     fo5
+fo4     tfr     a,b
+        clra
+        bra     fo6
+fo5     clra
+        negd
+fo6     puls    u
+        lbra    rtres
+* breaks: from now on a signal does not end the program. Which one came, or 0
+r_breaks ldb    <SIGNO
+        clr     <SIGNO
+        lda     #1
+        sta     <CATCH
+        clra
+        lbra    rtres
+* stkleft: how many bytes the stack has left
+r_stkleft tfr   s,d
+        subd    <HLIM
+        lbra    rtres
+* cmdline(var into, index there): what the program was started with, 80 characters
+r_cmdline pshs  u
+        ldd     2,s
+        addd    4,s
+        tfr     d,x
+        ldu     #PARMS
+        ldw     #80
+        tfm     u+,x+
+        puls    u
+        lbra    drop4
 
         include tables.inc
         emod

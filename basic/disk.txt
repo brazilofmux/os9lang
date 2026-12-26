@@ -9,6 +9,26 @@ It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
   bc hello         compile hello.bas
   brun hello       run it
 
+Or type programs in and run them:
+
+  basic            (or "basic hello")
+
+  10 PRINT "hello"
+  20 GOTO 10
+  RUN              Break stops it
+  LIST             or LIST 10-50
+  DELETE 10-50     a line goes, too, if you type only its number
+  SAVE myprog      into myprog.bas
+  LOAD myprog      or RUN "myprog"
+  NEW
+  SYSTEM           back to NitrOS-9
+
+A mistake in a line shows when you type it; the line stays, and you can type it
+again. LOAD takes a while, as it compiles: 40 seconds for 120 lines. RUN
+then takes a few seconds. Lines without numbers get them. At most
+450 lines; use bc for more. On a 512K machine a large program needs nearly
+all the memory. Statements without a number, and CONT, come later.
+
 More to compile and run in the same way:
 
   guess            guess a number
@@ -33,5 +53,5 @@ bc says in which lines.
 A program has about 37K for its variables, strings and arrays; its code is
 not in them. One array can have 32K. A program can have 700 names and line numbers.
 
-In CMDS: bc runs bc1, the compiler, and bcasm, the assembler, with prun.
+In CMDS: basic runs basic1 with prun, and brun for your program. bc runs bc1, the compiler, and bcasm, the assembler, with prun.
 A finished program needs only brun and brunlib, which must be together.

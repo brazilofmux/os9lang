@@ -114,6 +114,7 @@ E.ZERO  equ     11              numbers
 E.IDX   equ     9
 E.VAL   equ     5
 E.NIL   equ     51
+BREAK   equ     255             (for basic: a signal)
 E.STACK equ     28
 E.MEM   equ     7
 TRUE    equ     -1
@@ -126,4 +127,5 @@ C.BLKS  equ     32              the blocks of the pages, 2 bytes each: LIBPG of 
 C.DATA  equ     256             and brunlib's 4; the static data
 LIBPG   equ     60
 BLKS    equ     PARMS           (where we keep them: 128 bytes)
-LIBVER  equ     1               brunlib's first word; pasm.py puts it there
+LIBTMP  equ     $2000           (a program has at least 24K, and the stack is above)
+LIBVER  equ     2               brunlib's first word; pasm.py puts it there

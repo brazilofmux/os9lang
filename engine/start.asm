@@ -7,6 +7,8 @@ start   sty     <STOP
         lbsr    startup
         else
         clr     <TMPNO
+        clr     <CATCH
+        clr     <SIGNO
         ldb     #26
         stb     <RERR
         endc

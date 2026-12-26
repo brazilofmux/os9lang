@@ -2084,6 +2084,8 @@ end;
 procedure level(least: integer; var x: item);
 var y: item; t: token; b: integer;
 begin
+{<level}
+{level>}
    if (tok = knot) and (least <= 6) then begin
       next; level(6, x);
       if (x.pend <> teol) and (x.pend <> kval) then x.pend := opposite(x.pend)

@@ -177,6 +177,11 @@ blkfree
 blkget
 blkput
 runit
+osio
+fopen
+breaks
+cmdline
+stkleft
 # the same, in reals.asm, for rtr
 %rr
 radd

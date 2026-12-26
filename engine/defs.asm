@@ -27,6 +27,7 @@ F$Wait  equ     $04
 F$Exit  equ     $06
 F$Mem   equ     $07
 F$Icpt  equ     $09
+F$Send  equ     $08
 F$ID    equ     $0C
 F$AllRAM equ    $39
 F$MapBlk equ    $4F

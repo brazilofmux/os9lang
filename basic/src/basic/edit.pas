@@ -27,7 +27,7 @@ end;
 { line li, just compiled if good, goes to the store: line has its text }
 procedure keep(good: boolean);
 var
-   i, f, n, b, at, k, nc, nf, nd, ns, ni, no, nx: integer;
+   i, f, n, b, at, k, nc, nf, nd, ns, ni, no, nx, was, dead: integer;
    hs: header;
 
 procedure bit(yes: boolean; v: integer);
@@ -84,11 +84,17 @@ begin
    ni := nin;
    no := nout;
    nx := ndat;
+   was := lblk[li];
+   if was > 0 then dead := sdead[was];
    gone(li);
    b := 0;
    if n <= blksize then b := blockfor(n);
-   if b = 0 then nomemory := true
-   else begin
+   if b = 0 then begin                    { it stays as it was }
+      nomemory := true;
+      dirty := true;
+      lblk[li] := was;
+      if was > 0 then sdead[was] := dead
+   end else begin
       k := sblk[b];
       at := sused[b];
       lblk[li] := b;
@@ -180,6 +186,31 @@ begin
    lineat := lo
 end;
 
+{ does it begin a SUB or a FUNCTION? Those must be known before all else, so RUN compiles }
+function procline: boolean;
+var i: integer;
+begin
+   i := 1;
+   while (i < llen) and (line[i] = ' ') do i := i + 1;
+   procline := false;
+   if i + 4 <= llen then
+      if caps[i] = 'S' then procline := (caps[i + 1] = 'U') and (caps[i + 2] = 'B') and (caps[i + 3] = ' ')
+      else if caps[i] = 'F' then if i + 8 <= llen then
+         procline := (caps[i + 1] = 'U') and (caps[i + 2] = 'N') and (caps[i + 3] = 'C') and
+                     (caps[i + 4] = 'T') and (caps[i + 7] = 'N')
+end;
+
+{ line i goes from the list }
+procedure dropped(i: integer);
+var j: integer;
+begin
+   for j := i to nl - 1 do begin
+      lkey[j] := lkey[j + 1]; lblk[j] := lblk[j + 1]; loff[j] := loff[j + 1];
+      lflag[j] := lflag[j + 1]
+   end;
+   nl := nl - 1
+end;
+
 { the text in line is line k's, or that goes if there is none.  busy: it can be
   compiled now }
 procedure enterline(k: integer);
@@ -200,11 +231,7 @@ begin
    if llen = 0 then begin
       if found then begin
          gone(i);
-         for j := i to nl - 1 do begin
-            lkey[j] := lkey[j + 1]; lblk[j] := lblk[j + 1]; loff[j] := loff[j + 1];
-            lflag[j] := lflag[j + 1]
-         end;
-         nl := nl - 1
+         dropped(i)
       end
    end
    else if not found and (nl = linesmax) then nomemory := true
@@ -222,7 +249,7 @@ begin
          if not traps then if nl = 1 then traps := true else dirty := true
       end;
       if i > 1 then if has(i - 1, 8) then dirty := true;
-      if k <= defline then dirty := true;
+      if (k <= defline) or procline then dirty := true;
       li := i; lineno := k; nest := 0; ok := not dirty;
       if ok then
          for j := 1 to i - 1 do

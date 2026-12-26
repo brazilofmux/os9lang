@@ -1,0 +1,152 @@
+BASIC for NitrOS-9
+OK
+hello
+ 1  2  3 OK
+hello
+ 1  2  3 OK
+hello
+x 1 x 2 x 3 OK
+10 print "hello"
+20 for i=1 to 3
+30 print i;
+40 next
+OK
+line 50: "=" expected
+line 50: "=" expected
+1 error(s)
+OK
+20 for i=1 to 3
+30 print i;
+OK
+30 print i;
+40 next
+50 end
+OK
+10 print "hello"
+20 for i=1 to 3
+OK
+40 next
+OK
+OK
+which lines?
+OK
+numbers of lines go up to 65529
+A line with a number, or RUN LIST DELETE LOAD SAVE NEW SYSTEM
+OK
+10 print "hello"
+20 for i=1 to 3
+30 print i;
+40 next
+50 end
+OK
+? typed text
+hello
+ 1  2  3 typed textOK
+? delete 1
+hello
+ 1 Error in line 35: Division by zero
+OK
+OK
+OK
+there are none
+OK
+which lines?
+OK
+? new
+hello
+ 1  2  3 OK
+A line with a number, or RUN LIST DELETE LOAD SAVE NEW SYSTEM
+OK
+10 print "hello"
+OK
+OK
+OK
+OK
+OK
+OK
+1 input a$
+10 print "hello"
+20 for i=1 to 3
+30 print i;
+40 next
+OK
+OK
+OK
+The program is not saved. Go on (y/n)? OK
+file not found
+OK
+OK
+OK
+100 PRINT "one"
+110 GOSUB 200
+120 END
+200 PRINT "sub"
+210 RETURN
+OK
+one
+sub
+OK
+That file exists. Replace it (y/n)? OK
+That file exists. Replace it (y/n)? OK
+OK
+10 SUB hi (a)
+20 PRINT "hi"; a
+30 END SUB
+40 hi 3
+50 hi 4
+OK
+hi 3 
+hi 4 
+OK
+hi 3 
+hi 4 
+OK
+The program is not saved. Go on (y/n)? numbers of lines not in order, or too large, after line 10
+nothing is loaded
+OK
+OK
+OK
+ 0  7 
+OK
+Error in line 10: Subscript out of range
+OK
+ 0  1 
+OK
+The program is not saved. Go on (y/n)? OK
+in q
+OK
+changed
+OK
+line 20: expression expected
+1 error(s)
+OK
+line 20: label not defined
+1 error(s)
+OK
+The program is not saved. Go on (y/n)? ? new
+hello
+ 1  2  3 OK
+? 10 end
+OK
+file not found
+OK
+The program is not saved. Go on (y/n)? one
+sub
+OK
+LOAD needs a name
+OK
+SAVE needs a name
+OK
+OK
+A line with a number, or RUN LIST DELETE LOAD SAVE NEW SYSTEM
+OK
+zero
+last
+OK
+OK
+OK
+0 print "zero"
+30 goto 65529
+40 print "no"
+65529 print "last"
+OK

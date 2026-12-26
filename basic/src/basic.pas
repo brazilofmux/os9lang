@@ -41,6 +41,8 @@ program basic(input, output, out);
    pagesize = 7680;
    data0 = 1408;        { where static storage begins }
    headsize = 26;
+   maxkey = 32761;      { of line 65529 }
+   textplace = 6144;    { in brunlib's last part: the messages of errors }
    aword = 32767;
    amark = 256;         { added to an operation: a long branch }
    { places to fill in: how }
@@ -70,6 +72,7 @@ program basic(input, output, out);
    octet = 0..255;
    header = packed array [0..headlen] of char;
    text44 = packed array [1..44] of char;
+   text8 = packed array [1..8] of char;
    operlist = array [1..4] of integer;
    operands = packed array [1..4] of char;
    doublerec = packed record case boolean of
@@ -79,7 +82,6 @@ program basic(input, output, out);
 {types>}
 
 {<files}
-   out: file of char;
 {files>}
 
 {<store}
@@ -156,7 +158,7 @@ program basic(input, output, out);
    labhead: array [0..hashmax] of integer;
    nline: integer;
    lnpos, lnval: array [1..alinemax] of integer;
-   digs: text;
+   digs: text;                            { a number, to be read }
    bigend: boolean;
 
    { RUN: }
@@ -183,10 +185,11 @@ program basic(input, output, out);
    npage0, lastcode: integer; { blocks that are ours; the last page with DATA }
    ln: integer;                           { entries in the table of lines }
    lasterl: integer;
-   txt: text44;
    digs1: doublerec;
-   framed, whole, writes, running, going: boolean;
-   always: boolean;                       { a test: all lines compiled at each RUN }
+   whole: boolean;                        { all lines were compiled }
+   running, going: boolean;
+   dots: boolean;                         { on the screen's line is something }
+{+vars.pas}
 
 {+blocks.pas}
 {store>}
@@ -199,10 +202,18 @@ begin
    else write(output, k div 10 + (k mod 10 + 8) div 10 + 3276: 1, (k mod 10 + 8) mod 10: 1)
 end;
 
+{ what is on the screen's line ends }
+procedure freshline;
+begin
+   if dots then writeln(output);
+   dots := false
+end;
+
 procedure tell(n, l: integer);
 begin
    if pass = 2 then errors := errors + 1;
    if (pass = 2) and not quiet then begin
+      freshline;
       write(output, 'line '); wkey(l); write(output, ': ');
       if n = 57 then write(output, 'line too complex')
       else if n = 58 then write(output, 'out of memory')
@@ -305,7 +316,7 @@ begin
       a := a * 10 + b; b := ord(name[i]) - ord('0');
       if a > 6552 then error(15)
    end;
-   linekey := (a - 3276) * 10 + b - 8
+   linekey := (a - 3276) * 10 + (b - 8)
 end;
 
 { a label, a name or a number, that code goes to: its L. A line has one just here, and RUN
@@ -410,6 +421,10 @@ end;
    while k > pnest do
       if leaves(k, b) then begin
 {exits>}
+
+{<level}
+   if stkleft < 600 then error(57);      { basic must not end by that }
+{level>}
 
 {<onerror}
       opl(yonerr, dest)
@@ -1094,6 +1109,12 @@ begin
    end
 end;
 
+{ the pages that RUN made are not needed }
+procedure freejoined;
+begin
+   while npage0 > 0 do begin npage0 := npage0 - 1; blkfree(jblk[npage0], 1) end
+end;
+
 { a block that has room for n bytes, 0: there is none. A block with much that is not used
   any more is copied to a new one first }
 function blockfor(n: integer): integer;
@@ -1112,6 +1133,7 @@ begin
          if nblk > 0 then
             if (sdead[k] >= 2048) and (sused[k] - sdead[k] + n <= blksize) then b := k;
          new := blknew(1);
+         if new = 0 then if npage0 > 0 then begin freejoined; new := blknew(1) end;
          if new > 0 then
             if b > 0 then begin           { it is cleaned }
                k := 0;
@@ -1145,6 +1167,8 @@ begin
 end;
 
 {+edit.pas}
+{+front1.pas}
 {+join.pas}
+{+front2.pas}
 {+main.pas}
 {main>}
