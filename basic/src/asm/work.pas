@@ -45,11 +45,27 @@ begin
          end;
       words[i] := w;
       opsize[i] := s;
-      isend[i] := false
+      isend[i] := false;
+      varies[i] := false
    end;
    words[xlag] := 2;
    words[xstm] := 3;
    words[xref] := 2;
+   opsize[xlag] := 3;
+   opsize[xstm] := 0;
+   opsize[xref] := 3;
+   varies[xlits] := true;
+   varies[xconw] := true;
+   varies[xldlw] := true;
+   varies[xstlw] := true;
+   varies[xlalw] := true;
+   varies[xretw] := true;
+   varies[xretfw] := true;
+   varies[xldo] := true;
+   varies[xsto] := true;
+   varies[xidxw] := true;
+   varies[xjmpw] := true;
+   varies[xjfw] := true;
    isend[xjmpw] := true;
    isend[xretw] := true;
    isend[xretfw] := true;

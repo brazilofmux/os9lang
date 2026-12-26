@@ -30,6 +30,7 @@
    refdp = 3;          { those of DATA }
    refdo = 4;
    refstk = 5;         { the size of the stack }
+   atline = 4000;      { no fix: a line begins }
    hashmax = 63;
 
 type
@@ -58,6 +59,7 @@ var
    spec: packed array [0..127] of operands;
    words, opsize: packed array [0..127] of octet;
    isjump, isend: packed array [0..127] of boolean;
+   varies: packed array [0..127] of boolean;      { its size: see room }
 
    nmnem: integer;                        { mnemonics and routines: }
    mnkey, mnnext, mncode: array [1..mnemax] of integer;

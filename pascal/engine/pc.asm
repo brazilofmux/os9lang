@@ -3,8 +3,16 @@
 * It runs p7, then, if there were no errors, the assembler p7asm, and deletes
 * prog.p, the text between them.  "pc prog.pas" is the same.  p7, p7asm, p7math
 * and p7reals are in the execution directory, with prun.
+*
+* With BASIC defined it is bc prog: prog.bas into prog, for brun. The compiler is
+* bc1 there, the assembler bcasm; prun runs both.
+        ifdef   BASIC
+        nam     bc
+        ttl     BASIC: compile and assemble
+        else
         nam     pc
         ttl     Pascal: compile and assemble
+        endc
 
 F$Fork  equ     $03
 F$Wait  equ     $04
@@ -28,14 +36,34 @@ line    rmb     300             what a program is given
 stack   rmb     300
 data    equ     .
 
+        ifdef   BASIC
+name    fcs     /bc/
+usage   fcc     "Usage: bc prog     compiles prog.bas into prog, for brun"
+        else
 name    fcs     /pc/
-
 usage   fcc     "Usage: pc prog     compiles prog.pas into prog, for prun"
+        endc
         fcb     13
 ulen    equ     *-usage
 prun    fcc     "prun"
         fcb     13
 * the command lines: 1 stands for the name
+        ifdef   BASIC
+c1      fcc     "@bc1 "
+        fcb     1
+        fcc     ".bas "
+        fcb     1
+        fcc     ".p"
+        fcb     13
+c2      fcc     "@bcasm "
+        fcb     1
+        fcc     ".p "
+        fcb     1
+        fcb     13
+c0      fcb     1
+        fcc     ".bas"
+        fcb     13
+        else
 c1      fcc     "@p7 "
         fcb     1
         fcc     ".pas "
@@ -51,6 +79,7 @@ c2      fcc     "@p7asm "
 c0      fcb     1
         fcc     ".pas"
         fcb     13
+        endc
 c3      fcb     1
         fcc     ".p"
         fcb     13
@@ -75,14 +104,18 @@ s3      cmpa    #13             nothing may follow
         beq     s3
         cmpa    #13
         bne     help
-s4      cmpb    #5              .pas taken off
+s4      cmpb    #5              .pas, or .bas, taken off
         blo     s5
         lda     -4,y
         cmpa    #'.
         bne     s5
         lda     -3,y
         anda    #$DF
+        ifdef   BASIC
+        cmpa    #'B
+        else
         cmpa    #'P
+        endc
         bne     s5
         lda     -2,y
         anda    #$DF

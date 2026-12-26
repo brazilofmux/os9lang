@@ -1,3 +1,4 @@
+{$E+}
 program bc(output, src, obj);
 
 { bc -- a BASIC compiler for NitrOS-9 on a 6309, in ISO 7185 Pascal, compiled
@@ -26,8 +27,8 @@ const
    linemax = 255;       { characters in a line, as in QBasic }
    strmax = 255;
    namemax = 40;        { characters in a name }
-   poolmax = 4000;      { characters of all names }
-   symmax = 400;        { names, and numbers of lines }
+   poolmax = 6000;      { characters of all names }
+   symmax = 700;        { names, and numbers of lines }
    hashmax = 63;
    boundmax = 200;      { bounds of arrays, parameters of functions }
    dimmax = 8;          { indexes of an array }
@@ -3869,9 +3870,12 @@ begin
    for i := 1 to nsym do
       if ssort[i] = slabel then if sline[i] <> 0 then tell(15, sline[i]);
    stm(0, 0); writeln(obj, ' rt done'); writeln(obj, ' endp 6');
-   if errors > 0 then
-      writeln(output, 'bc: ', errors: 1, ' error(s)');
    writeln(obj, '* bc: ', errors: 1, ' errors');
+   if errors > 0 then begin
+      writeln(output, 'bc: ', errors: 1, ' error(s)');
+      rewrite(obj);
+      halt(8)
+   end
 end;
 
 begin compiler end.

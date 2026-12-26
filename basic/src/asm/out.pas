@@ -47,9 +47,8 @@ var
 begin
    op := m.code[k];
    if op >= mark then room := opsize[op - mark]
-   else if op = xlag then room := 3
-   else if op = xstm then room := 0
-   else if op = xref then room := 3
+   else if not varies[op] then room := opsize[op]
+   else if (op = xjmpw) or (op = xjfw) then room := 2
    else if op = xlits then room := 2 + m.code[k + 1]
    else if op = xconw then begin
       v := m.code[k + 1];
@@ -62,7 +61,7 @@ begin
       if (v >= -128) and (v <= 127) then room := 2 else room := 3
    end else if (op = xldo) or (op = xsto) then
       room := 1 + ord(m.code[k + 1] <> 0)
-   else if op = xidxw then begin
+   else begin                             { xidxw }
       v := m.code[k + 3];
       if (v = 1) or (v = 2) then room := 5
       else begin
@@ -71,8 +70,7 @@ begin
             room := 5
          else room := 7
       end
-   end else if (op = xjmpw) or (op = xjfw) then room := 2
-   else room := opsize[op]
+   end
 end;
 
 { the same with its branch long, or for a statement what it needs in the
@@ -342,7 +340,7 @@ end;
 
 { A fix: what goes where, and what is added.  kind is a variable's index;
   gfix and more, a ref..., of number add; -index, a routine's page and
-  place; under -gfix, a piece's. }
+  place; under -gfix, a piece's; atline is not one: line number add. }
 procedure fix(kind, off, add: integer);
 begin
    write(fixes, kind, off, add)
@@ -354,7 +352,7 @@ begin
    if l > 0 then write(fixes, labpiece[l], labid[l]) else write(fixes, l, 0)
 end;
 
-{ a piece's bytes, its fixes, its lines, its statements }
+{ a piece's bytes; its fixes, and lines; its statements }
 procedure putpiece(pc, from, upto: integer; var litat: integer);
 var
    k, off, i, j, v, hi, lo, op, li, last, laststm: integer;
@@ -378,6 +376,8 @@ end;
 begin
    vias(from, upto);
    codeend := pcsize[pc] - 4 * nvia;
+   li := 1;
+   last := -1;
    off := 0;
    if from = 0 then two(pframe[cur]);
    k := from;
@@ -385,6 +385,12 @@ begin
    while k < upto do begin
       if m.code[k] = xstm then laststm := k
       else begin
+         while (li < nline) and (lnpos[li + ord(li < nline)] <= k) do
+            li := li + 1;
+         if lnval[li] <> last then begin
+            last := lnval[li];
+            fix(atline, off, last)
+         end;
          final(k, op, a, s);
          one(2 * op);
          j := 1;
@@ -456,25 +462,6 @@ begin
    end;
    if off <> pcsize[pc] then full(7);
    fix(0, 0, 0);
-
-   { the lines, but not of a stm }
-   off := 0;
-   if from = 0 then off := 2;
-   k := from;
-   li := 1;
-   last := -1;
-   while k < upto do begin
-      while (li < nline) and (lnpos[li + 1 - ord(li = nline)] <= k) do
-         li := li + 1;
-      op := m.code[k];
-      if (op <> xstm) and (lnval[li] <> last) then begin
-         last := lnval[li];
-         write(fixes, off, last)
-      end;
-      off := off + room(k);
-      k := k + 1 + words[op mod mark]
-   end;
-   write(fixes, -1, 0);
 
    if laststm >= 0 then begin
       off := 0;
@@ -1090,8 +1077,18 @@ begin
       end else if c = ' ' then
          if not eoln(src) then begin
             get(src);
-            readkey(0);
-            op := findmnem(h);
+            c := src^;
+            h := 0;
+            if not active then
+               if c = 'l' then begin      { line, but not ldg and the like }
+                  get(src);
+                  h := ord(c);
+                  if src^ <> 'i' then h := -1
+               end else if not (c in ['b', 'd', 'e', 'p']) then h := -1;
+            if h >= 0 then begin
+               readkey(h);
+               op := findmnem(h)
+            end else op := yerl;          { nothing to do }
             if op < 0 then full(14);
             if op = yline then read(src, line)
             else if op = ybss then begin
@@ -1165,7 +1162,7 @@ end;
 
 { ------------------------------------------- pages and addresses }
 
-{ piece pc's fixes, lines and statements read, and done if it is in page p
+{ piece pc's fixes and statements read, and done if it is in page p
   (or p < 0: what they need marked as used).  t: where that page's table of
   statements goes on, erl: the last in it }
 procedure fixup(pc, p: integer; var nlines, t, erl: integer);
@@ -1248,7 +1245,10 @@ begin
    if (p >= 0) and used then here := pcpage[pc] = p;
    read(fixes, kind, off, add);
    while kind <> 0 do begin
-      if p < 0 then begin
+      if kind = atline then begin
+         if (p < 0) and used then nlines := nlines + 1
+         else if here then write(lines, p, pcbase[pc] + off, add)
+      end else if p < 0 then begin
          if used and (kind > 0) and (kind < gfix) then begin
             gadr[kind] := 1;
             if galias[kind] then gadr[glist[kind]] := 1
@@ -1278,12 +1278,6 @@ begin
          end
       end;
       read(fixes, kind, off, add)
-   end;
-   read(fixes, off, v);
-   while off >= 0 do begin
-      if (p < 0) and used then nlines := nlines + 1
-      else if here then write(lines, p, pcbase[pc] + off, v);
-      read(fixes, off, v)
    end;
    if marked then statements
 end;
