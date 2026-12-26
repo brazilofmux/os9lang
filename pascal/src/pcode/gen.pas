@@ -722,9 +722,18 @@ begin
    gresultslot := offres
 end;
 
-{ the address of argument word k of nw }
+{ the address of argument word k of nw.  The parser has a conformant
+  array's low bound 2 bytes below its high one, and that is how they are
+  after gswapbounds }
 function gparadr(k, nw: integer): integer;
+var
+   r: integer;
 begin
+   if k >= cfcode then begin
+      r := (k - cfcode) mod 100;
+      k := (k - cfcode) div 100 + r;
+      if r <> 0 then k := k + 1
+   end;
    gparadr := hdrsize + 2 * (nw - 1 - k)
 end;
 
@@ -736,13 +745,20 @@ end;
 
 { where parameter words go: returns the last of the parameter's own, as
   that is its lowest address, and updates k.  The parser counts a real
-  as two words. }
+  as two words, and a routine is two.  Three and more are a conformant
+  array's: its address, then each dimension's two bounds, at words the
+  parser takes to be the ones after what it is told here; it is told
+  cfcode, for gparadr }
 function gparword(var k: integer; words: integer;
                   real: boolean): integer;
 begin
    if real then words := realsize div 2;
    k := k + words;
-   gparword := k - 1
+   if real or (words <= 2) then gparword := k - 1
+   else begin
+      if k - words > 300 then error(50);
+      gparword := cfcode + 100 * (k - words)
+   end
 end;
 
 procedure gframebegin(lowest: integer);
@@ -751,12 +767,32 @@ begin
    depth := 0;
    maxdepth := 0;
    rh := 0;
+   curdyn := 0;
    lastline := 0
 end;
 
 procedure gframeend;
 begin
    writeln(obj, '        endp ', curframe + maxdepth:1)
+end;
+
+{ the caller pushed each low bound first, so it lies above the high one:
+  exchanged }
+procedure gswapbounds(s: integer);
+var
+   i, c: integer;
+begin
+   for i := 0 to syms[s].npar - 1 do
+      if pars[syms[s].par + i].cfirst then begin
+         c := pars[syms[s].par + i].typ;
+         while typs[c].cf do begin
+            e1('ldl     ', typs[c].bnd);
+            e1('ldl     ', typs[c].bnd + 2);
+            e1('stl     ', typs[c].bnd);
+            e1('stl     ', typs[c].bnd + 2);
+            c := typs[c].base
+         end
+      end
 end;
 
 procedure gprocentry(s, lab, nw, lowest: integer);
@@ -767,7 +803,8 @@ begin
    for k := 0 to syms[s].len - 1 do write(obj, pool[syms[s].name + k]);
    writeln(obj);
    curnw := nw;
-   gframebegin(lowest)
+   gframebegin(lowest);
+   gswapbounds(s)
 end;
 
 procedure gprocexit(isfunc, real: boolean);
@@ -835,6 +872,7 @@ begin
    stdlab[1] := 0;
    stdlab[2] := 0;
    quietdata := false;
+   junk := 0;
    writeln(obj, '* p7: ISO 7185 Pascal, P-code for the 6309')
 end;
 
@@ -1345,9 +1383,63 @@ begin
    end
 end;
 
+{ pack and unpack: the array packed to can be on the stack above the
+  index.  The words above i go to a temporary, and return afterwards to
+  where they were; what is left under them is junk, dropped by gpack }
+procedure gaside(var i, t: item; var n: integer);
+var
+   k: integer;
+begin
+   n := rh - i.r;
+   if n > 0 then begin
+      gtempn(t, 2 * n);
+      for k := 1 to n do
+         e1('stl     ', gtempoff(t.adr) + 2 * (k - 1));
+      gpush(-n)
+   end
+end;
+
+procedure gback(var x, t: item; n: integer; under: boolean);
+var
+   k: integer;
+begin
+   if n > 0 then begin
+      if under then begin
+         e1('pick    ', 0);
+         gpush(1);
+         junk := junk + 1
+      end;
+      x.r := rh;
+      for k := n downto 1 do
+         e1('ldl     ', gtempoff(t.adr) + 2 * (k - 1));
+      gpush(n)
+   end
+end;
+
+{ x := x with the offset on top of the stack added }
+procedure gelement(var x: item);
+begin
+   if (x.mode = mind) and (x.r < rh - 1) then begin
+      e1('pick    ', rh - x.r);
+      gpush(1);
+      junk := junk + 1
+   end else if x.mode <> mind then begin
+      gaddr(x);
+      x.adr := 0
+   end;
+   e0('addp    ');
+   gpush(-1);
+   x.mode := mind;
+   x.r := rh
+end;
+
 { x := x[i], an element of n bytes of an array indexed lo..hi; pk:
   bytes }
 procedure gindex(var x, i: item; lo, hi, n: integer; pk: boolean);
+var
+   t: item;
+   k: integer;
+   under: boolean;
 begin
    if i.mode = mconst then begin
       if (i.val < lo) or (i.val > hi) then error(53);
@@ -1355,23 +1447,120 @@ begin
       x.adr := x.adr + (i.val - lo) * n
    end else begin
       gload(i);
+      gaside(i, t, k);
       { the index becomes the element's offset }
       eop('idx     ');
       writeln(obj, ' ', lo:1, ',', hi:1, ',', n:1);
-      if x.mode = mind then begin
-         e0('addp    ');
-         gpush(-1);
-         x.r := rh
-      end else begin
-         gaddr(x);
-         e0('addp    ');
-         gpush(-1);
-         x.mode := mind;
-         x.r := rh;
-         x.adr := 0
-      end
+      under := x.mode = mind;
+      gelement(x);
+      gback(x, t, k, under)
    end;
    x.pk := pk
+end;
+
+{ ------------------------------------------------- conformant arrays }
+
+{ s := hi - lo, a constant when both are }
+procedure gspan(var s, lo, hi: item);
+begin
+   if (lo.mode = mconst) and (hi.mode = mconst) then begin
+      s.mode := mconst;
+      s.val := hi.val - lo.val
+   end else begin
+      gload(hi);
+      gload(lo);
+      e0('sub     ');
+      gpush(-1);
+      s.mode := mreg;
+      s.r := rh
+   end;
+   s.typ := tint;
+   s.pk := false
+end;
+
+{ s := (hi - lo + 1) * st bytes, st a constant or the top word; rnd: as
+  an element, which is never 1 byte (see galign) }
+procedure gcsize(var s, lo, hi, st: item; rnd: boolean);
+begin
+   gload(hi);
+   gload(lo);
+   e0('sub     ');
+   gpush(-1);
+   e1('adi     ', 1);
+   if st.mode = mreg then begin
+      e0('mulu    ');
+      gpush(-1)
+   end else if st.val <> 1 then begin
+      gconst(st.val);
+      e0('mulu    ');
+      gpush(-1)
+   end else if rnd then begin
+      e1('pick    ', 0);
+      e1('con     ', 1);
+      e0('eq      ');
+      e0('add     ')
+   end;
+   s.mode := mreg;
+   s.r := rh;
+   s.typ := tint;
+   s.pk := false
+end;
+
+{ x := x[i] of a conformant array, i loaded; with a span, the first of
+  span + 1 elements, all in the array.  Elements of st bytes, a constant
+  or the top word, which goes.  A span on the stack stays }
+procedure gcindex(var x, i, lo, hi, span, st: item; pk: boolean);
+var
+   t: item;
+   k: integer;
+   under: boolean;
+begin
+   gaside(i, t, k);
+   gload(lo);
+   gload(hi);
+   if span.mode <> mconst then begin
+      e1('ldl     ', gtempoff(t.adr));       { it was on top }
+      e0('sub     ')
+   end else if span.val <> 0 then e1('adi     ', -span.val);
+   e0('cidx    ');
+   gpush(-2);
+   if st.mode <> mconst then begin
+      e1('ldl     ', gtempoff(t.adr));
+      e0('mulu    ');
+      k := 0
+   end else if st.val <> 1 then begin
+      e1('con     ', st.val);
+      e0('mulu    ')
+   end;
+   under := x.mode = mind;
+   if under then under := x.r = rh - 1;
+   gelement(x);
+   gback(x, t, k, under);
+   x.pk := pk
+end;
+
+{ x := y, n bytes, n the top word }
+procedure gcopyv(var x, y, n: item);
+begin
+   if (x.adr <> 0) or (y.adr <> 0) or (x.r <> rh - 2) or
+      (y.r <> rh - 1) then error(99);
+   grt('movv    ', 3, 0)
+end;
+
+{ a value conformant array: its n bytes (the top word) are copied to
+  below the frame, and its slot then points at the copy }
+procedure gconfin(slot: integer; var n: item);
+begin
+   e1('conf    ', slot);
+   gpush(-1)
+end;
+
+{ the copies made: the stack pointer, from which a label sets it, goes
+  in the frame word slot }
+procedure gdynbase(slot: integer);
+begin
+   e1('lsp     ', slot);
+   curdyn := slot
 end;
 
 { x := x^, x a pointer }
@@ -1805,13 +1994,53 @@ begin
 end;
 
 { pack and unpack: n elements from src to dst, of ss and ds bytes }
+procedure gdojunk;
+begin
+   while junk > 0 do begin
+      e0('drop    ');
+      gpush(-1);
+      junk := junk - 1
+   end
+end;
+
 procedure gpack(var src, dst: item; n, ss, ds: integer);
 begin
    gtwo(src, dst);
    gconst(n);
    gconst(ss);
    gconst(ds);
-   grt('pack    ', 5, 0)
+   grt('pack    ', 5, 0);
+   gdojunk
+end;
+
+{ the same, the number of elements span + 1 }
+procedure gpackv(var src, dst, span: item; ss, ds: integer);
+var
+   t: item;
+begin
+   if span.mode = mconst then
+      gpack(src, dst, span.val + 1, ss, ds)
+   else begin
+      gtempn(t, 2);
+      e1('stl     ', gtempoff(t.adr));
+      gpush(-1);
+      if (junk > 0) and (src.mode in [mind, mreg]) and
+         (dst.r = rh) and (src.r = rh - 2) then begin
+         { unpack: the word left over lies between the two }
+         e0('drop    ');
+         gpush(-1);
+         junk := junk - 1;
+         dst.r := rh
+      end;
+      gtwo(src, dst);
+      e1('ldl     ', gtempoff(t.adr));
+      gpush(1);
+      e1('adi     ', 1);
+      gconst(ss);
+      gconst(ds);
+      grt('pack    ', 5, 0);
+      gdojunk
+   end
 end;
 
 { the set y (addressable) has no element outside lo..hi }
@@ -1860,11 +2089,11 @@ end;
 procedure glabelstmt(lab: integer);
 begin
    glabel(lab);
-   e1('sets    ', rh)
+   if curdyn <> 0 then e2('setd    ', curdyn, 2 * rh)
+   else e1('sets    ', rh)
 end;
 
-{ --------------------------------- not here yet: reals, conformant
-  arrays, and all that is Turbo's }
+{ --------------------------------- not here: all that is Turbo's }
 
 function gunitvar(s, size: integer; define: boolean): integer;
 begin
@@ -2142,41 +2371,6 @@ begin
 end;
 
 procedure ggetdir(var d, s: item; max: integer);
-begin
-   gnotyet
-end;
-
-procedure gspan(var s, lo, hi: item);
-begin
-   gnotyet
-end;
-
-procedure gcsize(var s, lo, hi, st: item; rnd: boolean);
-begin
-   gnotyet
-end;
-
-procedure gcindex(var x, i, lo, hi, span, st: item; pk: boolean);
-begin
-   gnotyet
-end;
-
-procedure gcopyv(var x, y, n: item);
-begin
-   gnotyet
-end;
-
-procedure gconfin(slot: integer; var n: item);
-begin
-   gnotyet
-end;
-
-procedure gdynbase(slot: integer);
-begin
-   gnotyet
-end;
-
-procedure gpackv(var src, dst, span: item; ss, ds: integer);
 begin
    gnotyet
 end;

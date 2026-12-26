@@ -1,0 +1,11 @@
+abcd 1#bc 1
+abcd efgh bcde bcdeefghijabcdefghij
+bcde b#cd 1
+cdee efgh cdef bcdeffghijabcdefghij
+cdef c#de 1
+deff efgh defg bcdefgghijabcdefghij
+defg d#ef 1
+efgg efgh efgh bcdefghhijabcdefghij
+efgh e#fg 1
+fghh efgh fghi bcdefghiijabcdefghij
+exit 0

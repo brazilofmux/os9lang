@@ -12,3 +12,6 @@
    stdlab: array [1..2] of integer;   { input and output }
    stdsize: integer;
    quietdata: boolean;
+   curdyn: integer;    { the frame word with the stack pointer below the
+                         copies of value conformant arrays; 0: none }
+   junk: integer;      { words left under pack's or unpack's }

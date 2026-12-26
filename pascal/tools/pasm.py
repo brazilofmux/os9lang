@@ -226,6 +226,7 @@ def main(src, out, listing):
 def tables(out):
     with open(out, "w") as f:
         f.write("* made by pasm.py from pcode.txt\nOPS     equ     %d\n" % len(ops))
+        f.write("X.setd  equ     %d\n" % OP["setd"][0])
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))
 

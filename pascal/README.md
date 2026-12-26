@@ -17,7 +17,7 @@ program heading names is the one named on the command line
 (`prun prog words.txt`); any other is temporary. `{$E+}` before the program
 allows `reset(f, 'name')` and `rewrite(f, 'name')`.
 
-Not yet: conformant arrays, Turbo Pascal's extensions, and p7 itself on the
+Not yet: Turbo Pascal's extensions, and p7 itself on the
 CoCo. What is missing is refused when a program is compiled or assembled.
 
 `lib/math.pas` has sin, cos, exp, ln and arctan, in Pascal; the assembler adds

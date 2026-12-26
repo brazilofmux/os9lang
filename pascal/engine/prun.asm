@@ -705,7 +705,7 @@ call4   ldy     <WBASE
         NEXT
 stkovf  leay    1,y             in its first instruction
         sty     <IPSAV
-        ldb     #25             (there are 256 bytes under S)
+stkov2  ldb     #25             (there are 256 bytes under S)
         lbra    rterr
 * the procedure whose descriptor is under its static link
 o_calli std     <T1
@@ -813,8 +813,16 @@ gt1     ldu     5,u
         ldy     <WBASE
         addr    x,y
         sty     <IPSAV
-        tfr     u,d             there is a sets: what is below its place in
-        subd    1,y             the stack goes, with the files in it
+        lda     ,y              there is a sets or setd: what is below its
+        cmpa    #X.setd         place in the stack goes, with the files in it
+        bne     gt2
+        ldd     1,y
+        ldd     d,u
+        subd    3,y
+        bra     gt3
+gt2     tfr     u,d
+        subd    1,y
+gt3     equ     *
         std     <T2
         sts     <T1
         lbsr    closerng
@@ -823,6 +831,46 @@ o_sets  ldd     ,y++
         negd
         leas    d,u
         NEXT
+o_setd  ldd     ,y++
+        ldx     d,u
+        ldd     ,y++
+        negd
+        leas    d,x
+        NEXT
+o_lsp   ldd     ,y++
+        leax    d,u
+        sts     ,x
+        NEXT
+* a conformant array of D bytes: copied to the stack, its slot to the copy
+o_conf  leas    2,s
+        tfr     d,w
+        ldd     ,y++
+        leax    d,u
+        sty     <IPSAV
+        tfr     s,d
+        subr    w,d
+        lblo    stkov2
+        cmpd    <HLIM
+        lblo    stkov2
+        tfr     d,s             (first, for interrupts use the stack)
+        ldy     ,x
+        std     ,x
+        tfr     d,x
+        tfm     y+,x+
+        ldy     <IPSAV
+        NEXTE
+* i, lo, hi: i - lo
+o_cidx  cmpd    2,s
+        lblt    badidx
+        ldd     2,s
+        cmpd    ,s
+        lblt    badidx
+        subd    ,s
+        leas    4,s
+        NEXT
+o_mulu  muld    ,s++
+        tfr     w,d
+        NEXTE
 o_err   ldb     ,y+
         lbra    operr
 
@@ -1072,6 +1120,12 @@ o_rt    pshs    d
         leax    rttab,pcr
         ldd     d,x
         jmp     d,x
+* movv(to, from, n)
+r_movv  ldw     ,s
+        ldy     2,s
+        ldx     4,s
+        tfm     y+,x+
+        lbra    drop6
 drop10  leas    2,s
 drop8   leas    2,s
 drop6   leas    2,s

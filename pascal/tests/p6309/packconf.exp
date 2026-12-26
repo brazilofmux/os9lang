@@ -1,0 +1,37 @@
+defg *efghijklm *efg *efg *efg *efg abcd abcd abcd *efg
+*efghijklm **efgijklm *efggijklm **efgijklm *ef+efghij *ef+efghij *ef+efghij **ef+ijklm 
+abcd *bcdefghij *bcd *bcd *bcd *bcd *bcd abcd abcd defg
+def+efghij d*bcdfghij *bcddfghij **bcdfghij def+dfghij def+efghij def+efghij ddef+ijklm 
+abcd *bcdefghij *bcd *bcd *bcd *bcd abcd abcd *bcd defg
+*bcdefghij **bcdfghij def+dfghij d*bcdfghij def+efghij def+efghij def+dfghij ddef+ijklm 
+efgh d*fghijklm *fgh *fgh *fgh *fgh bcde bcde bcde fghi
+d*fghijklm d**fghjklm d*fghhjklm d*fgh+jklm afgh+fghij afgh+fghij afgh+fghij effgh+klmn 
+bcde a*cdefghij *cde *cde *cde *cde *cde bcde bcde fghi
+afgh+fghij af*cdeghij a*cdeeghij a**cdeghij afgh+eghij afgh+fghij afgh+fghij effgh+klmn 
+bcde a*cdefghij *cde *cde *cde *cde bcde bcde *cde fghi
+a*cdefghij a**cdeghij afgh+eghij af*cdeghij afgh+fghij afgh+fghij afgh+eghij effgh+klmn 
+fghi de*ghijklm *ghi *ghi *ghi *ghi cdef cdef cdef efgh
+de*ghijklm de**ghiklm de*ghiiklm de**ghiklm abefg+ghij abefg+ghij abefg+ghij cdeefg+jkl 
+cdef ab*defghij *def *def *def *def *def cdef cdef efgh
+abefg+ghij abe*defhij ab*deffhij ab**defhij abefg+fhij abefg+ghij abefg+ghij cdeefg+jkl 
+cdef ab*defghij *def *def *def *def cdef cdef *def efgh
+ab*defghij ab**defhij abefg+fhij abe*defhij abefg+ghij abefg+ghij abefg+fhij cdeefg+jkl 
+ghij def*hijklm *hij *hij *hij *hij defg defg defg *hij
+def*hijklm def**hijlm def*hijjlm def**hijlm abc*hi+hij abc*hi+hij abc*hi+hij def**hi+lm 
+defg abc*efghij *efg *efg *efg *efg *efg defg defg ghij
+abcghi+hij abcg*efgij abc*efggij abc**efgij abcghi+gij abcghi+hij abcghi+hij defgghi+lm 
+defg abc*efghij *efg *efg *efg *efg defg defg *efg ghij
+abc*efghij abc**efgij abcghi+gij abcg*efgij abcghi+hij abcghi+hij abcghi+gij defgghi+lm 
+hijk defg*ijklm *ijk *ijk *ijk *ijk efgh efgh efgh ijkl
+defg*ijklm defg**ijkm defg*ijkkm defg*ijk+m abcdijk+ij abcdijk+ij abcdijk+ij efghiijk+n 
+efgh abcd*fghij *fgh *fgh *fgh *fgh *fgh efgh efgh ijkl
+abcdijk+ij abcdi*fghj abcd*fghhj abcd**fghj abcdijk+hj abcdijk+ij abcdijk+ij efghiijk+n 
+efgh abcd*fghij *fgh *fgh *fgh *fgh efgh efgh *fgh ijkl
+abcd*fghij abcd**fghj abcdijk+hj abcdi*fghj abcdijk+ij abcdijk+ij abcdijk+hj efghiijk+n 
+ijkl defgh*jklm *jkl *jkl *jkl *jkl fghi fghi fghi hijk
+defgh*jklm defgh**jkl defgh*jkll defgh**jkl abcdehij+j abcdehij+j abcdehij+j cdefghhij+ 
+fghi abcde*ghij *ghi *ghi *ghi *ghi *ghi fghi fghi hijk
+abcdehij+j abcdeh*ghi abcde*ghii abcde**ghi abcdehij+i abcdehij+j abcdehij+j cdefghhij+ 
+fghi abcde*ghij *ghi *ghi *ghi *ghi fghi fghi *ghi hijk
+abcde*ghij abcde**ghi abcdehij+i abcdeh*ghi abcdehij+j abcdehij+j abcdehij+i cdefghhij+ 
+exit 0

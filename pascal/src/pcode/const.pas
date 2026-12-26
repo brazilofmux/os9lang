@@ -5,6 +5,7 @@
                          caller's frame pointer, the page and the place to
                          return to, the static link; then the
                          arguments }
+   cfcode = 1000;      { see gparword }
    offres = -8;        { frame: a function's result, 8 bytes }
    { storage the target decides; the front end lays out types with
      these }

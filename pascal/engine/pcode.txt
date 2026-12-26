@@ -69,6 +69,11 @@ stor w
 stir
 retr u
 retrw w
+cidx
+mulu
+conf w
+lsp w
+setd w w
 rt u
 err u
 drop
@@ -153,3 +158,4 @@ wrr
 rdr
 scale
 expo
+movv
