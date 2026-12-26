@@ -221,15 +221,24 @@ Not as in QBasic: `USING "#"; 100000` prints `%1E+05`; QBasic's `%1E+00` is a bu
   sets, records and the like have no use here and all 128 codes are nearly
   used. The core is in `engine/` at the top, and both include it.
 - **It must stay within 7,680 bytes,** because a module can be mapped at $E000, and
-  from $FE00 on is not its own; `tools/build.sh` checks. It has 7,455. What runs
-  seldom is not in it: the functions are native code in the program, as above;
-  `PRINT USING`, `INPUT`, `VAL` and `STR$` of a DOUBLE will be written in our
-  Pascal, and be pages of P-code like the program's own.
+  from $FE00 on is not its own; `tools/build.sh` checks. It has 7,457. What runs
+  seldom is not in it but in **`brunlib`**, a file next to it in the execution directory:
+  native code in four parts of a page each, functions and strings, LONG and DOUBLE,
+  files, `PRINT USING`. The program's header says which it needs, and only those are
+  loaded. The first two have windows of their own; the others take turns with the
+  program's code. A program calls a routine by its number, so a new `brunlib` must
+  keep the old numbers.
 - **The compiler** is written in our Pascal, so it runs on the Mac and on the
   CoCo from the start, as p7 does. It reads the program twice: for the names of
   procedures, labels, types and constants, then to compile. So far the first reading looks only for SUBs and FUNCTIONs; a `TYPE` comes before its use. It writes the same
   P-code text, so the assembler we have does the rest, with another table.
-- **`bc prog`** compiles and assembles `prog.bas`, and `brun prog` runs it.
+- **The assembler**, `bcasm`, does on the CoCo what `pasm.py -B` does elsewhere, byte
+  for byte. It shares with Pascal's what simplifies and fuses instructions. A routine at a
+  time is in memory: up to 5,600 words of instructions, 560 labels, 440 lines, which all of the
+  92 games below keep to. A larger one is refused, with a message.
+- **`bc prog`** compiles and assembles `prog.bas`, and `brun prog` runs it. Times on the
+  CoCo, from the emulator: 27 lines take 9 seconds to compile and 12 to assemble, a game
+  of 210 dense lines 99 and 130.
 
 ## Typing programs in
 
@@ -263,7 +272,7 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 4. The compiler on the CoCo writes the same bytes as on the Mac.
 5. Speed against BASIC09, with the same programs.
 
-After step 3 (2026-12-25), 91 of the 99 programs of *BASIC Computer Games* compile. Two do
+After step 3 (2026-12-25), 91 of the 99 programs of *BASIC Computer Games* compile (92 since step 5). Two do
 not end by themselves and were not run. Of the other 89, 88 print what our interpreter
 does, from the same random numbers and the same typed answers: 37 of them till those
 answers run out, and two but for the bell, which the interpreter leaves out. The last
@@ -281,12 +290,12 @@ Each ends with something that runs on the CoCo.
 3. **Done.** Strings, `DATA`, `INPUT`, arrays, `DEF FN` on one line, LONG and DOUBLE.
    The line-numbered games run.
    Not as in QBasic: an array must have its `DIM` before it is used, or it has indexes
-   to 10; a `DEF FN` too comes before its use; at most 400 names and numbered lines; `INPUT ;` does not keep the cursor on
+   to 10; a `DEF FN` too comes before its use; at most 700 names and numbered lines; `INPUT ;` does not keep the cursor on
    the line, as OS-9 has shown the Enter already.
 4. `SUB`, `FUNCTION`, `SHARED`, `STATIC`, `DEF FN` of several lines, `TYPE`,
    `STRING * n`, `LSET`, `RSET`, `ON ERROR`, files, `PRINT USING`: **done**. Not as in QBasic: `SHARED A()`
    needs the array's `DIM` before it, and so does passing `A()`.
-5. `bc` on the CoCo, a disk, a release.
+5. **Done.** `bc` on the CoCo, and a disk.
 6. `basic`: type and run.
 7. Large arrays outside the 64K. Graphics and sound.
 

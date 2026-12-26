@@ -25,7 +25,7 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
 - `tools/release.sh FOLDER`: makes the disks for a release, 160K and 720K.
 - `tools/blocks.py`: turns text into blocks and back.
 
-`pascal/` is the Pascal, `basic/` the BASIC (being built), and `engine/` what
+`pascal/` is the Pascal, `basic/` the BASIC, and `engine/` what
 their P-code engines share. Each has a README of its own.
 
 It needs a 6309 and Level 2, where a process's data starts at address 0.
@@ -91,6 +91,11 @@ and up removes one; Ctrl-down and Ctrl-up go to the next and the last block.
 ## Pascal
 
 In `pascal/`: p7, an ISO 7185 Pascal, with a P-code of our own; see its README.
+
+## BASIC
+
+In `basic/`: `bc`, a compiler for QuickBASIC's language, and `brun`, which runs its
+programs; see its README.
 
 ## Licence
 

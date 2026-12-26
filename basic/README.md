@@ -1,23 +1,34 @@
 # BASIC for NitrOS-9
 
 QuickBASIC's language, compiled to P-code, for a CoCo 3 with a 6309 and NitrOS-9
-Level 2. **Being built**: today it has all four kinds of numbers, strings
-and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF`, `SELECT CASE`, `FOR`,
-`DO`, `WHILE`, `GOTO`, `GOSUB`, `ON`, `CONST`, `DIM`, `SUB`, `FUNCTION`,
-`DEF FN`, `TYPE`, `STRING * n`, `ON ERROR`, files, `PRINT USING`. Compiling on the CoCo itself comes next.
+Level 2. It compiles, assembles and runs on the CoCo itself. It has all four kinds of
+numbers, strings and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF`,
+`SELECT CASE`, `FOR`, `DO`, `WHILE`, `GOTO`, `GOSUB`, `ON`, `CONST`, `DIM`, `SUB`,
+`FUNCTION`, `DEF FN`, `TYPE`, `STRING * n`, `ON ERROR`, files, `PRINT USING`. Graphics,
+sound and typing a program in and running it come later.
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
-- `src/bc.pas` is the compiler, in our Pascal: it runs on the CoCo too.
-- `engine/brun.asm` runs its programs. Most of it is shared with Pascal's `prun`,
-  in `../engine/`. `engine/funcs.asm` is `SIN` and the rest,
-  `engine/strs.asm` the functions of strings, `INPUT` and `DATA`, `engine/dbls.asm` LONG
-  and DOUBLE, `engine/files.asm` files, `engine/extra.asm` `PRINT USING`: a program that uses them has them in pages of its own.
-- `../pascal/tools/pasm.py -B` assembles them, for now on another machine only.
+On the CoCo:
 
-`tools/build.sh` builds it, after Pascal. `tools/test.sh` runs the tests under
-NitrOS-9 in the VCC emulator; `tools/selftest.sh` checks that the compiler writes
-the same on the CoCo; `tools/single.sh` checks the arithmetic of SINGLE.
+    bc prog                        (prog.bas into prog)
+    brun prog
+
+- `src/bc.pas` is the compiler, in our Pascal: it runs on the CoCo too.
+- `src/asm/` is the assembler, `bcasm`, for the CoCo; `../pascal/tools/pasm.py -B` does
+  the same elsewhere.
+- `engine/brun.asm` runs the programs. Most of it is shared with Pascal's `prun`,
+  in `../engine/`. The rest is in the file `brunlib`, of which a program loads what it
+  uses: `engine/funcs.asm` is `SIN` and the like, `engine/strs.asm` the functions of
+  strings, `INPUT` and `DATA`, `engine/dbls.asm` LONG and DOUBLE, `engine/files.asm`
+  files, `engine/extra.asm` `PRINT USING`.
+- The command `bc` is `../pascal/engine/pc.asm`, as Pascal's `pc` is.
+
+`../tools/release-basic.sh FOLDER` makes the disks. `tools/build.sh` builds it, after Pascal. `tools/test.sh` runs the tests under
+NitrOS-9 in the VCC emulator; `tools/selftest.sh` checks that the compiler and the
+assembler write the same on the CoCo as here; `tools/bctest.sh` tries the command `bc`; `tools/single.sh` checks the arithmetic of SINGLE.
 `tests/sng.py`, `strs.py`, `mix.py` (all kinds of numbers), `procs.py` (SUBs and FUNCTIONs), `recs.py` (records), `errs.py` (errors), `files.py` (files), `using.py` (`PRINT USING`) and `dbl.py` make random programs, `tests/fn.py` measures the functions' errors.
+
+Elsewhere:
 
     build/bc prog.bas prog.p
     python3 ../pascal/tools/pasm.py -B prog.p prog
