@@ -39,6 +39,9 @@ More to compile and run in the same way:
   sieve            the Byte sieve, ten times: 1899 primes
   sales            records, a SUB, DATA, PRINT USING
   notes            keeps notes in a file
+  picture          a ship by night, and a fish; a key ends it
+  tune             Ode to Joy, and a siren
+  primes           an array of 60K: a minute and a half
 
 Your own program goes in a file that ends in .bas; any editor will do,
 such as NitrOS-9's own: /dd/cmds/edit myprog.bas
@@ -51,11 +54,17 @@ quite three minutes for one of 200 long lines.
 The language is that of QuickBASIC and QBasic 1.1, with or without line
 numbers: INTEGER, LONG, SINGLE and DOUBLE as there, strings, TYPE, SUB,
 FUNCTION, DEF FN, SELECT CASE, ON ERROR, files, PRINT USING. Not there yet:
-graphics, sound, COLOR, SHELL, CHAIN, COMMON. If there are mistakes,
-bc says in which lines.
+SHELL, CHAIN, COMMON. If there are mistakes, bc says in which lines.
+
+Graphics: SCREEN 1, 2, 7, 8 and 13, with LINE, CIRCLE, PAINT, DRAW, GET, PUT and
+the others. SCREEN 13 has 16 colours at once, 8 has 4. Sound: SOUND and PLAY; the
+program waits meanwhile, there is no music in the background.
 
 A program has about 37K for its variables, strings and arrays; its code is
-not in them. One array can have 32K. A program can have 700 names and line numbers.
+not in them. Arrays of numbers, records and STRING * n that do not fit there get
+memory of their own: on a 512K machine up to some 360K. Arrays of other strings
+have to fit. A program can have 700 names and line numbers.
 
 In CMDS: basic runs basic1 with prun, and brun for your program. bc runs bc1, the compiler, and bcasm, the assembler, with prun.
 A finished program needs only brun and brunlib, which must be together.
+Programs compiled with version 0.3 or before must be compiled again.
