@@ -28,6 +28,6 @@ check "s runs" "$(grep -v '^exit' tests/m1/bools.exp)" "$(part 'prun s')"
 check "an error is reported" 'p7: line 2: ")" expected' "$(part 'pc bad.pas')"
 check "pc r.PAS says nothing" "" "$(part 'pc r.PAS')"
 check "r runs" "$(grep -v '^exit' tests/m3/reals.exp)" "$(part 'prun r')"
-check "the files" "CMDS bad.pas go out out.e r r.pas s s.pas" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | sort | tr '\n' ' ' | sed 's/ $//')"
+check "the files" "CMDS bad.pas go out out.e r r.pas s s.pas" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 check "a missing file, and usage" "1 1 1" "$(tr '\r' '\n' < "$W/out.e" | grep -a -c '#008') $(tr '\r' '\n' < "$W/out.e" | grep -a -c '#216') $(tr '\r' '\n' < "$W/out.e" | grep -a -c Usage)"
 exit $bad
