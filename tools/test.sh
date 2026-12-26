@@ -27,9 +27,16 @@ $p" tools/run.sh 20000 forth/tests/saving.f forth/core.f forth/save.f forth/test
     [ "$(grep -c '(Good)' "$W/saved.out")" = 2 ] || bad="$bad [module CRCs]"
     [ -z "$bad" ] && echo "PASS  saved programs" || echo "FAIL  saved programs, missing:$bad"
 }
+overlays() {
+    tools/run.sh 20000 forth/tests/overlays.f forth/core.f forth/overlay.f "$D/tester.fr" > "$W/overlays.out" 2>&1
+    if grep -aq 'Errors: 0 overlay tests done' "$W/overlays.out" &&
+        [ "$(grep -ac 'HELP1 ? error -13\|? error -8' "$W/overlays.out")" = 3 ]
+    then echo "PASS  overlays"; else echo "FAIL  overlays"; grep -aE "INCORRECT|WRONG NUM|\? error" "$W/overlays.out" | head -5; fi
+}
 {
     saved &
     if [ -d "$D" ]; then
+        overlays &
         set_ prelim "0 tests failed" prelimtest.fth &
         set_ core "End of Core word" tester.fr core.fr &
         set_ coreplus "End of additional" tester.fr core.fr errorreport.fth utilities.fth coreplustest.fth &

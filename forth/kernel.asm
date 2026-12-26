@@ -47,11 +47,23 @@ vTOP    equ     $20             end of the dictionary space
 vLASTX  equ     $22             xt of the newest definition
 vLBUF   equ     $24             line buffers
 vLEAVE  equ     $26
-vMSG    equ     $28             ABORT"'s message: length, address
+vMSG    equ     $28             ABORT"'s message: length, address (4 bytes)
+vOVF    equ     $36             newest overlay call's frame
+vATX    equ     $2C             a word for BYE to run first, or 0
+vOVLS   equ     $2E             the overlays, linked
+SYSGO   equ     $30             swi2, the call's number, rts
+vRLIM   equ     $34             the return stack is nearly full here
 NBUF    equ     $40             a counted, upper case name
+
+* A window is 8K of the address space that overlays take turns in:
+*   the block that running code needs there (0 none), the block that is there,
+*   and the address
+WINS    equ     $60
+WINCNT  equ     4
 
 LBUFSZ  equ     130
 LEVELS  equ     4
+RSIZE   equ     512             return stack
 
         org     IMAGE
         lbra    COLD
@@ -785,6 +797,13 @@ hdr1    cmpd    #31
         ldd     #-19
         lbra    THROW
 hdr2    tfr     d,w
+        ldd     vDP
+        addd    #64
+        cmpd    vTOP
+        bls     hdr2a
+        ldd     #-8             the dictionary is full
+        lbra    THROW
+hdr2a
         ldx     vDP
         pshu    y
         ldy     vLATST
@@ -1051,6 +1070,44 @@ XCLOSE  tfr     b,a
         SYS     $8F             I$Close
         puls    d
         NEXT
+* ( registers call -- ior ) any OS-9 call: D, X, Y and U are loaded from the
+* four cells at registers and put back there afterwards
+        HDR     7
+        fcc     "SYSCALL"
+SYSCAL  tfr     d,w
+        ldd     #$103F
+        std     SYSGO
+        stf     SYSGO+2
+        lda     #$39
+        sta     SYSGO+3
+        pshu    y
+        stu     T2
+        ldx     ,s
+        ldd     ,x
+        ldy     4,x
+        ldu     6,x
+        ldx     2,x
+        jsr     SYSGO
+        pshs    cc,d,x,y,u
+        ldx     9,s
+        ldd     1,s
+        std     ,x
+        ldd     3,s
+        std     2,x
+        ldd     5,s
+        std     4,x
+        ldd     7,s
+        std     6,x
+        ldb     2,s             the error, if carry says that there is one
+        lda     ,s
+        leas    11,s
+        ldu     T2
+        pulu    y
+        lsra
+        bcs     sysc1
+        clrb
+sysc1   clra
+        NEXT
 * ( c-addr mode:attributes -- path ior ) as (OPEN)
         HDR     8
         fcc     "(CREATE)"
@@ -1108,15 +1165,149 @@ STUB    pshs    d               ( -- c-addr u )
 IMGLEN  equ     IMGEND-IMAGE
         HDR     3
         fcc     "BYE"
-BYE     clrb
+BYE     jsr     DOCOL
+        fdb     ATBYE,AT,LIT,0,ATBYE,STORE,QDUP,ZBRAN,bye1,EXECUT
+bye1    fdb     DOBYE
+DOBYE   clrb
         SYS     $06             F$Exit
 
+* ---- overlays ----
+* A word in an overlay is called through a stub in the resident dictionary:
+* jsr DOOVL, block, window, xt. The block stays in its window after the call,
+* so that only a call for another block costs system calls. If the code to go
+* back to needs the old block, that is mapped again on the return.
+* A frame, from U up: the older frame, window, block needed before, IP
+DOOVL   puls    x
+        ldw     ,x
+        cmpw    [2,x]
+        bne     ovl1
+        jmp     [4,x]           from inside the same overlay
+ovl1    cmpu    vRLIM
+        blo     ovl3
+        pshu    y
+        pshs    d
+        ldy     2,x
+        ldd     ,y
+        pshu    d
+        pshu    y
+        ldd     vOVF
+        pshu    d
+        stu     vOVF
+        stw     ,y
+        cmpw    2,y
+        beq     ovl2
+        pshs    x
+        jsr     OVMAP
+        puls    x
+ovl2    puls    d
+        ldy     #OVTHR
+        jmp     [4,x]
+ovl3    ldd     #-5
+        lbra    THROW
+OVTHR   fdb     OVRET
+OVRET   pulu    x
+        stx     vOVF
+        pulu    x
+        pshs    d
+        pulu    d
+        pulu    y
+        std     ,x
+        beq     ovr1
+        cmpd    2,x
+        beq     ovr1
+        pshs    y
+        tfr     x,y
+        tfr     d,w
+        jsr     OVMAP
+        puls    y
+ovr1    puls    d
+        NEXT
+* Put block W in window Y. OS-9 maps a block at the highest free address: all
+* windows above this one are taken, so that is the one just cleared.
+OVMAP   stu     T2
+        pshsw
+        ldd     2,y
+        beq     ovm1
+        ldu     4,y
+        ldb     #1
+        SYS     $50             F$ClrBlk
+        bcs     ovmbad
+ovm1    pulsw
+        stw     2,y
+        tfr     w,x
+        ldb     #1
+        SYS     $4F             F$MapBlk
+        bcs     ovmbad
+        ldd     4,y
+        bne     ovm2
+        stu     4,y
+ovm2    cmpu    4,y
+        beq     ovm3
+        ldb     #$CF
+ovmbad  SYS     $06             the code to go on with is not there: end
+ovm3    ldu     T2
+        rts
+* ( block window -- ) the block is needed there from now on; 0 for none
+        HDR     8
+        fcc     "(WINDOW)"
+XWIN    pshu    y
+        tfr     d,y
+        puls    d
+        std     ,y
+        beq     xwin1
+        cmpd    2,y
+        beq     xwin1
+        tfr     d,w
+        jsr     OVMAP
+xwin1   pulu    y
+        puls    d
+        NEXT
+        HDR     7
+        fcc     "WINDOWS"
+WINDS   CON     WINS
+        HDR     8
+        fcc     "OVERLAYS"
+OVLSV   CON     vOVLS
+        HDR     5
+        fcc     "DOOVL"
+XOVL    CON     DOOVL
+        HDR     5
+        fcc     "ATBYE"
+ATBYE   CON     vATX
+* After a THROW: each window needs what it did at the CATCH (whose value of
+* vOVF is in X)
+OVFIX   pshs    d,y
+        tfr     x,w
+ovf1    ldx     vOVF
+        cmpr    w,x
+        beq     ovf2
+        ldy     2,x
+        ldd     4,x
+        std     ,y
+        ldx     ,x
+        stx     vOVF
+        bra     ovf1
+ovf2    ldy     #WINS
+ovf3    ldd     ,y
+        beq     ovf4
+        cmpd    2,y
+        beq     ovf4
+        tfr     d,w
+        jsr     OVMAP
+ovf4    leay    6,y
+        cmpy    #WINS+6*WINCNT
+        blo     ovf3
+        puls    d,y
+        NEXT
+
 * ---- exceptions ----
-* A frame, from U up: S, the older frame, IP, >IN, the source, and the top
-* item under the xt (it lives in D, and calls use its place on the stack)
+* A frame, from U up: S, the older frame, IP, >IN, the source, the top item
+* under the xt (it lives in D, and calls use its place on the stack), and vOVF
         HDR     5
         fcc     "CATCH"
-CATCH   ldx     ,s
+CATCH   ldx     vOVF
+        pshu    x
+        ldx     ,s
         pshu    x
         ldx     vLEVEL
         pshu    x
@@ -1142,7 +1333,7 @@ CTHRD   fdb     CDONE
 CDONE   ldx     2,u
         stx     vHND
         ldy     4,u
-        leau    18,u
+        leau    20,u
         pshs    d
         clrd
         NEXT
@@ -1173,8 +1364,9 @@ thro2
         stx     vSID
         ldx     14,u
         stx     vLEVEL
-        leau    18,u
-        NEXT
+        ldx     18,u
+        leau    20,u
+        jmp     OVFIX
 
 * ---- high level ----
         HDR     2
@@ -1411,7 +1603,9 @@ cold1   std     vSLEN
         subd    #256
         std     vR0
         tfr     d,u
-        subd    #256+LBUFSZ*LEVELS
+        subd    #RSIZE-48
+        std     vRLIM
+        subd    #48+LBUFSZ*LEVELS
         std     vLBUF
         std     vTOP
         ldd     iEND
@@ -1425,6 +1619,13 @@ cold1   std     vSLEN
         std     vLEVEL
         std     vHND
         std     vLEAVE
+        std     vOVF
+        std     vATX
+        std     vOVLS
+        ldx     #WINS
+cold0   std     ,x++
+        cmpx    #WINS+6*WINCNT
+        blo     cold0
         ldd     #10
         std     vBASE
         ldy     #QENTRY

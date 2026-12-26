@@ -16,7 +16,10 @@ cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.v
 cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
 cp "$ROOT/build/forth63" "$W/"; mkdir "$W/src"; first=$(basename "$1")
-for f in "$@"; do cp "$f" "$W/src/"; done
+for f in "$@"; do
+    [ -e "$W/src/$(basename "$f")" ] && { echo "run: two files named $(basename "$f")"; exit 1; }
+    cp "$f" "$W/src/"
+done
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c '
     cd /w && os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null && os9 makdir d1.dsk,CMDS &&
     os9 copy forth63 d1.dsk,CMDS/forth63 && os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/forth63 &&
