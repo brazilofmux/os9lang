@@ -41,7 +41,7 @@ More to compile and run in the same way:
   notes            keeps notes in a file
   picture          a ship by night, and a fish; a key ends it
   tune             Ode to Joy, and a siren
-  primes           an array of 60K: a minute and a half
+  primes           an array of 60K; about a minute
 
 Your own program goes in a file that ends in .bas; any editor will do,
 such as NitrOS-9's own: /dd/cmds/edit myprog.bas
