@@ -162,3 +162,4 @@ rdr
 scale
 expo
 movv
+halt

@@ -40,7 +40,7 @@ VCC_INI="$W/run.ini" VCC_DISK1="$W/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$W/s
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/mfree
-$(p 4)shell <go
+$(p 4)shell <go >>go.e
 $(p 60)/dd/cmds/mfree
 " > "$W/log" 2>&1
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null' "$run"

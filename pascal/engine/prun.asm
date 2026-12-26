@@ -1108,6 +1108,8 @@ qt2     ldx     <CODE
         SYS     F$DelRAM
 qt9     puls    b
         SYS     F$Exit
+r_halt  puls    d
+        bra     quit
 * a signal ends the program: Break and the like
 sig     bsr    quit
 

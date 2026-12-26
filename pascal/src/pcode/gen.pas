@@ -2149,9 +2149,11 @@ begin
    gnotyet
 end;
 
+{ halt(x): the files closed, the program ended with x as its status }
 procedure ghalt(var x: item);
 begin
-   gnotyet
+   gload(x);
+   grt('halt    ', 1, 0)
 end;
 
 procedure grunerror(var x: item);
