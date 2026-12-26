@@ -19,7 +19,7 @@ for f in lib/*.c; do build/c1 -S -Iinclude "$f" build/lib.p && cat build/lib.p >
 o=; m=
 for f in lib/*.c; do n=build/l_$(basename "$f" .c); build/c1 -Iinclude "$f" build/lib.p && build/c2 build/lib.p $n.o && build/c2n build/lib.p ${n}n.o || { echo "$f failed"; exit 1; }; o="$o $n.o"; m="$m ${n}n.o"; done
 build/c3 -l build/clib $o; build/c3 -l build/nlib $m
-for p in c1 c2 c3 cc0; do
-    l=; [ -f src/$p.pages ] && l="-p src/$p.pages"
-    tools/cc.sh $l -Ibuild src/$p.c -o build/$p.pc || exit 1
+for p in c1 c2 c2n c3 cc0; do      # in native code
+    l=; [ -f src/$p.pages ] && l="-p src/$p.pages"; s=$p; [ $p = c2n ] && { s=c2; l="$l -DNATIVE"; }
+    tools/cc.sh -n $l -Ibuild src/$s.c -o build/$p.pc || exit 1
 done

@@ -23,23 +23,29 @@ Small programs, in C with `cmoc` (native 6809 code), in our Pascal, and with our
 - Native code could be paged in the same way, by calls through the engine. So P-code first, for everything; later perhaps a function can be marked to become
   native code, as Microsoft's C could mix the two. The files and calls are to leave room for that.
 
-### Native functions: a measurement
+### Native functions
 
-Four functions translated by hand from their P-code (2026-12-26), in a copy of `crun` with one more instruction, `nat`: what follows it is native code. Frames
-stay as they are, and what a native call comes back to is `nat` again, so native code and P-code call each other, and the calls and returns of P-code do not
-change. Seconds for the whole program; starting it is about 0.9 of them.
+`c2n` is `c2` with another back end, `src/native.c`: it makes 6309 code instead of P-code, of all functions (`cc -n`) or of those that a list names (`-f`).
 
-| | P-code | simple | better | `cmoc` | bytes: P-code | simple | better |
-|---|---|---|---|---|---|---|---|
-| sieve, 10 times | 29.3 | 9.4 | 8.4 | 12.2 | 80 | 123 | 119 |
-| counting words, 200K | 38.2 | 10.2 | 7.7 | 12.9 | 51 | 66 | 60 |
-| 8 queens, 3 times | 11.4 | 4.2 | | 4.8 | 120 | 199 | |
-| `fib(23)` | 15.8 | 12.7 | 8.9 | 8.4 | 33 | 47 | 71 |
+- **Registers and stack are as P-code has them:** D the top, S the rest, U the frame. So native code can have any P-code instruction done in place, by a `jsr`
+  of 2 bytes to `crun`, the instruction, and `nat`, which goes back. That is how calls, `long`, `float` and `double` work, and it is why there is nothing in C
+  that `c2n` cannot translate.
+- **Calls are P-code's.** What a call comes back to is `nat`, so neither side has to know what the other is. The library is P-code; in native code the
+  compiler would not be faster by it.
+- It translates one P-code instruction after another, and remembers which local variable is in D or X, whether the flags are right, and an operand or an
+  address that need not go by way of the stack.
+- A function that would be too large for a page in native code stays P-code.
 
-- "Simple" is what a program can write that takes one P-code instruction after another and knows how deep the stack is. "Better" has one variable in Y, or for
-  `fib` a shorter call inside a page.
-- Loops become 3 to 4 times faster, for 1.3 to 1.7 times the bytes. Calls gain little until they have the shorter way.
-- Not measured: `long`, `float`, `switch`, calls from native code to another page, and a translator's own work.
+Seconds for the whole program, of which starting it is about 0.9:
+
+| | P-code | native | `cmoc` |
+|---|---|---|---|
+| sieve, 10 times | 29.3 | 9.6 | 12.2 |
+| counting words, 200K | 38.2 | 9.1 | 12.9 |
+| 8 queens, 3 times | 11.4 | 4.3 | 4.8 |
+| `fib(23)`, almost only calls | 15.8 | 12.5 | 8.4 |
+
+By hand, `fib` came to 8.9 with a shorter call for functions in the same page, and the sieve to 8.4 with a variable in Y: that is not done yet.
 
 ## The language
 
@@ -77,7 +83,7 @@ to a place that the caller gives.
 - What is stored is worked out first, then the address, so there is nothing to swap.
 - A loop's test is at its end, and before the loop once more if it is cheap. So `i++` and the test `i < n` or `i < 100` become one instruction.
 - A jump is a byte; 0 there says that a word follows, for one that is far.
-- 124 of the 128 are used. One of them, `lop`, takes a second byte, for what is seldom needed: all that is for `long`, whose high word is in D and the low one under it. `engine/pcode.txt` has them; `fusec` in `../pascal/tools/pasm.py` makes many of them from what `c1` writes.
+- 125 of the 128 are used. One of them, `lop`, takes a second byte, for what is seldom needed: all that is for `long`, whose high word is in D and the low one under it. `engine/pcode.txt` has them; `fusec` in `../pascal/tools/pasm.py` makes many of them from what `c1` writes.
 
 ## How it is built
 
@@ -110,16 +116,18 @@ to a place that the caller gives.
 
 ## Compiling on the CoCo
 
-| in VCC, seconds | source | `c1` | `c2` | `c3` |
-|---|---|---|---|---|
-| `queens.c` | 0.7K | 6 | 4 | 6 |
-| `c2.c` | 27K | 135 | 56 | 16 |
-| `c1.c` | 107K | 329 | 196 | 58 |
+| in VCC, seconds | source | `c1` | `c2` | or `c2n` | `c3` |
+|---|---|---|---|---|---|
+| `queens.c` | 0.7K | 5 | 3 | 4 | 5 |
+| `c2.c` | 28K | 89 | 24 | 58 | 15 |
+| `c1.c` | 107K | 219 | 85 | 187 | 53 |
+
+This is the compiler in native code. As P-code it took 329, 196 and 58 seconds for `c1.c`.
 
 - `c1` has about 25K for names, types and expressions, and needs 23K for its own source. A constant of an `enum` takes no room but its name's. Types made in a block go with it, functions that look alike share a type,
   and what an expression needs goes with the statement.
-- With 40K of data there are only two windows for code, and `c1` has four pages. `src/c1.pages` says which functions share one: that made 6 times fewer
-  changes of page, and a sixth less time. `c3 -p` takes such a list for any program.
+- With 40K of data there are only two windows for code, and `c1` has eight pages. `src/c1.pages` says which functions share one, found by `tools/pages.sh`:
+  without it the native `c1` was slower than P-code. `c3 -p` takes such a list for any program.
 - A function must fit in a page of 7,680 bytes. `pasm.py` can divide one; `c2` cannot yet.
 
 ## Floating point
@@ -143,6 +151,8 @@ done with more bits than are kept.
 - `cmoc` has 16-bit `int`s and makes programs for the same machine: a second opinion for `int` and `long`. On the Mac `clang` is one, for programs that convert to 16 bits
   where it matters. Random programs for both, as for BASIC.
 - **It compiles itself** on the CoCo, and the result is the same, byte for byte, as that from the Mac.
+- **Native code** runs all the tests (`NATIVE=1 tools/test.sh`; 2: with the library in native code, too), 294 random programs and 22 with floating point,
+  all right (2026-12-26). The compiler as native code makes the same files as the one on the Mac.
 - `tools/randompp.py` compares the preprocessor with `clang`'s, for random macros; `tools/randomprintf.py` makes random formats.
 - `tools/randomreal.py` makes random programs with `float` and `double`: arithmetic and changes of type, compared bit by bit, also below the smallest normal number;
   numbers as text, both ways; `math.h`. 24, 10 and 10 programs after the last change of the arithmetic, all as from `clang` (2026-12-26).
@@ -162,4 +172,4 @@ Each ends with something that runs on the CoCo.
 4. **Done.** `c1` compiles itself, on the CoCo; so do `c2`, `c3` and `cc0`. The disk: `../tools/release-c.sh`.
 5. **Done.** `float`, `double`, `math.h`; bit fields.
 6. `-c`, and errors with the source's line.
-7. Perhaps: native functions; BASIC's graphics and sound as a library.
+7. Native functions: **done** but for the shorter call and variables in registers. Perhaps: BASIC's graphics and sound as a library.

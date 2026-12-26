@@ -1,4 +1,6 @@
-page adds argsize charc constant databyte declarator drop element expr field findfield findtag fit gencall get got gotolabel have ind inrange integer isint istype kept keyof label linkname load localdecl loopbody lowbyte mktype narrow near newthing next number numeric op0 op1 opa operators opf out2 peek perm primary ptrto readword release room scan setmacro shared specifier switches symof take temp two want wantword white wide word words
-page adr after assign base binary binding call cast change con condition conditional constop convert dataline initial isnull isnum isptr make node operand place power realcon realop same string unary value values zeros
-page block cheap codeline cond conversion declare external function gen genasg genchange genreal globalvar inblock inmemory isbyte isstorage jump main newfunc noresult opn outs parameters setsym simple statement store structure suffix typename undeclare
-page add arguments chars copytoken define directive enumeration expanded getpool include macroof newif push pushtext realnumber replace restline skip tryopen
+page codeline cond drop function gen genasg gencall gotolabel isbyte jump label load lowbyte narrow near noresult op0 op1 opa opf out2 simple statement store switches words
+page adr after argsize base binding call charc con condition conditional constant dataline field findfield fit genreal getpool ind inmemory isint isnum isptr loopbody make node numeric operand operators parameters place power primary ptrto string temp unary value wide
+page add adds assign block change copytoken declarator declare expr get got have inrange isstorage istype kept keyof mktype newthing next peek perm push readword realcon release room scan setsym specifier suffix symof two typename undeclare want wantword white word
+page define directive external findtag globalvar inblock include linkname localdecl main newfunc newif opn outs restline setmacro shared skip structure values
+page binary cast chars constop convert databyte element initial integer isnull number realnumber realop same take tryopen zeros
+page arguments cheap conversion enumeration expanded genchange macroof pushtext replace

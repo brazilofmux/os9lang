@@ -1,7 +1,8 @@
-/* cc [-c] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]
+/* cc [-c] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]
  *
  * It runs c1 and c2 for each file.c, then c3 with all, and deletes what was only between them. With -c
- * the file.o stay and nothing is linked. The library and the headers are in the folder CC of /dd, /d0 or /d1.
+ * the file.o stay and nothing is linked. With -n c2n takes c2's place, and makes native code; with -f, only of
+ * the functions that the list names. The library and the headers are in the folder CC of /dd, /d0 or /d1.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,9 +15,9 @@
 
 static char *files[FILES];
 static int nfiles = 0;
-static char *prog = 0, *list = 0, *options[FILES];
+static char *prog = 0, *list = 0, *names = 0, *options[FILES];
 static int noptions = 0;
-static int only = 0;            /* -c */
+static int only = 0, native = 0;        /* -c, -n */
 static char folder[16], line[LINE + 2];
 
 static void add(char *a, char *b)
@@ -82,7 +83,7 @@ static void find(void)
 
 static void usage(void)
 {
-    fputs("Usage: cc [-c] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n", stderr);
+    fputs("Usage: cc [-c] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n", stderr);
     exit(1);
 }
 
@@ -94,6 +95,8 @@ int main(int argc, char *argv[])
     for (k = 1; k < argc; k++) {
         a = argv[k];
         if (strcmp(a, "-c") == 0) only = 1;
+        else if (strcmp(a, "-n") == 0) native = 1;
+        else if (strcmp(a, "-f") == 0 && k + 1 < argc) { native = 1; names = argv[++k]; }
         else if (strcmp(a, "-o") == 0 && k + 1 < argc) prog = argv[++k];
         else if (strcmp(a, "-p") == 0 && k + 1 < argc) list = argv[++k];
         else if (a[0] == '-' && (a[1] == 'I' || a[1] == 'D') && noptions < FILES) options[noptions++] = a;
@@ -117,7 +120,9 @@ int main(int argc, char *argv[])
         add(files[k], ""); add(p, "");
         bad = run();
         if (!bad) {
-            add("@c2 ", p); add(o, "");
+            add(native ? "@c2n" : "@c2", "");
+            if (names) add("-f ", names);
+            add(p, ""); add(o, "");
             bad = run();
             if (bad) remove(o);
         }
