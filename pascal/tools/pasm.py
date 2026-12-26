@@ -7,7 +7,8 @@ there), with those it calls; a call of its scale or expo is the engine's own.
 It picks each instruction's shortest form, packs the routines into 7.5K pages
 and gives static storage its addresses. A routine too big for a page is cut
 into pieces, where the fewest branches cross; a "far" goes on in the next, and
-a branch to another piece goes by way of a far in its own. The file:
+a branch to another piece goes by way of a far in its own. A string constant
+that the next instructions use up goes in the code, not in the data. The file:
    0  "p7P1"            4  where the data goes    6  its length
    8  the end of the storage after it            10  pages
   11  the program's page and offset (3 bytes)    14  the line table's place in
@@ -26,6 +27,9 @@ for l in open(HERE + "/../engine/pcode.txt"):
     else: ops.append((f[0], f[1:]))
 OP = {n: (2 * i, a) for i, (n, a) in enumerate(ops)}
 SIZE = dict(b=1, u=1, w=2, r=1, R=2, p=3)
+def isize(form):
+    """bytes in an instruction"""
+    return 1 + sum(1 + len(v) if k == "s" else SIZE[k] for v, k in zip(form[1], OP[form[0]][1]))
 assert len(ops) <= 128
 
 # as in p7's own run-time, by number
@@ -58,6 +62,10 @@ stack overflow
 real overflow
 real too large
 """.replace("\n", "\r").encode()
+
+# what may come between a string's address and its use, and the uses
+PUSH = ("c0", "c1", "conb", "conw", "lal", "lalw", "ldl", "ldlw", "ldg")
+USERS = [("rt", [rts.index(n)]) for n in ("wrs", "scmp")]
 
 def die(n, msg): sys.exit(f"pasm: line {n}: {msg}")
 
@@ -126,7 +134,7 @@ def layout(q):
         off = q["head"]
         for i in q["ins"]:
             i.off = off
-            i.size = 1 + sum(SIZE[t] for t in OP[i.forms[i.k][0]][1])
+            i.size = isize(i.forms[i.k])
             off += i.size
         q["size"], q["at"] = off, [i.off for i in q["ins"]] + [off]
         again = False
@@ -151,18 +159,23 @@ def cut(p):
                 q["via"][l] = len(q["ins"]); far(l, x.line)
         return layout(q)
     def br(x): return x.forms[-1][1][-1] if OP[x.forms[-1][0]][1][-1:] == ["R"] else None
-    if sum(1 + sum(SIZE[t] for t in OP[i.forms[-1][0]][1]) for i in ins) + 2 <= PAGE:
+    if sum(isize(i.forms[-1]) for i in ins) + 2 <= PAGE:
         p["first"] = part(0, len(ins), True); return [p["first"]]
     cross = [0] * (len(ins) + 1)              # the branches over each place
     for k, x in enumerate(ins):
         if br(x):
             t = at[br(x)]; cross[min(k, t) + 1] += 1; cross[max(k, t) + 1] -= 1
     for k in range(len(ins)): cross[k + 1] += cross[k]
+    for k, x in enumerate(ins):               # a string and what uses it stay together
+        if x.forms[0][0] == "lac":
+            while True:
+                k += 1; cross[k] = 1 << 30
+                if ins[k].forms[0][0] in ("rt", "mov"): break
     out, i = [], 0
     while i < len(ins):
         size, outside, sizes = 2 + 4, set(), []       # as if all branches were long
         for j in range(i, len(ins)):
-            x = ins[j]; size += 1 + sum(SIZE[t] for t in OP[x.forms[-1][0]][1])
+            x = ins[j]; size += isize(x.forms[-1])
             if br(x) and not i <= at[br(x)] <= j: outside.add(br(x))
             if size + 4 * len(outside) > PAGE: break
             sizes.append(size)
@@ -176,6 +189,7 @@ def cut(p):
     p["first"] = out[0]; return out
 
 def main(src, out, listing):
+    consts, d = {}, None
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
     text, lib = open(src).read().split("\n"), None
     for k in range(len(text)):
@@ -203,21 +217,36 @@ def main(src, out, listing):
         if m == "endp":
             cur["frame"] = int(rest); cur = None; continue
         if m == "bss": bss.append(rest.split(",")); continue
-        if m == "data": syms[rest] = DATA0 + len(data); continue
-        if m == "byte": data += bytes(int(x) for x in rest.split(",")); continue
+        if m == "data": d = consts[rest] = bytearray(); continue
+        if m == "byte": d += bytes(int(x) for x in rest.split(",")); continue
         if cur is None: die(n, "outside a routine: " + l)
         a = [val(x, n) for x in rest.split(",")] if rest and m != "rt" else []
         if m == "rt":
             if rest not in rts: die(n, f"the engine has no routine {rest} yet")
             a = [rts.index(rest)]
         if m == "lap":
-            if a[0] not in descr: descr[a[0]] = len(data); data += bytes(3)
-            a = [DATA0 + descr[a[0]]]
+            descr[a[0]] = 0; a = ["~" + a[0]]
         i = Ins(); i.n, i.line, i.k, i.forms = n, line, 0, forms(m, a)
         for nm, _ in i.forms:
             if nm not in OP: die(n, "no such instruction: " + nm)
         cur["ins"].append(i)
     if not done: sys.exit("pasm: the compiler did not finish")
+    used = set()
+    for p in procs.values():
+        ins = p["ins"]; into = set(p["labels"].values())
+        for k, x in enumerate(ins):
+            for v in x.forms[0][1]:
+                if v in consts:
+                    j = k + 1
+                    while j < len(ins) and ins[j].forms[0][0] in PUSH: j += 1
+                    if (x.forms[0][0] == "conw" and len(consts[v]) < 256 and j < len(ins)
+                            and not any(q in into for q in range(k + 1, j + 1))
+                            and (ins[j].forms[0][0] == "mov" or ins[j].forms[0] in USERS)):
+                        x.forms = [("lac", [bytes(consts[v])])]
+                    else: used.add(v)
+    for g in consts:
+        if g in used: syms[g] = DATA0 + len(data); data += consts[g]
+    for q in descr: descr[q] = len(data); syms["~" + q] = DATA0 + len(data); data += bytes(3)
     top = DATA0 + len(data)
     for g, size in bss: syms[g] = top; top += int(size)
     if top > 0xE000: sys.exit(f"pasm: {top} bytes of storage do not fit")
@@ -244,6 +273,7 @@ def main(src, out, listing):
                 if k == "p":
                     pg, of = (procs[v]["page"], procs[v]["base"]) if v[0] == "P" else where[v]
                     o += bytes([pg]) + of.to_bytes(2, "big"); continue
+                if k == "s": o += bytes([len(v)]) + v; continue
                 if k in "rR": v = p["at"][target(p, v)] - len(o)
                 elif nm == "sets": v = p["frame"] + 2 * v
                 elif isinstance(v, str): v = syms[v]

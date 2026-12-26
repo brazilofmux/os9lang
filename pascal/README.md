@@ -10,8 +10,9 @@ programs run on the CoCo.
     prun prog                          on the CoCo
     tools/test.sh [NAME ...]           compile and run the tests in VCC
 
-Works: all of ISO 7185 except what follows, with 16-bit integers and 64-bit
-reals: +, -, \*, /, sqrt, reading and writing are exactly rounded, and sin, cos,
+Works: all of ISO 7185, with conformant arrays (level 1). It passes the Pascal
+Acceptance Test, which `tools/pat.sh` runs. It has 16-bit integers and 64-bit
+reals; +, -, \*, /, sqrt, reading and writing are exactly rounded, and sin, cos,
 exp, ln and arctan are within one unit in the last place. A file that the
 program heading names is the one named on the command line
 (`prun prog words.txt`); any other is temporary. `{$E+}` before the program

@@ -522,9 +522,9 @@ o_mov   tfr     d,x
 
 * jumps: from the operand's own address
 o_jmp   tfr     d,x
-        ldb     ,y
+jmpb    ldb     ,y
         leay    b,y
-        tfr     x,d
+xnext   tfr     x,d
         NEXT
 o_jmpw  tfr     d,x
         ldd     ,y
@@ -584,23 +584,22 @@ o_caseq tfr     d,x
         ldb     ,y+
         sex
         cmpr    x,d
-        beq     cqs
+        lbeq     jmpb
         leay    1,y
         tfr     x,d
         NEXT
-cqs     ldb     ,y
-        leay    b,y
-        tfr     x,d
-        NEXT
 o_caseqw cmpd   ,y++
-        beq     cql
+        lbeq     o_jmpw
         leay    2,y
         NEXT
-cql     tfr     d,x
-        ldd     ,y
+* the address of a string that is here in the code. The page stays while
+* what comes next uses it
+o_lac   pshs    d
+        clra
+        ldb     ,y+
+        tfr     y,x
         leay    d,y
-        tfr     x,d
-        NEXT
+        lbra     xnext
 * a for's end: x and its last value; unless they are equal, on by one and
 * round again
 o_nxtul tfr     d,x

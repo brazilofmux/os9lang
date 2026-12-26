@@ -1673,6 +1673,7 @@ end;
 { the elements a..b (loaded, b above a) into the set temporary t }
 procedure gsetrange(var t, a, b: item);
 begin
+   if a.r > b.r then e0('swp     ');       { a constant, loaded last }
    gaddrcopy(t);
    grt('srng    ', 3, 0)
 end;

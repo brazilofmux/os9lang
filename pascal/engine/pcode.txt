@@ -1,7 +1,8 @@
 # The P-code. Each instruction: its name and its operands. The engine's jump
 # table and the assembler both come from this file, so the order is free.
 #   b a signed byte, u an unsigned one, w a word, r a signed byte and R a word
-#   from the operand's own address, p a place in the code: page and offset
+#   from the operand's own address, p a place in the code: page and offset,
+#   s a string: its length and its bytes
 c0
 c1
 conb u
@@ -64,6 +65,7 @@ retf u
 retfw w
 goto u p
 far p
+lac s
 sets w
 ldir w
 stor w

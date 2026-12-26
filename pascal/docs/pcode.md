@@ -33,7 +33,8 @@ arguments, and `ret` takes them away.
 
 ## Pages
 
-Code is in pages of 7.5K, and no routine crosses from one into another. Each
+Code is in pages of 7.5K. The assembler cuts a routine that is bigger than a
+page into pieces, each ending with a `far` to the next. Each
 page is an 8K block of memory outside the program's 64K; its last 512 bytes
 stay unused, because where the top block is mapped they are the hardware's.
 Up to four are mapped at a
@@ -41,8 +42,25 @@ time (`MAXWIN` in the engine); a call or a return to a page that is not mapped
 puts it in place of another one. So code may be larger than 64K, and it takes
 at most 32K of the address space.
 
+A string constant that is used at once (written, compared, assigned) is in the
+code, after a `lac`, which gives its address there: the page stays mapped until
+the next instructions have used it. Other constants are static data.
+
 Static storage, the heap and the stack share the program's own memory, from
 $0500 up.
+
+## Conformant arrays
+
+The arguments are the array's address, then each dimension's low and high
+bound. A routine that has them by value copies them under its frame, and a
+word in the frame says where the stack is after that, for labels (`setd`).
+
+## Files
+
+A file variable has 22 bytes of state before its element, and a 256-byte buffer
+in the heap once it is open. A temporary file gets a place on the disk only when
+its buffer is full, so small ones cost no path and no disk access; of the others
+up to 13 can be open at once, as OS-9 gives a process 16 paths.
 
 ## Errors
 
