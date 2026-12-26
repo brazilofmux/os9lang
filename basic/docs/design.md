@@ -1,6 +1,6 @@
 # A BASIC for NitrOS-9: design
 
-Decided 2026-12-25. Built so far: steps 1 to 4. Cycles were measured in VCC; a figure
+Decided 2026-12-25. Built so far: steps 1 to 5. Cycles were measured in VCC; a figure
 marked "guess" was not.
 
 ## What it is for
@@ -260,18 +260,75 @@ with (`pasm.py --codes` makes them), so a `bcasm` of another version refuses the
 
 ## Typing programs in
 
-A BASIC should answer. The second half of the work is `basic`, where you type
-lines, and `RUN`. At the speed of p7, five lines a second, a program of 160 lines
-would take half a minute at each `RUN`. So a line is compiled when it is entered,
-and `RUN` only joins the lines and finds the labels. For that:
+A BASIC should answer. `basic` is where you type numbered lines, and `RUN`. A line is
+compiled when it is entered, so a mistake shows at once, and `RUN` only joins the lines.
+Nothing of this is built yet; what is measured is marked so, in the emulator.
 
-- the code of a statement must depend on nothing but the table of names;
-- when a `DIM`, `TYPE` or `DEFINT` changes, the lines that use the name are done
-  again;
-- the text, the code and the compiler are all in pages outside the 64K.
+**What a line costs** (measured, the compiler and the assembler run on whole programs):
 
-The compiler keeps to the first rule from the first day, so that it need not be
-written twice.
+| seconds for a line | short lines | a dense game |
+|---|---|---|
+| finding SUBs, the first reading | 0.05 | 0.08 |
+| compiling | 0.13 | 0.21 |
+| the assembler reads it | 0.03 | 0.07 |
+| the assembler makes the routine smaller and lays it out | 0.13 | 0.30 |
+
+So a line should take a quarter to half a second, without the last row. (An estimate:
+the fusing, which is in the last row, is still to be added, and the editor's own work.)
+
+**No optimiser is needed.** Most of the last row is work across lines: jumps to jumps, code that
+nothing reaches, short branches. Measured with that left out, and instructions fused only
+within a line, the sieve takes 54.1 seconds instead of 54.0, and a mixture of strings, reals,
+loops and GOSUBs 24.9 as before. (With no fusing at all: 65.0 and 25.1.) So each line is
+assembled by itself, with long branches, and programs under `basic` are as fast as from `bc`.
+
+**Two programs.** `basic` is the editor, the compiler and an assembler for a line, in Pascal,
+run by `prun`. `RUN` starts `brun` as its child. The code is in blocks of memory that
+`basic` owns; the child gets their numbers and maps them, so nothing goes by way of the
+disk. This works, and the blocks stay ours when the child ends (tried with two small
+programs). `brunlib` is loaded once, by `basic`, and shared the same way. Starting `brun`
+takes half a second when it is in memory (measured), 0.8 from the disk. A program that
+goes wrong cannot hurt the editor.
+
+**Memory**, in blocks of 8K. NitrOS-9 leaves about 50 of a 512K machine's (measured, with one
+screen); the rest is an estimate:
+
+| | blocks |
+|---|---|
+| `basic`: 5 of data, 1 engine, about 11 of code | 17 |
+| the lines, their text and code | up to 8 |
+| `brunlib` | 4 |
+| `brun` and the program's variables | 6 |
+| the joined code | up to 6 |
+
+That is 41 at the most, and 46 with the variables kept between runs, see below. It fits, but
+with little to spare, so memory is asked for as it is needed, and a second screen or a RAM disk may be
+too much for the largest programs.
+
+The compiler's data and two windows for code leave no room for a third in its 64K. So the
+store is reached by routines that copy: some bytes from a page, or to it, through the window
+that the next page change would take anyway.
+
+**A line in the store** has its number, text, code, the places in the code that `RUN` must
+fill in (branches to lines, and its own places in the page), and what it depended on. That is one of three
+things (shares of the lines in 99 games and 208 NBS programs):
+
+- *Nothing but the names*: 91 to 96%. Variables keep their places until `NEW` or a full
+  compilation, so the code stays good whatever is typed around it.
+- *The block it is in*: `NEXT`, `WEND`, `ELSE`, `CASE` and so on, 3 to 8%. The state of the
+  blocks is kept with the line. `RUN` goes through the lines in order, and compiles such a
+  line again only if that state is another one now.
+- *Declarations*: `DIM`, `TYPE`, `CONST`, `DEFINT`, SUBs, under 1%. When one is entered,
+  changed or deleted, or a line now uses a name before the line that declares it, the next
+  `RUN` compiles everything again, in order, as `bc` does.
+  An array that is used without `DIM` is declared by the first line that uses it.
+
+What must hold, and can be tested with random editing: after any changes, `RUN` does what `bc`
+makes of the same text, errors too. If in doubt, everything is compiled again.
+
+**Between runs.** When a program ends, stops or fails, `brun` copies its variables to blocks
+of `basic`'s, at most 5 more. `PRINT X` without a number is a program of one line that starts with
+them, and `CONT` goes on where `STOP` was. Files do not stay open.
 
 ## OS-9
 
@@ -314,7 +371,14 @@ Each ends with something that runs on the CoCo.
    `STRING * n`, `LSET`, `RSET`, `ON ERROR`, files, `PRINT USING`: **done**. Not as in QBasic: `SHARED A()`
    needs the array's `DIM` before it, and so does passing `A()`.
 5. **Done.** `bc` on the CoCo, and a disk.
-6. `basic`: type and run.
+6. `basic`: type and run. In this order:
+   1. `brun` runs a program from blocks that it is given; `prun` gets the routines
+      that copy to and from pages, for `basic`.
+   2. The compiler takes one line at a time from the store; the assembler for a line; joining.
+      Checked against `bc` with random editing, on the Mac and on the CoCo.
+   3. The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
+      and Break.
+   4. Statements without a number, `STOP` and `CONT`.
 7. Large arrays outside the 64K. Graphics and sound.
 
 ## Left out
