@@ -158,7 +158,7 @@ def fuse(t):
     if m == "sto" and p == "con": return 2, [("stic", a + pa)]
     return None
 
-JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti", "nxtf")
+JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti", "nxtl", "nxtf")
 ENDS = ("jmp", "ret", "retf", "retr", "goto", "err", "retsub")
 
 def simplify(p, outside):
@@ -376,8 +376,9 @@ def together(pieces, calls):
 
 def depth(procs, top):
     """the stack that the longest chain of calls takes, a routine once in it"""
-    done, busy = {}, set()
+    done, busy, around = {}, set(), set()
     def go(q):
+        if q in busy: around.add(q)
         if q in done or q in busy: return done.get(q, 0)
         busy.add(q); d = 0
         for i in procs[q]["ins"]:
@@ -385,7 +386,8 @@ def depth(procs, top):
         busy.discard(q); done[q] = d + procs[q]["frame"] + 24
         return done[q]
     sys.setrecursionlimit(10000)
-    return go(top)
+    d = go(top)
+    return d, bool(around)
 
 LINKS = 3 * sum("jmp" in l for l in open(ENGINE + "links.asm")) if BASIC else 0
 def native(k):
@@ -448,7 +450,7 @@ def main(src, out, listing, calls):
         if s[0] == "G" and "+" in s: g, k = s.split("+"); return (g, int(k))
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
-    done, own = False, set(); dat, datat = [], {}
+    done, own, outer = False, set(), []; dat, datat = [], {}
     for n, l in enumerate(text, 1):
         l = l.rstrip()
         if l.startswith("*"): done |= l == ("* bc: 0 errors" if BASIC else "* p7: 0 errors"); continue
@@ -460,9 +462,9 @@ def main(src, out, listing, calls):
         if m == "line": line = int(rest); continue
         if m == "proc":
             p, nm = rest.split(",", 1)
-            cur = procs[p] = dict(name=nm, labels={}, ins=[], n=n); continue
+            outer.append(cur); cur = procs[p] = dict(name=nm, labels={}, ins=[], n=n); continue
         if m == "endp":
-            cur["frame"] = int(rest); cur["own"] = own; own = set(); cur = None; continue
+            cur["frame"] = int(rest); cur["own"] = own; own = set(); cur = outer.pop(); continue
         if m == "bss": bss.append(rest.split(",")); continue
         if m == "data": d = consts[rest] = bytearray(); own.add(rest); continue
         if m == "real":
@@ -495,6 +497,8 @@ def main(src, out, listing, calls):
             elif rest in rrs: m, a = "rtr", [("~real", rrs.index(rest))]
             elif rest in rts: a = [rts.index(rest)]
             else: die(n, f"the engine has no routine {rest} yet")
+        if BASIC and m == "rt" and rest == "init":      # it wants to know how large the stack is
+            i = Ins(); i.n, i.line, i.m, i.a = n, line, "conw", ["~stk"]; cur["ins"].append(i)
         if m == "lap":
             m = "lag"; descr[a[0]] = 0; a = ["~" + a[0]]
         i = Ins(); i.n, i.line, i.m, i.a = n, line, m, a
@@ -534,6 +538,9 @@ def main(src, out, listing, calls):
         for m, a in first: i = Ins(); i.n, i.line, i.m, i.a = 0, p["ins"][0].line, m, a; new.append(i)
         p["ins"][:0] = new
         for l in p["labels"]: p["labels"][l] += len(new)
+    deep, recursive = depth(procs, "P0")
+    # BASIC's stack: 1K for expressions and GOSUBs, and more for calls; QBasic's has 2K
+    syms["~stk"] = stack = (3072 if recursive else 1024) + deep & 0xFFFE
     used = set()
     for p in procs.values(): shorten(p)
     for p in procs.values():
@@ -622,7 +629,7 @@ def main(src, out, listing, calls):
     m = procs["P0"]
     head = (b"bcP1" if BASIC else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
-        (22 + len(data) + len(body), 4), (len(lines), 2), (min(top + 2048 + depth(procs, "P0"), 65535), 2)))
+        (22 + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 2048 + deep), 65535), 2)))
     assert len(head) == 22
     open(out, "wb").write(head + data + body + b"".join(
         bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines) + ERRORS)
@@ -637,6 +644,8 @@ def tables(out):
         if "setd" in OP: f.write("X.setd  equ     %d\n" % OP["setd"][0])
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))
+    for k in mods if BASIC else ():            # and those of the native parts
+        with open(f"{os.path.dirname(out)}/{k}.inc", "w") as f: f.write("".join(f"        fdb     r_{n}\n" for n in mods[k]))
 
 # the assembler in Pascal: which operands are static storage (g: an id, h: an id
 # and an offset), and what a mnemonic of p7's is called while it is worked on

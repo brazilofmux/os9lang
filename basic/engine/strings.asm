@@ -271,6 +271,31 @@ r_prs   ldx     ,s
         ldx     ,s
         lbsr    spop
         lbra    drop2
+* sfre(s): a procedure's string is given back
+r_sfre  ldx     ,s
+        lbsr    sfree
+        lbra    drop2
+* smov(s): what a variable has becomes a string in an expression
+r_smov  puls    x
+        ldy     <TSP
+        cmpy    #TEND
+        lbhs    complex
+        ldq     ,x
+        stq     ,y
+        tstd
+        beq     smv1
+        pshs    y
+        tfr     d,y
+        puls    d
+        std     -2,y
+        tfr     d,y
+smv1    clrd
+        std     ,x
+        std     2,x
+        tfr     y,d
+        leay    4,y
+        sty     <TSP
+        lbra    rtres
 * literals that wait in an expression go from the code to the string space: the page
 * may not stay
 r_fixs  ldy     #TEMPS

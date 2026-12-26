@@ -9,7 +9,7 @@ cp src/bc.pas build/bc.pas
 $P/build/p7 src/bc.pas build/bc.p && python3 $P/tools/pasm.py build/bc.p build/bc.pc || exit 1
 python3 $P/tools/pasm.py -B --inc build/tables.inc || exit 1
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
-    cd /w/basic/build && for m in funcs strs dbls; do timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I ../engine -I ../../engine -l -o $m ../engine/$m.asm > $m.lst || exit; done; ls -l funcs strs dbls &&
+    cd /w/basic/build && for m in funcs strs dbls; do timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I . -I ../engine -I ../../engine -l -o $m ../engine/$m.asm > $m.lst || exit; done; ls -l funcs strs dbls &&
     timeout 60 lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o brun ../engine/brun.asm > brun.lst && os9 ident brun' | grep -a "size\|rror\|root"
 # a module can be at $E000, and from $FE00 on is not its own
 [ -f build/brun ] && [ -f build/funcs ] && [ -f build/strs ] && [ -f build/dbls ] && { [ "$(wc -c < build/brun)" -le 7680 ] || { echo "brun is too large"; exit 1; }; }

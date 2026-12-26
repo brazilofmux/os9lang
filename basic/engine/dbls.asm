@@ -23,72 +23,7 @@ R2      equ     WORK+40
         org     0
         include links.asm
 * the routines, as in pcode.txt after %rr dbls
-        fdb     r_i2l
-        fdb     r_i2lu
-        fdb     r_l2i
-        fdb     r_l2f
-        fdb     r_f2l
-        fdb     r_l2d
-        fdb     r_d2l
-        fdb     r_i2d
-        fdb     r_d2i
-        fdb     r_f2d
-        fdb     r_d2f
-        fdb     r_sav4
-        fdb     r_rst4
-        fdb     r_sav10
-        fdb     r_rst10
-        fdb     r_lswp
-        fdb     r_dswp
-        fdb     r_ldl
-        fdb     r_stl
-        fdb     r_ldd
-        fdb     r_std
-        fdb     r_stdt
-        fdb     r_ladd
-        fdb     r_lsub
-        fdb     r_lmul
-        fdb     r_ldiv
-        fdb     r_lmod
-        fdb     r_lneg
-        fdb     r_labs
-        fdb     r_lsgn
-        fdb     r_lcmp
-        fdb     r_lpast
-        fdb     r_land
-        fdb     r_lor
-        fdb     r_lxor
-        fdb     r_leqv
-        fdb     r_limp
-        fdb     r_lnot
-        fdb     r_dadd
-        fdb     r_dsub
-        fdb     r_dmul
-        fdb     r_ddiv
-        fdb     r_dneg
-        fdb     r_dabs
-        fdb     r_dsgn
-        fdb     r_dcmp
-        fdb     r_dpast
-        fdb     r_dnxt
-        fdb     r_dint
-        fdb     r_dfix
-        fdb     r_dsqr
-        fdb     r_dsin
-        fdb     r_dcos
-        fdb     r_dtan
-        fdb     r_datn
-        fdb     r_dexp
-        fdb     r_dlog
-        fdb     r_dpow
-        fdb     r_prl
-        fdb     r_prd
-        fdb     r_strl
-        fdb     r_strd
-        fdb     r_hexl
-        fdb     r_octl
-        fdb     r_dval
-        fdb     r_dnum
+        include dbls.inc
 
 ovf     ldb     #E.OVF
         lbra    rterr
@@ -1110,6 +1045,11 @@ r_ldl   ldq     [,s++]
         lbra    putl
 r_stl   lbsr    popl
         stq     [,s++]
+        lbra    rtend
+r_stlt  puls    x               a LONG to the address above it
+        ldq     ,s
+        leas    4,s
+        stq     ,x
         lbra    rtend
 r_ldd   puls    x
         lbsr    dload

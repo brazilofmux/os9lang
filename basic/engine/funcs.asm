@@ -15,23 +15,7 @@ SBIAS   equ     $207F           as in single.asm
         org     0
         include links.asm
 * the functions, as in pcode.txt after %rr funcs
-        fdb     r_sin
-        fdb     r_cos
-        fdb     r_tan
-        fdb     r_atn
-        fdb     r_log
-        fdb     r_exp
-        fdb     r_pow
-        fdb     r_sqr
-        fdb     r_fix
-        fdb     r_int
-        fdb     r_absf
-        fdb     r_sgn
-        fdb     r_csng
-        fdb     r_rndx
-        fdb     r_rnd
-        fdb     r_seed
-        fdb     r_timer
+        include funcs.inc
 
 rtovf   ldb     #E.OVF
         bra     rterr

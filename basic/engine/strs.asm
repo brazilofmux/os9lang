@@ -8,52 +8,7 @@ OUTS    equ     WORK+100        as in fops.asm
         org     0
         include links.asm
 * the routines, as in pcode.txt after %rr strs
-        fdb     r_len
-        fdb     r_asc
-        fdb     r_chr
-        fdb     r_left
-        fdb     r_right
-        fdb     r_mid
-        fdb     r_mid2
-        fdb     r_instr
-        fdb     r_space
-        fdb     r_strng
-        fdb     r_strna
-        fdb     r_ucase
-        fdb     r_lcase
-        fdb     r_ltrim
-        fdb     r_rtrim
-        fdb     r_stri
-        fdb     r_strf
-        fdb     r_hex
-        fdb     r_oct
-        fdb     r_val
-        fdb     r_mids
-        fdb     r_rest
-        fdb     r_rdi
-        fdb     r_rdf
-        fdb     r_rds
-        fdb     r_rdn
-        fdb     r_input
-        fdb     r_ini
-        fdb     r_inf
-        fdb     r_ins
-        fdb     r_inn
-        fdb     r_inln
-        fdb     r_inkey
-        fdb     r_inch
-        fdb     r_date
-        fdb     r_time
-        fdb     r_cls
-        fdb     r_locat
-        fdb     r_sleep
-        fdb     r_sswap
-        fdb     r_nswap
-        fdb     r_adim
-        fdb     r_aix
-        fdb     r_aeras
-        fdb     r_aclr
-        fdb     r_bound
+        include strs.inc
 
 bad     ldb     #5
         lbra    rterr
@@ -1217,17 +1172,29 @@ sp3     lda     ,x
 * first value, how many there are, how many bytes one step is.
 * Such arrays are in the memory from ARRB up, in blocks: size, 0 if it is free.
 * adim(first, last, ..., how many pairs, bytes, at)
+* adst: the same for an array that has a place, which is on top; 4,x is not 0 then
+r_adst  puls    d
+        ldx     ,s
+        std     ,x
+        ldd     4,s
+        inca
+        bra     ad1a
 r_adim  ldx     ,s
         ldd     ,x
         beq     ad1
         ldb     #10             it is there already
         lbra    rterr
-ad1     ldd     2,s
+ad1     ldd     4,s
+        tst     5,x             a parameter's: it has a number of indexes
+        beq     ad1a
+        cmpb    5,x
+        bne     adbad
+ad1a    std     4,x
+        ldd     2,s
         std     2,x
         clra
         std     <T1             bytes so far
-        ldd     4,s
-        std     4,x
+        ldb     5,s
         stb     <SCNT
         leay    6,s             the last pair; the first is behind them all
         lslb
@@ -1263,11 +1230,14 @@ ad2     leay    -4,y
         addb    #6
         leay    d,s
         sty     <T2             the stack after it
+        ldy     ,s
+        lda     4,y
+        bne     ad3
         ldd     <T1
-        bsr     aget
+        lbsr    aget
         ldy     ,s
         stx     ,y
-        lds     <T2
+ad3     lds     <T2
         lbra    rtend
 adbad   ldb     #9
         lbra    rterr
@@ -1331,6 +1301,14 @@ ag6     ldd     #1
         tfm     s,x+
         leas    1,s
         puls    x,pc
+* aixn(indexes, how many, at): the same for a parameter's
+r_aixn  puls    x
+        ldd     ,x
+        beq     adnone
+        puls    d
+        cmpb    5,x
+        lbne    adbad
+        pshs    x
 * aix(indexes, at): the element's address
 r_aix   puls    x
         ldd     ,x
@@ -1357,11 +1335,49 @@ ax1     ldd     ,--y
         ldd     <T0
         lbra    rtres
 adnone  lbra    adbad
+* D: the bytes of the array of descriptor X
+asize   lda     5,x
+        deca
+        ldb     #6
+        mul
+        leay    d,x
+        ldd     8,y
+        muld    10,y
+        tfr     w,d
+        rts
+* aoff(address, at): how far that is in the array; aref(how far, at): the address again
+r_aoff  puls    x
+        puls    d
+        subd    ,x
+        lbra    rtres
+r_aref  puls    x
+        ldd     ,x
+        beq     adnone
+        tst     2,x             (a string's flag is no matter)
+        bsr     asize
+        cmpd    ,s
+        bls     adnone
+        puls    d
+        addd    ,x
+        lbra    rtres
 * aeras(at): its memory is given back; and its strings'
 r_aeras ldy     ,s
         ldd     ,y
         beq     ae9
-        tfr     d,x
+        tst     4,y             it has its place always: all 0
+        beq     ae0
+        tfr     y,x
+        bsr     asize
+        ldx     ,s
+        ldw     2,x
+        ldx     ,x
+        stx     ,s
+        pshs    d
+        tfr     e,b
+        clra
+        pshs    d
+        bra     r_aclr
+ae0     tfr     d,x
         ldb     2,y
         beq     ae1
         ldd     -4,x
@@ -1415,10 +1431,12 @@ al2     leas    6,s
 * bound(at, which, upper)
 r_bound ldx     4,s
         ldd     ,x
-        beq     adnone
+        lbeq    adnone
         ldd     2,s
-        ble     adnone
-        cmpd    4,x
+        lble    adnone
+        tsta
+        lbne    adnone
+        cmpb    5,x
         lbhi    adnone
         decd
         muld    #6

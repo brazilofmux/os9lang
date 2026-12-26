@@ -98,6 +98,7 @@ gosub R
 retsub
 rdrop
 nxti w w R
+nxtl b b R
 past
 # SINGLE, in fops.asm
 ldsg w
@@ -118,6 +119,8 @@ pastf w w w
 rtl w
 ldsi
 stsi
+ldsl b
+stsl b
 # strings, in strings.asm
 lits s
 
@@ -136,6 +139,12 @@ prz
 pre
 onck
 prf
+enter
+sfre
+smov
+fnxt
+fpst
+stst
 tab
 spc
 lib
@@ -204,7 +213,11 @@ sleep
 sswap
 nswap
 adim
+adst
 aix
+aixn
+aoff
+aref
 aeras
 aclr
 bound
@@ -230,6 +243,7 @@ lswp
 dswp
 ldl
 stl
+stlt
 ldd
 std
 stdt

@@ -37,9 +37,9 @@ o_gosub pshs    d
         NEXT
 gsfull  ldb     #E.STACK
         lbra    operr
-* nothing is on the stack but GOSUBs' places, so if it is empty there was none.
-* (A main program has no frame)
-o_retsub cmpr   s,u
+* nothing is on the stack but GOSUBs' places, so if it is empty there was none. What S
+* is then is at -2 in every frame
+o_retsub cmps   -2,u
         beq     norets
         puls    a,x
         cmpa    <PAGE
@@ -51,7 +51,7 @@ rs1     ldy     <WBASE
         NEXTE
 norets  ldb     #3
         lbra    operr
-o_rdrop cmpr    s,u             RETURN to a line: the place is dropped
+o_rdrop cmps    -2,u            RETURN to a line: the place is dropped
         beq     norets
         leas    3,s
         puls    d
@@ -68,6 +68,25 @@ o_nxti  ldx     ,y++
         leay    w,y
         NEXTE
 nxi1    leay    2,y
+        NEXTE
+* the same for variables in the frame
+o_nxtl  ldf     ,y+
+        leax    f,u
+        ldw     ,x
+        incw
+        lbvs    ovf
+        stw     ,x
+        tfr     d,x
+        ldb     ,y+
+        clra
+        tstb
+        bpl     nxl1
+        deca
+nxl1    cmpw    d,u
+        tfr     x,d
+        bgt     nxi1
+        ldw     ,y
+        leay    w,y
         NEXTE
 * variable, limit, step: is the variable past the limit?
 o_past  tsta
@@ -112,8 +131,21 @@ sup1    clr     ,x+
         cmpx    #ENDDP
         blo     sup1
         rts
-* the terminal's kind and width
-r_init  clrd
+* enter: a procedure's frame, all 0
+r_enter leax    2,s
+        tfr     u,d
+        subr    x,d
+        tfr     d,w
+        clr     ,-s
+        tfm     s,x+
+        leas    1,s
+        leax    2,s
+        stx     -2,u
+        lbra    rtend
+* init(how much stack); the terminal's kind and width
+r_init  leax    -2,u
+        stx     -2,u
+        clrd
         std     <SEED+1
         lda     #5
         sta     <SEED
@@ -138,14 +170,15 @@ in9     stx     <WID
         ldd     <HTOP
         std     <SBOT
         std     <SPTR
-        ldd     <STOP           the stack has 1K, what is between is for strings
-        subd    #1024           and, from the top, arrays
-        std     <HLIM
+        ldd     <STOP           what is between that and the stack is for strings
+        subd    ,s              and, from the top, arrays
         std     <ARRB
         std     <ATOP
         cmpd    <SBOT
         lblo    nospace
-        bra     rtend
+        addd    #256            an expression and an interrupt have room under S
+        std     <HLIM
+        lbra    drop2
 r_done  bsr     goodbye
         clrb
         lbra    quit

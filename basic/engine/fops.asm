@@ -42,7 +42,7 @@ o_fneg  tstd
         beq     fn1
         eora    #$80
 fn1     NEXT
-o_i2f   bsr     i2fs
+o_i2f   lbsr    i2fs
         puls    d
         NEXTE
 o_i2f2  std     <STMP2          the integer under a SINGLE
@@ -50,14 +50,14 @@ o_i2f2  std     <STMP2          the integer under a SINGLE
         stq     <FR
         ldd     4,s
         leas    6,s
-        bsr     i2fs
+        lbsr    i2fs
         ldq     <FR
         pshsw
         pshs    d
         ldd     <STMP2
         NEXTE
 o_f2i   pshs    d
-        bsr     f2int
+        lbsr    f2int
         NEXTE
 o_fcmp  pshs    d
         lbsr     fcmp
@@ -73,6 +73,43 @@ o_stsi  pshs    d
         leas    2,s
         puls    d
         NEXTE
+o_ldsl  pshs    d               a variable in the frame
+        ldf     ,y+
+        leax    f,u
+        lbsr    sload
+        puls    d
+        NEXTE
+o_stsl  pshs    d
+        ldf     ,y+
+        leax    f,u
+        lbsr    sstore
+        lbcs    ovf
+        puls    d
+        NEXTE
+* stst: a SINGLE to the address above it
+r_stst  puls    x
+        lbsr    sstore
+        lbcs    ovf
+        lbra    rtend
+* fpst(step, limit, variable), by their addresses: is it past the limit?
+r_fpst  tfr     s,y
+        ldx     ,y
+        lbsr    sload
+        bra     fnx1
+* fnxt, the same: on by a step first
+r_fnxt  tfr     s,y
+        ldx     ,y
+        lbsr    sload
+        ldx     4,y
+        lbsr    sload
+        lbsr    sadd
+        lbsr    dup6
+        ldx     ,y
+        lbsr    sstore
+        lbcs    ovf
+fnx1    lbsr    past
+        leas    6,s
+        lbra    rtres
 o_ftst  leas    4,s             not 0 unless the number is
         NEXT
 * integer D pushed as a SINGLE

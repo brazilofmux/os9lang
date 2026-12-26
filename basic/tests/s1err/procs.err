@@ -1,0 +1,19 @@
+bc: line 3: wrong number of arguments
+bc: line 4: wrong number of arguments
+bc: line 5: parameter type mismatch
+bc: line 6: parameter type mismatch
+bc: line 7: SUB not defined
+bc: line 8: type mismatch
+bc: line 10: END or EXIT without SUB, FUNCTION or DEF
+bc: line 11: END or EXIT without SUB, FUNCTION or DEF
+bc: line 13: SUB, FUNCTION or DEF within another, or within a statement
+bc: line 14: array not defined
+bc: line 17: label not defined
+bc: line 19: SUB, FUNCTION or DEF within another, or within a statement
+bc: line 20: END or EXIT without SUB, FUNCTION or DEF
+bc: line 24: duplicate definition
+bc: line 25: SUB, FUNCTION or DEF within another, or within a statement
+bc: line 22: SUB, FUNCTION or DEF without END
+bc: line 26: block IF without END IF
+bc: line 15: label not defined
+bc: 18 error(s)
