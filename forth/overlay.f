@@ -41,7 +41,8 @@ CREATE FILLS 0 , 12 ALLOT       \ count and addresses
 : KEEP HERE OKEEP ! LATEST @ OKEEP 2 + ! TOP @ OKEEP 4 + ! ;
 : KEPT OKEEP @ OKEEP 2 + @ OKEEP 4 + @ ;
 : OWIN ( -- window ) OKEEP 6 + @ ;
-: OTOP ( -- addr ) OWIN 4 + @ $2000 + ;
+\ The end of the window; at $FE00 the hardware's own addresses begin
+: OTOP ( -- addr ) OWIN 4 + @ $E000 = IF $FE00 ELSE OWIN 4 + @ $2000 + THEN ;
 : OVERLAY OWIN ABORT" an overlay in an overlay" ['] FREE-OVERLAYS ATBYE !
   CREATE HERE OVERLAYS @ , OVERLAYS ! 0 , OTURN @ WINDOW , 0 , 0 , 0 ,
   ALLRAM DUP OVERLAYS @ >BLOCK ! OPEN-WINDOWS
