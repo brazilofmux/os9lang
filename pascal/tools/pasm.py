@@ -156,7 +156,7 @@ def fuse(t):
     if m == "sto" and p == "con": return 2, [("stic", a + pa)]
     return None
 
-JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti")
+JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti", "nxtf")
 ENDS = ("jmp", "ret", "retf", "retr", "goto", "err", "retsub")
 
 def simplify(p, outside):
@@ -383,6 +383,10 @@ def depth(procs, top):
     sys.setrecursionlimit(10000)
     return go(top)
 
+def library():
+    """BASIC's functions: 12 jumps, their places, the code"""
+    return open(HERE + "/../../basic/build/funcs", "rb").read()
+
 def main(src, out, listing, calls):
     consts, d = {}, None
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
@@ -425,9 +429,14 @@ def main(src, out, listing, calls):
             d += struct.pack(">d", v); continue
         if m == "byte": d += bytes(int(x) for x in rest.split(",")); continue
         if cur is None: die(n, "outside a routine: " + l)
+        if BASIC and m == "conf":                       # a SINGLE, as text: by way of a double, as QBasic
+            try: b4 = struct.pack(">f", float(rest))
+            except (ValueError, OverflowError): die(n, "bad number " + rest)
+            m, rest = "cons", "%d,%d" % (b4[0] << 8 | b4[1], b4[2] << 8 | b4[3])
         a = [val(x, n) for x in rest.split(",")] if rest and m != "rt" else []
         if m == "rt":
-            if rest in rrs: m, a = "rtr", [("~real", rrs.index(rest))]
+            if rest in rrs and BASIC: m, a = "rtl", [int.from_bytes(library()[36 + 2 * rrs.index(rest):][:2], "big")]
+            elif rest in rrs: m, a = "rtr", [("~real", rrs.index(rest))]
             elif rest in rts: a = [rts.index(rest)]
             else: die(n, f"the engine has no routine {rest} yet")
         if m == "lap":
@@ -458,6 +467,12 @@ def main(src, out, listing, calls):
         i = Ins(); i.n, i.line, i.m, i.a = 0, procs["P0"]["ins"][0].line, "rt", [rts.index("rfix")]
         procs["P0"]["ins"].insert(0, i)
         for l in procs["P0"]["labels"]: procs["P0"]["labels"][l] += 1
+    lib = library() if any(i.m == "rtl" for p in procs.values() for i in p["ins"]) else b""
+    if lib:                                   # that has a place in the code
+        p = procs["P0"]
+        for m, a in (("rt", [rts.index("lib")]), ("conw", ["~libat"]), ("conw", ["~libpage"])):
+            i = Ins(); i.n, i.line, i.m, i.a = 0, p["ins"][0].line, m, a; p["ins"].insert(0, i)
+        for l in p["labels"]: p["labels"][l] += 3
     used = set()
     for p in procs.values(): shorten(p)
     for p in procs.values():
@@ -487,6 +502,11 @@ def main(src, out, listing, calls):
             if used + p["size"] <= PAGE: break
         else: k = len(pages); pages.append(0)
         p["page"], p["base"] = k, pages[k]; pages[k] += p["size"]
+    if lib:
+        for k, used in enumerate(pages):
+            if used + len(lib) <= PAGE: break
+        else: k = len(pages); pages.append(0)
+        syms["~libpage"], syms["~libat"] = k, pages[k]; pages[k] += len(lib)
     if len(pages) > 255: sys.exit("pasm: too many pages")
     code, lines, where = [bytearray(PAGE) for _ in pages], [], {}
     for p in pieces:
@@ -515,6 +535,7 @@ def main(src, out, listing, calls):
                 o += (v & (0xFFFF if SIZE[k] == 2 else 0xFF)).to_bytes(SIZE[k], "big")
         assert len(o) == p["size"]
         code[p["page"]][p["base"]:p["base"] + len(o)] = o
+    if lib: k = syms["~libat"]; code[syms["~libpage"]][k:k + len(lib)] = lib
     for q, at in descr.items():
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])

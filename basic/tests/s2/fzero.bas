@@ -1,0 +1,2 @@
+X = 0: PRINT 1
+PRINT 1.5 / X

@@ -1,0 +1,6 @@
+X = 1.175494E-38: PRINT X
+FOR I% = 1 TO 24: X = X / 2: PRINT X; : NEXT: PRINT
+X = 1.4E-45: PRINT X; -X; X * 1E30; X + X; SQR(X); LOG(X); X > 0; SGN(X)
+IF X THEN PRINT "not 0"
+X = 1.5E-45: PRINT X: X = 7E-46: PRINT X: X = 7.1E-46: PRINT X
+PRINT EXP(-100); 2 ^ -149; 2 ^ -150 * 2; 10 ^ -40; 10 ^ -45

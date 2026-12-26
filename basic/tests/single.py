@@ -6,15 +6,18 @@ from fractions import Fraction as F
 
 def value(b):
     n = int.from_bytes(b, 'big'); e = n >> 23 & 255
-    if e == 0: return F(0)
+    if e == 0: return F(n & 0x7FFFFF) * F(2) ** -149 * (-1 if n >> 31 else 1)
     return F((n & 0x7FFFFF) | 0x800000) * F(2) ** (e - 150) * (-1 if n >> 31 else 1)
 
 def single(v):
-    """v rounded to nearest, ties to even; below the smallest normal, 0"""
+    """v rounded to nearest, ties to even"""
     if v == 0: return bytes(4), 0
     s, v = v < 0, abs(v)
     e = v.numerator.bit_length() - v.denominator.bit_length()
     if F(2) ** e > v: e -= 1
+    if e < -126:
+        m = round(v * F(2) ** 149)
+        return (s << 31 | m).to_bytes(4, 'big'), 0
     m = round(v / F(2) ** (e - 23))
     if m == 1 << 24: m >>= 1; e += 1
     if e < -126: return bytes(4), 0
@@ -48,6 +51,7 @@ def make(n, name):
         if r.random() < .6: e = r.randrange(90, 165)
         g = max(1, min(254, e + r.randrange(-34, 35))) if r.random() < .8 else r.randrange(1, 255)
         a, b = ((r.getrandbits(1) << 31 | x << 23 | mant(r)) for x in (e, g))
+        if r.random() < .1: a = a & 0x807FFFFF | r.randrange(2) << 23; b = b & 0x807FFFFF | r.choice((0, 1, 100, 120, 127, 128, 140)) << 23
         k = r.random()
         if k < .02: a = 0
         elif k < .04: b = 0
@@ -76,7 +80,7 @@ def check(a, b):
                 # larger operand's, as what cancels was right to begin with
                 u = max(abs(x), abs(y), abs(want)) if op < 2 else abs(want)
                 e = float(abs(g - want) / u * F(2) ** 31); worst[op] = max(worst[op], e)
-                ok = e <= (2, 2, 2, 32)[op] and (g == 0 or got[2] >> 7)
+                ok = e <= 1.001 and (g == 0 or got[2] >> 7)
             if not ok:
                 wbad += 1
                 if wbad <= 6: print('wide', '+-*/'[op], hex(code), A.hex(), B.hex(), 'got', got.hex(), float(g), 'want', float(want))
@@ -86,7 +90,7 @@ def check(a, b):
         else: want = single((x + y, x - y, x * y, x / y if y else 0)[op])
         got = O[p:p+4], O[p+4] if p + 4 < len(O) else 9; p += 5; tot[op] += 1; fails += want[1]
         # divided by 0 is bit 1, too large to store bit 0
-        if (got[1] != 0) != want[1] or not want[1] and got[0] != want[0]:
+        if (got[1] != 0) != want[1] or not want[1] and got[0] != want[0] and (value(got[0]) or value(want[0])):
             bad[op] += 1
             if bad[op] <= 4: print('+-*/'[op], A.hex(), B.hex(), 'got', got[0].hex(), got[1], 'want', want[0] and want[0].hex(), want[1])
     for k in range(4): print('+-*/'[k], tot[k], 'done,', bad[k], 'wrong; with 32 bits', wtot[k], 'done, at most', round(worst[k], 2), 'units off')

@@ -15,13 +15,14 @@ SEXB    rmb     2
 SDIF    rmb     1
 SIP     rmb     2
 STMP    rmb     4
-STMP2   rmb     2
+STMP2   rmb     6
 SCNT    rmb     1
 SLOST   rmb     1
 SBITS   rmb     1
 SLOW    rmb     2
 SVH     rmb     2
 SVL     rmb     2
+SVB     rmb     4
 SQ1     rmb     2
 SQ2     rmb     2
 COUNT   rmb     2

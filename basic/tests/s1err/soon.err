@@ -1,9 +1,8 @@
-bc: line 1: not supported yet
 bc: line 2: not supported yet
 bc: line 3: not supported yet
 bc: line 4: not supported yet
 bc: line 5: not supported yet
 bc: line 6: not supported yet
-bc: line 7: not supported yet
+bc: line 7: "=" expected
 bc: line 8: not supported yet
-bc: 8 error(s)
+bc: 7 error(s)

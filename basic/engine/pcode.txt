@@ -19,31 +19,18 @@ ldib
 stib
 ldg w
 stg w
-ldx u w
-stx u w
-lax u w
 adiw w
 adpw w
 adu w
 addp
 idxn w u u
 idxw w w w
-chk w w
-chk2 w w
 mov w
 jmp r
 jmpw R
 jf r
 jfw R
-forup R
-fordn R
-nxtulw w w R
-nxtdlw w w R
-nxtug w w R
-nxtdg w w R
 call p
-callx u p
-calli
 ret u
 retw w
 retf u
@@ -74,7 +61,6 @@ mvl b b
 mvg w w
 incl b w
 incg w w
-adx u w
 adl w
 ixg1 w w w
 ixg2 w w w
@@ -113,6 +99,23 @@ retsub
 rdrop
 nxti w w R
 past
+# SINGLE, in fops.asm
+ldsg w
+stsg w
+cons w w
+fadd
+fsub
+fmul
+fdiv
+fneg
+i2f
+i2f2
+f2i
+fcmp
+ftst
+nxtf w w w R
+pastf w w w
+rtl w
 
 # The run-time routines, for rt
 %rt
@@ -124,3 +127,27 @@ prnl
 prz
 pre
 onck
+prf
+tab
+spc
+lib
+
+# those of funcs.asm, which only programs that use them have
+%rr
+sin
+cos
+tan
+atn
+log
+exp
+pow
+sqr
+fix
+int
+absf
+sgn
+csng
+rndx
+rnd
+seed
+timer

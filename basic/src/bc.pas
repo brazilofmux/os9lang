@@ -29,6 +29,7 @@ const
    symmax = 400;        { names, and numbers of lines }
    hashmax = 63;
    nestmax = 24;        { statements in statements }
+   litmax = 300;        { characters of a line's numbers }
    kwlen = 9;
    intmax = 32767;      { (Free Pascal's own maxint is larger) }
    tab = 9;             { a character }
@@ -38,23 +39,29 @@ type
             tplus, tminus, tstar, tslash, tback, tpower, teq, tne, tlt, tle, tgt,
             tge, thash, tother,
             { reserved words, in the order of kw }
-            kand, kas, kcall, kcase, kconst, kdefint, kdefsng, kdefdbl,
-            kdeflng, kdefstr, kdim, kdo, kdouble, kelse, kelseif, kend,
-            kendif, keqv, kexit, kfor, kgo, kgosub, kgoto, kif, kimp, kinteger, kis,
-            klet, klong, kloop, kmod, knext, knot, kon, kor, kprint, krem,
-            kreturn, kselect, ksingle, kstep, kstop, kstring, kswap, ksystem,
-            kthen, kto, kuntil, kwend, kwhile, kxor);
+            kabs, kand, kas, katn, kcall, kcase, kcint, kconst, kcos, kcsng,
+            kdefint, kdefsng, kdefdbl, kdeflng, kdefstr, kdim, kdo, kdouble,
+            kelse, kelseif, kend, kendif, keqv, kexit, kexp, kfix, kfor, kgo,
+            kgosub, kgoto, kif, kimp, kint, kinteger, kis, klet, klog, klong,
+            kloop, kmod, knext, knot, kon, kor, kprint, krandom, krem, kreturn,
+            krnd, kselect, ksgn, ksin, ksingle, kspc, ksqr, kstep, kstop,
+            kstring, kswap, ksystem, ktab, ktan, kthen, ktimer, kto, kuntil,
+            kwend, kwhile, kxor);
    typ = (tyint, tylng, tysng, tydbl, tystr);
-   sort = (svar, sconst, slabel);
+   { sfixed: a CONST that the program works out as it runs }
+   sort = (svar, sconst, sfixed, slabel);
    word9 = packed array [1..kwlen] of char;
    names = packed array [1..namemax] of char;
    { an expression: a constant not loaded yet, or code that leaves its value.
-     A comparison is not made until its value is needed: a jump may take it }
+     A comparison is not made until its value is needed: a jump may take it.
+     An INTEGER constant is v, others are text, in lits, with a sign }
    item = record
              con: boolean;
              ty: typ;
              pend: token;       { the comparison, or teol }
-             v: integer
+             v: integer;
+             at, len: integer;
+             minus: boolean
           end;
    block = (bif, belse, bfor, bdo, bwhile, bselect, bline);
 
@@ -69,13 +76,18 @@ var
 
    tok: token;
    tval: integer;               { an integer's value }
+   tty: typ;                    { a treal's type }
+   consting: boolean;           { no variables or functions here }
+   lits: packed array [1..litmax] of char;      { the line's numbers, as text }
+   nlit, tat, tlen: integer;    { its end; where a treal is, and its length }
    tsuf: char;                  { a name's or number's suffix, or a blank }
    name: names;
    nlen: integer;
    str: packed array [1..strmax] of char;
    slen: integer;
 
-   kw: array [kand..kxor] of word9;
+   big: packed array [1..9] of char;    { of 2147483647 }
+   kw: array [kabs..kxor] of word9;
    first: array [char] of token;        { the first word with that letter }
    deft: array ['A'..'Z'] of typ;
 
@@ -89,7 +101,10 @@ var
    sval: array [1..symmax] of integer;  { a variable's G, a constant's value, a
                                           label's L }
    sline: array [1..symmax] of integer; { a label: 0 if it has been seen, else the
-                                          first line that goes there }
+                                          first line that goes there. A constant
+                                          that is no INTEGER: its text's length,
+                                          below 0 for a minus; sval is its place
+                                          in pool }
    slink: array [1..symmax] of integer;
    heads: array [0..hashmax] of integer;
    nsym: integer;
@@ -99,6 +114,7 @@ var
    bkind: array [1..nestmax] of block;
    btop, bexit: array [1..nestmax] of integer;  { labels; 0: not needed yet }
    bvar, blim, bstep, bconst: array [1..nestmax] of integer;
+   bty: array [1..nestmax] of typ;      { FOR's and SELECT's }
    bfrom: array [1..nestmax] of integer;        { the line it began in }
    i: integer;
    c: char;
@@ -114,10 +130,11 @@ begin
     4: write(output, 'number too large');
     5: write(output, 'not supported yet');
     6: write(output, 'syntax error');
-    7: write(output, 'expression expected');
     8: write(output, 'type mismatch');
     9: write(output, 'end of statement expected');
    10: write(output, '")" expected');
+   37: write(output, '"(" expected');
+   38: write(output, 'expression expected');
    11: write(output, '"=" expected');
    12: write(output, 'too many names');
    13: write(output, 'statements nested too deeply');
@@ -164,7 +181,7 @@ begin
    llen := 0; lp := 1;
    if eof(src) then ended := true
    else begin
-      lineno := lineno + 1; told := false;
+      lineno := lineno + 1; told := false; nlit := 0; consting := false;
       while not eoln(src) do begin
          read(src, c);
          if llen < linemax then begin
@@ -262,23 +279,77 @@ begin
    suffix; if (tsuf <> ' ') and (tsuf <> '%') then error(5)
 end;
 
-procedure number;
-var d: integer; c: char;
+{ a character of a number that is no INTEGER }
+procedure lit(c: char);
 begin
-   tok := tint; tval := 0; nlen := 0; c := look;
-   while digit(c) do begin
-      d := ord(c) - ord('0');
-      if (nlen > 0) or (d > 0) then if nlen < namemax then begin
-         nlen := nlen + 1; name[nlen] := c        { it may be a line's number }
-      end;
-      if (tval > 3276) or (tval = 3276) and (d > 7) then tok := treal
-      else tval := tval * 10 + d;
-      lp := lp + 1; c := look
+   if nlit = litmax then error(4);
+   nlit := nlit + 1; lits[nlit] := c
+end;
+
+{ up to 32767 it is an INTEGER; its digits are also in name, for a line's number.
+  A point or an exponent makes a SINGLE, but a DOUBLE with more than 7 digits,
+  # or D. Other whole numbers are LONG, or DOUBLE beyond that }
+procedure number;
+var d, digits, point: integer; c: char; plain: boolean;
+   procedure run;
+   begin
+      c := look;
+      while digit(c) do begin lit(c); lp := lp + 1; c := look end
    end;
-   if (c = '.') or (c = 'E') or (c = 'D') then error(5);
-   if nlen = 0 then begin nlen := 1; name[1] := '0' end;
+begin
+   tok := tint; tval := 0; nlen := 0; c := look; tat := nlit; plain := true;
+   digits := 0; point := 0;
+   while digit(c) or (c = '.') and (point = 0) do begin
+      if c = '.' then begin
+         point := 1; plain := false;
+         if nlit = tat then lit('0')
+      end
+      else begin
+         d := ord(c) - ord('0'); digits := digits + 1;
+         if plain then begin
+            if (nlen > 0) or (d > 0) then if nlen < namemax then begin
+               nlen := nlen + 1; name[nlen] := c
+            end;
+            if (tval > 3276) or (tval = 3276) and (d > 7) then tok := treal
+            else if tok = tint then tval := tval * 10 + d
+         end
+      end;
+      lit(c); lp := lp + 1; c := look
+   end;
+   if lits[nlit] = '.' then nlit := nlit - 1;
+   if digits = 0 then error(6);
+   if plain and (nlen = 0) then begin nlen := 1; name[1] := '0' end;
+   tty := tysng; if digits > 7 then tty := tydbl;
+   if (c = 'E') or (c = 'D') then begin
+      if c = 'D' then tty := tydbl;
+      plain := false; lit('E'); lp := lp + 1; c := look;
+      if (c = '+') or (c = '-') then begin lit(c); lp := lp + 1 end;
+      if digit(look) then run else lit('0')
+   end
+   else if plain then begin
+      tty := tylng;
+      if nlen > 10 then tty := tydbl
+      else if nlen = 10 then begin       { 2147483647? }
+         c := '0'; d := 1;
+         while (d <= 9) and (c = '0') do begin
+            if name[d] < big[d] then c := '-'
+            else if name[d] > big[d] then c := '+';
+            d := d + 1
+         end;
+         if (c = '+') or (c = '0') and (name[10] > '7') then tty := tydbl
+      end
+   end;
    suffix;
-   if (tsuf <> ' ') and (tsuf <> '%') then error(5)
+   if tsuf = '%' then begin if tok <> tint then error(36) end
+   else if tsuf <> ' ' then begin
+      plain := false;
+      if tsuf = '!' then tty := tysng
+      else if tsuf = '#' then tty := tydbl
+      else if tsuf = '&' then tty := tylng
+      else error(6)
+   end;
+   if not plain then tok := treal;
+   if tok = tint then nlit := tat else tlen := nlit - tat
 end;
 
 procedure next;
@@ -296,7 +367,7 @@ begin
    else begin
       c := look;
       if letter(c) then word
-      else if digit(c) then number
+      else if digit(c) or (c = '.') then number
       else if c = '"' then begin
          lp := lp + 1; slen := 0; on := true;
          while on do
@@ -334,7 +405,6 @@ begin
          one(tgt);
          if look = '=' then one(tge) else if look = '<' then one(tne)
       end
-      else if c = '.' then error(5)
       else error(6)
    end
 end;
@@ -391,9 +461,13 @@ end;
 function newlabel: integer;
 begin nlab := nlab + 1; newlabel := nlab end;
 
-function newvar: integer;
+{ storage for a t }
+function newvar(t: typ): integer;
+var n: integer;
 begin
-   nglob := nglob + 1; writeln(obj, ' bss G', nglob: 1, ',2'); newvar := nglob
+   if t = tyint then n := 2 else n := 4;
+   nglob := nglob + 1; writeln(obj, ' bss G', nglob: 1, ',', n: 1);
+   newvar := nglob
 end;
 
 { the variable or constant just named; a variable gets its place }
@@ -401,8 +475,8 @@ function variable: integer;
 var k: integer;
 begin
    k := entry(false, typeof);
-   if sty[k] <> tyint then error(5);
-   if (ssort[k] = svar) and (sval[k] = 0) then sval[k] := newvar;
+   if (ssort[k] = svar) and not (sty[k] in [tyint, tysng]) then error(5);
+   if (ssort[k] = svar) and (sval[k] = 0) then sval[k] := newvar(sty[k]);
    variable := k
 end;
 
@@ -442,6 +516,20 @@ begin op(m); writeln(obj, ' L', l: 1) end;
 
 procedure place(l: integer);
 begin writeln(obj, 'L', l: 1, ':') end;
+
+{ the same for SINGLEs; a comparison leaves two integers, to be compared so }
+procedure fop(t: token);
+begin
+   case t of
+      tplus: op0('fadd     ');
+      tminus: op0('fsub     ');
+      tstar: op0('fmul     ');
+      tslash: op0('fdiv     ');
+      teq, tne, tlt, tle, tgt, tge: begin
+         op0('fcmp     '); op1('con      ', 0)
+      end
+   end
+end;
 
 procedure operator(t: token);
 begin
@@ -483,10 +571,59 @@ begin
    if x.pend <> teol then begin operator(x.pend); x.pend := teol end
 end;
 
+{ a constant as a SINGLE }
+procedure loadsng(var x: item);
+var i: integer;
+begin
+   write(obj, ' conf ');
+   if x.ty = tyint then write(obj, x.v: 1)
+   else begin
+      if x.minus then write(obj, '-');
+      for i := x.at + 1 to x.at + x.len do write(obj, lits[i])
+   end;
+   writeln(obj); x.con := false; x.ty := tysng
+end;
+
 procedure load(var x: item);
 begin
    settle(x);
-   if x.con then begin op1('con      ', x.v); x.con := false end
+   if x.con then
+      if x.ty = tyint then begin op1('con      ', x.v); x.con := false end
+      else if x.ty = tysng then loadsng(x)
+      else error(5)
+end;
+
+{ x's code, or its constant, becomes a SINGLE; one stored at once may be a LONG
+  or a DOUBLE before that }
+procedure tosng(var x: item; stored: boolean);
+begin
+   settle(x);
+   if x.ty = tystr then error(8);
+   if x.con then begin
+      if (x.ty > tyint) and (x.ty <> tysng) and not stored then error(5);
+      loadsng(x)
+   end
+   else if x.ty = tyint then begin op0('i2f      '); x.ty := tysng end
+end;
+
+procedure toint(var x: item);
+begin
+   load(x);
+   if x.ty = tystr then error(8);
+   if x.ty = tysng then begin op0('f2i      '); x.ty := tyint end
+end;
+
+{ a variable's value, by its G; and what is on the stack stored there }
+procedure fetch(g: integer; t: typ);
+begin if t = tyint then opg('ldg      ', g) else opg('ldsg     ', g) end;
+
+procedure put(g: integer; t: typ);
+begin if t = tyint then opg('stg      ', g) else opg('stsg     ', g) end;
+
+procedure convert(var x: item; t: typ);
+begin
+   if x.ty = tystr then error(8);
+   if t = tyint then toint(x) else tosng(x, true)
 end;
 
 { --------------------------------------------------------- expressions }
@@ -537,28 +674,59 @@ begin
    fold := ok
 end;
 
+{ a whole LONG that a SINGLE holds exactly }
+function exact(var x: item): boolean;
+begin exact := x.con and (x.ty = tylng) and (x.len <= 7) end;
+
 { x op y; if only y has code, x is loaded over it }
 procedure binary(t: token; var x, y: item);
-var comparing: boolean;
+var comparing, sng: boolean;
 begin
    comparing := t in [teq, tne, tlt, tle, tgt, tge];
+   if (x.ty = tystr) or (y.ty = tystr) then error(8);
+   sng := (x.ty <> tyint) or (y.ty <> tyint) or (t = tslash);
+   if sng then begin
+      if not (t in [tplus, tminus, tstar, tslash]) and not comparing then
+         error(5);                      { a LONG's }
+      if comparing and (x.ty = tysng) and exact(y) then y.ty := tysng;
+      if comparing and (y.ty = tysng) and exact(x) then x.ty := tysng
+   end;
    if x.con and y.con then begin
-      if not fold(t, x, y.v) then begin load(x); load(y); operator(t) end
+      if sng then begin tosng(x, false); tosng(y, false); fop(t) end
+      else if not fold(t, x, y.v) then begin load(x); load(y); operator(t) end;
+      if comparing and not x.con then begin x.pend := t; x.ty := tyint end
    end
    else begin
       if x.con then begin
-         load(x);
+         if sng then begin tosng(y, false); tosng(x, false) end
+         else load(x);
          if comparing then begin           { turned round }
             if t = tlt then t := tgt
             else if t = tgt then t := tlt
             else if t = tle then t := tge
             else if t = tge then t := tle
          end
+         else if sng and (t = tminus) then begin        { -(y - x) }
+            fop(t); op0('fneg     '); t := teol
+         end
          else if not (t in [tplus, tstar, kand, kor, kxor, keqv]) then
             op0('swp      ')
       end
+      else if sng then begin
+         if (x.ty = tyint) and not y.con then begin
+            tosng(y, false); op0('i2f2     '); x.ty := tysng
+         end
+         else begin
+            tosng(x, false); tosng(y, false)
+         end
+      end
       else load(y);
-      if comparing then x.pend := t else operator(t)
+      if comparing then begin
+         if sng then fop(t);
+         x.pend := t; x.ty := tyint
+      end
+      else if sng then begin if t <> teol then fop(t) end
+      else operator(t)
    end
 end;
 
@@ -566,12 +734,64 @@ end;
 procedure numeric(var x: item);
 begin settle(x); if x.ty = tystr then error(8) end;
 
-procedure primary(var x: item);
-var k: integer;
+{ (expression) }
+procedure argument(var x: item);
 begin
-   x.con := true; x.ty := tyint; x.v := 0; x.pend := teol;
+   if tok <> tlpar then error(37);
+   next; expr(x); settle(x);
+   if tok <> trpar then error(10);
+   next
+end;
+
+procedure sngarg(var x: item; m: word9);
+begin argument(x); tosng(x, false); rt(m) end;
+
+procedure func(var x: item);
+var t: token;
+begin
+   if consting then error(31);
+   t := tok; next;
+   case t of
+      ksin: sngarg(x, 'sin      ');
+      kcos: sngarg(x, 'cos      ');
+      ktan: sngarg(x, 'tan      ');
+      katn: sngarg(x, 'atn      ');
+      kexp: sngarg(x, 'exp      ');
+      klog: sngarg(x, 'log      ');
+      ksqr: sngarg(x, 'sqr      ');
+      kcsng: sngarg(x, 'csng     ');
+      kcint: begin argument(x); toint(x) end;
+      kint, kfix, kabs: begin
+         argument(x); load(x);
+         if x.ty = tystr then error(8);
+         if x.ty = tyint then begin
+            if t = kabs then op0('abs      ')
+         end
+         else if t = kabs then rt('absf     ')
+         else if t = kint then rt('int      ')
+         else rt('fix      ')
+      end;
+      ksgn: begin
+         argument(x); load(x);
+         if x.ty = tystr then error(8);
+         if x.ty = tysng then op0('ftst     ');
+         rt('sgn      '); x.ty := tyint
+      end;
+      krnd:
+         if tok = tlpar then sngarg(x, 'rndx     ')
+         else begin x.con := false; x.ty := tysng; rt('rnd      ') end;
+      ktimer: begin x.con := false; x.ty := tysng; rt('timer    ') end
+   end
+end;
+
+procedure primary(var x: item);
+var k, i: integer;
+begin
+   x.con := true; x.ty := tyint; x.v := 0; x.pend := teol; x.minus := false;
    if tok = tint then begin x.v := tval; next end
-   else if tok = treal then error(5)
+   else if tok = treal then begin
+      x.ty := tty; x.at := tat; x.len := tlen; next
+   end
    else if tok = tstr then error(5)
    else if tok = tlpar then begin
       next; expr(x);
@@ -579,26 +799,61 @@ begin
       next
    end
    else if tok = tname then begin
-      k := variable; next;
+      k := variable; if consting and (ssort[k] = svar) then error(31);
+      next;
       if tok = tlpar then error(5);
-      if ssort[k] = sconst then x.v := sval[k]
-      else begin x.con := false; opg('ldg      ', sval[k]) end
+      x.ty := sty[k];
+      if ssort[k] <> sconst then begin
+         x.con := false; fetch(sval[k], x.ty)
+      end
+      else if x.ty = tyint then x.v := sval[k]
+      else begin
+         x.at := nlit; x.len := abs(sline[k]); x.minus := sline[k] < 0;
+         for i := 1 to x.len do lit(pool[sval[k] + i])
+      end
    end
-   else error(7);
-   if tok = tpower then error(5)
+   else if tok in [kabs, katn, kcint, kcos, kcsng, kexp, kfix, kint, klog, krnd,
+                   ksgn, ksin, ksqr, ktan, ktimer] then func(x)
+   else error(38)
+end;
+
+procedure signed(var x: item); forward;
+
+procedure powers(var x: item);
+var y: item;
+begin
+   primary(x);
+   while tok = tpower do begin
+      next; tosng(x, false);
+      if (tok = tminus) or (tok = tplus) then signed(y) else primary(y);
+      tosng(y, false); rt('pow      ')
+   end
 end;
 
 { a sign binds less than ^ and more than * }
-procedure signed(var x: item);
+procedure signed;
+var small: boolean;
 begin
    if tok = tplus then begin next; signed(x) end
    else if tok = tminus then begin
-      next;
-      signed(x); numeric(x);
-      if x.con and (x.v <> minint) then x.v := -x.v
-      else begin load(x); op0('neg      ') end
+      next; signed(x); settle(x);
+      if x.ty = tystr then error(8);
+      if x.con and (x.ty <> tyint) then begin
+         x.minus := not x.minus;
+         if x.minus and (x.ty = tylng) and (x.len = 5) then begin
+            small := (lits[x.at + 1] = '3') and (lits[x.at + 2] = '2') and
+                     (lits[x.at + 3] = '7') and (lits[x.at + 4] = '6') and
+                     (lits[x.at + 5] = '8');
+            if small then begin x.ty := tyint; x.v := minint end
+         end
+      end
+      else if x.con and (x.v <> minint) then x.v := -x.v
+      else begin
+         load(x);
+         if x.ty = tyint then op0('neg      ') else op0('fneg     ')
+      end
    end
-   else primary(x)
+   else powers(x)
 end;
 
 procedure factors(var x: item);         { * and / }
@@ -606,8 +861,9 @@ var y: item; t: token;
 begin
    signed(x);
    while (tok = tstar) or (tok = tslash) do begin
-      t := tok; if t = tslash then error(5);
-      next; numeric(x); signed(y); numeric(y); binary(t, x, y)
+      t := tok; next; numeric(x);
+      if (t = tslash) and x.con then tosng(x, false);
+      signed(y); numeric(y); binary(t, x, y)
    end
 end;
 
@@ -705,10 +961,14 @@ begin
    end
 end;
 
-{ an integer's code }
+{ an expression's code, as an INTEGER; and as a t }
 procedure integral;
 var x: item;
-begin expr(x); numeric(x); load(x) end;
+begin expr(x); toint(x) end;
+
+procedure valued(t: typ);
+var x: item;
+begin expr(x); convert(x, t) end;
 
 { a condition, and a jump if it is false (or true) }
 procedure condition(l: integer; iftrue: boolean);
@@ -716,7 +976,8 @@ var x: item;
 begin
    expr(x);
    if x.pend = teol then begin
-      numeric(x); load(x); op1('con      ', 0); x.pend := tne
+      numeric(x); load(x); if x.ty = tysng then op0('ftst     ');
+      op1('con      ', 0); x.pend := tne
    end;
    if iftrue then x.pend := opposite(x.pend);
    settle(x); opl('jf       ', l)
@@ -766,12 +1027,12 @@ begin
    if tok <> tname then error(27);
    k := variable; next;
    if tok = tlpar then error(5);
-   if ssort[k] = sconst then error(29);
-   equals; integral; opg('stg      ', sval[k])
+   if ssort[k] <> svar then error(29);
+   equals; valued(sty[k]); put(sval[k], sty[k])
 end;
 
 procedure printed;
-var x: item; i: integer; more: boolean;
+var x: item; i: integer; more, tab: boolean;
 begin
    next; more := false;
    if tok = thash then error(5);
@@ -796,7 +1057,16 @@ begin
             if tok in [tplus, teq, tne, tlt, tle, tgt, tge] then error(5)
          end
          else begin
-            expr(x); load(x); rt('pri      ')
+            if (tok = ktab) or (tok = kspc) then begin
+               tab := tok = ktab; next; argument(x); toint(x);
+               if tab then rt('tab      ') else rt('spc      ');
+               more := true
+            end
+            else begin
+               expr(x); if exact(x) then x.ty := tysng;
+               load(x);
+               if x.ty = tyint then rt('pri      ') else rt('prf      ')
+            end
          end
       end
    end;
@@ -906,34 +1176,45 @@ begin
    nest := nest - 1; next
 end;
 
+{ An INTEGER's step is a constant, bconst, or it is kept: bstep. A SINGLE's is
+  kept always }
 procedure fors;
-var k, s: integer; x: item; stepped: boolean;
+var k, s: integer; x: item; stepped: boolean; t: typ;
 begin
    next;
    if tok <> tname then error(27);
    k := variable; next;
-   if ssort[k] = sconst then error(29);
-   equals; integral;
+   if ssort[k] <> svar then error(29);
+   t := sty[k]; equals; valued(t);
    if tok <> kto then error(18);
-   next; integral;
-   stepped := false; s := 1;
+   next; valued(t);
+   stepped := t = tysng; s := 1;
    if tok = kstep then begin
       next; expr(x); numeric(x);
-      if x.con then s := x.v
-      else begin stepped := true; s := newvar; opg('stg      ', s) end
+      if x.con and (x.ty = tyint) and not stepped then s := x.v
+      else begin convert(x, t); stepped := true; s := newvar(t); put(s, t) end
+   end
+   else if stepped then begin
+      s := newvar(t); op1('conf     ', 1); put(s, t)
    end;
    enter(bfor);
-   bvar[nest] := sval[k]; blim[nest] := newvar;
+   bvar[nest] := sval[k]; blim[nest] := newvar(t); bty[nest] := t;
    if stepped then begin bstep[nest] := s; bconst[nest] := 0 end
    else begin bstep[nest] := 0; bconst[nest] := s end;
-   opg('stg      ', blim[nest]); opg('stg      ', bvar[nest]);
+   put(blim[nest], t); put(bvar[nest], t);
    btop[nest] := newlabel; bexit[nest] := newlabel;
-   opg('ldg      ', bvar[nest]); opg('ldg      ', blim[nest]);
-   if stepped then begin
-      opg('ldg      ', s); op0('past     '); op1('con      ', 0);
-      op0('eq       ')
+   if t = tysng then begin
+      write(obj, ' pastf G', bvar[nest]: 1, ',G', blim[nest]: 1);
+      writeln(obj, ',G', s: 1); op1('con      ', 0); op0('eq       ')
    end
-   else if s >= 0 then op0('le       ') else op0('ge       ');
+   else begin
+      opg('ldg      ', bvar[nest]); opg('ldg      ', blim[nest]);
+      if stepped then begin
+         opg('ldg      ', s); op0('past     '); op1('con      ', 0);
+         op0('eq       ')
+      end
+      else if s >= 0 then op0('le       ') else op0('ge       ')
+   end;
    opl('jf       ', bexit[nest]); place(btop[nest])
 end;
 
@@ -949,7 +1230,11 @@ begin
          if sval[k] <> bvar[nest] then error(19);
          more := tok = tcomma
       end;
-      if (bstep[nest] = 0) and (bconst[nest] = 1) then
+      if bty[nest] = tysng then begin
+         write(obj, ' nxtf G', bvar[nest]: 1, ',G', blim[nest]: 1);
+         writeln(obj, ',G', bstep[nest]: 1, ',L', btop[nest]: 1)
+      end
+      else if (bstep[nest] = 0) and (bconst[nest] = 1) then
          writeln(obj, ' nxti G', bvar[nest]: 1, ',G', blim[nest]: 1, ',L',
                  btop[nest]: 1)
       else begin
@@ -1018,17 +1303,24 @@ end;
 { SELECT CASE: the value is kept in a variable of its own. btop is the label of
   the next CASE }
 procedure selects;
+var x: item;
 begin
    next; if tok <> kcase then error(6);
-   next; enter(bselect); integral; bvar[nest] := newvar;
-   opg('stg      ', bvar[nest]);
+   next; enter(bselect); expr(x); load(x);
+   if x.ty = tystr then error(5);
+   bty[nest] := x.ty; bvar[nest] := newvar(x.ty); put(bvar[nest], x.ty);
    bexit[nest] := newlabel; bconst[nest] := 0
 end;
 
 procedure cases;
-var yes, no, g: integer; t: token; more: boolean;
+var yes, no, g: integer; t: token; more: boolean; ty: typ;
+   procedure compare(t: token);
+   begin
+      if ty = tysng then fop(t);
+      operator(t)
+   end;
 begin
-   inside(bselect, 32); next; g := bvar[nest];
+   inside(bselect, 32); next; g := bvar[nest]; ty := bty[nest];
    if bconst[nest] <> 0 then opl('jmp      ', bexit[nest]);
    if btop[nest] <> 0 then place(btop[nest]);
    bconst[nest] := 1; btop[nest] := 0;
@@ -1041,12 +1333,12 @@ begin
             next; if not (tok in [teq, tne, tlt, tle, tgt, tge]) then error(6)
          end;
          if tok in [teq, tne, tlt, tle, tgt, tge] then begin t := tok; next end;
-         opg('ldg      ', g); integral;
+         fetch(g, ty); valued(ty);
          if tok = kto then begin
-            next; op0('ge       '); opg('ldg      ', g); integral;
-            op0('le       '); op0('and      ')
+            next; compare(tge); fetch(g, ty); valued(ty); compare(tle);
+            op0('and      ')
          end
-         else operator(t);
+         else compare(t);
          { a match goes to the statements, by way of the opposite }
          op1('con      ', 0); op0('eq       '); opl('jf       ', yes);
          more := tok = tcomma; if more then next
@@ -1105,32 +1397,50 @@ begin
       if tok = kas then begin
          next;
          if not (tok in [kinteger, klong, ksingle, kdouble, kstring]) then error(5);
-         if tok <> kinteger then error(5);
          if tsuf <> ' ' then error(6);
-         bare := true; t := tyint; next
+         if tok = kinteger then t := tyint
+         else if tok = ksingle then t := tysng
+         else error(5);
+         bare := true; next
       end;
-      if t <> tyint then error(5);
+      if (t <> tyint) and (t <> tysng) then error(5);
       name := kept; nlen := n;
       k := entry(false, t);
       if ssort[k] = sconst then error(28);
       if bare then sbare[k] := true;
-      if sval[k] = 0 then sval[k] := newvar
+      if sval[k] = 0 then sval[k] := newvar(t)
    until tok <> tcomma
 end;
 
+{ CONST. One of an operation on SINGLEs is worked out where it stands, and kept }
 procedure consts;
-var k: integer; x: item; t: typ;
+var k, n, i: integer; x: item; t: typ; bare: boolean; kept: names;
 begin
    repeat
       next;
       if tok <> tname then error(27);
-      t := typeof;
-      if tsuf = ' ' then t := tyint;    { the value's own }
+      t := typeof; bare := tsuf = ' '; kept := name; n := nlen;
+      next; equals; consting := true; expr(x); settle(x); consting := false;
+      if x.ty = tystr then error(5);
+      if bare then t := x.ty                    { the value's own }
+      else if x.con and (x.ty <> t) then convert(x, t);
+      if (t = tylng) or (t = tydbl) then if not (x.con and bare) then error(5);
+      name := kept; nlen := n; tsuf := ' ';
       k := entry(false, t);
-      if (ssort[k] = sconst) or (sval[k] <> 0) then error(28);
-      next; equals; expr(x);
-      if not x.con then error(31);
-      ssort[k] := sconst; sval[k] := x.v; sbare[k] := true
+      if (ssort[k] <> svar) or (sval[k] <> 0) then error(28);
+      sbare[k] := true;
+      if not x.con then begin
+         convert(x, t); ssort[k] := sfixed; sval[k] := newvar(t);
+         put(sval[k], t)
+      end
+      else if t = tyint then begin ssort[k] := sconst; sval[k] := x.v end
+      else begin
+         if npool + x.len > poolmax then error(12);
+         ssort[k] := sconst; sval[k] := npool; sline[k] := x.len;
+         if x.minus then sline[k] := -x.len;
+         for i := 1 to x.len do pool[npool + i] := lits[x.at + i];
+         npool := npool + x.len
+      end
    until tok <> tcomma
 end;
 
@@ -1142,9 +1452,16 @@ begin
    if tok <> tcomma then error(6);
    next; if tok <> tname then error(27);
    b := variable; next;
-   if (ssort[a] = sconst) or (ssort[b] = sconst) then error(29);
-   opg('ldg      ', sval[a]); opg('ldg      ', sval[b]);
-   opg('stg      ', sval[a]); opg('stg      ', sval[b])
+   if (ssort[a] <> svar) or (ssort[b] <> svar) then error(29);
+   if sty[a] <> sty[b] then error(8);
+   fetch(sval[a], sty[a]); fetch(sval[b], sty[a]);
+   put(sval[a], sty[a]); put(sval[b], sty[a])
+end;
+
+procedure randomize;
+begin
+   next; if ending then error(5);
+   valued(tysng); rt('seed     ')
 end;
 
 { a line with its number not told yet }
@@ -1192,7 +1509,7 @@ begin
          end
       else if tok in [kelseif, kend, kendif, kexit, kselect, kcase, kgo, kon,
                       kstop, ksystem, kdim, kconst, kswap, kdefint, kdefsng,
-                      kdeflng, kdefdbl, kdefstr] then
+                      kdeflng, kdefdbl, kdefstr, krandom] then
          case tok of
             kelseif: begin otherwise; free := true end;
             kend: ends;
@@ -1206,6 +1523,7 @@ begin
             kdim: dims;
             kconst: consts;
             kswap: swaps;
+            krandom: randomize;
             kdefint: defs(tyint);
             kdeflng: defs(tylng);
             kdefsng: defs(tysng);
@@ -1244,33 +1562,47 @@ end;
 procedure tables;
 var c: char; k: token;
 begin
-   kw[kand] := 'AND      '; kw[kas] := 'AS       '; kw[kcall] := 'CALL     ';
-   kw[kcase] := 'CASE     '; kw[kconst] := 'CONST    ';
-   kw[kdefint] := 'DEFINT   '; kw[kdefsng] := 'DEFSNG   ';
-   kw[kdefdbl] := 'DEFDBL   '; kw[kdeflng] := 'DEFLNG   ';
-   kw[kdefstr] := 'DEFSTR   '; kw[kdim] := 'DIM      ';
-   kw[kdo] := 'DO       '; kw[kdouble] := 'DOUBLE   ';
-   kw[kelse] := 'ELSE     '; kw[kelseif] := 'ELSEIF   ';
-   kw[kend] := 'END      '; kw[kendif] := 'ENDIF    '; kw[keqv] := 'EQV      ';
-   kw[kexit] := 'EXIT     '; kw[kfor] := 'FOR      '; kw[kgo] := 'GO       ';
-   kw[kgosub] := 'GOSUB    '; kw[kgoto] := 'GOTO     '; kw[kif] := 'IF       ';
-   kw[kimp] := 'IMP      '; kw[kinteger] := 'INTEGER  ';
-   kw[kis] := 'IS       '; kw[klet] := 'LET      '; kw[klong] := 'LONG     ';
-   kw[kloop] := 'LOOP     '; kw[kmod] := 'MOD      '; kw[knext] := 'NEXT     ';
-   kw[knot] := 'NOT      '; kw[kon] := 'ON       '; kw[kor] := 'OR       ';
-   kw[kprint] := 'PRINT    '; kw[krem] := 'REM      ';
-   kw[kreturn] := 'RETURN   '; kw[kselect] := 'SELECT   ';
-   kw[ksingle] := 'SINGLE   '; kw[kstep] := 'STEP     ';
-   kw[kstop] := 'STOP     '; kw[kstring] := 'STRING   ';
-   kw[kswap] := 'SWAP     '; kw[ksystem] := 'SYSTEM   ';
-   kw[kthen] := 'THEN     '; kw[kto] := 'TO       '; kw[kuntil] := 'UNTIL    ';
-   kw[kwend] := 'WEND     '; kw[kwhile] := 'WHILE    '; kw[kxor] := 'XOR      ';
+   kw[kabs] := 'ABS      ';   kw[kand] := 'AND      ';
+   kw[kas] := 'AS       ';   kw[katn] := 'ATN      ';
+   kw[kcall] := 'CALL     ';   kw[kcase] := 'CASE     ';
+   kw[kcint] := 'CINT     ';   kw[kconst] := 'CONST    ';
+   kw[kcos] := 'COS      ';   kw[kcsng] := 'CSNG     ';
+   kw[kdefint] := 'DEFINT   ';   kw[kdefsng] := 'DEFSNG   ';
+   kw[kdefdbl] := 'DEFDBL   ';   kw[kdeflng] := 'DEFLNG   ';
+   kw[kdefstr] := 'DEFSTR   ';   kw[kdim] := 'DIM      ';
+   kw[kdo] := 'DO       ';   kw[kdouble] := 'DOUBLE   ';
+   kw[kelse] := 'ELSE     ';   kw[kelseif] := 'ELSEIF   ';
+   kw[kend] := 'END      ';   kw[kendif] := 'ENDIF    ';
+   kw[keqv] := 'EQV      ';   kw[kexit] := 'EXIT     ';
+   kw[kexp] := 'EXP      ';   kw[kfix] := 'FIX      ';
+   kw[kfor] := 'FOR      ';   kw[kgo] := 'GO       ';
+   kw[kgosub] := 'GOSUB    ';   kw[kgoto] := 'GOTO     ';
+   kw[kif] := 'IF       ';   kw[kimp] := 'IMP      ';
+   kw[kint] := 'INT      ';   kw[kinteger] := 'INTEGER  ';
+   kw[kis] := 'IS       ';   kw[klet] := 'LET      ';
+   kw[klog] := 'LOG      ';   kw[klong] := 'LONG     ';
+   kw[kloop] := 'LOOP     ';   kw[kmod] := 'MOD      ';
+   kw[knext] := 'NEXT     ';   kw[knot] := 'NOT      ';
+   kw[kon] := 'ON       ';   kw[kor] := 'OR       ';
+   kw[kprint] := 'PRINT    ';   kw[krandom] := 'RANDOMIZE';
+   kw[krem] := 'REM      ';   kw[kreturn] := 'RETURN   ';
+   kw[krnd] := 'RND      ';   kw[kselect] := 'SELECT   ';
+   kw[ksgn] := 'SGN      ';   kw[ksin] := 'SIN      ';
+   kw[ksingle] := 'SINGLE   ';   kw[kspc] := 'SPC      ';
+   kw[ksqr] := 'SQR      ';   kw[kstep] := 'STEP     ';
+   kw[kstop] := 'STOP     ';   kw[kstring] := 'STRING   ';
+   kw[kswap] := 'SWAP     ';   kw[ksystem] := 'SYSTEM   ';
+   kw[ktab] := 'TAB      ';   kw[ktan] := 'TAN      ';
+   kw[kthen] := 'THEN     ';   kw[ktimer] := 'TIMER    ';
+   kw[kto] := 'TO       ';   kw[kuntil] := 'UNTIL    ';
+   kw[kwend] := 'WEND     ';   kw[kwhile] := 'WHILE    ';
+   kw[kxor] := 'XOR      ';
    for c := 'A' to 'Z' do begin first[c] := tother; deft[c] := tysng end;
-   for k := kxor downto kand do first[kw[k][1]] := k
+   for k := kxor downto kabs do first[kw[k][1]] := k
 end;
 
 begin
-   tables;
+   tables; big := '214748364';
    npool := 0; nsym := 0; nlab := 0; nglob := 0; nest := 0; errors := 0;
    lineno := 0; ended := false; minint := -intmax - 1;
    for i := 0 to hashmax do heads[i] := 0;

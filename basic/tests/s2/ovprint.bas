@@ -1,0 +1,2 @@
+X = 1E30
+PRINT X * X

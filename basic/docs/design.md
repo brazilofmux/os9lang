@@ -1,6 +1,6 @@
 # A BASIC for NitrOS-9: design
 
-Decided 2026-12-25. Built so far: step 1, and the arithmetic of SINGLE. Cycles were measured in VCC; a figure
+Decided 2026-12-25. Built so far: steps 1 and 2. Cycles were measured in VCC; a figure
 marked "guess" was not.
 
 ## What it is for
@@ -29,30 +29,47 @@ Minimal BASIC tests.
 
 ## Numbers
 
-|  | BASIC09 | our engine today |
+Cycles, for a statement in a loop, without the loop:
+
+|  | BASIC09 | ours |
 |---|---|---|
-| a turn of a FOR loop | 221 cycles | 81 |
-| integer add and store | 280 | 90 |
-| real add and store | 540 to 760 (40 bits) | 2,050 (64 bits) |
-| real multiply and store | 1,050 | 3,150 |
-| real divide and store | 2,950 | 10,600 |
+| a turn of a FOR loop, INTEGER | 221 | 77 |
+| INTEGER add and store | 280 | 90 |
+| real `Z = X` | 241 | 286 |
+| real add and store | 540 to 760 | 720 |
+| real multiply and store | 1,050 | 986 |
+| real divide and store | 2,950 | 1,410 |
+| `SIN` | 31,610 | 6,516 |
+| `ATN` | 30,946 | 8,240 |
+| `EXP` | 20,190 | 3,211 |
+| `LOG` | 20,097 | 5,120 |
+| `SQR` | 8,301 | 4,865 |
+| `X ^ 2.5` or the like | 37,787 | 8,760 |
+| `RND` | 868 | 422 |
 
-INTEGER will be about three times as fast as BASIC09's. But a name without a
-suffix is a SINGLE, so most BASIC programs live on real numbers, and Pascal's
-64-bit ones would make them three times slower than BASIC09. So:
+BASIC09's reals have a mantissa of 32 bits always, ours 24 in memory and 32 on the
+stack. A name without a suffix is a SINGLE, so most BASIC programs live on these.
+Pascal's 64-bit reals would have made them three times slower than BASIC09. So:
 
-- **SINGLE gets arithmetic of its own.** On the stack a SINGLE has a 32-bit
-  mantissa, which the 6309 holds in Q. The bits that do not fit are kept as one
-  "there was more" bit, so that `C = A + B` stores exactly what QBasic stores.
-  It is built, `engine/single.asm`. With two loads and a store: 565 cycles to
-  add, 636 to subtract, 742 to multiply, 804 to divide, for one pair of numbers;
-  the engine's dispatch comes on top (guess: 120).
-- **SIN, EXP and the rest:** BASIC09 has CORDIC, which suits a 6809, where a
-  shift is cheap and only 8 by 8 bits can be multiplied. The 6309 multiplies 16 by
-  16. We time a polynomial and CORDIC, and take the faster that is accurate.
+- **SINGLE has arithmetic of its own,** `engine/single.asm`. A result is rounded to
+  the nearest 32 bits, but never to a number just half way between two SINGLEs if it
+  is not that. So `C = A + B` stores exactly what QBasic stores, and `K / 10 * 10` is
+  K. Numbers below 1.18E-38 lose bits as QBasic's do, down to 1.4E-45.
+- **SIN, EXP and the rest:** BASIC09 has CORDIC, which suits a 6809, where a shift is
+  cheap and only 8 by 8 bits can be multiplied. The 6309 multiplies 16 by 16. We
+  timed both, with every CORDIC step written out (5K of code, more than there is
+  room for): `SIN(.4)` was 3,306 cycles by a polynomial, 5,788 by CORDIC. For `EXP`
+  shifts and adds won, 4,698 to 5,800, until x was reduced in fixed point: 3,211.
+  So all are polynomials, `engine/funcs.asm`, with errors up to 7 units of 2^-32 of
+  the value. In a sample of 5,400, 16 would not be stored as the nearest SINGLE.
+- **They are in the program, not the engine,** in its pages outside the 64K, and
+  only if it uses one: 2.3K.
 - **The price:** QBasic does whole expressions in 80 bits. In a long expression
-  of SINGLEs our seventh digit can differ. `X + 1 - X` with X = 16777216 is 1 in
-  QBasic; with 32 bits it still is, but with X = 2^32 it is not.
+  of SINGLEs our seventh digit can differ: in 25 of 7,200 random expressions, mostly
+  sines of large results. `X + 1 - X` with X = 16777216 is 1 in QBasic; with 32 bits
+  it still is, but with X = 2^32 it is not. `INT(LOG(X) / LOG(2))` can be one too
+  small for a power of 2 (4 of the first 30). In doubles it is right for those, but
+  the same with 10 fails for 14 of 30; ours for 7.
 - DOUBLE uses Pascal's reals, which are exactly rounded. An expression with a
   DOUBLE or a LONG in it is done in DOUBLE where QBasic's rules say so.
 - LONG is 32 bits, with overflow checked, as INTEGER is.
@@ -76,9 +93,11 @@ program's own data.
   integers, frames, the heap, files) and its own instructions for the rest, for
   sets, records and the like have no use here and all 128 codes are nearly
   used. The core is in `engine/` at the top, and both include it.
-- **It must stay within 8K,** as one byte more costs a window. What runs seldom
-  is not in it: `PRINT USING`, `INPUT`, `VAL`, `STR$` of a DOUBLE and the functions
-  are written in our Pascal, and are pages of P-code like the program's own.
+- **It must stay within 7,680 bytes,** because a module can be mapped at $E000, and
+  from $FE00 on is not its own; `tools/build.sh` checks. It has 6,324. What runs
+  seldom is not in it: the functions are native code in the program, as above;
+  `PRINT USING`, `INPUT`, `VAL` and `STR$` of a DOUBLE will be written in our
+  Pascal, and be pages of P-code like the program's own.
 - **The compiler** is written in our Pascal, so it runs on the Mac and on the
   CoCo from the start, as p7 does. It reads the program twice: for the names of
   procedures, labels, types and constants, then to compile. It writes the same
@@ -112,7 +131,8 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 1. Every program runs in our interpreter on the Mac and in VCC, and must print
    the same. Where the two differ because of the 32 bits above, the test says so.
 2. The NBS tests. The corpora stay out of this repository.
-3. Random expressions, for each type and at its limits.
+3. Random expressions, for each type and at its limits: `tests/rand.py`, `sng.py`, and
+   `fn.py` for the functions.
 4. The compiler on the CoCo writes the same bytes as on the Mac.
 5. Speed against BASIC09, with the same programs.
 
@@ -123,8 +143,9 @@ Each ends with something that runs on the CoCo.
 1. **Done.** The shared core, and `brun`; INTEGER, `PRINT`, `IF`, `SELECT CASE`,
    loops, `GOTO`, `GOSUB`. What the compiler does not have yet it refuses, with
    "not supported yet".
-2. SINGLE. This is the risk, so it is early: measured against BASIC09 before
-   going on.
+2. **Done.** SINGLE: arithmetic, `PRINT`, `TAB`, `SPC`, the functions, `^`, `RND`,
+   `RANDOMIZE` n, `TIMER`. A SINGLE with a LONG or DOUBLE in one expression is a DOUBLE
+   in QBasic, so that is refused till step 3, `X + 100000` too; `X + 100000!` is not.
 3. Strings, `DATA`, `INPUT`, arrays, functions, LONG and DOUBLE. The line-numbered
    games run.
 4. `SUB`, `FUNCTION`, `TYPE`, `SELECT CASE`, `ON ERROR`, files, `PRINT USING`.

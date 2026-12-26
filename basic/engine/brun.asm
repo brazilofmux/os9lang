@@ -5,22 +5,9 @@
 * return places of GOSUBs, 5 bytes each: page, place, and what D held.
 BASIC   equ     1
         include defs.asm
-* ours, in the direct page, after what is shared
-OCNT    rmb     2               what waits in OUTBUF
-POS     rmb     2               the column, from 0
-WID     rmb     2               columns; 0: no end
-TTY     rmb     1               standard output is a terminal
-ENDDP   equ     .
+        include bdefs.asm
 MAGIC   equ     $6263           bcP1: the file's first bytes
 MAGIC2  equ     $5031
-E.OVF   equ     6               errors of the shared part, by QuickBASIC's
-E.ZERO  equ     11              numbers
-E.IDX   equ     9
-E.VAL   equ     5
-E.NIL   equ     51
-E.STACK equ     28
-E.MEM   equ     7
-TRUE    equ     -1
 ZONE    equ     14              a print zone
 
         mod     eom,name,$11,$81,start,MEMORY
@@ -125,7 +112,11 @@ sup1    clr     ,x+
         blo     sup1
         rts
 * the terminal's kind and width
-r_init  ldx     #WORK
+r_init  clrd
+        std     <SEED+1
+        lda     #5
+        sta     <SEED
+        ldx     #WORK
         lda     #1
         clrb                    SS.Opt
         SYS     I$GetStt
@@ -247,7 +238,7 @@ r_pri   ldd     ,s
         sta     <NEG
         bpl     pi1
         negd
-pi1     bsr     digits
+pi1     lbsr     digits
         lda     #32
         tst     <NEG
         bpl     pi2
@@ -295,6 +286,75 @@ r_onck  puls    d
         lbeq    rtres
         ldb     #5
         lbra    rterr
+
+        include single.asm
+        include fops.asm
+
+* lib(page, place): the functions, which are in that page of the code; it gets a
+* window of its own, and learns where the engine is
+r_lib   stu     <T1
+        lda     3,s
+        lbsr    mapblk
+        bcc     lb3
+        lda     <NWIN           no room: a window less for P-code
+        deca
+        lbeq    badmem
+        sta     <NWIN
+        ldb     #3
+        mul
+        ldx     #WINS
+        abx                     the last one goes
+        ldw     1,x
+        lda     ,x
+        cmpa    <PAGE
+        bne     lb2
+        sta     -3,x            but if it is current, the one before does
+        ldu     -2,x
+        stw     -2,x
+        bra     lb2a
+lb2     tfr     w,u
+lb2a    clr     <VICT
+        ldb     #1
+        SYS     F$ClrBlk
+        lda     3,s
+        lbsr    mapblk
+        lbcs    badmem
+lb3     tfr     u,x
+        ldd     ,s
+        leax    d,x
+        stx     <LIBB
+        leay    lfixt,pcr
+        sty     <T0
+        leax    1,x
+        lda     #(lfixe-lfixt)/2
+lb4     ldw     ,y++
+        addw    <T0
+        stw     ,x
+        leax    3,x
+        deca
+        bne     lb4
+        ldu     <T1
+        lbra    drop4
+lfixt   equ     *               as at the start of funcs.asm
+        fdb     rterr-lfixt
+        fdb     rtend-lfixt
+        fdb     rtres-lfixt
+        fdb     sload-lfixt
+        fdb     sstore-lfixt
+        fdb     sadd-lfixt
+        fdb     ssub-lfixt
+        fdb     smul-lfixt
+        fdb     sdiv-lfixt
+        fdb     snorm-lfixt
+        fdb     sshiftj-lfixt
+        fdb     i2fs-lfixt
+lfixe   equ     *
+* one of its routines
+o_rtl   pshs    d
+        ldx     <LIBB
+        ldd     ,y++
+        sty     <IPSAV
+        jmp     d,x
 
         include inexec.asm
         include digits.asm
