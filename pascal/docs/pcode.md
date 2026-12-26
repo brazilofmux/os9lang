@@ -33,11 +33,13 @@ arguments, and `ret` takes them away.
 
 ## Pages
 
-Code is in 8K pages, and no routine crosses from one into another. Each page
-is a block of memory outside the program's 64K. Up to three are mapped at a
+Code is in pages of 7.5K, and no routine crosses from one into another. Each
+page is an 8K block of memory outside the program's 64K; its last 512 bytes
+stay unused, because where the top block is mapped they are the hardware's.
+Up to four are mapped at a
 time (`MAXWIN` in the engine); a call or a return to a page that is not mapped
 puts it in place of another one. So code may be larger than 64K, and it takes
-at most 24K of the address space.
+at most 32K of the address space.
 
 Static storage, the heap and the stack share the program's own memory, from
 $0500 up.

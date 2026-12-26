@@ -64,6 +64,11 @@ retf u
 retfw w
 goto u p
 sets w
+ldir w
+stor w
+stir
+retr u
+retrw w
 rt u
 err u
 drop
@@ -128,3 +133,23 @@ fcls
 fbind
 fname
 pack
+radd
+rsub
+rmul
+rdiv
+rcmp
+rneg
+rabs
+rsqr
+rswp
+flt
+flt2
+trunc
+round
+sqrt
+lnok
+expok
+wrr
+rdr
+scale
+expo

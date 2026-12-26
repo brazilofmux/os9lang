@@ -2,16 +2,18 @@
 """pasm.py [-l] IN OUT      assemble p7's P-code text into a program for prun
    pasm.py --inc FILE       write the engine's jump tables, for lwasm
 
-It picks each instruction's shortest form, packs the routines into 8K pages
+A function of lib/math.pas goes in when the program uses it (sin is rtsin
+there), with those it calls; a call of its scale or expo is the engine's own.
+It picks each instruction's shortest form, packs the routines into 7.5K pages
 (none is split) and gives static storage its addresses. The file:
    0  "p7P1"            4  where the data goes    6  its length
    8  the end of the storage after it            10  pages
   11  the program's page and offset (3 bytes)    14  the line table's place in
   the file (4 bytes)   18  its entries           20  the data, the pages, the
-  line table: page, offset, line (1, 2, 2 bytes)"""
-import os, sys
+  line table: page, offset, line (1, 2, 2 bytes); the run-time errors, a line each"""
+import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA0, PAGE = 0x500, 8192
+DATA0, PAGE = 0x500, 7680      # a page must fit at $E000, below $FE00
 
 ops, rts, cur = [], [], None
 for l in open(HERE + "/../engine/pcode.txt"):
@@ -23,6 +25,37 @@ for l in open(HERE + "/../engine/pcode.txt"):
 OP = {n: (2 * i, a) for i, (n, a) in enumerate(ops)}
 SIZE = dict(b=1, u=1, w=2, r=1, R=2, p=3)
 assert len(ops) <= 128
+
+# as in p7's own run-time, by number
+ERRORS = """error
+no case constant matches the selector
+mod by a divisor that is not positive
+division by zero
+index out of range
+value out of range
+nil pointer dereferenced
+dispose of nil
+set element out of range
+out of memory
+ln of a number not greater than zero
+sqrt of a negative number
+round of a number too large
+file not open for writing
+file not open for reading
+read past the end of a file
+cannot open the file
+a digit was expected
+integer too large
+integer overflow
+trunc of a number too large
+put with the file buffer undefined
+field width less than 1
+fraction digits less than 1
+reset of a file never written
+stack overflow
+real overflow
+real too large
+""".replace("\n", "\r").encode()
 
 def die(n, msg): sys.exit(f"pasm: line {n}: {msg}")
 
@@ -48,21 +81,56 @@ def forms(m, a):
     if m in ("jmp", "jf", "jfk", "jtk"): return [(m, a), (m + "w", a)]
     if m == "caseq": return ([(m, a)] if b(v) else []) + [(m + "w", a)]
     if m in ("nxtul", "nxtdl"): return ([(m, a)] if b(v) and b(a[1]) else []) + [(m + "w", a)]
-    if m in ("ret", "retf"): return [(m if u(v) else m + "w", a)]
+    if m in ("ret", "retf", "retr"): return [(m if u(v) else m + "w", a)]
     return [(m, a)]
 
 class Ins:
     __slots__ = "n line forms k off size".split()
 
+class Lib:
+    """build/math.p: its routines, each with its lines, and its data"""
+    def __init__(self):
+        self.procs, self.data, self.names, cur = {}, {}, {}, None
+        pre = lambda t: re.sub(r"\b([LGP])(\d+)\b", r"\1M\2", t)
+        for l in open(HERE + "/../build/math.p"):
+            l = pre(l.rstrip()); f = l.split(None, 1)
+            if not f or l[0] == "*" or f[0] in ("line", "bss"): continue
+            if f[0] == "proc":
+                p, nm = f[1].split(","); cur = self.procs[p] = []; self.names[nm] = p
+            if f[0] == "data": d = f[1]; continue
+            if f[0] == "byte": self.data[d] = l; continue
+            cur.append(l)
+        self.used = set()
+    def take(self, p):
+        """routine p's lines, and those of all it needs that are not in yet"""
+        if p in self.used: return []
+        self.used.add(p); out, more = [], []
+        for l in self.procs[p]:
+            for g in re.findall(r"\bGM\d+\b", l):
+                if g not in self.used: self.used.add(g); more += ["        data " + g, self.data[g]]
+            m = re.match(r"\s+(call|callx \d+,)\s*(PM\d+)$", l)
+            if m:
+                q = m.group(2); nm = next(n for n, k in self.names.items() if k == q)
+                if nm in ("scale", "expo"): l = "        rt " + nm
+                else: l = "        call " + q; more += self.take(q)
+            out.append(l)
+        return out + more
+
 def main(src, out, listing):
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
+    text, lib = open(src).read().split("\n"), None
+    for k in range(len(text)):
+        m = re.match(r"\s+rt (sin|cos|exp|ln|atan)$", text[k])
+        if m:
+            lib = lib or Lib(); p = lib.names["rt" + m.group(1)]
+            text[k] = "        call " + p; text += lib.take(p)
     def val(s, n):
         s = s.strip()
-        if s[0] in "LGP" and s[1:].isdigit(): return s
+        if s[0] in "LGP" and s[1:].lstrip("M").isdigit(): return s
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
     done = False
-    for n, l in enumerate(open(src), 1):
+    for n, l in enumerate(text, 1):
         l = l.rstrip()
         if l.startswith("*"): done |= l == "* p7: 0 errors"; continue
         if l.endswith(":"): cur["labels"][l[:-1]] = len(cur["ins"]); continue
@@ -149,7 +217,7 @@ def main(src, out, listing):
         (20 + len(data) + len(body), 4), (len(lines), 2)))
     assert len(head) == 20
     open(out, "wb").write(head + data + body + b"".join(
-        bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines))
+        bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines) + ERRORS)
     if listing:
         for p in procs.values():
             print(f"{p['page']}:{p['base']:04X} {p['size']:5} bytes, frame {p['frame']:5}  {p['name']}")

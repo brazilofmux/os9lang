@@ -250,12 +250,56 @@ begin
    if swapped then e0('swp     ')
 end;
 
-{ x on the stack }
-procedure gload(var x: item);
+{ real constant i as static data: its label }
+function greallit(i: integer): integer;
+var
+   k, v: integer;
+begin
+   if reals[i].lab = 0 then begin
+      reals[i].lab := gnewlabel;
+      writeln(obj, '        data G', reals[i].lab:1);
+      write(obj, '        byte ');
+      for k := 3 downto 0 do begin
+         if k = 3 then v := reals[i].c3
+         else if k = 2 then v := reals[i].c2
+         else if k = 1 then v := reals[i].c1
+         else v := reals[i].c0;
+         write(obj, v div 256:1, ',', v mod 256:1);
+         if k > 0 then write(obj, ',')
+      end;
+      writeln(obj)
+   end;
+   greallit := reals[i].lab
+end;
+
+{ x, a real, on the stack: four words, the highest on top }
+procedure gloadreal(var x: item);
+var
+   n: integer;
 begin
    if x.mode <> mreg then begin
-      if x.typ > 0 then
-         if isreal(x) then gnotyet;
+      n := 0;
+      if x.mode = mconst then begin
+         eglob('lag     ', greallit(x.val));
+         gpush(1)
+      end else if x.mode = mind then begin
+         n := x.adr;
+         x.adr := 0;
+         gaddr(x)
+      end else
+         gaddr(x);
+      e1('ldir    ', n);
+      gpush(3);
+      x.r := rh
+   end;
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ x on the stack }
+procedure gloadword(var x: item);
+begin
+   if x.mode <> mreg then begin
       if x.mode = mconst then
          gconst(x.val)
       else if isbyte(x) then begin
@@ -286,9 +330,27 @@ begin
    x.pk := false
 end;
 
+procedure gload(var x: item);
+var
+   real: boolean;
+begin
+   real := false;
+   if x.typ > 0 then real := isreal(x);
+   if real then gloadreal(x) else gloadword(x)
+end;
+
 { what x holds on the stack, dropped }
 procedure gfree(var x: item);
+var
+   i: integer;
 begin
+   if (x.mode = mreg) and (x.typ > 0) then
+      if isreal(x) and (x.r = rh) then
+         for i := 1 to 3 do begin
+            e0('drop    ');
+            gpush(-1);
+            x.r := rh
+         end;
    if onstack(x) then begin
       if x.r = rh then e0('drop    ')
       else if x.r = rh - 1 then e0('nip     ')
@@ -322,11 +384,26 @@ begin
    x.adr := 0
 end;
 
-{ x := y, taking what both held }
-procedure gstore(var x, y: item);
+{ x := y, reals }
+procedure gstorereal(var x, y: item);
+var
+   below: boolean;       { the address is below the value }
 begin
-   if x.typ > 0 then
-      if isreal(x) then gnotyet;
+   below := x.mode = mind;
+   if below and (y.mode = mreg) then below := y.r > x.r;
+   gloadreal(y);
+   if below then
+      e1('stor    ', x.adr)
+   else begin
+      gaddr(x);
+      e0('stir    ')
+   end;
+   gpush(-5)
+end;
+
+{ x := y, words, taking what both held }
+procedure gstoreword(var x, y: item);
+begin
    if (x.mode = mind) and (y.mode = mreg) then
       if y.r < x.r then e0('swp     ');   { write to a file: y came first }
    gload(y);
@@ -354,6 +431,15 @@ begin
       else e2('stx     ', level - x.lev, x.adr);
       gpush(-1)
    end
+end;
+
+procedure gstore(var x, y: item);
+var
+   real: boolean;
+begin
+   real := false;
+   if x.typ > 0 then real := isreal(x);
+   if real then gstorereal(x, y) else gstoreword(x, y)
 end;
 
 { ---------------------------------------------------------- operators }
@@ -624,8 +710,7 @@ end;
 { a function's result: the call left it on the stack }
 procedure gresult(var x: item);
 begin
-   if isreal(x) then gnotyet;
-   gpush(1);
+   if isreal(x) then gpush(4) else gpush(1);
    x.r := rh;
    x.mode := mreg;
    x.pk := false
@@ -687,8 +772,8 @@ end;
 
 procedure gprocexit(isfunc, real: boolean);
 begin
-   if real then gnotyet;
-   if isfunc then e1('retf    ', 2 * curnw)
+   if real then e1('retr    ', 2 * curnw)
+   else if isfunc then e1('retf    ', 2 * curnw)
    else e1('ret     ', 2 * curnw);
    gframeend
 end;
@@ -1485,6 +1570,96 @@ begin
    glabel(lab)
 end;
 
+{ -------------------------------------------------------------- reals }
+
+{ x, an integer, made a real }
+procedure gtoreal(var x: item);
+begin
+   gloadword(x);
+   grt('flt     ', 1, 4);
+   x.r := rh
+end;
+
+{ x := x op y, one of them at least a real or op a /; for a relation x
+  becomes a boolean }
+procedure grealop(op: symbol; var x, y: item);
+var
+   o: opname;
+   swapped: boolean;
+begin
+   if not isreal(x) and (x.mode = mconst) then begin
+      x.val := gcrealint(x.val);
+      x.typ := treal
+   end;
+   if not isreal(y) and (y.mode = mconst) then begin
+      y.val := gcrealint(y.val);
+      y.typ := treal
+   end;
+   swapped := (x.mode = mconst) and onstack(y);
+   if not swapped and not onstack(y) then begin
+      if isreal(x) then gloadreal(x) else gtoreal(x);
+      x.typ := treal
+   end;
+   if isreal(y) then gloadreal(y) else gtoreal(y);
+   if swapped then begin
+      gloadreal(x);
+      if (op <> splus) and (op <> sstar) then grt('rswp    ', 0, 0)
+   end else if not isreal(x) then
+      grt('flt2    ', 0, 3);       { the integer under the real }
+   if op = splus then grt('radd    ', 8, 4)
+   else if op = sminus then grt('rsub    ', 8, 4)
+   else if op = sstar then grt('rmul    ', 8, 4)
+   else if op = sslash then grt('rdiv    ', 8, 4)
+   else begin
+      grt('rcmp    ', 8, 1);
+      gconst(0);
+      gopcode(op, false, o);
+      e0(o);
+      gpush(-1)
+   end;
+   x.mode := mreg;
+   x.r := rh;
+   x.pk := false
+end;
+
+procedure grealneg(var x: item);
+begin
+   gloadreal(x);
+   grt('rneg    ', 0, 0)
+end;
+
+{ abs (1) and sqr (2) of a real }
+procedure grealfn(code: integer; var x: item);
+begin
+   gloadreal(x);
+   if code = 1 then grt('rabs    ', 0, 0) else grt('rsqr    ', 0, 0)
+end;
+
+procedure gtrunc(var x: item);
+begin
+   gloadreal(x);
+   grt('trunc   ', 4, 1);
+   x.r := rh
+end;
+
+{ x := o(x), x a real; r: so is the result.  The arguments of ln and exp
+  are looked at here, and so an error is told at this line }
+procedure grealcall(o: opname; var x: item; r: boolean);
+begin
+   gloadreal(x);
+   if o = 'p7_ln   ' then grt('lnok    ', 0, 0)
+   else if o = 'exp     ' then grt('expok   ', 0, 0);
+   if r then grt(o, 4, 4) else grt(o, 4, 1);
+   x.r := rh
+end;
+
+{ write(f, x: w: d), all loaded; d is -maxint when there is none }
+procedure gwrreal(var x, w, d, f: item);
+begin
+   gaddrcopy(f);
+   grt('wrr     ', 7, 0)
+end;
+
 { -------------------------------------------------------------- files }
 
 { call o with the address of file f }
@@ -1516,9 +1691,8 @@ end;
 { x := o(f), an integer }
 procedure gfilefn(o: opname; var f, x: item; real: boolean);
 begin
-   if real then gnotyet;
    gaddrcopy(f);
-   grt(o, 1, 1);
+   if real then grt(o, 1, 4) else grt(o, 1, 1);
    x.r := rh;
    x.mode := mreg;
    x.pk := false
@@ -2003,41 +2177,6 @@ begin
 end;
 
 procedure gpackv(var src, dst, span: item; ss, ds: integer);
-begin
-   gnotyet
-end;
-
-procedure grealop(op: symbol; var x, y: item);
-begin
-   gnotyet
-end;
-
-procedure gtoreal(var x: item);
-begin
-   gnotyet
-end;
-
-procedure grealneg(var x: item);
-begin
-   gnotyet
-end;
-
-procedure grealfn(code: integer; var x: item);
-begin
-   gnotyet
-end;
-
-procedure gtrunc(var x: item);
-begin
-   gnotyet
-end;
-
-procedure grealcall(o: opname; var x: item; r: boolean);
-begin
-   gnotyet
-end;
-
-procedure gwrreal(var x, w, d, f: item);
 begin
    gnotyet
 end;

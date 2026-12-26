@@ -7,3 +7,6 @@ front end, unchanged, and `tests/` its tests, from the SLOW-32 tree
 constants' routines in `src/pcode/gen.pas` are p7's too; the rest of
 `src/pcode/`, `engine/` and `tools/` are new here, as are the tests'
 `.pas16` and `.exp16` files, for 16-bit integers.
+
+`lib/math.pas` has the methods and constants of Sun's fdlibm; its notice is in
+that file.

@@ -10,9 +10,19 @@ programs run on the CoCo.
     prun prog                          on the CoCo
     tools/test.sh [NAME ...]           compile and run the tests in VCC
 
-Works: integers (16 bits), booleans, characters, enumerations, subranges,
-arrays, strings, records, sets, pointers, all statements, nested procedures and
-functions, `goto` out of them, code larger than memory (paged), writing to `output`. Not yet: reals, reading, files, conformant
-arrays, Turbo Pascal's extensions, and p7
-itself on the CoCo. What is missing is refused when a program is compiled or
-assembled.
+Works: all of ISO 7185 except what follows, with 16-bit integers and 64-bit
+reals: +, -, \*, /, sqrt, reading and writing are exactly rounded, and sin, cos,
+exp, ln and arctan are within one unit in the last place. A file that the
+program heading names is the one named on the command line
+(`prun prog words.txt`); any other is temporary. `{$E+}` before the program
+allows `reset(f, 'name')` and `rewrite(f, 'name')`.
+
+Not yet: conformant arrays, Turbo Pascal's extensions, and p7 itself on the
+CoCo. What is missing is refused when a program is compiled or assembled.
+
+`lib/math.pas` has sin, cos, exp, ln and arctan, in Pascal; the assembler adds
+what a program uses. To check the reals against exact results, 300 random
+operations at a time:
+
+    tools/realcheck.py make 1 300 in   then run tests/real/realops.pas with it
+    tools/realcheck.py check in out
