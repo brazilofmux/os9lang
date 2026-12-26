@@ -1,4 +1,4 @@
-* shared by prun and brun: starting: the program read, its code in blocks, the windows
+* shared by prun, brun and crun: starting: the program read, its code in blocks, the windows
 * ---------------------------------------------------------------- starting
 start   sty     <STOP
         stx     <T2
@@ -6,17 +6,25 @@ start   sty     <STOP
         ifdef   BASIC
         lbsr    startup
         else
+        ifndef  CC
         clr     <TMPNO
         clr     <CATCH
         clr     <SIGNO
         clr     <CHILD
         ldb     #26
         stb     <RERR
+        else
+        clrd
+        std     <OUTN
+        std     <INL
+        endc
         endc
         ldd     #0
         ifndef  BASIC
+        ifndef  CC
         std     <OUTF
         std     <OPENL
+        endc
         endc
         cmpu    #0              only Level 2 puts the data at 0
         lbne    badmem
@@ -336,6 +344,11 @@ sp2b    stb     <VICT
 sp3     sta     <PAGE
         ldx     1,x
         stx     <WBASE
+        ifdef   CC
+        sta     <PGW            the page, and where it is
+        tfr     x,d
+        sta     <PGW+1
+        endc
         ldd     #3
         subr    x,d
         std     <RBASE

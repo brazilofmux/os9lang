@@ -1,0 +1,151 @@
+# C's P-code: each instruction, its name and its operands, as in
+# pascal/engine/pcode.txt, which says what the letters mean. D is the top of the
+# stack, "under" what is under it. The file is read by pasm.py -C, for the engine's
+# jump table and for the assembler.
+c0
+c1
+conb u
+conw w
+ldl b
+ldlw w
+stl b
+stlw w
+lal b
+lalw w
+ldg w
+stg w
+tel b
+teg w
+# characters, with a sign (c) and without (u)
+ldlc b
+stlc b
+ldgc w
+stgc w
+ldc
+ldu
+# the word at D, and with an offset; the value D to the address under it
+ldi
+ldo u
+sti
+stc
+tei
+tec
+# the value under D to the address D (and an offset)
+sai
+sao u
+sac
+# add, change
+adiw w
+addp
+adl w
+sub
+mul
+div
+divu
+mod
+modu
+neg
+com
+and
+andi w
+or
+xor
+shl
+shr
+shru
+lsl1
+sxt
+zxt
+not
+# the variable at address D changed by w: the value before (p) or after; bytes: c
+pinc w
+incm w
+pincc w
+incmc w
+# the stack
+dup
+drop
+swp
+mov w
+# (eq, ne, lt, le, gt, ge, ltu, leu, gtu and geu are the assembler's: a jf or jt follows)
+# jumps: j and a condition goes on if it is so, and jumps if not. The jump is a byte from its own
+# place, or 0 and then a word from its own (z): name=code is the same instruction with that.
+jmp r
+jf r
+jt r
+jeq r
+jne r
+jlt r
+jle r
+jgt r
+jge r
+jltu r
+jleu r
+jgtu r
+jgeu r
+jieq w r
+jine w r
+jilt w r
+jile w r
+jigt w r
+jige w r
+caseq w r
+# a local variable and a constant
+jleq b w r
+jlne b w r
+jllt b w r
+jlle b w r
+jlgt b w r
+jlge b w r
+# two local variables
+jvlt b b r
+jvle b b r
+jvgt b b r
+jvge b b r
+# the same after 1 was added to the (first) variable
+nlgt b w r
+nlge b w r
+nvgt b b r
+nvge b b r
+far p
+# calls: the bytes of arguments, which the call takes away
+call p u
+calli u
+ret
+retf
+rt u u
+# made by the assembler from several
+inl b
+incl b w
+incg w w
+sil b w
+sig w w
+mvl b b
+addl b
+subl b
+ldl2 b b
+# element D, 1 byte or 2, of an array at a fixed address; the same for the element that a local
+# variable says: loaded, and D stored there
+ixg2 w
+lxc b w
+lx2 b w
+sxc b w
+sx2 b w
+# *p++ of a local variable: characters and words
+ldcp b
+stcp b
+ldip b
+# *p of a local variable, characters and words, and a word further on; variable a += b; 0 into
+# an element, 1 byte or 2
+ldcv b
+ldiv b
+ldov b u
+avl b b
+zxc b w
+zx2 b w
+
+# native routines, for rt
+%rt
+putchar
+getchar
+exit

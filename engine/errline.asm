@@ -96,7 +96,11 @@ em2     puls    x
         ifdef   BASIC
 m_err   fcc     "Error in line "
         else
+        ifdef   CC
+m_err   fcc     "crun: line "
+        else
 m_err   fcc     "p7: run-time error at line "
+        endc
         endc
         fcb     0
 m_colon fcc     ": "

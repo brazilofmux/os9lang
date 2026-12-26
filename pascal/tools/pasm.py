@@ -10,6 +10,7 @@ With -B before all that, it is for BASIC: its instructions and errors are in
 basic/engine, its files begin with bcP3, and it has none of the libraries. After
 offset 21 comes: 22 the parts of brunlib that it needs (bit 0: always; 1: dbls.asm,
 2: files.asm, 3: extra.asm, 4: graph.asm, 5: graph2.asm)  23 DATA's page and offset (page 255: none).
+With -C before all that, it is for C: c/engine/, and its files begin with ccP3.
    pasm.py -B P Q OUT       P and Q are what bc writes: the program, and its SUBs
    pasm.py -B --text P Q    print them as text
    pasm.py -B --codes FILE  write the numbers of BASIC's instructions, for bc
@@ -34,10 +35,11 @@ import itertools, math, os, re, struct, sys
 from fractions import Fraction
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASIC = sys.argv[1:2] == ["-B"]
-if BASIC: del sys.argv[1]
+C = sys.argv[1:2] == ["-C"]
+if BASIC or C: del sys.argv[1]
 MERGE = "-m" in sys.argv[1:]
 if MERGE: sys.argv.remove("-m")
-ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../engine/")
+ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../../c/engine/" if C else "/../engine/")
 DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # a page must fit at $E000, below $FE00
 
 ops, rts, rrs, cur = [], [], [], None
@@ -51,12 +53,15 @@ for l in open(ENGINE + "pcode.txt"):
     elif cur is not None: cur.append(f[0])
     else: ops.append((f[0], f[1:]))
 OP = {n: (2 * i, a) for i, (n, a) in enumerate(ops)}
-SIZE = dict(b=1, u=1, w=2, r=1, R=2, p=3)
+if C:                          # each jump has a second form, with 0 and then a word
+    for n, (k, t) in list(OP.items()):
+        if t[-1:] == ["r"]: OP[n + "z"] = (k, t[:-1] + ["z"])
+SIZE = dict(b=1, u=1, w=2, r=1, R=2, p=3, z=3)
 def isize(form):
     """bytes in an instruction"""
     if form[0] == "stm": return 0
     return 1 + sum(1 + len(v) if k == "s" else SIZE[k] for v, k in zip(form[1], OP[form[0]][1]))
-assert len(ops) <= 128
+assert len(ops) <= 128, len(ops)
 # BASIC with ON ERROR: "stm" says that a statement begins there; a = [where RESUME goes if not
 # there, where RESUME NEXT goes if not to the next one, or "none": no statement, ERL].
 # See basic/engine/strs.asm for the table that is made of them, at the end of each page
@@ -93,13 +98,13 @@ real overflow
 real too large
 """.replace("\n", "\r").encode()
 
-if BASIC:
+if BASIC or C:
     byn = dict(l.rstrip().split(" ", 1) for l in open(ENGINE + "errors.txt") if l[0] != "#")
     ERRORS = "".join(byn.get(str(n), byn["0"]) + "\r" for n in range(max(map(int, byn)) + 1)).encode()
 
 # what may come between a string's address and its use, and the uses
 PUSH = ("c0", "c1", "conb", "conw", "lal", "lalw", "ldl", "ldlw", "ldg")
-LAST = [rts.index(n) for n in ("done", "halt") if n in rts]
+LAST = [rts.index(n) for n in (("exit",) if C else ("done", "halt")) if n in rts]
 USERS = [("rt", [rts.index(n)]) for n in ("wrs", "scmp", "prs") if n in rts]
 
 def die(n, msg): sys.exit(f"pasm: line {n}: {msg}")
@@ -117,6 +122,12 @@ def forms(m, a):
         if v in (0, 1): return [("c%d" % v, [])]
         return [("conb", a)] if u(v) else [("conw", a)]
     if m in ("lag", "lap"): return [("conw", a)]
+    if C:
+        if m == "incl" and a[1] == 1: return [("inl", a[:1])]
+        if m == "adp": return [("adiw", a)]
+        if m in ("ret", "retf"): return [(m, a)]
+        if m == "sao" and v == 0: return [("sai", [])]
+        if m + "z" in OP: return [(m, a), (m + "z", a)]
     if m in ("adi", "adp"): return [(m + "w", a)]
     if m in ("ldl", "stl", "lal"): return [(m if b(v) else m + "w", a)]
     if m == "ldo": return [("ldi", [])] if v == 0 else [("ldo", a)]
@@ -177,7 +188,59 @@ def fuse(t):
     if m == "sto" and p == "con": return 2, [("stic", a + pa)]
     return None
 
-JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti", "nxtl", "nxtf")
+BACK = dict(eq="ne", ne="eq", lt="ge", le="gt", gt="le", ge="lt", ltu="geu", leu="gtu", gtu="leu", geu="ltu")
+TWICE = dict(eq="eq", ne="ne", lt="gt", le="ge", gt="lt", ge="le")
+def fusec(t):
+    """the same for C"""
+    (m, a), n = t[-1], len(t)
+    p, pa = t[-2] if n > 1 else ("", [])
+    q, qa = t[-3] if n > 2 else ("", [])
+    word = lambda v: isinstance(v, int) and -32768 <= v <= 32767
+    if m in ("jf", "jt"):
+        if p == "not": return 2, [("jt" if m == "jf" else "jf", a)]
+        if p in BACK:
+            c = p if m == "jf" else BACK[p]
+            if q == "con" and word(qa[0]) and c in CMP: return 3, [("ji" + c, qa + a)]
+            return 2, [("j" + c, a)]
+    if m[:2] == "ji" and m[2:] in CMP:
+        if p == "ldl" and b(pa[0]): return 2, [("jl" + m[2:], pa + a)]
+        if a[0] == 0 and m[2:] in ("eq", "ne"): return 1, [("jt" if m == "jieq" else "jf", a[1:])]
+    if m == "addp":
+        if p == "ldl" and b(pa[0]): return 2, [("addl", pa)]
+        if p == "lal": return 2, [("adl", pa)]
+        if p == "con": return 2, [("adi", pa)]
+        if p == "lag": return 2, [("adp", pa)]
+    if m == "sub":
+        if p == "ldl" and b(pa[0]): return 2, [("subl", pa)]
+        if p == "con" and pa[0] != -32768: return 2, [("adi", [-pa[0]])]
+    if m == "and" and p == "con": return 2, [("andi", pa)]
+    if m in ("adi", "adp") and p in ("adi", "adp", "lag", "adl", "ixg2"):
+        if m == "adi" and p == "adi": return 2, [("adi", [(pa[0] + a[0] + 32768) % 65536 - 32768])]
+        if m == "adi" and p == "adl": return 2, [(p, [pa[0] + a[0]])] if word(pa[0] + a[0]) else None
+        if m == "adi": return 2, [(p, [plus(pa[0], a[0])])]
+        if p == "adi": return 2, [("adp", [plus(a[0], pa[0])])]
+    if m == "adi" and a[0] == 0 and n > 1: return 2, [(p, pa)]
+    if m in ("stl", "stg"):
+        v, near = m[2], m == "stg" or b(a[0])
+        if p == "adi" and q == "ld" + v and qa == a and near: return 3, [("inc" + v, a + pa)]
+        if p == "con" and near: return 2, [("si" + v, a + pa)]
+        if p == "addl" and v == "l" and q == "ldl" and near and a in (pa, qa): return 3, [("avl", (qa if a == pa else pa) + a)]
+        if p == "ldl" and v == "l" and near and b(pa[0]): return 2, [("mvl", pa + a)]
+    if m in ("ldl", "ldg") and p == "st" + m[2] and pa == a and (m == "ldg" or b(a[0])): return 2, [("te" + m[2], a)]
+    if m == "adp" and p == "lsl1": return 2, [("ixg2", a)]
+    if q == "ldl" and b(qa[0]):
+        if p == "adp" and m in ("ldc", "sac"): return 3, [("lxc" if m == "ldc" else "sxc", qa + pa)]
+        if p == "ixg2" and m in ("ldi", "sai"): return 3, [("lx2" if m == "ldi" else "sx2", qa + pa)]
+        if p == "incl" and pa[0] == qa[0]:
+            if pa[1] == 1 and m in ("ldc", "sac"): return 3, [("ldcp" if m == "ldc" else "stcp", qa)]
+            if pa[1] == 2 and m == "ldi": return 3, [("ldip", qa)]
+    if m in ("ldc", "ldi", "ldo") and p == "ldl" and b(pa[0]): return 2, [({"ldc": "ldcv", "ldi": "ldiv", "ldo": "ldov"}[m], pa + a)]
+    if m in ("sxc", "sx2") and p == "con" and pa[0] == 0: return 2, [("z" + m[1:], a)]
+    if m in ("ldi", "sai") and p == "adi" and u(pa[0]): return 2, [("ldo" if m == "ldi" else "sao", pa)]
+    return None
+if C: fuse = fusec
+
+JUMPS = ("jt", "jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti", "nxtl", "nxtf")
 ENDS = ("jmp", "ret", "retf", "retr", "goto", "err", "retsub")
 
 def follower(ins, k):
@@ -203,6 +266,7 @@ def simplify(p, outside):
             if m == "jmp": k = at[a[0]]
             elif c is None: break
             elif m == "jf": k, c = (k + 1 if c else at[a[0]]), None
+            elif m == "jt": k, c = (at[a[0]] if c else k + 1), None
             elif m == "jfk": k, c = (k + 1, None) if c else (at[a[0]], c)
             elif m == "jtk": k, c = (at[a[0]], c) if c else (k + 1, None)
             elif m == "not" and c in (0, 1): k, c = k + 1, 1 - c
@@ -217,7 +281,7 @@ def simplify(p, outside):
             if m == "con" and isinstance(a[0], int):
                 j, c = follow(k + 1, a[0])
                 if c is None and j != k + 1: x.m, x.a = "jmp", [label(j)]; again = True
-            elif m == "jmp" or m == "jf":
+            elif m in ("jmp", "jf", "jt"):
                 j, _ = follow(at[a[0]], None)
                 if j != at[a[0]]: x.a = [label(j)]; again = True
             elif m in ("jfk", "jtk"):         # on arrival the top is 0, or 1
@@ -271,6 +335,36 @@ def shorten(p):
             m, a, first = todo.pop(0)
             i = Ins(); i.n, i.line, i.m, i.a = first.n, first.line, m, a; out.append(i)
     for l in at.get(len(p["ins"]), []): p["labels"][l] = len(out)
+    if C:                                     # two variables at once, where nothing better was found
+        k = 0; to = set(p["labels"].values())
+        while k + 1 < len(out):
+            x, y = out[k:k + 2]
+            if x.m == y.m == "ldl" and k + 1 not in to and b(x.a[0]) and b(y.a[0]):
+                x.m, x.a = "ldl2", x.a + y.a; del out[k + 1]
+                z = out[k + 1] if k + 1 < len(out) else x
+                if z.m in ("jlt", "jle", "jgt", "jge") and k + 2 not in to: x.m, x.a = "jv" + z.m[1:], x.a + z.a; del out[k + 1]; gone = 2
+                else: gone = 1
+                for l, j in p["labels"].items(): p["labels"][l] = j - gone * (j > k)
+                to = set(p["labels"].values())
+            k += 1
+        k = 0
+        while k + 1 < len(out):                # a loop's first test, after i = a constant
+            x, y = out[k:k + 2]
+            if x.m == "sil" and y.m[:2] == "jl" and y.a[0] == x.a[0] and k + 1 not in to:
+                v, c = x.a[1], y.a[1]
+                if dict(eq=v == c, ne=v != c, lt=v < c, le=v <= c, gt=v > c, ge=v >= c)[y.m[2:]]:
+                    del out[k + 1]
+                    for l, j in p["labels"].items(): p["labels"][l] = j - (j > k)
+                    to = set(p["labels"].values())
+            k += 1
+        k = 0
+        while k + 1 < len(out):                # i++, and its loop's end
+            x, y = out[k:k + 2]
+            if x.m == "incl" and x.a[1] == 1 and k + 1 not in to and y.m in ("jlgt", "jlge", "jvgt", "jvge") and y.a[0] == x.a[0]:
+                x.m, x.a = "n" + y.m[1:], y.a; del out[k + 1]
+                for l, j in p["labels"].items(): p["labels"][l] = j - (j > k)
+                to = set(p["labels"].values())
+            k += 1
     p["ins"] = out
     for i in out: i.k, i.forms = 0, forms(i.m, i.a)
 
@@ -328,7 +422,8 @@ def layout(q):
         for i in q["ins"]:
             nm, a = i.forms[i.k]; t = OP[nm][1]
             if t and t[-1] == "r":
-                if not b(q["at"][target(q, a[-1])] - (i.off + i.size - 1)): i.k += 1; again = True
+                far = q["at"][target(q, a[-1])] - (i.off + i.size - 1)
+                if not b(far) or C and not far: i.k += 1; again = True
         if not again: return q
 
 def entries(ins, k, i, j):
@@ -354,7 +449,7 @@ def cut(p, marked):
         q["tab"] = 7 + sum(entries(ins, k, i, j) for k in range(i, j)) if marked else 0
         if not last: q["on"] = f"{p['name']}/{j}"
         return layout(q)
-    def br(x): return x.forms[-1][1][-1] if OP[x.forms[-1][0]][1][-1:] == ["R"] else None
+    def br(x): return x.forms[-1][1][-1] if OP[x.forms[-1][0]][1][-1:] in (["R"], ["z"]) else None
     if sum(isize(x.forms[-1]) + 10 * (x.m == "stm") for x in ins) + 2 <= LIMIT:
         p["first"] = part(0, len(ins), True); return [p["first"]]
     cross = [0] * (len(ins) + 1)              # the branches over each place
@@ -425,7 +520,7 @@ def depth(procs, top):
         if q in done or q in busy: return done.get(q, 0)
         busy.add(q); d = 0
         for i in procs[q]["ins"]:
-            if i.m in ("call", "callx"): d = max(d, go(i.a[-1]))
+            if i.m in ("call", "callx"): d = max(d, go(i.a[0 if C else -1]))
         busy.discard(q); done[q] = d + procs[q]["frame"] + 24
         return done[q]
     sys.setrecursionlimit(10000)
@@ -513,10 +608,10 @@ def main(src, out, listing, calls):
         if s[0] == "G" and "+" in s: g, k = s.split("+"); return (g, int(k))
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
-    done, own, outer = False, set(), []; dat, datat = [], {}; handlers = set()
+    done, own, outer, natives = False, set(), [], {}; dat, datat = [], {}; handlers = set()
     for n, l in enumerate(text, 1):
         l = l.rstrip()
-        if l.startswith("*"): done |= l == ("* bc: 0 errors" if BASIC else "* p7: 0 errors"); continue
+        if l.startswith("*"): done |= l == ("* bc: 0 errors" if BASIC else "* cc: 0 errors" if C else "* p7: 0 errors"); continue
         if l.endswith(":"): datat["L" + l[1:-1]] = len(dat)
         if l.startswith("M"): continue               # a SUB's label, in the order of DATA
         if l.endswith(":"): cur["labels"][l[:-1]] = len(cur["ins"]); continue
@@ -530,6 +625,10 @@ def main(src, out, listing, calls):
             outer.append(cur); cur = procs[p] = dict(name=nm, labels={}, ins=[], n=n); continue
         if m == "endp":
             cur["frame"] = int(rest); cur["own"] = own; own = set(); cur = outer.pop(); continue
+        if m == "native":
+            g, nm = rest.split(",")
+            if nm not in rts: sys.exit(f"pasm: no function {nm}")
+            natives[g] = rts.index(nm); continue
         if m == "bss": bss.append(rest.split(",")); continue
         if m == "data": d = consts[rest] = bytearray(); own.add(rest); continue
         if m == "real":
@@ -562,7 +661,8 @@ def main(src, out, listing, calls):
                 i = Ins(); i.n, i.line, i.m, i.a = n, line, "con", [v]; cur["ins"].append(i)
             continue
         a = [val(x, n) for x in rest.split(",")] if rest and m != "rt" else []
-        if m == "rt":
+        if m == "rt" and C: nm, k = rest.split(","); a = [rts.index(nm), int(k)]
+        elif m == "rt":
             if rest in NATIVE: m, a = "rtl", [native(rest)]
             elif rest in rrs: m, a = "rtr", [("~real", rrs.index(rest))]
             elif rest in rts: a = [rts.index(rest)]
@@ -573,9 +673,12 @@ def main(src, out, listing, calls):
             m = "lag"; descr[a[0]] = 0; a = ["~" + a[0]]
         i = Ins(); i.n, i.line, i.m, i.a = n, line, m, a
         for nm, _ in forms(m, a):
-            if nm not in OP: die(n, "no such instruction: " + nm)
+            if nm not in OP and not (C and nm in BACK): die(n, "no such instruction: " + nm)
         cur["ins"].append(i)
     if not done: sys.exit("pasm: the compiler did not finish")
+    for p in procs.values():
+        for i in p["ins"]:
+            if i.m == "call" and i.a[0] in natives: i.m, i.a = "rt", [natives[i.a[0]], i.a[1]]
     if BASIC: procs["P0"] = procs.pop("P0")   # the assembler on the CoCo reads it last
     marked = any(i.m == "stm" for p in procs.values() for i in p["ins"])       # ON ERROR
     outside = {i.a[1] for p in procs.values() for i in p["ins"] if i.m == "goto"} | handlers
@@ -586,7 +689,7 @@ def main(src, out, listing, calls):
         if q in live: continue
         live.add(q)
         for i in procs[q]["ins"]:
-            if i.m in ("call", "callx"): todo.append(i.a[-1])
+            if i.m in ("call", "callx"): todo.append(i.a[0 if C else -1])
             elif i.m == "lag" and str(i.a[0])[0] == "~": todo.append(i.a[0][1:])
     for q in list(procs):
         if q not in live: del procs[q]
@@ -616,7 +719,7 @@ def main(src, out, listing, calls):
                 elif v in consts:
                     j = k + 1
                     while j < len(ins) and ins[j].forms[0][0] in PUSH: j += 1
-                    if (x.forms[0][0] == "conw" and v in p["own"] and len(consts[v]) < 256 and j < len(ins)
+                    if (not C and x.forms[0][0] == "conw" and v in p["own"] and len(consts[v]) < 256 and j < len(ins)
                             and not any(q in into for q in range(k + 1, j + 1))
                             and (ins[j].forms[0][0] == "mov" or ins[j].forms[0] in USERS)):
                         x.forms = [("lac", [bytes(consts[v])])]
@@ -689,6 +792,7 @@ def main(src, out, listing, calls):
                     pg, of = (procs[v]["page"], procs[v]["base"]) if v[0] == "P" else where[v]
                     o += bytes([pg]) + of.to_bytes(2, "big"); continue
                 if k == "s": o += bytes([len(v)]) + v; continue
+                if k == "z": o.append(0); k = "R"
                 if k in "rR": v = p["at"][target(p, v)] - len(o)
                 elif nm == "sets": v = p["frame"] + 2 * v
                 elif isinstance(v, tuple):
@@ -709,7 +813,7 @@ def main(src, out, listing, calls):
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
-    head = (b"bcP3" if BASIC else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
+    head = (b"bcP3" if BASIC else b"ccP3" if C else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
         (HLEN + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 2048 + deep), 65535), 2)))
     if BASIC: head += bytes([libs, first[0]]) + first[1].to_bytes(2, "big")

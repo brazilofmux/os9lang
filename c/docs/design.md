@@ -1,6 +1,6 @@
 # A C for NitrOS-9: design
 
-Proposed 2026-12-26, nothing built yet. Figures were measured in VCC; one marked "guess" was not.
+Decided 2026-12-26. Step 1 is built. Figures were measured in VCC; one marked "guess" was not.
 
 ## What it is for
 
@@ -9,18 +9,17 @@ compiles on the CoCo itself, and can compile itself there.
 
 ## P-code or native code
 
-Three small programs, in C with `cmoc` (native 6809 code) and in our Pascal, whose P-code C's would be like:
+Small programs, in C with `cmoc` (native 6809 code), in our Pascal, and with ours after step 1:
 
-| | native | P-code | | native | P-code |
-|---|---|---|---|---|---|
-| sieve, 10 times | 12.2 s | 49.8 s | | 170 bytes | 143 bytes |
-| 8 queens, 3 times | 4.6 s | 15.2 s | | 430 bytes | 330 bytes |
-| counting words, 200K of text | 12.9 s | 62.0 s | | 219 bytes | 208 bytes |
+| | native | Pascal | ours | | native | Pascal | ours |
+|---|---|---|---|---|---|---|---|
+| sieve, 10 times | 12.2 s | 49.8 s | 29.2 s | | 170 bytes | 143 bytes | 91 bytes |
+| 8 queens, 3 times | 4.6 s | 15.2 s | 11.2 s | | 430 bytes | 330 bytes | 190 bytes |
+| counting words, 200K of text | 12.9 s | 62.0 s | 38.0 s | | 219 bytes | 208 bytes | 137 bytes |
+| `fib(20)`, and strings by pointers | 4.5 s | | 12.5 s | | | | |
 
-- P-code is 3 to 5 times slower. Pascal checks each index, and C will not. BASIC, whose loops have
-  instructions of their own, does such a sieve in 24 s. So the aim is 2 to 3 times (a guess).
-- P-code is only 5 to 25% smaller. **What it is good for is not size but paging:** code is outside the 64K, in
-  pages that the engine maps as they are needed, and nobody has to think of it.
+- So P-code is 2.4 to 3 times slower than native code, and takes about half its room.
+- What it is best for is paging: code is outside the 64K, in pages that the engine maps as they are needed, and nobody has to think of it.
 - Native code could be paged in the same way, by calls through the engine. So P-code first, for everything; later perhaps a function can be marked to become
   native code, as Microsoft's C could mix the two. The files and calls are to leave room for that.
 
@@ -31,6 +30,7 @@ Three small programs, in C with `cmoc` (native 6809 code) and in our Pascal, who
 - `char` 8 bits and signed, `short` and `int` 16, `long` 32, pointers 16. OS-9's C has the same.
 - `float` and `double` are BASIC's SINGLE and DOUBLE, with their arithmetic. `long double` is `double`.
 - All of: `struct` and `union` by value, bit fields, `switch`, `goto`, pointers to functions, `...`, initializers.
+- A line ends with 13 in OS-9, so that is `'\n'`, as in its own C; `'\r'` is 10.
 - Left out at first: wide characters, locales, trigraphs.
 
 ## Memory
@@ -45,9 +45,18 @@ Three small programs, in C with `cmoc` (native 6809 code) and in our Pascal, who
 
 ## Calls
 
-The frame is BASIC's. Arguments are pushed from the last to the first, so the first has a fixed place, as
-`...` needs; `int` and smaller take a word. The routine called takes them away; where it is `...`, the caller does. A `struct` as a result goes
+A frame has 6 bytes besides the arguments and variables: the caller's page and where that was mapped, its next instruction,
+and its frame. If the page is still there, the return needs nothing else. Arguments are pushed from the last to the first, so the first has a fixed place, as
+`...` needs; `int` and smaller take a word. The byte after a call says how much they take, and the return takes them away:
+the caller knows, so it is the same with `...` and with old-style functions. A `struct` as a result goes
 to a place that the caller gives.
+
+## Instructions
+
+- What is stored is worked out first, then the address, so there is nothing to swap.
+- A loop's test is at its end, and before the loop once more if it is cheap. So `i++` and the test `i < n` or `i < 100` become one instruction.
+- A jump is a byte; 0 there says that a word follows, for one that is far.
+- 122 of the 128 are used. `engine/pcode.txt` has them; `fusec` in `../pascal/tools/pasm.py` makes many of them from what `c1` writes.
 
 ## How it is built
 
@@ -71,14 +80,16 @@ to a place that the caller gives.
   where it matters. Random programs for both, as for BASIC.
 - **It compiles itself** on the CoCo, and the result is the same, byte for byte, as that from the Mac.
 - Each test also with `-c`.
+- `tools/randomc.py` writes a random program and works out what it must print. Of 1,150 with one page of code and 10 with 2 to 4, all were right (2026-12-26).
 
 ## Steps
 
 Each ends with something that runs on the CoCo.
 
-1. `crun` with `int`, `char`, pointers, arrays, functions, all statements; `c1` for these; `c2` from the assembler that we have. Then time the three
-   programs above, and change the instructions until the figures are good, before the rest is built on them.
-2. `struct`, `union`, `enum`, `typedef`, initializers, `unsigned`, `long`, pointers to functions, `...`.
+1. **Done.** `crun` with `int`, `char`, pointers, arrays, functions, all statements; `c1` for these; `c2` from the assembler that we have. Then time the three
+   programs above, and change the instructions until the figures are good, before the rest is built on them. Also done: `struct`, `union`, `enum`,
+   `typedef`, `unsigned`, pointers to functions.
+2. Initializers, `long`, `struct` as argument and result, `...`, `extern` in a block.
 3. The preprocessor, several files, the library with `stdio`.
 4. `c1` compiles itself, on the CoCo. A disk.
 5. `float`, `double`, `math.h`; bit fields.

@@ -25,7 +25,7 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
 - `tools/release.sh FOLDER`: makes the disks for a release, 160K and 720K.
 - `tools/blocks.py`: turns text into blocks and back.
 
-`pascal/` is the Pascal, `basic/` the BASIC, and `engine/` what
+`pascal/` is the Pascal, `basic/` the BASIC, `c/` the C, which has just begun, and `engine/` what
 their P-code engines share. Each has a README of its own.
 
 It needs a 6309 and Level 2, where a process's data starts at address 0.
