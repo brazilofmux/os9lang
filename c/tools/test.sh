@@ -29,6 +29,13 @@ for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     cmp -s "$W/o/$n" "$W/2/prog" || { echo "FAIL  $n: c2 and c3 make something else. $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }
     run="$run $n"; [ -f "$e.arg" ] && cp "$e.arg" "$W/"; cp "$e.exp" "$W/$n.exp"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
 done
+# the compiler itself: c3 and pasm.py must agree on that, too
+[ $# = 0 ] && for p in c1 c2 c3; do
+    l=; [ -f src/$p.pages ] && l=src/$p.pages
+    build/c1 -S -Iinclude -Ibuild src/$p.c "$W/2/t" && python3 ../pascal/tools/pasm.py -C ${l:+-c $l} "$W/2/t" build/c.lib "$W/2/a"
+    build/c1 -Iinclude -Ibuild src/$p.c "$W/2/p" && build/c2 "$W/2/p" "$W/2/o" && build/c3 ${l:+-p $l} "$W/2/o" build/clib "$W/2/b"
+    if cmp "$W/2/a" "$W/2/b"; then good=$((good+1)); else echo "FAIL  $p itself"; bad=$((bad+1)); fi
+done
 [ -n "$run" ] && {
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"

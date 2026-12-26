@@ -12,7 +12,8 @@
  * references (where in it, number of what is there: its address is to be added. +$8000: of a pointer to
  * a function) and its lines (where, line). The index: how many numbers, how many things are
  * needed in all, how long the names X and V are in all; for each function and variable its number, kind (1 function, 2 data, 3 only room), size, and but for 3: how many references and lines,
- * where it is in the file (4 bytes), how many different things it needs, and these. Then the names:
+ * where it is in the file (4 bytes), how many different things it needs, and these;
+ * of a function the name, with a 0. Then the names:
  * 0, 0, then P (others may use it), X or V (a function, a variable that is not here), number, name; and a 0.
  */
 #include <stdio.h>
@@ -197,6 +198,7 @@ static void define(int number, int kind, int size, long at)
     index2(count);
     allneeds += count;
     for (k = 0; k < nrel; k++) if (seen[relto[k]] == number) { seen[relto[k]] = 0; index2(relto[k]); }
+    if (kind == 1) { k = 0; do index1(name[k]); while (name[k++]); }
 }
 
 static void writelists(void)

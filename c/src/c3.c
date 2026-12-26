@@ -1,5 +1,7 @@
 /* c3: makes a program for crun from what c2 wrote.   c3 prog.o ... library prog
  *                                                    c3 -l library file.o ...   makes a library
+ * c3 -p list prog.o ...: the list says which functions share a page of code. Each of its lines is "page"
+ * and names; what it does not name goes where there is room.
  *
  * A library is ccL1, how many files are in it, the length of each (4 bytes), the files. Only what is used
  * goes into the program, and only that is read, but for the indexes. c2.c says what is in such a file,
@@ -86,6 +88,9 @@ static int *needs, nneeds = 0;
 static struct name *names[HASH];
 static int *reloff, *relto;
 static FILE *in, *out;
+static struct want { char *s; int page, first; } *wants;   /* the list: the functions by pointer */
+static int nwants = 0;
+static int *order, norder = 0;  /* the functions as they are in the pages */
 static unsigned pages[PAGES];
 static int npages = 0;
 
@@ -205,6 +210,14 @@ static void readindex(int k)
         t->nneeds = get2();
         t->refs = nneeds;
         for (i = 0; i < t->nneeds; i++) needs[nneeds++] = base + get2();
+        if (t->kind != FUNC) continue;
+        for (i = 0; (s[i] = getc(in)) != 0; i++) ;
+        for (i = 0; i < nwants; i++) if (strcmp(wants[i].s, s) == 0) {
+            c = t - things;                     /* after others of this name */
+            if (!wants[i].first) wants[i].first = c;
+            else { for (i = wants[i].first; things[i].pointer; i = things[i].pointer) ; things[i].pointer = c; }
+            break;
+        }
     }
     while ((c = getc(in)) != 0) {
         i = base + get2();
@@ -302,14 +315,16 @@ static void use(int n)
     free(list);
 }
 
-static unsigned place(unsigned size, uchar *page)
+/* where size bytes go: in page want, if they fit there, or the first that has room */
+static unsigned place(unsigned size, uchar *page, int want)
 {
-    int k;
+    int k = want;
 
-    for (k = 0; k < npages && pages[k] + size > PAGE; k++) ;
-    if (k == npages) {
-        if (++npages > PAGES) fail("the program is too large", 0);
-        pages[k] = 0;
+    if (want < 0 || (want < npages && pages[want] + size > PAGE))
+        for (k = 0; k < npages && pages[k] + size > PAGE; k++) ;
+    while (k >= npages) {
+        if (npages == PAGES) fail("the program is too large", 0);
+        pages[npages++] = 0;
     }
     *page = k;
     pages[k] += size;
@@ -317,6 +332,39 @@ static unsigned place(unsigned size, uchar *page)
 }
 
 /* --------------------------------------------------------------- writing */
+/* function t, or the engine's */
+static void placefunc(int n, int want)
+{
+    struct thing *t = things + n;
+
+    t->addr = place(t->size, &t->page, want);
+    order[norder++] = n;
+}
+
+static void readlist(char *name)
+{
+    int c, k = 0, page = -1, max = 0;
+    char s[128];
+
+    in = fopen(name, "r");
+    if (!in) fail("cannot open", name);
+    while ((c = getc(in)) != EOF) if (c == ' ') max++;
+    rewind(in);
+    wants = (struct want *)room((max + 1) * sizeof(struct want));
+    do {
+        c = getc(in);
+        if (c != ' ' && c != '\n' && c != EOF) { if (k < 127) s[k++] = c; continue; }
+        s[k] = 0;
+        if (k && strcmp(s, "page") == 0) page++;
+        else if (k && nwants < max) {
+            wants[nwants].s = strcpy(room(k + 1), s);
+            wants[nwants++].page = page;
+        }
+        k = 0;
+    } while (c != EOF);
+    fclose(in);
+}
+
 static void putfar(struct thing *t)
 {
     putc(t->page, out);
@@ -395,11 +443,12 @@ int main(int argc, char *argv[])
     struct name *n;
     unsigned addr, data, mainat, mem;
     uchar mainpage;
-    int k, p, lines = 1;
+    int k, m, p, lines = 1;
     long codelen;
 
     if (argc > 3 && strcmp(argv[1], "-l") == 0) { library(argv[2], argv + 3, argc - 3); return 0; }
-    if (argc < 3) { fprintf(stderr, "Usage: c3 prog.o ... library prog, or c3 -l library file.o ...\n"); return 1; }
+    if (argc > 4 && strcmp(argv[1], "-p") == 0) { readlist(argv[2]); argv += 2; argc -= 2; }
+    if (argc < 3) { fprintf(stderr, "Usage: c3 [-p list] prog.o ... library prog, or c3 -l library file.o ...\n"); return 1; }
     reloff = (int *)room(MAXR * sizeof(int));
     relto = (int *)room(MAXR * sizeof(int));
     for (k = 1; k < argc - 1; k++) openfile(argv[k]);
@@ -414,15 +463,16 @@ int main(int argc, char *argv[])
     use(n->number);
 
     /* where all goes */
+    order = (int *)room((nthings + 1) * sizeof(int));
+    for (k = 0; k < nwants; k++)
+        for (p = wants[k].first; p; p = things[p].pointer) if (things[p].flag) { placefunc(p, wants[k].page); things[p].flag = 4 | 1; }
     for (t = things; t < end; t++) {
-        if (!t->flag) continue;
-        if (t->kind == FUNC || t->kind == NATIVE) {
-            t->addr = place(t->size, &t->page);
-            if (t->kind == NATIVE || files[t->file].islib) t->nlin = 1;
-            lines += t->nlin;
-        }
+        if (!t->flag || (t->kind != FUNC && t->kind != NATIVE)) continue;
+        if (!(t->flag & 4)) placefunc(t - things, -1);
+        if (t->kind == NATIVE || files[t->file].islib) t->nlin = 1;
+        lines += t->nlin;
     }
-    mainat = place(7, &mainpage);
+    mainat = place(7, &mainpage, -1);
     addr = DATA0;
     for (t = things; t < end; t++) if (t->flag && t->kind == DATA) { t->addr = addr; addr += t->size; if (addr > 0xe000u) fail("the variables are too large", 0); }
     /* pointers to functions: only c2 knows which there are, in the references */
@@ -457,18 +507,20 @@ int main(int argc, char *argv[])
     for (t = things; t < end; t++) if (t->flag && t->kind == DATA) copy(t);
     for (t = things; t < end; t++) if (t->flag & 2) putfar(t);
     for (p = 0; p < npages; p++) {
-        for (t = things; t < end; t++) {
-            if (!t->flag || t->page != p) continue;
+        for (k = 0; k < norder; k++) {
+            t = things + order[k];
+            if (t->page != p) continue;
             if (t->kind == FUNC) copy(t);
-            else if (t->kind == NATIVE) stub(t->refs);
+            else stub(t->refs);
         }
         if (mainpage == p) { put2(0); putc(2 * E_call, out); putfar(&things[n->number]); putc(0, out); }
         if (p < npages - 1) for (addr = pages[p]; addr < PAGE; addr++) putc(0, out);
     }
     /* the lines, for errors; what is the library's has none */
     for (p = 0; p < npages; p++) {
-        for (t = things; t < end; t++) {
-            if (!t->flag || t->page != p || (t->kind != FUNC && t->kind != NATIVE)) continue;
+        for (m = 0; m < norder; m++) {
+            t = things + order[m];
+            if (t->page != p) continue;
             if (t->kind == NATIVE || files[t->file].islib) { putc(p, out); put2(t->addr + 2); put2(0); continue; }
             in = files[t->file].f;
             fseek(in, t->where + t->size + 4L * t->nref, SEEK_SET);
