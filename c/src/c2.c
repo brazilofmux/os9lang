@@ -225,9 +225,16 @@ static void flush(void)
 }
 
 /* ------------------------------------------------- what cannot be reached goes */
-static int isjump(int op)
+static uchar jumps[256];        /* 1: it is one, 2: an end */
+#define isjump(op) (jumps[op] & 1)
+
+static void tables(void)
 {
-    return (op >= E_jmp && op <= E_nvge) || op == E_caseq;
+    int k;
+
+    for (k = E_jmp; k <= E_nvge; k++) jumps[k] = 1;
+    jumps[E_caseq] = 1;
+    jumps[E_ret] = jumps[E_retf] = jumps[E_retl] = 2;
 }
 
 static void setlabel(int l, int k)
@@ -262,61 +269,74 @@ static int follow(int k, int *has, int *c)
     return k;
 }
 
+static struct ins *again;       /* the first of those that are to be looked at */
+
 static void ends(int k)         /* what is reached from k */
 {
     struct ins *i;
 
-    for (i = code + k; i < code + n && !i->flag; i++) {
+    struct ins *end = code + n, *to;
+    int j;
+
+    for (i = code + k; i < end && !i->flag; i++) {
         i->flag = 1;
-        if (isjump(i->op) && i->op != E_jmp) {
-            if (!code[labpos[i->s]].flag) code[labpos[i->s]].flag = 2;
-        } else if (i->op == E_jmp) {
-            if (!code[labpos[i->s]].flag) code[labpos[i->s]].flag = 2;
-            return;
-        }
-        if (i->op == E_ret || i->op == E_retf || i->op == E_retl || (i->op == E_rt && i->a == 0)) return;
+        j = jumps[i->op];
+        if (j) {
+            if (j == 2) return;
+            to = code + labpos[i->s];
+            if (!to->flag) { to->flag = 2; if (to < again) again = to; }
+            if (i->op == E_jmp) return;
+        } else if (i->op == E_rt && i->a == 0) return;          /* _exit */
     }
 }
 
 static void simplify(void)
 {
-    struct ins *i, *o;
-    int k, j, has, c, again, some, l, next;
+    struct ins *i, *o, *end;
+    int k, j, has, c, more, l, next, to;
 
     do {
-        again = 0;
-        for (k = 0; k < n; k++) {
-            i = code + k;
+        more = 0;
+        end = code + n;
+        for (i = code; i < end; i++) {
             i->flag = 0;
-            if (i->op == E_con) {
-                has = 1; c = i->a;
-                j = follow(k + 1, &has, &c);
-                if (!has && j != k + 1) { i->op = E_jmp; i->s = labelat(j); i->a = 0; again = 1; }
-            } else if (i->op == E_jmp || i->op == E_jf || i->op == E_jt) {
+            switch (i->op) {
+            case E_con:
+                switch (i[1].op) {              /* only these can use it up */
+                case E_jmp: case E_jf: case E_jt: case E_not:
+                    has = 1; c = i->a;
+                    k = i - code + 1;
+                    j = follow(k, &has, &c);
+                    if (!has && j != k) { i->op = E_jmp; i->s = labelat(j); i->a = 0; more = 1; }
+                }
+                break;
+            case E_jmp: case E_jf: case E_jt:
+                k = labpos[i->s];
+                if (code[k].op != E_jmp) break;
                 has = 0;
-                j = follow(labpos[i->s], &has, &c);
-                if (j != labpos[i->s]) { i->s = labelat(j); again = 1; }
+                j = follow(k, &has, &c);
+                if (j != k) { i->s = labelat(j); more = 1; }
             }
         }
-        code[n].flag = 0;
+        end->flag = 0;
+        again = end;
         ends(0);
-        do {                                            /* 2: a jump goes there */
-            some = 0;
-            for (k = 0; k < n; k++) if (code[k].flag == 2) { code[k].flag = 0; ends(k); some = 1; }
-        } while (some);
+        while (again < end) {                   /* 2: a jump goes there */
+            for (i = again, again = end; i < end; i++) if (i->flag == 2) { i->flag = 0; ends((int)(i - code)); }
+        }
         /* a jump to the next one */
-        for (k = 0; k < n; k++) {
-            if (code[k].op != E_jmp || !code[k].flag) continue;
-            l = labpos[code[k].s];
-            for (j = k + 1; j < l && !code[j].flag; j++) ;
-            if (j == l) code[k].flag = 0;
+        for (i = code; i < end; i++) {
+            if (i->op != E_jmp || !i->flag) continue;
+            to = labpos[i->s];
+            k = i - code + 1;
+            for (j = k; j < to && !code[j].flag; j++) ;
+            if (j == to) i->flag = 0;
         }
         /* those that are left, closer; and only the labels that a jump goes to */
         for (l = 1; l <= labels; l++) seen[l] = 0;
-        for (i = code; i < code + n; i++) if (i->flag && isjump(i->op)) seen[i->s] = -1;
+        for (i = code; i < end; i++) if (i->flag && isjump(i->op)) seen[i->s] = -1;
         o = code; next = 0;
-        for (k = 0; k <= n; k++) {
-            i = code + k;
+        for (i = code; i <= end; i++) {
             l = i->lab;
             i->lab = 0;
             while (l) {                                 /* with those of what goes */
@@ -324,14 +344,14 @@ static void simplify(void)
                 if (seen[l]) { labpos[l] = o - code; labnext[l] = next; next = l; }
                 l = j;
             }
-            if (k < n && !i->flag) { again = 1; continue; }
+            if (i < end && !i->flag) { more = 1; continue; }
             if (o != i) *o = *i;
             o->lab = next;
             next = 0;
             o++;
         }
         n = o - code - 1;
-    } while (again);
+    } while (more);
 }
 
 /* ------------------------------------------------------- two or three become one */
@@ -517,13 +537,16 @@ static int final(struct ins *i)
 {
     switch (i->op) {
     case E_con: return i->a == 0 ? E_c0 : i->a == 1 ? E_c1 : BYTE(i->a) ? E_conb : E_conw;
-    case E_lag: case E_lap: return E_conw;
+    case E_lap: i->b = 1; return E_conw;
+    case E_lag: return E_conw;
     case E_ldl: case E_stl: case E_lal: return NEAR(i->a) ? i->op : i->op + 1;
     case E_adi: case E_adp: return E_adiw;
     case E_incl: return i->b == 1 ? E_inl : E_incl;
     case E_sao: return i->a == 0 ? E_sai : E_sao;
     }
-    return i->op >= 128 ? E_lop : i->op;
+    if (i->op < 128) return i->op;
+    i->a = i->op - 128;
+    return E_lop;
 }
 
 
@@ -535,8 +558,8 @@ static void put1(int v)
 
 static void function(int number, int frame)
 {
-    struct ins *i;
-    int k, l, op, v, s, again, last = -1, *place = seen;
+    struct ins *i, *end;
+    int k, l, op, v, s, more, last = -1, *place = seen;
     char *p;
     long where;
 
@@ -545,37 +568,37 @@ static void function(int number, int frame)
     shorten();
     pairs(0); pairs(1); pairs(2);
     /* all jumps short, then those that must be long */
-    for (i = code; i < code + n; i++) i->flag = 0;
+    end = code + n;
+    for (i = code; i < end; i++) { i->flag = 0; i->op = final(i); }
     do {
-        again = 0;
-        at = 2;
-        for (i = code; i <= code + n; i++) {
-            for (l = i->lab; l; l = labnext[l]) place[l] = at;
-            if (i < code + n) at += sizes[final(i)] + i->flag;
+        more = 0;
+        v = 2;
+        for (i = code; i <= end; i++) {
+            for (l = i->lab; l; l = labnext[l]) place[l] = v;
+            if (i < end) v += sizes[i->op] + i->flag;
         }
-        v = at;
-        at = 2;
-        for (i = code; i < code + n; i++) {
-            at += sizes[final(i)] + i->flag;
+        k = 2;
+        for (i = code; i < end; i++) {
+            k += sizes[i->op] + i->flag;
             if (!isjump(i->op) || i->flag) continue;
-            k = place[i->s] - (at - 1);
-            if (!NEAR(k) || k == 0) { i->flag = 2; again = 1; }
+            l = place[i->s] - (k - 1);
+            if (!NEAR(l) || l == 0) { i->flag = 2; more = 1; }
         }
-    } while (again);
+    } while (more);
     if (v > 7680) fail("this function is too large: it must be divided");
     where = ftell(out);
     nrel = nlin = 0;
     at = 0;
     put1(frame >> 8); put1(frame);
-    for (i = code; i < code + n; i++) {
-        op = final(i);
+    for (i = code; i < end; i++) {
+        op = i->op;
         if (i->line != last) {
             if (nlin == MAXN) fail("this function has too many lines");
             last = i->line;
             linoff[nlin] = at; linline[nlin++] = last;
         }
         put1(op * 2);
-        if (op == E_lop) { put1((i->op - 128) * 3); continue; }
+        if (op == E_lop) { put1(i->a * 3); continue; }
         v = i->a;
         s = i->s;
         for (p = spec[op]; *p; p++) {
@@ -592,8 +615,8 @@ static void function(int number, int frame)
                 break;
             case 'w':
                 if (s && !isjump(op)) {
-                    reference(i->op == E_lap ? at | 0x8000u : at, s);
-                    if (i->op == E_lap) about[s] |= TAKEN;
+                    if (op == E_conw && i->b) { reference(at | 0x8000u, s); about[s] |= TAKEN; }    /* it was lap */
+                    else reference(at, s);
                     s = 0;
                 }
                 put1(v >> 8); put1(v);
@@ -742,6 +765,7 @@ int main(int argc, char *argv[])
         sizes[k] = 1;
         for (p = spec[k]; *p; p++) sizes[k] += *p == 'w' ? 2 : *p == 'p' ? 3 : 1;
     }
+    tables();
     fwrite("ccO1\0\0\0", 1, 8, out);
     while ((op = trans[c = getc(in)]) != E_end) switch (op) {
     case E_proc:

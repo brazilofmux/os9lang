@@ -128,14 +128,6 @@ static void getpool(void)
     if (!permp) exit(1);
 }
 
-static char *clear(char *p, unsigned n)
-{
-    char *q = p;
-
-    while (n) { *q++ = 0; n--; }
-    return p;
-}
-
 static char *perm(unsigned n)
 {
     char *p = permp;
@@ -143,7 +135,7 @@ static char *perm(unsigned n)
     n = (n + ALIGN - 1) / ALIGN * ALIGN;
     if ((unsigned long)(tempp - permp) < n) fail("the program is too large", 0);
     permp += n;
-    return clear(p, n);
+    return memset(p, 0, n);
 }
 
 static char *temp(unsigned n)
@@ -151,7 +143,7 @@ static char *temp(unsigned n)
     n = (n + ALIGN - 1) / ALIGN * ALIGN;
     if ((unsigned long)(tempp - permp) < n) fail("the program is too large", 0);
     tempp -= n;
-    return clear(tempp, n);
+    return memset(tempp, 0, n);
 }
 
 static void release(char *to)
@@ -311,14 +303,31 @@ static int peek(void)
     return c;
 }
 
-static int letter(int c)
+/* Characters. WHITE: white() has something to do */
+enum { LETTER = 1, DIGIT = 2, BLANK = 4, WHITE = 8 };
+static uchar ctab[256];
+#define letter(c) (ctab[(c) & 255] & LETTER)
+#define digit(c) (ctab[(c) & 255] & DIGIT)
+
+static void chars(void)
 {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+    char *p;
+    int c;
+
+    for (c = 'a'; c <= 'z'; c++) ctab[c] = ctab[c + 'A' - 'a'] = LETTER;
+    ctab['_'] = LETTER;
+    for (c = '0'; c <= '9'; c++) ctab[c] = DIGIT;
+    for (p = " \t\r\f\v"; *p; p++) ctab[(int)*p] = BLANK | WHITE;
+    ctab['\n'] = ctab[SEP] = ctab['/'] = ctab['#'] = WHITE;
 }
 
-static int digit(int c)
+/* get() for what comes after a character that is no end of a line, once c was read from the file */
+static void got(int c)
 {
-    return c >= '0' && c <= '9';
+    if (c == '\\' || c == EOF) {
+        if (c != EOF) ungetc(c, src->f);
+        get();
+    } else ch = c;
 }
 
 static void directive(void);
@@ -327,8 +336,10 @@ static void directive(void);
 static int white(void)
 {
     int had = 0, c;
+    FILE *f;
 
     for (;;) {
+        if (!(ctab[ch & 255] & WHITE)) { bol = 0; return had; }
         switch (ch) {
         case '\n':
             if (indir) return had;
@@ -337,7 +348,12 @@ static int white(void)
             continue;
         case ' ': case '\t': case '\r': case '\f': case '\v':
             had = ' ';
-            get();
+            if (src->p) get();
+            else {
+                f = src->f;
+                do c = getc(f); while (ctab[c & 255] & BLANK);
+                got(c);
+            }
             continue;
         case SEP:
             if (!had) had = SEP;
@@ -350,6 +366,12 @@ static int white(void)
                 get(); get();
                 for (;;) {
                     if (ch == EOF) fail("a comment does not end", 0);
+                    if (!src->p && ch != '\n' && ch != '*') {      /* most of it */
+                        f = src->f;
+                        do c = getc(f); while (c != '*' && c != '\n' && c != '\\' && c != EOF);
+                        got(c);
+                        continue;
+                    }
                     c = ch;
                     get();
                     if (c == '*' && ch == '/') break;
@@ -370,14 +392,29 @@ static int white(void)
 
 static struct name *readword(void)
 {
-    int n = 0;
+    char *p = wbuf, *q;
+    int c = ch;
+    FILE *f;
 
-    while (letter(ch) || digit(ch)) {
-        if (n == WORD) fail("a word is too long", 0);
-        wbuf[n++] = ch;
+    if (!(ctab[c & 255] & (LETTER | DIGIT))) ;
+    else if ((q = src->p) != 0) {
+        do {
+            if (p == wbuf + WORD) fail("a word is too long", 0);
+            *p++ = c;
+            c = *q++;
+        } while (ctab[c & 255] & (LETTER | DIGIT));
+        src->p = q - 1;                         /* c is to be read again: it may be the end */
         get();
+    } else {
+        f = src->f;
+        do {
+            if (p == wbuf + WORD) fail("a word is too long", 0);
+            *p++ = c;
+            c = getc(f);
+        } while (ctab[c & 255] & (LETTER | DIGIT));
+        got(c);
     }
-    wbuf[n] = 0;
+    *p = 0;
     return word(wbuf);
 }
 
@@ -2995,6 +3032,7 @@ int main(int argc, char *argv[])
     long at;
 
     getpool();
+    chars();
     base(&tvoid, VOID, 0); base(&tchar, CHAR, 1); base(&tuchar, UCHAR, 1);
     base(&tint, INT, 2); base(&tuint, UINT, 2);
     base(&tlong, LONG, 4); base(&tulong, ULONG, 4);
