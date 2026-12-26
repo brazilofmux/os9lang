@@ -697,6 +697,8 @@ BLK     CON     vBLK
         HDR     5
         fcc     "UVARS"
 XUVARS  CON     UVARS
+        HDR     5
+        fcc     "LEVEL"
 VLEVEL  CON     vLEVEL
 VLBUF   CON     vLBUF
         HDR     4

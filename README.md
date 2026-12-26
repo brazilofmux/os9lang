@@ -14,6 +14,8 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
 - `forth/ovsave.f`: saving programs that have overlays.
 - `forth/block.f`: blocks, 1K pages of source or data in an OS-9 file.
 - `forth/edit.f`: a screen editor for them, in an overlay.
+- `forth/double.f`, `forth/string.f`, `forth/file.f`: the standard's words for
+  double numbers, strings and OS-9 files; INCLUDE what a program needs.
 - `forth/system.f`: loads all of it and saves the command `forth`.
 - `forth/stub.asm`: what starts a saved module.
 - `tools/build.sh`: assembles `build/forth63` (lwasm, in the cmoc container).
@@ -27,8 +29,9 @@ It needs a 6309 and Level 2, where a process's data starts at address 0.
 ## State
 
 Of the Forth 2012 test suite, these sets run without an error: preliminary,
-core, core plus, core extensions, exception, block. Not there yet: double numbers,
-strings, files, search order, floating point.
+core, core plus, core extensions, exception, block,
+double, string, file. Not there yet:
+search order, floating point.
 
 ## Overlays
 

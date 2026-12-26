@@ -8,7 +8,6 @@ $6000 VALUE MEMORY              \ data memory it asks for, at least
 : MCRC PAD 64 + ;               \ not in the image: it changes as that is written
 CREATE MHEAD 48 ALLOT           \ the module's header and name
 VARIABLE MFD
-: >CR ( a u -- pad ) DUP >R PAD SWAP MOVE 13 PAD R> + C! PAD ;
 : OUT ( a u -- ) 2DUP MCRC (CRC) MFD @ (WRITE) THROW ;
 : PARITY 0 8 0 DO MHEAD I + C@ XOR LOOP INVERT ;
 DEFER SAVE-OVERLAYS ( a u -- )  \ ovsave.f does these

@@ -97,7 +97,16 @@ SECOND LINE
     tools/blocks.py pack "$W/edited.txt" "$W/again" && cmp -s "$W/edited" "$W/again" || bad="$bad [blocks.py]"
     [ -z "$bad" ] && echo "PASS  editor" || echo "FAIL  editor, missing:$bad"
 }
+files() {
+    tools/run.sh 12000 forth/tests/files.f forth/core.f forth/file.f > "$W/files.out" 2>&1
+    bad=
+    for want in '^12 12  ok' '^100000  ok' '^70003  ok' '^ar ok' '^\[Hell\]\[o\]\[\]\[ther\]\[e\] ok' \
+        '^216 0 216  ok' '^218  ok' '^0 216 216  ok' '^Hello! ok' '^201  ok'; do
+        grep -aq "$want" "$W/files.out" || bad="$bad [$want]"; done
+    [ -z "$bad" ] && echo "PASS  files" || echo "FAIL  files, missing:$bad"
+}
 {
+    files &
     blocks &
     editor &
     saved_overlays &
@@ -110,6 +119,10 @@ SECOND LINE
         set_ coreplus "End of additional" tester.fr core.fr errorreport.fth utilities.fth coreplustest.fth &
         set_ coreext "End of Core Ext" tester.fr core.fr errorreport.fth utilities.fth coreexttest.fth &
         set_ exception "End of Exception" tester.fr core.fr errorreport.fth utilities.fth exceptiontest.fth &
+        U="tester.fr core.fr errorreport.fth utilities.fth"
+        PRE="INCLUDE double.f" MORE=forth/double.f set_ double "End of Double" $U doubletest.fth &
+        PRE="INCLUDE string.f" MORE=forth/string.f set_ string "End of String" $U stringtest.fth &
+        PRE="INCLUDE file.f" MORE="forth/file.f $D/required-helper1.fth $D/required-helper2.fth" set_ file "End of File" $U coreexttest.fth filetest.fth &
         PRE="INCLUDE block.f
 CREATE-BLOCKS blocks" MORE=forth/block.f set_ blockset "End of Block" tester.fr core.fr errorreport.fth utilities.fth blocktest.fth &
     else echo "SKIP  Forth 2012 suite: no $D"; fi

@@ -115,6 +115,13 @@ VARIABLE EP
 : COMPARE ( a1 u1 a2 u2 -- n ) ROT 2DUP - >R MIN 0 ?DO
   OVER C@ OVER C@ - ?DUP IF NIP NIP 0< 2* 1+ UNLOOP R> DROP EXIT THEN
   1+ SWAP 1+ SWAP LOOP 2DROP R> DUP IF 0< 2* 1+ NEGATE THEN NEGATE NEGATE ;
+: >CR ( a u -- pad ) DUP >R PAD SWAP MOVE 13 PAD R> + C! PAD ;
+\ Compare without regard to case; cut characters off the front
+: UC ( char -- char' ) DUP [CHAR] a - 26 U< IF 32 - THEN ;
+: SAME? ( a1 u1 a2 u2 -- flag ) ROT OVER <> IF DROP 2DROP FALSE EXIT THEN
+  0 ?DO OVER I + C@ UC OVER I + C@ UC <> IF 2DROP FALSE UNLOOP EXIT THEN LOOP
+  2DROP TRUE ;
+: /STRING ( a u n -- a' u' ) TUCK - >R + R> ;
 : SAVE-INPUT >IN @ 1 ;
 : RESTORE-INPUT DROP >IN ! FALSE ;
 : ENVIRONMENT? 2DROP FALSE ;
@@ -122,7 +129,8 @@ VARIABLE EP
 \ An OS-9 call with X and D; more registers go into OREGS before it, and
 \ come back there: D, X, Y, U
 CREATE OREGS 8 ALLOT
-: OCALL ( x n call -- ) >R OREGS ! OREGS 2 + ! OREGS R> SYSCALL THROW ;
+: OCALL? ( x n call -- ior ) >R OREGS ! OREGS 2 + ! OREGS R> SYSCALL ;
+: OCALL ( x n call -- ) OCALL? THROW ;
 
 : BLANK BL FILL ;
 : -TRAILING BEGIN DUP WHILE 2DUP + 1- C@ BL = WHILE 1- REPEAT THEN ;

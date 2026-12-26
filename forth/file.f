@@ -1,0 +1,69 @@
+\ Files: the standard's file word set over OS-9's. A line ends in a CR. An ior
+\ is OS-9's error number.
+1 CONSTANT R/O  2 CONSTANT W/O  3 CONSTANT R/W
+: BIN ;                         \ no difference in OS-9
+211 CONSTANT E-EOF
+: >PATH ( fid -- d ) 256 * ;
+: OPEN-FILE ( a u mode -- fid ior ) >R >CR R> (OPEN) ;
+: DELETE-FILE ( a u -- ior ) >CR 0 $87 OCALL? ;
+: CREATE-FILE ( a u mode -- fid ior ) >R 2DUP DELETE-FILE DROP
+  >CR R> 256 * 11 + (CREATE) ;
+: CLOSE-FILE ( fid -- ior ) >PATH 0 SWAP $8F OCALL? ;
+: READ-FILE ( a u fid -- u' ior ) SWAP ?DUP 0= IF 2DROP 0 0 EXIT THEN
+  OREGS 4 + ! >PATH $89 OCALL? DUP IF 0 SWAP DUP E-EOF = IF DROP 0 THEN
+  ELSE OREGS 4 + @ SWAP THEN ;
+: READ-LINE ( a u fid -- u' flag ior ) OVER 0= IF 2DROP DROP 0 TRUE 0 EXIT THEN
+  READ-CRLN DUP 0= IF TRUE SWAP EXIT THEN
+  DUP E-EOF = IF DROP 0 THEN FALSE SWAP ;
+: WRITE-FILE ( a u fid -- ior ) (WRITE) ;
+: WRITE-LINE ( a u fid -- ior ) DUP >R WRITE-FILE ?DUP 0= IF S\" \r" R@
+  WRITE-FILE THEN R> DROP ;
+: DREGS ( -- ud ) OREGS 6 + @ OREGS 2 + @ ;
+: STATUS ( fid code -- ud ior ) SWAP >PATH + 0 SWAP $8D OCALL? >R DREGS R> ;
+: FILE-SIZE 2 STATUS ;
+: FILE-POSITION 5 STATUS ;
+: REPOSITION-FILE ( ud fid -- ior ) ROT OREGS 6 + ! >PATH $88 OCALL? ;
+\ NitrOS-9 spoils the start of a file that is made shorter while a sector past
+\ its new end waits to be written; going to the start first writes it
+: RESIZE-FILE ( ud fid -- ior ) DUP FILE-POSITION ?DUP IF >R 2DROP 2DROP DROP R>
+  EXIT THEN 2>R 0. 2 PICK REPOSITION-FILE DROP
+  DUP >R ROT OREGS 6 + ! >PATH 2 + $8E OCALL? R> 2R> ROT REPOSITION-FILE DROP ;
+: FLUSH-FILE DROP 0 ;           \ OS-9 does not hold anything back
+: FILE-STATUS ( a u -- x ior ) R/O OPEN-FILE DUP IF EXIT THEN
+  DROP CLOSE-FILE 0 SWAP ;
+
+\ OS-9 has no call to rename a file: change the name in the directory
+CREATE DENTRY 32 ALLOT  VARIABLE DFD  2VARIABLE NEWNAME
+: DIR-PART ( a u -- a u' ) BEGIN DUP WHILE 2DUP + 1- C@ [CHAR] / <> WHILE 1-
+  REPEAT THEN ;
+: LEAF ( a u -- a' u' ) 2DUP DIR-PART NIP TUCK - >R + R> ;
+\ A name in a directory ends with the character that has bit 7 set
+: DNAME ( -- a u ) 0 BEGIN DENTRY OVER + DUP C@ DUP 127 AND ROT C!
+  SWAP 1+ SWAP 128 AND OVER 28 > OR UNTIL DENTRY SWAP ;
+: PUT-NAME ( -- ior ) DENTRY 29 ERASE NEWNAME 2@ 29 MIN TUCK DENTRY SWAP MOVE
+  DENTRY + 1- DUP C@ 128 OR SWAP C!
+  DFD @ FILE-POSITION DROP -32 -1 D+ DFD @ REPOSITION-FILE DROP
+  DENTRY 32 DFD @ WRITE-FILE ;
+: RENAME-FILE ( old new -- ior )
+  2DUP FILE-STATUS NIP 0= IF 2DROP 2DROP 218 EXIT THEN LEAF NEWNAME 2!
+  2DUP DIR-PART DUP IF 1- ELSE 2DROP S" ." THEN $83 OPEN-FILE
+  ?DUP IF NIP NIP NIP EXIT THEN DFD ! LEAF
+  BEGIN DENTRY 32 DFD @ READ-FILE DROP 32 = WHILE 2DUP DNAME SAME? IF
+    2DROP PUT-NAME DFD @ CLOSE-FILE DROP EXIT THEN REPEAT
+  2DROP DFD @ CLOSE-FILE DROP 216 ;
+
+\ Files as source
+: INCLUDE-FILE ( fid -- ) SOURCE>R 0 BLK ! 'SOURCE-ID ! 1 LEVEL +!
+  BEGIN REFILL WHILE INTERPRET REPEAT SOURCE-ID CLOSE-FILE DROP R>SOURCE ;
+: FILE-INPUT? ( -- flag ) SOURCE-ID 0> BLK @ 0= AND ;
+: SAVE-INPUT FILE-INPUT? IF >IN @ SOURCE-ID FILE-POSITION DROP
+  #SOURCE @ 1+ NEGATE -1 D+ 3 ELSE SAVE-INPUT THEN ;
+: RESTORE-INPUT DUP 3 = FILE-INPUT? AND IF DROP SOURCE-ID REPOSITION-FILE DROP
+  REFILL DROP >IN ! FALSE ELSE RESTORE-INPUT THEN ;
+VARIABLE LOADED                 \ the names of the files that were included
+: LOADED? ( a u -- flag ) LOADED BEGIN @ DUP WHILE >R 2DUP R@ 2 + COUNT SAME?
+  IF 2DROP R> DROP TRUE EXIT THEN R> REPEAT NIP NIP ;
+: INCLUDED 2DUP LOADED? 0= IF HERE LOADED @ , LOADED ! 2DUP S, THEN INCLUDED ;
+: INCLUDE PARSE-NAME INCLUDED ;
+: REQUIRED 2DUP LOADED? IF 2DROP ELSE INCLUDED THEN ;
+: REQUIRE PARSE-NAME REQUIRED ;
