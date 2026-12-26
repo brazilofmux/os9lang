@@ -3,7 +3,7 @@
 C, compiled to P-code, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. Code can be larger than 64K.
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
-The compiler still runs on the Mac, what it makes runs on the CoCo. There is `int`, `char`, `long`, `unsigned`, pointers, arrays, `struct`,
+The compiler runs on the CoCo, and compiles itself there; it also runs on the Mac. There is `int`, `char`, `long`, `unsigned`, pointers, arrays, `struct`,
 `union`, `enum`, `typedef`, all statements, the preprocessor, and programs of several files. Not there yet: `float`, `double`, `switch` with
 a `long`, bit fields.
 
@@ -13,8 +13,13 @@ and `os9.h` for the system's own calls. Not there yet: `math.h`, `float.h`, `tim
     tools/build.sh
     tools/cc.sh hello.c              makes hello; on the CoCo: crun hello
 
-- `src/c1.c` is the compiler, written in the C that it compiles.
+On the CoCo itself, with the disk that `../tools/release-c.sh` makes ([disk.txt](disk.txt) is its readme):
+
+    cc hello.c
+    crun hello
+
+- `src/c1.c` is the compiler, `c2.c` the assembler, `c3.c` the linker, `cc0.c` the command `cc`: all in the C that they compile.
 - `engine/crun.asm` is what runs the program; `engine/pcode.txt` lists its instructions. It shares `../engine/`.
 - `lib/` and `include/` are the library.
-- `tools/build.sh` builds all three, `tools/test.sh` runs the tests under NitrOS-9 in VCC.
-- `../pascal/tools/pasm.py -C` assembles and links.
+- `tools/build.sh` builds all three, `tools/test.sh` runs the tests under NitrOS-9 in VCC, `tools/cctest.sh` tests `cc` there; with `self`, it compiles itself.
+- `../pascal/tools/pasm.py -C` does what `c2` and `c3` do, to check them.

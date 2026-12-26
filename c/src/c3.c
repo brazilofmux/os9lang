@@ -215,7 +215,11 @@ static void readindex(int k)
         for (i = 0; i < nwants; i++) if (strcmp(wants[i].s, s) == 0) {
             c = t - things;                     /* after others of this name */
             if (!wants[i].first) wants[i].first = c;
-            else { for (i = wants[i].first; things[i].pointer; i = things[i].pointer) ; things[i].pointer = c; }
+            else {
+                i = wants[i].first;
+                while (things[i].pointer) i = things[i].pointer;
+                things[i].pointer = c;
+            }
             break;
         }
     }

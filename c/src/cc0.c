@@ -1,0 +1,146 @@
+/* cc [-c] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]
+ *
+ * It runs c1 and c2 for each file.c, then c3 with all, and deletes what was only between them. With -c
+ * the file.o stay and nothing is linked. The library and the headers are in the folder CC of /dd, /d0 or /d1.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <os9.h>
+
+#define FILES 20
+#define LINE 126                /* what crun keeps of a command line */
+#define MEMORY 160              /* in pages, for each of the three */
+
+static char *files[FILES];
+static int nfiles = 0;
+static char *prog = 0, *list = 0, *options[FILES];
+static int noptions = 0;
+static int only = 0;            /* -c */
+static char folder[16], line[LINE + 2];
+
+static void add(char *a, char *b)
+{
+    if (strlen(line) + strlen(a) + strlen(b) + 1 > LINE) { fputs("cc: the command line for one part is too long\n", stderr); exit(1); }
+    if (*line) strcat(line, " ");
+    strcat(line, a);
+    strcat(line, b);
+}
+
+/* file name with its ending changed */
+static char *with(char *name, int ending)
+{
+    char *s = malloc(strlen(name) + 1);
+
+    strcpy(s, name);
+    s[strlen(s) - 1] = ending;
+    return s;
+}
+
+static int ends(char *name, char *with)
+{
+    int n = strlen(name);
+
+    return n > 2 && strcmp(name + n - 2, with) == 0;
+}
+
+/* crun with the command line: what it ends with */
+static int run(void)
+{
+    struct registers r;
+    int id;
+
+    strcat(line, "\n");
+    fflush(stdout);
+    r.rg_a = 0x11; r.rg_b = MEMORY; r.rg_x = (unsigned)"crun\n"; r.rg_y = strlen(line); r.rg_u = (unsigned)line;
+    if (_os9(F_FORK, &r) < 0) { fprintf(stderr, "cc: cannot start crun, error %d\n", r.rg_b); return 1; }
+    id = r.rg_a;
+    do if (_os9(F_WAIT, &r) < 0) return 1; while (r.rg_a != id);
+    *line = 0;
+    return r.rg_b;
+}
+
+static void find(void)
+{
+    static char *places[] = { "/dd/CC", "/d0/CC", "/d1/CC" };
+    FILE *f;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        strcpy(line, places[k]);
+        strcat(line, "/clib");
+        f = fopen(line, "r");
+        if (!f) continue;
+        fclose(f);
+        strcpy(folder, places[k]);
+        *line = 0;
+        return;
+    }
+    fputs("cc: there is no CC/clib on /dd, /d0 or /d1\n", stderr);
+    exit(1);
+}
+
+static void usage(void)
+{
+    fputs("Usage: cc [-c] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n", stderr);
+    exit(1);
+}
+
+int main(int argc, char *argv[])
+{
+    int k, j, bad = 0;
+    char *a, *o, *p;
+
+    for (k = 1; k < argc; k++) {
+        a = argv[k];
+        if (strcmp(a, "-c") == 0) only = 1;
+        else if (strcmp(a, "-o") == 0 && k + 1 < argc) prog = argv[++k];
+        else if (strcmp(a, "-p") == 0 && k + 1 < argc) list = argv[++k];
+        else if (a[0] == '-' && (a[1] == 'I' || a[1] == 'D') && noptions < FILES) options[noptions++] = a;
+        else if ((ends(a, ".c") || ends(a, ".o")) && nfiles < FILES) files[nfiles++] = a;
+        else usage();
+    }
+    if (!nfiles) usage();
+    if (!prog) {
+        prog = with(files[0], 0);
+        prog[strlen(prog) - 1] = 0;             /* the . too */
+    }
+    find();
+    for (k = 0; k < nfiles && !bad; k++) {
+        if (ends(files[k], ".o")) continue;
+        if (nfiles > 1) printf("%s\n", files[k]);
+        p = with(files[k], 'p');
+        o = with(files[k], 'o');
+        add("@c1", "");
+        for (j = 0; j < noptions; j++) add(options[j], "");
+        add("-I", folder);
+        add(files[k], ""); add(p, "");
+        bad = run();
+        if (!bad) {
+            add("@c2 ", p); add(o, "");
+            bad = run();
+            if (bad) remove(o);
+        }
+        remove(p);
+        free(p);
+        free(o);
+    }
+    if (!bad && !only) {
+        add("@c3", "");
+        if (list) add("-p ", list);
+        for (j = 0; j < nfiles; j++) {
+            o = with(files[j], 'o');
+            add(o, "");
+            free(o);
+        }
+        add(folder, "/clib"); add(prog, "");
+        bad = run();
+        if (bad) remove(prog);
+    }
+    if (!only) for (j = 0; j < k; j++) if (ends(files[j], ".c")) {
+        o = with(files[j], 'o');
+        remove(o);
+        free(o);
+    }
+    return bad;
+}

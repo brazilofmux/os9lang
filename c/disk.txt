@@ -1,0 +1,46 @@
+A C for NitrOS-9 Level 2 on the 6309
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
+80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+  cc hello.c       compile hello.c
+  crun hello       run it
+
+The others: queens.c, sieve.c, and words.c, which counts words: after
+"cc words.c", "crun words readme". Your own program goes in a file that ends in .c; any
+editor will do, such as NitrOS-9's own: /dd/cmds/edit myprog.c
+Afterwards, "chx /dd/cmds" gives you the usual commands back.
+
+  cc [-c] [-Ifolder] [-Dname=text] file.c file.o ... [-o prog]
+
+Several files make one program. With -c each file.c becomes a file.o, and
+nothing is linked. A finished program needs only crun.
+
+Compiling takes a while: a quarter of a minute for a small program.
+
+The language is ANSI C, that of 1989, and the old style before it: int,
+char, short, long, unsigned, pointers, struct, union, enum, typedef, the whole
+preprocessor. int has 16 bits. Not there yet: float and double, bit
+fields, switch with a long. The library has stdio, stdlib, string, ctype,
+stdarg, setjmp, assert, limits, errno, and os9 for the system's own calls.
+
+A program can have much more than 64K of code: it is in pages of 7.5K
+outside the program's memory, and they come and go by themselves. One
+function has to fit in a page. Variables, strings, malloc and the stack
+share up to 40K; "crun #40k prog" gives a program all of that.
+
+The compiler is written in the C that it compiles, and can compile itself
+here. Its source is in SRC. That takes about 9 minutes and 130K of room, which
+the 720K disk has; with the 360K disk, copy SRC to another disk first.
+
+  chd /d1/src
+  cc -p c1.pages c1.c -o new1
+  /dd/cmds/cmp new1 /d1/cmds/c1
+
+In CMDS: cc runs cc0 with crun, and that runs c1, the compiler, c2, the
+assembler, and c3, the linker. The library, clib, and the headers are in the
+folder CC; it is looked for on /dd, /d0 and /d1. To install all this on
+your own disk, copy CC there and CMDS to where your commands are.

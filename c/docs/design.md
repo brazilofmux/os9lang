@@ -1,6 +1,6 @@
 # A C for NitrOS-9: design
 
-Decided 2026-12-26. Steps 1 to 3 are built. Figures were measured in VCC; one marked "guess" was not.
+Decided 2026-12-26. Steps 1 to 4 are built. Figures were measured in VCC; one marked "guess" was not.
 
 ## What it is for
 
@@ -61,7 +61,7 @@ to a place that the caller gives.
 
 ## How it is built
 
-    cc prog.c          c1 compiles, c2 assembles and links: prog
+    cc prog.c          c1 compiles, c2 assembles, c3 links: prog
     crun prog
 
 - **The engine, `crun`,** has the shared core in `engine/`, and C's own instructions: characters with a sign,
@@ -70,8 +70,11 @@ to a place that the caller gives.
 - **The numbers** are those that `brunlib` has, assembled for `crun` in a file `crunlib`, and loaded only if a program needs them.
 - **The compiler, `c1`,** is written in C, the C that it compiles. On the Mac `clang` compiles it, with all its checks on. It reads the
   source once, preprocessing as it goes, and has one function in memory at a time.
-- **The assembler and linker, `c2`,** comes from the assembler that we have, whose fusing and page layout stay. It takes several files, so a program can be compiled in parts, and
-  the library is such a file: only functions that are reached go into the program.
+- **The assembler, `c2`,** takes out what cannot be reached and makes one instruction of two or three, a function at a time. It writes `prog.o`.
+- **The linker, `c3`,** puts such files and the library together. Only functions that are reached go into the program. Both are in C, too.
+- `../pascal/tools/pasm.py -C` does the work of `c2` and `c3` in Python, from text that `c1 -S` writes. The tests check that both ways give the same
+  program, byte for byte.
+- **The command `cc`** starts `cc0`, in C as well, which runs the three and deletes what was between them.
 - **The library** is in C, but for what must be fast (`memcpy`, `strlen`, ...) or calls OS-9. `stdio.h`, `stdlib.h`, `string.h`, `ctype.h`, `math.h`, `setjmp.h`,
   `stdarg.h`, `limits.h`, `float.h`, `errno.h`, `signal.h`, `time.h`, and `os9.h` for the system's calls.
 
@@ -83,6 +86,20 @@ to a place that the caller gives.
 - A terminal gets a line at a time, a file 256 bytes. What waits for standard output is written before something is read.
 - "hello, world" with `printf` is 2K; `printf` itself is 1.2K. A `sprintf` with a number and a string takes 10 ms.
 - `rename` and `system` run the shell. `getenv` knows nothing, as OS-9 has no such thing.
+
+## Compiling on the CoCo
+
+| in VCC, seconds | source | `c1` | `c2` | `c3` |
+|---|---|---|---|---|
+| `queens.c` | 0.7K | 6 | 4 | 6 |
+| `c2.c` | 27K | 126 | 55 | 16 |
+| `c1.c` | 94K | 270 | 166 | 48 |
+
+- `c1` has 27K for names, types and expressions, and needs 23K for its own source. Types made in a block go with it, functions that look alike share a type,
+  and what an expression needs goes with the statement.
+- With 40K of data there are only two windows for code, and `c1` has four pages. `src/c1.pages` says which functions share one: that made 6 times fewer
+  changes of page, and a sixth less time. `c3 -p` takes such a list for any program.
+- A function must fit in a page of 7,680 bytes. `pasm.py` can divide one; `c2` cannot yet.
 
 ## Is it right
 
@@ -103,7 +120,7 @@ Each ends with something that runs on the CoCo.
    `typedef`, `unsigned`, pointers to functions.
 2. **Done.** Initializers, `long`, `struct` as argument and result, `...`, `extern` in a block.
 3. **Done.** The preprocessor, several files, the library with `stdio`.
-4. `c1` compiles itself, on the CoCo. A disk.
+4. **Done.** `c1` compiles itself, on the CoCo; so do `c2`, `c3` and `cc0`. The disk: `../tools/release-c.sh`.
 5. `float`, `double`, `math.h`; bit fields.
 6. `-c`, and errors with the source's line.
 7. Perhaps: native functions; BASIC's graphics and sound as a library.
