@@ -52,6 +52,7 @@ session() { # NUMBER TEST ...
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 170 "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-90000}" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
+$(p 4)/dd/cmds/merge /dd/sys/stdfonts
 $(p 4)/dd/cmds/mfree
 $(p 4)$keys
 $(p 60)$last

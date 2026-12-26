@@ -5,12 +5,12 @@ cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 cp ../pascal/build/prun build/{brun,brunlib} "$W/"; cp build/bccmd "$W/bc"; cp build/bc.pc "$W/bc1"; cp build/bcasm.pc "$W/bcasm"
-cp tests/s2/data.bas "$W/s.bas" 2>/dev/null || cp tests/*/data.bas "$W/s.bas"; cp tests/s3/strings.bas "$W/r.bas"
+cp tests/s2/data.bas "$W/s.bas" 2>/dev/null || cp tests/*/data.bas "$W/s.bas"; cp tests/s3/strings.bas "$W/r.bas"; cp tests/s7/gfxkinds.bas "$W/g.bas"
 printf 'PRINT "a"\nPRINT (1\n' > "$W/bad.bas"
-{ for c in "bc s" "brun s" "bc bad.bas" "bc r.BAS" "brun r" "bc nothere" "bc"; do echo "echo ==$c"; echo "$c"; done; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
+{ for c in "bc s" "brun s" "bc bad.bas" "bc r.BAS" "brun r" "bc g" "brun g" "bc nothere" "bc"; do echo "echo ==$c"; echo "$c"; done; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
     for f in prun brun brunlib bc bc1 bcasm; do os9 copy $f d.dsk,CMDS/$f; done
-    for f in prun brun brunlib bc bc1 bcasm; do os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; for f in go s.bas r.bas bad.bas; do os9 copy -l $f d.dsk,$f; done' || exit 1
+    for f in prun brun brunlib bc bc1 bcasm; do os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; for f in go s.bas r.bas g.bas bad.bas; do os9 copy -l $f d.dsk,$f; done' || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
@@ -28,6 +28,7 @@ check "s runs" "$(cat tests/*/data.exp)" "$(part 'brun s')"
 check "an error is reported" "$(build/bc "$W/bad.bas" "$W/bad.p" "$W/bad.q")" "$(part 'bc bad.bas')"
 check "bc r.BAS says nothing" "" "$(part 'bc r.BAS')"
 check "r runs" "$(cat tests/*/strings.exp)" "$(part 'brun r')"
-check "the files" "CMDS bad.bas go out out.e r r.bas s s.bas" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+check "g runs" "$(cat tests/s7/gfxkinds.exp)" "$(part 'brun g')"
+check "the files" "CMDS bad.bas g g.bas go out out.e r r.bas s s.bas" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 check "a missing file, and usage" "1 1 1" "$(tr '\r' '\n' < "$W/out.e" | grep -a -c '#008') $(tr '\r' '\n' < "$W/out.e" | grep -a -c '#216') $(tr '\r' '\n' < "$W/out.e" | grep -a -c Usage)"
 exit $bad

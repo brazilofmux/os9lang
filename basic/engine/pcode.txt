@@ -347,3 +347,7 @@ files
 # those of extra.asm, whose page is no more in a window of its own than that of files.asm
 %rr extra
 use
+
+# graph.asm's, which has a window of its own: all by one, whose top argument says which
+%rr graph
+graf

@@ -88,9 +88,16 @@ st2i    ldd     WORK
         ldd     WORK+8          room for the heap and the stack: STKBIG if
         addd    #STKBIG         that is not beyond MEMBIG, and at least what
         bcs     st2a            the file says that it needs
+        ifdef   BASIC
+        cmpa    WORK+21         (it says what is not too big, too: see bdefs.asm)
+        blo     st2c
+st2a    lda     WORK+21
+        clrb
+        else
         cmpd    #MEMBIG
         bls     st2c
 st2a    ldd     #MEMBIG
+        endc
 st2c    cmpd    WORK+20
         bhs     st2b
         ldd     WORK+20

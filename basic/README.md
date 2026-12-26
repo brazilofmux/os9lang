@@ -5,7 +5,7 @@ Level 2. It compiles, assembles and runs on the CoCo itself. It has all four kin
 numbers, strings and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF`,
 `SELECT CASE`, `FOR`, `DO`, `WHILE`, `GOTO`, `GOSUB`, `ON`, `CONST`, `DIM`, `SUB`,
 `FUNCTION`, `DEF FN`, `TYPE`, `STRING * n`, `ON ERROR`, files, `PRINT USING`. `basic` is for typing programs in and running them.
-Graphics and sound come later.
+Graphics have begun: `SCREEN`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT` and `LINE`. Circles, sound and more come later.
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
 On the CoCo:
@@ -27,7 +27,7 @@ or `basic`, and there `LOAD prog`, `RUN`, `LIST`, lines with numbers, or stateme
 
 `../tools/release-basic.sh FOLDER` makes the disks. `tools/build.sh` builds it, after Pascal. `tools/test.sh` runs the tests under
 NitrOS-9 in the VCC emulator; `tools/selftest.sh` checks that the compiler and the
-assembler write the same on the CoCo as here; `tools/bctest.sh` tries the command `bc`; `tools/single.sh` checks the arithmetic of SINGLE;
+assembler write the same on the CoCo as here; `tools/bctest.sh` tries the command `bc`; `tools/pictest.sh` compares pictures; `tools/single.sh` checks the arithmetic of SINGLE;
 `tools/pages.sh` finds which routines of the two should share a page of code.
 For `basic` (`src/basic.pas` and `src/basic/`, put together with parts of `bc.pas`): `tools/basictest.sh` types commands, loads and runs the tests, and tries Break, on the CoCo; `tests/edits.py SEED SESSIONS FILE.bas ...` edits programs at random and
 compares what its line compiler makes with `bc`; `tools/linetest.sh` does that on the CoCo; `LINES1=1 tools/test.sh` runs the tests

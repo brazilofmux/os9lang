@@ -170,15 +170,15 @@ rterr3  lbsr    closeall        while the stack still holds them
         leax    libname,pcr     the program uses none of brunlib: its first part comes now,
         lda     #5              where the program's data was
         SYS     I$Open
-        lbcs    oserr
+        bcs     oserr
         ldx     #LIBTMP
         ldy     #PGSIZE
         SYS     I$Read
-        lbcs    oserr
+        bcs     oserr
         ldu     #LIBTMP
         ldd     ,u
         cmpd    #LIBVER
-        lbne    badfile
+        bne     badfile
         ldx     <IPSAV
         pshs    x
         ldd     4,u
@@ -223,6 +223,9 @@ oserr   equ     *
         endc
 * end with status B, the files closed and the blocks given back
 quit    pshs    b
+        ifdef   BASIC
+        stb     <ERRNO          (a picture stays after 0 only)
+        endc
         lbsr    closeall
         ifndef  BASIC
         lda     <CHILD          not without us

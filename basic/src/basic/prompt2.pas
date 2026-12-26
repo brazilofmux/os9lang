@@ -360,7 +360,7 @@ begin
       path := fopen(0, newname[1], 0);
       if path < 0 then begin write(output, 'brunlib: '); oserror(path); good := false end
       else begin
-         for i := 0 to 3 do
+         for i := 0 to 4 do
             if good then begin
                lib[i] := blknew(1);
                if lib[i] = 0 then begin good := false; nospace end
@@ -373,7 +373,7 @@ begin
             end;
          closed(path);
          if not good then
-            for i := 0 to 3 do begin
+            for i := 0 to 4 do begin
                if lib[i] > 0 then blkfree(lib[i], 1);
                lib[i] := 0
             end
@@ -446,20 +446,24 @@ begin
       else begin
          { a header as in a program's file, engine/bdefs.asm }
          for i := 0 to 159 do m.page[i] := chr(0);
-         m.page[0] := 'b'; m.page[1] := 'c'; m.page[2] := 'P'; m.page[3] := '2';
+         m.page[0] := 'b'; m.page[1] := 'c'; m.page[2] := 'P'; m.page[3] := '3';
          if not alive then begin
-            m.page[22] := chr(15); m.page[114] := chr(ord(cmd = 1)); ctop := gtop;
+            m.page[22] := chr(15); hasgraph := false; m.page[114] := chr(ord(cmd = 1)); ctop := gtop;
             { room for more names }
             if ubelow(uadd(gtop, uadd(stk, 1424)), -24576) then ctop := uadd(gtop, 400)
          end;
+         if graphics and not hasgraph then begin
+            m.page[22] := chr(ord(m.page[22]) + 16); hasgraph := true
+         end;
          pageword(4, data0); pageword(8, ctop); m.page[10] := chr(last + 1); m.page[11] := chr(first);
          pageword(18, ln); pageword(20, uadd(ctop, uadd(stk, 1024)));
+         m.page[21] := chr(128 - 32 * ord(hasgraph));
          m.page[23] := chr(255);
          if haveprog and (ndata > 0) then begin datafrom(1, k, o); m.page[23] := chr(k); pageword(24, o) end;
          m.page[30] := chr(cmd); m.page[31] := chr(ord(pnew)); pnew := false;
          m.page[112] := chr(myid);
          for i := 0 to last do pageword(32 + 2 * i, jblk[i]);
-         for i := 0 to 3 do pageword(152 + 2 * i, lib[i]);
+         for i := 0 to 4 do pageword(144 + 2 * i, lib[i]);
          blkput(cb, 0, m.page[0], 0, 160);
          if alive then status := goon(0)
          else begin
@@ -653,8 +657,8 @@ var i: integer;
 begin
    i := breaks;
    writeln(output, 'BASIC for NitrOS-9');
-   for i := 0 to 3 do lib[i] := 0;
-   cb := 0; alive := false; contok := false; kblk := 0; dstate := 0; pnew := false; loading := false; okdue := true; nothing1;
+   for i := 0 to 4 do lib[i] := 0;
+   cb := 0; alive := false; contok := false; kblk := 0; dstate := 0; graphics := false; hasgraph := false; pnew := false; loading := false; okdue := true; nothing1;
    { basic name: that is loaded }
    cmdline(m.page[0], 0); p := 0; len := 0;
    while m.page[len] <> chr(13) do len := len + 1;
@@ -669,5 +673,5 @@ var i: integer;
 begin
    nothing1;
    if cb > 0 then blkfree(cb, 1);
-   for i := 0 to 3 do if lib[i] > 0 then blkfree(lib[i], 1)
+   for i := 0 to 4 do if lib[i] > 0 then blkfree(lib[i], 1)
 end;

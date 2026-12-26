@@ -33,10 +33,11 @@ begin
       wbyte(npage + 1);
       for i := 0 to npage do wword(pend[i])
    end;
-   write(out, 'b', 'c', 'P', '2');
+   write(out, 'b', 'c', 'P', '3');
    wword(data0); wword(0); wword(gtop); wbyte(lastcode + 1); wbyte(0); wword(0);
    wbyte(0); wbyte(n div 256); wbyte(n mod 256); wbyte(k);
-   wword(ln); wword(uadd(gtop, uadd(stk, 1024))); wbyte(15);
+   wword(ln); bytesof(uadd(gtop, uadd(stk, 1024)), k, p);
+   wbyte(k); wbyte(128 - 32 * ord(graphics)); wbyte(15 + 16 * ord(graphics));
    if ndata > 0 then begin datafrom(1, p, k); wbyte(p); wword(k) end
    else begin wbyte(255); wword(0) end;
    for p := 0 to lastcode do begin

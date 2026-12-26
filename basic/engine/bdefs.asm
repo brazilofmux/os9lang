@@ -59,6 +59,8 @@ ONPL    rmb     2
 ERRV    rmb     2               ERR, ERL
 ERLV    rmb     2
 RDIP    rmb     2               IPSAV when an item of DATA was taken
+GRAFW   rmb     2               the window with graph.asm
+SCR     rmb     2               its hooks, while a screen is open: 0, a pause; 3, on; 6, the end; 9, CLS
 ENDDP   equ     .
 * and what startup does not clear
 SEED    rmb     3               RND's last number
@@ -68,6 +70,7 @@ ARRB    rmb     2               where the arrays' memory begins, and ends
 ATOP    rmb     2
 DPAGE   rmb     1               the next DATA: its page + 1 (0: none), its place
 DOFF    rmb     2
+LPG     rmb     1               the page of brunlib's first part
 * LONG's and DOUBLE's
 XS      rmb     1               the result's sign
 YE      rmb     2               two DOUBLEs as on the stack: sign and exponent,
@@ -86,8 +89,8 @@ ANY     rmb     1
 DRET    rmb     2               where to go back to
 ERET    rmb     2
 TPTR    rmb     2
-YSAV    rmb     10              an operand put aside
 LEFT    rmb     2               characters of a number still to come
+ENDSCR  equ     .
 ENDDP2  equ     .               (at most $100)
         ifgt    ENDDP2-$100
         error   the direct page is full
@@ -118,6 +121,9 @@ BREAK   equ     255             (for basic: a signal)
 E.STACK equ     28
 E.MEM   equ     7
 TRUE    equ     -1
+* The header's word at 20 is the memory that a program needs, but its lower byte is the upper one of
+* the most that it may have without that need: $A0, and a window's $20 less for each of dbls.asm
+* and graph.asm, so that the engine, brunlib's first part and a page of the program fit, too.
 * a program in memory: the control block, which the one who starts us has filled. Our
 * parameter is * and its number, four digits of 4 bits + $40. In it are the header as in a file,
 C.ERR   equ     26              what we leave there: the error (0: none), its page and place
@@ -127,8 +133,9 @@ C.CMD   equ     30              what to do next, after a pause: 1 a statement, 2
 *                               program, 3 on after STOP, 4 end. And: is the program another one?
 C.NEW   equ     31
 C.BLKS  equ     32              the blocks of the pages, 2 bytes each: LIBPG of the program,
-C.DATA  equ     256             and brunlib's 4; the static data
-LIBPG   equ     60
+C.DATA  equ     256             and brunlib's 5; the static data
+LIBPG   equ     56
+GENTRY  equ     126             where graph.asm goes on to its routines
 BLKS    equ     PARMS           (where we keep them: 128 bytes)
 * A program has at most 32 pages there. So these are in the control block, too:
 PARNT   equ     BLKS+80         the process to tell when we pause; 0: we end instead
@@ -140,4 +147,4 @@ SLPT    equ     BLKS+88         SLEEP was interrupted
 STOPPED equ     254             (for basic, as BREAK)
 BRKAT   equ     253             Break, and the place is the next instruction
 LIBTMP  equ     $2000           (a program has at least 24K, and the stack is above)
-LIBVER  equ     3               brunlib's first word; pasm.py puts it there
+LIBVER  equ     4               brunlib's first word; pasm.py puts it there

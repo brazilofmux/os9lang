@@ -1018,25 +1018,26 @@ d2f1    lbsr    d2s
         lbra    rtend
 * an operand put aside while the one under it is converted, and back
 r_sav4  bsr     popl
-        stq     <YSAV
+        stq     YSAV,pcr
         lbra    rtend
-r_rst4  ldq     <YSAV
+r_rst4  ldq     YSAV,pcr
         lbra    putl
 r_sav10 ldw     #10
-        ldd     #YSAV
-        tfm     s+,d+
+        leax    YSAV,pcr
+        tfm     s+,x+
         lbra    rtend
-r_rst10 ldx     #YSAV
+r_rst10 leax    YSAV,pcr
         lbsr    dcon
         lbra    rtend
+YSAV    rmb     10
 r_lswp  lbsr    popl
-        stq     <YSAV
+        stq     YSAV,pcr
         lbsr    popl
-        stq     <YSAV+4
-        ldq     <YSAV
+        stq     YSAV+4,pcr
+        ldq     YSAV,pcr
         pshsw
         pshs    d
-        ldq     <YSAV+4
+        ldq     YSAV+4,pcr
         lbra    putl
 r_dswp  lbsr    dswp
         lbra    rtend

@@ -12,6 +12,7 @@ OUTS    equ     WORK+100        as in fops.asm
         fdb     errline         brun knows its place in the table, RLINE, and these are behind it
         fdb     pend
         fdb     pstop
+        fdb     r_graf
 
 bad     ldb     #5
         lbra    rterr
@@ -876,7 +877,7 @@ nodata  clrd
         ldb     #4
         lbra    rterr
 * the next one, for a number: READ takes no &H
-nxnum   lbsr    nxdat
+nxnum   bsr     nxdat
         tstw
         beq     nx9
         lda     ,x
@@ -889,7 +890,7 @@ nxfld   lbsr    field
 r_ini   bsr     nxfld
         bra     gi1
 r_rdi   bsr     nxnum
-gi1     lbsr    getnum
+gi1     bsr     getnum
         ldy     <IPSAV
         lbsr    f2int
         std     [,s++]
@@ -897,16 +898,16 @@ gi1     lbsr    getnum
 r_inf   bsr     nxfld
         bra     gf1
 r_rdf   bsr     nxnum
-gf1     lbsr    getnum
+gf1     bsr     getnum
         ldx     6,s
         lbsr    sstore
         lbcs    ovflow
         leas    2,s
         lbra    rtend
 * a LONG's or DOUBLE's characters, for dnum: their address and how many
-r_inn   lbsr    nxfld
+r_inn   bsr     nxfld
         bra     gn0
-r_rdn   lbsr    nxnum
+r_rdn   bsr     nxnum
         ldd     #6              dnum, and perhaps d2l, are still to come
         addd    <IPSAV
         std     RDEND
@@ -1160,9 +1161,13 @@ r_inch  lbsr    flush
         SYS     I$Read
         lbcs    gl8
 ik9     lbra    sret
-r_cls   lda     #12
+r_cls   ldx     <SCR
+        beq     cl1
+        jsr     9,x
+        bra     cl2
+cl1     lda     #12
         lbsr    putc
-        clrd
+cl2     clrd
         std     <POS
         lbra    rtend
 * locat(row, column), from 1; 0: as it was, the column 1
@@ -1393,7 +1398,7 @@ r_aixn  puls    x
         beq     adnone
         puls    d
         cmpb    5,x
-        lbne    adbad
+        bne     adbad
         pshs    x
 * aix(indexes, at): the element's address
 r_aix   puls    x
@@ -1410,7 +1415,7 @@ r_aix   puls    x
 ax1     ldd     ,--y
         subd    ,x
         cmpd    2,x
-        lbhs    adbad
+        bhs     adbad
         muld    4,x
         addw    <T0
         stw     <T0
@@ -1420,7 +1425,7 @@ ax1     ldd     ,--y
         lds     <T2
         ldd     <T0
         lbra    rtres
-adnone  lbra    adbad
+adnone  bra     adbad
 * D: the bytes of the array of descriptor X
 asize   lda     5,x
         deca
@@ -1550,6 +1555,7 @@ trap    clrd
         clra
         ldb     <ERRNO
         std     <ERRV
+        clr     <ERRNO
         ldd     <RDIP           in reading DATA?
         beq     tr0
         cmpd    <IPSAV
@@ -1778,6 +1784,9 @@ el1     clrw
         pshs    d
         pshs    x
         lbra    rtend
+* graf(..., which): graph.asm's
+r_graf  ldx     <GRAFW
+        jmp     GENTRY,x
 * a run-time error, where brun has not been told to leave that to another
 errline equ     *
         include errline.asm
@@ -1809,7 +1818,10 @@ pe1     tst     CONTS
         clr     <BUSY
 pe2     lbsr    drop
 pn2     clr     DIRF
-        lbsr    sayby
+        ldx     <SCR
+        beq     pn2a
+        jsr     ,x
+pn2a    lbsr    sayby
         ldd     <IPSAV
         subd    <WBASE
         pshs    d
@@ -1870,7 +1882,10 @@ pn5     lbsr    mapcb
         sta     <T0
         beq     pn6
         lbsr    libs2
-pn6     lbsr    windows
+pn6     ldx     <SCR
+        beq     pn6a
+        jsr     3,x
+pn6a    lbsr    windows
         lda     #$FF
         sta     <PAGE
         puls    d

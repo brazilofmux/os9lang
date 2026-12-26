@@ -200,7 +200,7 @@ square  puls    d
         lbsr     tofix
         stq     <FZ
         ldx     <PX
-        lbsr    poly
+        bsr     poly
         ldx     #SBIAS
         stx     <SEXP
         lbsr    snorm
@@ -426,7 +426,7 @@ at1     clr     <ADD4
         cmpd    #$D414          tan(pi/8)
         blo     at3
 at2     inc     <ADD4           pi/4 more than that of (t-1)/(t+1)
-        lbsr    mobius
+        bsr     mobius
 at3     lbsr    dup6
         lda     #1
         sta     <PSGN
@@ -901,7 +901,7 @@ rnd2    ldx     #SBIAS-1
         clrf
         lbsr    snorm
         lbsr    pushq
-        lbra    rtend
+        bra     rtend
 * RANDOMIZE x: from the top of x as a DOUBLE
 r_seed  clrd
         clrw
@@ -932,7 +932,7 @@ rz2     lsrd
 rz1     eorr    w,d
         std     <SEED
         leas    6,s
-        lbra    rtend
+        bra     rtend
 * TIMER: seconds since midnight
 r_timer ldx     #WORK
         SYS     $15             F$Time
@@ -950,9 +950,9 @@ r_timer ldx     #WORK
         adcd    #0
         ldx     #SBIAS+31
         stx     <SEXP
-        lbsr    snorm
+        bsr     snorm
         lbsr    pushq
-        lbra    rtend
+        bra     rtend
 
 * the jumps into the engine. pasm.py leaves them out: strs.asm's come right behind this, and
 * they are the same ones

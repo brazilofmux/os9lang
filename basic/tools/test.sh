@@ -43,9 +43,10 @@ session() { # NUMBER TEST ...
         os9 copy brunlib d1.dsk,CMDS/brunlib; os9 copy prun d1.dsk,CMDS/prun; os9 copy runner d1.dsk,runner; for f in brun brunlib prun; do os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
         for f in o/*; do os9 copy $f d1.dsk,$(basename $f); done; true' || return
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 110 \
-        "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-40000}" "DOS
+        "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-$([ -n "$MEM" ] && echo 60000 || echo 40000)}" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
+$(p 4)/dd/cmds/merge /dd/sys/stdfonts
 $(p 4)/dd/cmds/mfree
 $(p 4)shell <go >>go.e
 $(p 60)/dd/cmds/mfree

@@ -7,9 +7,9 @@
    pasm.py --pas FILE       write the tables for src/asm/pasm.pas
 -m keeps constants that are the same once (the assembler on the CoCo does not).
 With -B before all that, it is for BASIC: its instructions and errors are in
-basic/engine, its files begin with bcP2, and it has none of the libraries. After
+basic/engine, its files begin with bcP3, and it has none of the libraries. After
 offset 21 comes: 22 the parts of brunlib that it needs (bit 0: always; 1: dbls.asm,
-2: files.asm, 3: extra.asm)  23 DATA's page and offset (page 255: none).
+2: files.asm, 3: extra.asm, 4: graph.asm)  23 DATA's page and offset (page 255: none).
    pasm.py -B P Q OUT       P and Q are what bc writes: the program, and its SUBs
    pasm.py -B --text P Q    print them as text
    pasm.py -B --codes FILE  write the numbers of BASIC's instructions, for bc
@@ -41,8 +41,8 @@ ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../engine/")
 DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # a page must fit at $E000, below $FE00
 
 ops, rts, rrs, cur = [], [], [], None
-PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3}      # where they are in brunlib
-LIBVER, LIB1 = 3, 3            # its first word, and the number of its first routine
+PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3, "graph": 4}      # where they are in brunlib
+LIBVER, LIB1 = 4, 3            # its first word, and the number of its first routine
 mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
@@ -443,11 +443,14 @@ def brunlib(out):
     part["funcs"] = part["funcs"][:-links]      # strs.asm's are behind it, and serve both
     n = LIB1 + len(NATIVE) + 3; at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
     table = [LIBVER, at["strs"], at["strs"]]
+    place = lambda i: at["strs"] + int.from_bytes(part["strs"][links + 2 * (len(mods["strs"]) + i):][:2], "big")
     for k in mods:
-        for i in range(len(mods[k])): table.append(at[k] + int.from_bytes(part[k][(k != "funcs") * links + 2 * i:][:2], "big"))
+        if k == "graph": table.append(place(3))          # (one, in strs.asm: it goes there)
+        else:
+            for i in range(len(mods[k])): table.append(at[k] + int.from_bytes(part[k][(k != "funcs") * links + 2 * i:][:2], "big"))
     # not for programs: where an error's line is found, and the pauses for basic
-    for i in range(3): table.append(at["strs"] + int.from_bytes(part["strs"][links + 2 * (len(mods["strs"]) + i):][:2], "big"))
-    pages = [b"".join(t.to_bytes(2, "big") for t in table) + part["funcs"] + part["strs"], part["dbls"], part["files"], part["extra"]]
+    for i in range(3): table.append(place(i))
+    pages = [b"".join(t.to_bytes(2, "big") for t in table) + part["funcs"] + part["strs"], part["dbls"], part["files"], part["extra"], part["graph"]]
     pages[3] = pages[3].ljust(PAGE - 1536, b"\0") + ERRORS         # for basic, a line each
     for k, p in enumerate(pages):
         if len(p) > PAGE: sys.exit(f"pasm: part {k} of brunlib is too large: {len(p)} bytes")
@@ -706,10 +709,11 @@ def main(src, out, listing, calls):
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
-    head = (b"bcP2" if BASIC else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
+    head = (b"bcP3" if BASIC else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
         (HLEN + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 2048 + deep), 65535), 2)))
     if BASIC: head += bytes([libs, first[0]]) + first[1].to_bytes(2, "big")
+    if BASIC: head = head[:21] + bytes([0xA0 - 0x20 * ((libs >> 1 & 1) + (libs >> 4 & 1))]) + head[22:]      # see bdefs.asm
     assert len(head) == HLEN
     open(out, "wb").write(head + data + body + b"".join(
         bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines) + ERRORS)
@@ -837,7 +841,7 @@ def bcasm(out):
         f.write(codetable())
         for i, n in enumerate(("jfkw", "jtkw", "not", "lax", "adx")): f.write(f"   x{n} = {200 + i};              {{ Pascal's }}\n")
         f.write(f"   natrest = {native('rest')};\n   natonerr = {native('onerr')};\n")
-        f.write(f"   indbls = {part(1)};\n   infiles = {part(2)};\n   inextra = {part(3)};\n   nops = {len(ops)};\n")
+        f.write(f"   indbls = {part(1)};\n   infiles = {part(2)};\n   inextra = {part(3)};\n   ingraph = {part(4)};\n   nops = {len(ops)};\n")
     with open(out, "w") as f:
         f.write("{ made by pasm.py from pcode.txt }\nprocedure optable;\nbegin\n")
         for i, (n, a) in enumerate(ops): f.write(f"   spec[{i}] := {q(BSTATIC.get(n, ''.join(a)), 4)};\n")

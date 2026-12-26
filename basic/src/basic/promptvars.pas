@@ -8,7 +8,8 @@
    fname, newname: names;                 { the program's file, up to a CR }
    p, len: integer;                       { the typed line, in m.page: where we are, its length }
    cb: integer;                           { the block that brun looks at, or 0 }
-   lib: array [0..3] of integer;          { those with brunlib }
+   hasgraph: boolean;                    { what runs has graph.asm }
+   lib: array [0..4] of integer;          { those with brunlib }
    epage, eplace, eline: integer;         { where a program failed }
    efound: boolean;
    { a program that has run, or stopped, waits: brun, with all variables }

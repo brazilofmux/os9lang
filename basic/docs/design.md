@@ -402,12 +402,13 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 
 ## Graphics and sound
 
-(The plan for step 7; measured with test programs in the emulator, not built yet.)
+(Step 7. Part 1 is built, the others are planned. Times are measured in the emulator.)
 
 **The screen.** `SCREEN` opens a window of NitrOS-9's (`/w`) and shows it; `SCREEN 0`, and the end of the
 program, go back to the text. Standard input and output become that window's, if they were a terminal, so
 `PRINT`, `INPUT`, `INKEY$` and `LOCATE` work there as they are. When a program ends with a picture it waits for a key first, as
-QBasic does; `basic` shows its text window whenever it asks for a line.
+QBasic does; `basic` shows its text window whenever it asks for a line. While a picture is there, a statement without a
+number draws or prints on it, and it stays until a key is hit.
 
 | `SCREEN` | here | window type |
 |---|---|---|
@@ -417,29 +418,36 @@ QBasic does; `basic` shows its text window whenever it asks for a line.
 | 8 | 640 x 200, **4** of QBasic's 16 | 7 |
 | 13 | 320 x 200, **16** of QBasic's 256 | 8 |
 
-9, 11 and 12 have more lines than the CoCo: error 5. Windows of 25 rows have all 200 lines. A colour is one of 64;
-`PALETTE` takes QBasic's numbers. Text needs a font: if the system has none loaded we load `/dd/sys/stdfonts`.
+9, 11 and 12 have more lines than the CoCo: error 5. A picture has 200 lines, but the CoCo 3's screen shows 199 of them (in the
+emulator, whose video follows the chip): the last can be drawn on and read, not seen. A colour is one of 64;
+`PALETTE` takes QBasic's numbers. The colours of 8 are at first black, cyan, magenta and white, as in 1. Text needs a font: if the system has none loaded we load `/dd/sys/stdfonts`.
 
 **Who draws.** The system can, by codes, but:
 
 | | by the system | by ourselves |
 |---|---|---|
 | a point | 3 ms | 0.1 ms |
-| a line of 320 points | 30 ms | not measured yet |
+| a line of 320 points | 30 ms | 20 ms |
 | a circle, radius 50 | 80 ms | not measured yet |
 
 Its circles are ellipses in 320 x 200, it has no `POINT`, its fill stops at any other colour and not at the one that `PAINT` names,
 and its lines need not have QBasic's dots. So we draw. `I$GetStt` with code $8F tells the screen's first block, its
 offset there, and its size. For each point, or a short run of them, interrupts are masked, the block is put
-into one of our windows by its register of the GIME, and what was there is put back. The system never sees it. Nothing stays masked
-for longer than about 0.1 ms.
+into one of our windows by its register of the GIME, and what was there is put back. The system never sees it. At most 8 points, or
+128 bytes of a filled box, are done so at once: about half a millisecond.
 
-**Where the code goes.** `brun` has 11 bytes left, so it is a fifth part of `brunlib`, with a window as LONG's and DOUBLE's
-has: a program with graphics has 8K less for its data. Others are as before.
+**Where the code goes.** `brun` has 2 bytes left, so it is a fifth part of `brunlib`, `engine/graph.asm`, with a window as LONG's and DOUBLE's
+has: a program with graphics has 8K less for its data. A program knows one routine, whose top argument says which it is.
+How much memory a program may take beyond its need is now in its file (`engine/bdefs.asm`): before, one with 18K of
+arrays did not start if it also used LONG or DOUBLE. So the files are `bcP3`, and programs that 0.3 compiled must be compiled again.
+
+**Not as in QBasic.** `SCREEN`'s pages: there is only 0. `COLOR` in text takes the nearest of NitrOS-9's 8 colours. `SCREEN 0`
+goes back to the text as it was, and does not clear it. Not there yet: `POINT` with one argument, `PALETTE USING`, `CLS` with 1 or 2
+(any number clears it all).
 
 **What there will be**, in this order, each compared dot by dot with our interpreter's picture:
 
-1. `SCREEN`, `CLS`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE` with `B`, `BF` and a style, `STEP`.
+1. **Done.** `SCREEN`, `CLS`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE` with `B`, `BF` and a style, `STEP`.
 2. `CIRCLE` with arcs and aspect, `PAINT` with a border colour, `VIEW`, `WINDOW`, `PMAP`.
 3. `GET` and `PUT`, `DRAW`.
 4. `SOUND` and `PLAY`, by the system's tone call. The program waits while it sounds: no music in the background.
@@ -455,7 +463,9 @@ Pages (`SCREEN , , a, v`, `PCOPY`) and `PAINT` with a pattern: perhaps later.
 3. Random expressions, for each type and at its limits: `tests/rand.py`, `sng.py`,
    `mix.py`, `strs.py`, `procs.py`, and `fn.py` and `dbl.py` for the functions.
 4. The compiler on the CoCo writes the same bytes as on the Mac.
-5. Speed against BASIC09, with the same programs.
+5. Pictures: `tools/pictest.sh` runs the programs of `pictures`, most of them random lines, boxes and points, also far
+   outside the screen, and the emulator's screen must be what our interpreter drew, dot for dot. (150 such programs were compared.)
+6. Speed against BASIC09, with the same programs.
 
 After step 3 (2026-12-25), 91 of the 99 programs of *BASIC Computer Games* compile (92 since step 5). Two do
 not end by themselves and were not run. Of the other 89, 88 print what our interpreter
@@ -489,7 +499,7 @@ Each ends with something that runs on the CoCo.
    3. **Done.** The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
    4. **Done.** Statements without a number, `STOP`, `CONT` and `CLEAR`. (`brun` has 11 bytes left.)
-7. Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
+7. (Part 1 of 5 done.) Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
 
 ## Left out
 

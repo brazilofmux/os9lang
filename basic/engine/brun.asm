@@ -8,8 +8,8 @@
 BASIC   equ     1
         include defs.asm
         include bdefs.asm
-MAGIC   equ     $6263           bcP2: the file's first bytes
-MAGIC2  equ     $5032
+MAGIC   equ     $6263           bcP3: the file's first bytes
+MAGIC2  equ     $5033
 ZONE    equ     14              a print zone
 
         mod     eom,name,$11,$81,start,MEMORY
@@ -148,7 +148,7 @@ r_enter leax    2,s
         stx     -4,u
         ldx     <TSP
         stx     -6,u
-        lbra    rtend
+        bra     rtend
 * init(how much stack); the terminal's kind and width
 r_init  leax    -6,u
         stx     -2,u
@@ -272,7 +272,10 @@ closeall clrb                   the files first
         clrd
         std     <TRAPV
         lbra    rterr
-ca1     lbsr    goodbye
+ca1     ldx     <SCR
+        beq     ca2
+        jsr     6,x
+ca2     bsr     goodbye
 * what waits goes out. X, Y, U and D stay
 flush   pshs    d,x,y
         ldy     <OCNT
@@ -423,7 +426,7 @@ ps2b    lda     #32             to the next stop of 8
         bne     ps2b
         bra     ps3
 ps2z    lda     #32
-        lbsr    putcol
+        bsr     putcol
         bra     ps3
 ps2c    equ     *
         lbsr    putc
@@ -506,6 +509,7 @@ libs    lda     WORK+23
         lda     WORK+10
         sta     <T1
         sta     <T2
+        sta     LPG
         ldb     WORK+22
         stb     <T0
         lbeq    li9
@@ -561,7 +565,11 @@ li2     decb
         bne     li3
         stu     <LIBC
         bra     li4a
-li3     ldx     #LIBF-1
+li3g    stu     <GRAFW
+        bra     li4a
+li3     cmpb    #3
+        beq     li3g
+        ldx     #LIBF-1
         abx
         lda     <T1             (its page + 1)
         sta     ,x
@@ -642,7 +650,7 @@ lfixt   equ     *               as in links.asm
         fdb     clrcb-lfixt
         fdb     libs2-lfixt
         fdb     windows-lfixt
-        fdb     ca1-lfixt
+        fdb     ca2-lfixt
 lfixe   equ     *
 * one of its routines
 o_rtl   pshs    d

@@ -8,7 +8,7 @@ program runner(output, prog, lib);
 
 const
    pgsize = 7680;
-   libpg = 60;                            { as in basic/engine/bdefs.asm }
+   libpg = 56;                            { as in basic/engine/bdefs.asm }
 type
    buffer = packed array [0..255] of char;
 var
@@ -95,9 +95,9 @@ begin
                        + head[17] - 26 - (head[6] * 256 + head[7]))
    end;
    reset(lib);
-   k := blknew(4);
+   k := blknew(5);
    if k = 0 then halt(9);
-   for i := 0 to 3 do begin
+   for i := 0 to 4 do begin
       entry(libpg + i, k + i);
       copy2(k + i)
    end;
@@ -137,7 +137,7 @@ begin
       writeln
    end
    else if status <> 0 then writeln('runner: status ', status: 1);
-   blkfree(k, 4);
+   blkfree(k, 5);
    for i := 0 to pages - 1 do begin
       blkget(cb, 32 + 2 * i, b, 0, 2);
       blkfree(ord(b[0]) * 256 + ord(b[1]), 1)
