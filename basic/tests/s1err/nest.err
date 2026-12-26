@@ -1,0 +1,6 @@
+bc: line 6: WEND without WHILE
+bc: line 7: LOOP without DO
+bc: line 9: SELECT without END SELECT
+bc: line 3: DO without LOOP
+bc: line 2: WHILE without WEND
+bc: 5 error(s)

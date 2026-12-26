@@ -5,6 +5,8 @@
    pasm.py --inc FILE       write the engine's jump tables, for lwasm
    pasm.py --lib FILE       write lib/math.pas's routines as the assemblers want them
    pasm.py --pas FILE       write the tables for src/asm/pasm.pas
+With -B before all that, it is for BASIC: its instructions and errors are in
+basic/engine, its files begin with bcP1, and it has none of the libraries.
 
 src/asm/pasm.pas does the same on the CoCo, and must make the same file.
 
@@ -23,10 +25,13 @@ from the same routine. The file:
   line table: page, offset, line (1, 2, 2 bytes); the run-time errors, a line each"""
 import os, re, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
+BASIC = sys.argv[1:2] == ["-B"]
+if BASIC: del sys.argv[1]
+ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../engine/")
 DATA0, PAGE = 0x500, 7680      # a page must fit at $E000, below $FE00
 
 ops, rts, rrs, cur = [], [], [], None
-for l in open(HERE + "/../engine/pcode.txt"):
+for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
     if not f: continue
     if f[0][0] == "%": cur = dict(rt=rts, rr=rrs)[f[0][1:]]
@@ -70,10 +75,14 @@ real overflow
 real too large
 """.replace("\n", "\r").encode()
 
+if BASIC:
+    byn = dict(l.rstrip().split(" ", 1) for l in open(ENGINE + "errors.txt") if l[0] != "#")
+    ERRORS = "".join(byn.get(str(n), "Error %d" % n) + "\r" for n in range(max(map(int, byn)) + 1)).encode()
+
 # what may come between a string's address and its use, and the uses
 PUSH = ("c0", "c1", "conb", "conw", "lal", "lalw", "ldl", "ldlw", "ldg")
-LAST = [rts.index(n) for n in ("done", "halt")]
-USERS = [("rt", [rts.index(n)]) for n in ("wrs", "scmp")]
+LAST = [rts.index(n) for n in ("done", "halt") if n in rts]
+USERS = [("rt", [rts.index(n)]) for n in ("wrs", "scmp", "prs") if n in rts]
 
 def die(n, msg): sys.exit(f"pasm: line {n}: {msg}")
 
@@ -147,8 +156,8 @@ def fuse(t):
     if m == "sto" and p == "con": return 2, [("stic", a + pa)]
     return None
 
-JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg")
-ENDS = ("jmp", "ret", "retf", "retr", "goto", "err")
+JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti")
+ENDS = ("jmp", "ret", "retf", "retr", "goto", "err", "retsub")
 
 def simplify(p, outside):
     """routine p without what cannot be reached: conditions that are constant
@@ -379,7 +388,7 @@ def main(src, out, listing, calls):
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
     text = open(src).read().split("\n"); need = set()
     for k in range(len(text)):
-        m = re.match(r"\s+rt (%s)$" % "|".join(MATH), text[k])
+        m = not BASIC and re.match(r"\s+rt (%s)$" % "|".join(MATH), text[k])
         if m: p = f"P{LIB0 + 1 + MATH.index(m[1])}"; need.add(p); text[k] = " call " + p
     if need:
         take = False
@@ -397,7 +406,7 @@ def main(src, out, listing, calls):
     done, own = False, set()
     for n, l in enumerate(text, 1):
         l = l.rstrip()
-        if l.startswith("*"): done |= l == "* p7: 0 errors"; continue
+        if l.startswith("*"): done |= l == ("* bc: 0 errors" if BASIC else "* p7: 0 errors"); continue
         if l.endswith(":"): cur["labels"][l[:-1]] = len(cur["ins"]); continue
         f = l.split(None, 1)
         if not f: continue
@@ -510,7 +519,7 @@ def main(src, out, listing, calls):
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
-    head = b"p7P3" + b"".join(v.to_bytes(k, "big") for v, k in (
+    head = (b"bcP1" if BASIC else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
         (22 + len(data) + len(body), 4), (len(lines), 2), (min(top + 2048 + depth(procs, "P0"), 65535), 2)))
     assert len(head) == 22
@@ -524,7 +533,7 @@ def main(src, out, listing, calls):
 def tables(out):
     with open(out, "w") as f:
         f.write("* made by pasm.py from pcode.txt\nOPS     equ     %d\n" % len(ops))
-        f.write("X.setd  equ     %d\n" % OP["setd"][0])
+        if "setd" in OP: f.write("X.setd  equ     %d\n" % OP["setd"][0])
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))
 

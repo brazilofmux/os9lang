@@ -1,40 +1,5 @@
-* what prun.asm and reals.asm share: OS-9's calls, a file variable, the direct
-* page, macros
-MEMORY  equ     $6000           data memory at least; more with #nnK
-STKBIG  equ     $4000
-MEMBIG  equ     $A000           (which leaves two windows)
-MAXWIN  equ     4
-PGSIZE  equ     7680            a block can be mapped at $E000, and $FE00 is
-*                               not the program's
-TAB     equ     $0100           the jump table
-OUTBUF  equ     $0200           what standard output has waiting
-INBUF   equ     $0300
-WORK    equ     $0400           the file's header, then lines for errors
-DATA0   equ     $0500           the program's data
-PARMS   equ     $0480           the command line
-HDR     equ     7               a frame's header
-
-* (OS-9 allows a process 16 paths)
-
-F$Exit  equ     $06
-F$Mem   equ     $07
-F$Icpt  equ     $09
-F$ID    equ     $0C
-F$AllRAM equ    $39
-F$MapBlk equ    $4F
-F$ClrBlk equ    $50
-F$DelRAM equ    $51
-I$Create equ    $83
-I$Open  equ     $84
-I$Delete equ    $87
-I$Seek  equ     $88
-I$Read  equ     $89
-I$Write equ     $8A
-I$ReadLn equ    $8B
-I$WritLn equ    $8C
-I$GetStt equ    $8D
-I$SetStt equ    $8E
-I$Close equ     $8F
+* what prun.asm and reals.asm share: a file variable, the direct page
+        include ../../engine/defs.asm
 
 * a file variable: 22 bytes, then its element. All 0: never opened
 f.path  equ     0
@@ -63,36 +28,7 @@ FTEXT   equ     16
 FTTY    equ     32              a terminal
 FEND    equ     64              no more to read
 
-* ours, in the direct page
-        org     0
-WBASE   rmb     2               where the current page of code is mapped
-RBASE   rmb     2               3 less that: added to Y in a call, it gives
-*                               the place after the call
-PAGE    rmb     1               its number
-HLIM    rmb     2               the stack must stay above
-HTOP    rmb     2               the heap's end
-FREEL   rmb     2               its free blocks, by address
-T0      rmb     2
-T1      rmb     2
-T2      rmb     2
-IPSAV   rmb     2               Y, while a run-time routine works
-CODE    rmb     2               the first block of code
-PAGES   rmb     1               and how many
-NWIN    rmb     1
-VICT    rmb     1
-WINS    rmb     3*MAXWIN        each window: its page ($FF: none), its address
-STOP    rmb     2               the top of memory
-OUTF    rmb     2               the file output
-FID     rmb     2               a write's file, string, length, width
-WSTR    rmb     2
-WLEN    rmb     2
-WWID    rmb     2
-NEG     rmb     1
-NUM     rmb     8
-NUMEND  equ     .
-LFOUND  rmb     2
-HAVE    rmb     1               the blocks are ours
-ERRNO   rmb     1
+* ours, in the direct page, after what is shared
 WR      rmb     1               a file is being opened for writing
 ANY     rmb     1               a digit was read
 TMPNO   rmb     1               the last temporary file's number
@@ -120,18 +56,3 @@ DPT     rmb     2
 STICKY  rmb     1               some that are not 0 were dropped
 IX      rmb     2
 FD      rmb     2               fraction digits
-
-NEXT    macro
-        ldf     ,y+
-        jmp     [,w]
-        endm
-NEXTE   macro
-        lde     #TAB/256
-        ldf     ,y+
-        jmp     [,w]
-        endm
-SYS     macro
-        swi2
-        fcb     \1
-        endm
-

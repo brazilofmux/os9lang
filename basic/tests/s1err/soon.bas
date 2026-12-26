@@ -1,0 +1,8 @@
+X = 1
+X$ = "a"
+X% = 1.5
+PRINT 100000
+PRINT 1 / 2
+DIM A%(5)
+INPUT A%
+PRINT 2 ^ 2

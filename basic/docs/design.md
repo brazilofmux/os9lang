@@ -1,6 +1,6 @@
 # A BASIC for NitrOS-9: design
 
-Decided 2026-12-25. Built so far: the arithmetic of SINGLE. Cycles were measured in VCC; a figure
+Decided 2026-12-25. Built so far: step 1, and the arithmetic of SINGLE. Cycles were measured in VCC; a figure
 marked "guess" was not.
 
 ## What it is for
@@ -75,7 +75,7 @@ program's own data.
 - **The engine, `brun`,** has the core of Pascal's `prun` (dispatch, calls, pages,
   integers, frames, the heap, files) and its own instructions for the rest, for
   sets, records and the like have no use here and all 128 codes are nearly
-  used. The core becomes one source file that both include.
+  used. The core is in `engine/` at the top, and both include it.
 - **It must stay within 8K,** as one byte more costs a window. What runs seldom
   is not in it: `PRINT USING`, `INPUT`, `VAL`, `STR$` of a DOUBLE and the functions
   are written in our Pascal, and are pages of P-code like the program's own.
@@ -120,7 +120,9 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 
 Each ends with something that runs on the CoCo.
 
-1. The shared core, and `brun`; INTEGER, `PRINT`, `IF`, loops, `GOTO`, `GOSUB`.
+1. **Done.** The shared core, and `brun`; INTEGER, `PRINT`, `IF`, `SELECT CASE`,
+   loops, `GOTO`, `GOSUB`. What the compiler does not have yet it refuses, with
+   "not supported yet".
 2. SINGLE. This is the risk, so it is early: measured against BASIC09 before
    going on.
 3. Strings, `DATA`, `INPUT`, arrays, functions, LONG and DOUBLE. The line-numbered

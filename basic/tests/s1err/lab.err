@@ -1,0 +1,4 @@
+bc: line 4: duplicate label
+bc: line 5: label not defined
+bc: line 6: label not defined
+bc: 3 error(s)

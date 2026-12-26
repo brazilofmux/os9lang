@@ -1,0 +1,304 @@
+* brun: runs the P-code of BASIC programs under NitrOS-9 Level 2 on a 6309
+*   brun file [parameters]
+* The machine is Pascal's (pascal/docs/pcode.md), and most of it is shared: see
+* engine/. TRUE is -1 here. Between statements nothing is on the stack but the
+* return places of GOSUBs, 5 bytes each: page, place, and what D held.
+BASIC   equ     1
+        include defs.asm
+* ours, in the direct page, after what is shared
+OCNT    rmb     2               what waits in OUTBUF
+POS     rmb     2               the column, from 0
+WID     rmb     2               columns; 0: no end
+TTY     rmb     1               standard output is a terminal
+ENDDP   equ     .
+MAGIC   equ     $6263           bcP1: the file's first bytes
+MAGIC2  equ     $5031
+E.OVF   equ     6               errors of the shared part, by QuickBASIC's
+E.ZERO  equ     11              numbers
+E.IDX   equ     9
+E.VAL   equ     5
+E.NIL   equ     51
+E.STACK equ     28
+E.MEM   equ     7
+TRUE    equ     -1
+ZONE    equ     14              a print zone
+
+        mod     eom,name,$11,$81,start,MEMORY
+name    fcs     /brun/
+        fcb     1
+
+        include start.asm
+        include code.asm
+        include frame.asm
+        include arith.asm
+
+* ------------------------------------------------- BASIC's own instructions
+* the operand is 2 bytes: a branch in this page. (The assembler puts a far
+* there if the line is in another one)
+o_gosub pshs    d
+        ldd     <RBASE
+        decd                    the place after the operand
+        addr    y,d
+        pshs    d
+        ldb     <PAGE
+        pshs    b
+        tfr     s,d
+        cmpd    <HLIM
+        blo     gsfull
+        ldd     ,y
+        leay    d,y
+        NEXT
+gsfull  ldb     #E.STACK
+        lbra    operr
+* nothing is on the stack but GOSUBs' places, so if it is empty there was none.
+* (A main program has no frame)
+o_retsub cmpr   s,u
+        beq     norets
+        puls    a,x
+        cmpa    <PAGE
+        beq     rs1
+        lbsr    setpage
+rs1     ldy     <WBASE
+        addr    x,y
+        puls    d
+        NEXTE
+norets  ldb     #3
+        lbra    operr
+o_rdrop cmpr    s,u             RETURN to a line: the place is dropped
+        beq     norets
+        leas    3,s
+        puls    d
+        NEXT
+* NEXT for a step of 1: the variable, its limit, the loop's start
+o_nxti  ldx     ,y++
+        ldw     ,x
+        incw
+        lbvs    ovf
+        stw     ,x
+        cmpw    [,y++]
+        bgt     nxi1
+        ldw     ,y
+        leay    w,y
+        NEXTE
+nxi1    leay    2,y
+        NEXTE
+* variable, limit, step: is the variable past the limit?
+o_past  tsta
+        bmi     past1
+        ldd     2,s
+        cmpd    ,s++
+        bgt     past2
+past0   leas    2,s
+        clrd
+        NEXT
+past1   ldd     2,s
+        cmpd    ,s++
+        bge     past0
+past2   leas    2,s
+        ldd     #TRUE
+        NEXT
+
+* ---------------------------------------------------- the run-time routines
+* All their arguments are on the stack, the last one on top; one with a
+* result leaves by rtres with it in D, the others by rtend
+o_rt    pshs    d
+        ldb     ,y+
+        clra
+        sty     <IPSAV
+        lslb
+        rola
+        leax    rttab,pcr
+        ldd     d,x
+        jmp     d,x
+drop4   leas    2,s
+drop2   leas    2,s
+rtend   ldy     <IPSAV
+        puls    d
+        NEXTE
+rtres   ldy     <IPSAV
+        NEXTE
+
+* first of all, before anything can fail: D, X and W are free
+startup ldx     #OCNT
+sup1    clr     ,x+
+        cmpx    #ENDDP
+        blo     sup1
+        rts
+* the terminal's kind and width
+r_init  ldx     #WORK
+        lda     #1
+        clrb                    SS.Opt
+        SYS     I$GetStt
+        bcs     in9
+        tst     WORK            0: a terminal
+        bne     in8
+        inc     <TTY
+        lda     #1
+        ldb     #$26            SS.ScSiz: X columns
+        SYS     I$GetStt
+        bcs     in8
+        cmpx    #1
+        bhi     in9
+in8     ldx     #80
+in9     stx     <WID
+        bra     rtend
+r_done  bsr     goodbye
+        clrb
+        lbra    quit
+* a line that was begun is ended, on a terminal
+goodbye tst     <TTY
+        beq     gb9
+        ldd     <POS
+        beq     gb9
+        bsr     newline
+gb9     rts
+* the shared part calls this at the end, and before a run-time error's message
+closeall bsr    goodbye
+* what waits goes out. X, Y, U and D stay
+flush   pshs    d,x,y
+        ldy     <OCNT
+        beq     fl9
+        clrd
+        std     <OCNT
+        ldx     #OUTBUF
+        inca
+        tst     <TTY
+        beq     fl1
+        tfr     y,d             a terminal needs WritLn for a line's end
+        decd
+        ldb     d,x
+        cmpb    #13
+        bne     fl1
+        lda     #1
+        SYS     I$WritLn
+        bra     fl2
+fl1     lda     #1
+        SYS     I$Write
+fl2     lbcs    oserr
+fl9     puls    d,x,y,pc
+* character A to the output; all registers stay
+putc    pshs    d,x
+        ldx     #OUTBUF
+        ldd     <OCNT
+        leax    d,x
+        lda     ,s
+        sta     ,x
+        ldd     <OCNT
+        incd
+        std     <OCNT
+        tsta                    256 are waiting
+        bne     pc1
+        lda     ,s
+        cmpa    #13
+        bne     pc2
+        tst     <TTY
+        beq     pc2
+pc1     bsr     flush
+pc2     puls    d,x,pc
+newline pshs    d
+        clrd
+        std     <POS
+        lda     #13
+        bsr     putc
+        puls    d,pc
+* A, not a control character, at the column
+putcol  pshs    d
+        ldd     <WID
+        beq     co1
+        cmpd    <POS
+        bhi     co1
+        bsr     newline
+co1     lda     ,s
+        bsr     putc
+        ldd     <POS
+        incd
+        std     <POS
+        puls    d,pc
+* an item of D characters is not split if it can begin a line
+fit     ldw     <WID
+        beq     ft9
+        ldw     <POS
+        beq     ft9
+        addr    d,w
+        cmpw    <WID
+        bls     ft9
+        bsr     newline
+ft9     rts
+* WLEN characters from X
+putstr  ldd     <WLEN
+        beq     ps9
+        bsr     fit
+        ldw     <WLEN
+ps1     lda     ,x+
+        pshsw
+        bsr     putcol
+        pulsw
+        decw
+        bne     ps1
+ps9     rts
+* prs(s, n): a string's characters
+r_prs   ldd     ,s
+        std     <WLEN
+        ldx     2,s
+        bsr     putstr
+        lbra     drop4
+* pri(n): an integer, a blank or the sign before, a blank after
+r_pri   ldd     ,s
+        sta     <NEG
+        bpl     pi1
+        negd
+pi1     bsr     digits
+        lda     #32
+        tst     <NEG
+        bpl     pi2
+        lda     #'-
+pi2     sta     ,-x
+        lda     #32
+        sta     NUMEND
+        tfr     x,w
+        ldd     #NUMEND+1
+        subr    w,d
+        std     <WLEN
+        bsr     putstr
+        lbra    drop2
+r_prnl  lbsr     newline
+        lbra    rtend
+* a comma: on to the next zone, or the next line if that is not whole
+r_prz   ldx     #0
+pz1     leax    ZONE,x
+        cmpx    <POS
+        bls     pz1
+        ldd     <WID
+        beq     pz2
+        subr    x,d             what is left from there
+        blo     pz3
+        cmpd    #ZONE
+        blo     pz3
+pz2     lda     #32
+        lbsr     putc
+        ldd     <POS
+        incd
+        std     <POS
+        cmpr    x,d
+        bne     pz2
+        lbra    rtend
+pz3     lbsr     newline
+        lbra    rtend
+* the end of a PRINT that ends no line: a terminal shows it now
+r_pre   tst     <TTY
+        beq     pe1
+        lbsr    flush
+pe1     lbra    rtend
+* ON's number must be 0 to 255
+r_onck  puls    d
+        tsta
+        lbeq    rtres
+        ldb     #5
+        lbra    rterr
+
+        include inexec.asm
+        include digits.asm
+        include tables.inc
+        emod
+eom     equ     *
+        end

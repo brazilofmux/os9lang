@@ -8,9 +8,9 @@ parts sizes.pas > build/p7.pas; parts sizes6309.pas > build/p7c.pas
 (cd build && fpc -Miso -Sa -Cr -Co -O1 -gl -vew -op7 p7.pas > fpc.log 2>&1) || { grep -i "error\|fatal" build/fpc.log; exit 1; }
 build/p7 lib/math.pas build/math.p && build/p7 build/p7c.pas build/p7c.p || exit 1
 python3 tools/pasm.py --inc build/tables.inc && python3 tools/pasm.py --lib build/mathlib.p || exit 1
-podman run --rm --user 0:0 -v "$PWD":/w localhost/cmoc:latest sh -c '
-    cd /w/build && lwasm -3 -f raw -I ../engine -l -o reals ../engine/reals.asm > reals.lst &&
-    lwasm -3 -f os9 -I . -I ../engine -l -o prun ../engine/prun.asm > prun.lst && os9 ident prun &&
+podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
+    cd /w/pascal/build && lwasm -3 -f raw -I ../engine -I ../../engine -l -o reals ../engine/reals.asm > reals.lst &&
+    lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o prun ../engine/prun.asm > prun.lst && os9 ident prun &&
     lwasm -3 -f os9 -o pc ../engine/pc.asm' | grep -a "size\|rror\|CRC"
 # p7 and the assembler for the CoCo, compiled by p7; and the assembler for here
 A=src/asm; python3 tools/pasm.py --pas build/optab.pas || exit 1

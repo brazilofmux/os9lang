@@ -1,7 +1,7 @@
 # p7's P-code for the 6309
 
 A stack machine, made for a 6309 in native mode and for OS-9's 64K of address
-space. `engine/pcode.txt` lists the instructions; the assembler
+space. The parts of the engine that BASIC uses too are in `../engine/`. `engine/pcode.txt` lists the instructions; the assembler
 (`tools/pasm.py`) and the engine's jump table are both made from it.
 
 ## The machine

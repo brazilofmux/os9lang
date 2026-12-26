@@ -1,0 +1,3 @@
+A% = -1
+ON A% GOTO 10
+10 PRINT 1

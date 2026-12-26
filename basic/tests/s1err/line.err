@@ -1,0 +1,6 @@
+bc: line 2: FOR without NEXT
+bc: line 4: WEND without WHILE
+bc: line 5: END IF, ELSE or ELSEIF without IF
+bc: line 6: END IF, ELSE or ELSEIF without IF
+bc: line 7: END IF, ELSE or ELSEIF without IF
+bc: 5 error(s)

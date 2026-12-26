@@ -1,0 +1,14 @@
+bc: line 2: ")" expected
+bc: line 3: expression expected
+bc: line 4: "=" expected
+bc: line 5: THEN expected
+bc: line 6: TO expected
+bc: line 8: a constant cannot be given a value
+bc: line 9: constant expected
+bc: line 10: EXIT not within a loop of that kind
+bc: line 11: syntax error
+bc: line 12: end of statement expected
+bc: line 13: GOTO or GOSUB expected
+bc: line 14: LOOP without DO
+bc: line 15: duplicate definition
+bc: 13 error(s)

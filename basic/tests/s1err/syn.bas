@@ -1,0 +1,15 @@
+DEFINT A-Z
+A = (1 + 2
+A = 1 +
+A 1
+IF A PRINT 1
+FOR A = 1
+CONST C = 3
+C = 4
+CONST D = A
+EXIT FOR
+PRINT 1 @
+A = 1 2
+ON A PRINT
+LOOP
+CONST C = 5
