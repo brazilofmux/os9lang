@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 
 typedef unsigned char uchar;
 
@@ -28,21 +29,23 @@ struct type {
 enum { GLOBAL, LOCAL, FUNCT, ENUMC, TYPEDEF, FIELD, TAG };
 
 struct sym {
-    struct name *name;
-    struct sym *outer;          /* what the name was outside */
     struct sym *next;           /* the one declared before; a list's next */
     struct type *type;
+    struct name *name;
     uchar kind;
-    uchar given;                /* defined; a parameter's or a goto label's: used */
+    uchar given;                /* bits. 1: defined, 2: a pointer to it, 4: its values, 8: static, 16: "real" counts */
     int val;                    /* a place in the frame or struct, a number, a constant */
+    /* the rest is there only in functions and for tags: SMALL is without it */
+    struct sym *outer;          /* what the name was outside; a tag's: the tag before it */
     struct sym *real;           /* one declared in a block: the function or variable itself */
 };
 
+#define SMALL offsetof(struct sym, outer)
+
 struct name {                   /* every word in the source, once */
     struct name *next;
-    struct sym *sym, *tag;
-    struct macro *macro;
-    uchar key;                  /* a keyword's token */
+    struct sym *sym;            /* if it is a macro, that is here, and the symbol there */
+    uchar key;                  /* a keyword's token, and MACRO */
     char s[1];
 };
 
@@ -82,7 +85,11 @@ static char *keywords[] = { "auto", "break", "case", "char", "const", "continue"
 #define STRMAX 1000             /* a string, with those after it */
 #define HASH 64
 #ifndef POOL
-#define POOL 1000000
+#define POOL 1000000            /* (compiled by itself, it takes what there is) */
+#endif
+#define SPARE 2000              /* but for the files' buffers */
+#ifndef STACK
+#define STACK 3000              /* and this */
 #endif
 
 static FILE *out;
@@ -99,8 +106,27 @@ static void fail(char *msg, char *what);
 
 /* Memory: what stays grows up, what goes when a statement or a block ends grows down */
 #define ALIGN (sizeof(char *))
-static char pool[POOL];
-static char *permp = pool, *tempp = pool + POOL;
+static char *permp, *tempp, *poolend;
+
+#ifdef OS9
+char *_sbrk(int n);
+#endif
+
+static void getpool(void)
+{
+#ifdef OS9
+    char *spare = malloc(SPARE);
+
+    permp = _sbrk(0);
+    _sbrk((char *)&spare - STACK - permp);
+    tempp = poolend = _sbrk(0);
+    free(spare);
+#else
+    permp = malloc(POOL);
+    tempp = poolend = permp + POOL;
+#endif
+    if (!permp) exit(1);
+}
 
 static char *clear(char *p, unsigned n)
 {
@@ -126,6 +152,14 @@ static char *temp(unsigned n)
     if ((unsigned long)(tempp - permp) < n) fail("the program is too large", 0);
     tempp -= n;
     return clear(tempp, n);
+}
+
+static void release(char *to)
+{
+#ifndef OS9
+    memset(tempp, 0x55, to - tempp);            /* so that what is used after that is noticed */
+#endif
+    tempp = to;
 }
 
 /* ---------------------------------------------------------------- words */
@@ -156,11 +190,35 @@ static struct name *word(char *s)
  */
 enum { PAINT = 1, PARAM, RAW, SHOW, SEP };
 
+#define MACRO 64                /* (no keyword's token has this bit) */
+
 struct macro {
+    struct sym *sym;
     int params;                 /* -1: there is no (; -2: __LINE__, -3: __FILE__ */
     uchar on;                   /* its text is being read */
     char text[1];
 };
+
+static struct macro *macroof(struct name *n)
+{
+    return n->key & MACRO ? (struct macro *)n->sym : 0;
+}
+
+static struct sym *symof(struct name *n)
+{
+    return n->key & MACRO ? ((struct macro *)n->sym)->sym : n->sym;
+}
+
+static void setsym(struct name *n, struct sym *s)
+{
+    if (n->key & MACRO) ((struct macro *)n->sym)->sym = s;
+    else n->sym = s;
+}
+
+static int keyof(struct name *n)
+{
+    return n->key & ~MACRO;
+}
 
 struct source {
     FILE *f;
@@ -175,8 +233,10 @@ struct source {
 #define IFS 32
 #define PARAMS 31
 #define WORD 127
-#ifndef TEXT
-#define TEXT 20000              /* for macros being replaced: twice this */
+#ifdef OS9
+#define TEXT 800                /* for macros being replaced: twice this */
+#else
+#define TEXT 20000
 #endif
 
 static struct source sources[SOURCES], *src = sources;
@@ -398,8 +458,8 @@ static char *expanded(char *p)
         } else if (letter(ch)) {
             n = readword();
             c = 0;
-            if (n->macro && n->macro->on) add(PAINT);
-            else if (n->macro) {
+            if ((n->key & MACRO) && macroof(n)->on) add(PAINT);
+            else if (n->key & MACRO) {
                 if (replace(n)) continue;
                 c = 1;
             }
@@ -450,7 +510,7 @@ static int arguments(struct name *n, char **args)
             adds(readword()->s);
         } else if (letter(ch)) {
             w = readword();
-            if (w->macro && w->macro->on) add(PAINT);
+            if ((w->key & MACRO) && macroof(w)->on) add(PAINT);
             adds(w->s);
         } else if (depth == 0 && (ch == ',' || ch == ')')) {
             while (workp != args[count] && (workp[-1] == ' ' || workp[-1] == SEP)) workp--;
@@ -474,7 +534,7 @@ static int arguments(struct name *n, char **args)
 /* the word n was read: if it is a macro, its text comes next. 0 if not */
 static int replace(struct name *n)
 {
-    struct macro *m = n->macro;
+    struct macro *m = macroof(n);
     char *args[PARAMS], *full[PARAMS], *begin = workp, *r, *p;
     int k, count, c;
 
@@ -523,7 +583,9 @@ static void setmacro(struct name *n, int params, char *text)
 
     m->params = params;
     strcpy(m->text, text);
-    n->macro = m;
+    m->sym = symof(n);
+    n->sym = (struct sym *)m;
+    n->key |= MACRO;
 }
 
 static void define(void)
@@ -585,8 +647,8 @@ static void define(void)
         if (blank && ch != '\n' && ch != EOF && !(ch == '#' && peek() == '#')) add(' ');
     }
     add(0);
-    if (n->macro && (n->macro->params != params || strcmp(n->macro->text, begin) != 0)) fail("defined before with another text:", n->s);
-    if (!n->macro) setmacro(n, params, begin);
+    if ((n->key & MACRO) && (macroof(n)->params != params || strcmp(macroof(n)->text, begin) != 0)) fail("defined before with another text:", n->s);
+    if (!(n->key & MACRO)) setmacro(n, params, begin);
     workp = begin;
 }
 
@@ -716,10 +778,10 @@ static void directive(void)
     if (letter(ch)) {
         readword();
         if (strcmp(wbuf, "define") == 0) define();
-        else if (strcmp(wbuf, "undef") == 0) wantword()->macro = 0;
+        else if (strcmp(wbuf, "undef") == 0) { n = wantword(); if (n->key & MACRO) { n->sym = symof(n); n->key &= ~MACRO; } }
         else if (strcmp(wbuf, "include") == 0) { include(); indir--; bol = 1; return; }
-        else if (strcmp(wbuf, "ifdef") == 0) { n = wantword(); newif(n->macro != 0); }
-        else if (strcmp(wbuf, "ifndef") == 0) { n = wantword(); newif(n->macro == 0); }
+        else if (strcmp(wbuf, "ifdef") == 0) { n = wantword(); newif((n->key & MACRO) != 0); }
+        else if (strcmp(wbuf, "ifndef") == 0) { n = wantword(); newif((n->key & MACRO) == 0); }
         else if (strcmp(wbuf, "if") == 0) newif(ifvalue());
         else if (strcmp(wbuf, "elif") == 0 || strcmp(wbuf, "else") == 0) {
             if (nifs == src->ifs) fail("#if is missing", 0);
@@ -833,19 +895,19 @@ static int scan(void)
 again:
     white();
     if (ch == EOF || ch == '\n') return T_END;          /* (a directive's) */
-    if (ch == PAINT) { get(); id = readword(); return id->key ? id->key : T_ID; }
+    if (ch == PAINT) { get(); id = readword(); return keyof(id) ? keyof(id) : T_ID; }
     if (letter(ch)) {
         n = readword();
-        if (n->macro && replace(n)) goto again;
+        if ((n->key & MACRO) && replace(n)) goto again;
         id = n;                                 /* (now: an #if may have come in between) */
-        if (!inif) return id->key ? id->key : T_ID;
+        if (!inif) return keyof(id) ? keyof(id) : T_ID;
         numval = 0;
         numtype = &tlong;
         if (strcmp(id->s, "defined") == 0) {
             white();
             paren = ch == '(';
             if (paren) get();
-            numval = wantword()->macro != 0;
+            numval = (wantword()->key & MACRO) != 0;
             white();
             if (paren) { if (ch != ')') fail("missing: ')'", 0); get(); }
         }
@@ -1056,9 +1118,13 @@ static void codeline(void)
 }
 
 /* ------------------------------------------------------------------- types */
+static int level;               /* 0: outside of functions */
+static int stay;                /* a declaration in a function whose types may be needed after it */
+
+/* One made in a function goes with the block or statement, if it does not say "stay" */
 static struct type *mktype(int kind, struct type *to, unsigned size)
 {
-    struct type *t = (struct type *)perm(sizeof(struct type));
+    struct type *t = (struct type *)(level && !stay ? temp(sizeof(struct type)) : perm(sizeof(struct type)));
 
     t->kind = kind; t->to = to; t->size = size;
     return t;
@@ -1066,7 +1132,14 @@ static struct type *mktype(int kind, struct type *to, unsigned size)
 
 static struct type *ptrto(struct type *t)
 {
-    if (!t->ptr) t->ptr = mktype(PTR, t, 2);
+    int old = stay;
+
+    if (!t->ptr) {
+        if ((char *)t >= tempp && (char *)t < poolend) return mktype(PTR, t, 2);  /* it may go before t */
+        stay = 1;
+        t->ptr = mktype(PTR, t, 2);
+        stay = old;
+    }
     return t->ptr;
 }
 
@@ -1111,17 +1184,29 @@ static long fit(struct type *t, long v)
 /* --------------------------------------------------------------- symbols */
 static struct sym *scope;       /* the last one declared */
 static struct sym *globals;
-static int level;               /* 0: outside of functions */
 static struct sym *funcs;       /* functions, by next */
+
+static struct sym *tags;        /* the tags of structs and enums, by outer: there are not many */
+
+static struct sym *findtag(struct name *n)
+{
+    struct sym *s;
+
+    for (s = tags; s && s->name != n; s = s->outer) ;
+    return s;
+}
 
 static struct sym *declare(struct name *n, int kind, struct type *t)
 {
-    struct sym *s = (struct sym *)(level ? temp(sizeof(struct sym)) : perm(sizeof(struct sym)));
+    struct sym *s = (struct sym *)(level ? temp(sizeof(struct sym)) : perm(kind == TAG ? sizeof(struct sym) : SMALL));
 
     s->name = n; s->kind = kind; s->type = t;
     s->next = scope; scope = s;
-    if (kind == TAG) { s->outer = n->tag; n->tag = s; }
-    else { s->outer = n->sym; n->sym = s; }
+    if (kind == TAG) { s->outer = tags; tags = s; }
+    else {
+        if (level) s->outer = symof(n);
+        setsym(n, s);
+    }
     return s;
 }
 
@@ -1129,8 +1214,8 @@ static struct sym *declare(struct name *n, int kind, struct type *t)
 static void undeclare(struct sym *old)
 {
     while (scope != old) {
-        if (scope->kind == TAG) scope->name->tag = scope->outer;
-        else scope->name->sym = scope->outer;
+        if (scope->kind == TAG) tags = scope->outer;
+        else setsym(scope->name, scope->outer);
         scope = scope->next;
     }
 }
@@ -1432,9 +1517,39 @@ static struct node *field(struct node *a)
     return ind(make(N_ADD, ptrto(f->type), a, con(&tint, (long)f->val)));
 }
 
+/* Function types: each only once, as many functions look the same. f and its parameters are temporary */
+struct ftype { struct type t; struct ftype *next; };
+static struct ftype *ftypes[HASH];
+
+static struct type *shared(struct type *f)
+{
+    struct ftype *t, **h;
+    struct sym *p, *q, **last;
+
+    h = &ftypes[((unsigned)(size_t)f->to / 2 + (f->list ? (unsigned)(size_t)f->list->type / 4 : 0)) & (HASH - 1)];
+    for (t = *h; t; t = t->next) {
+        if (t->t.to != f->to || t->t.known != f->known || t->t.dots != f->dots) continue;
+        for (p = t->t.list, q = f->list; p && q && p->type == q->type; p = p->next, q = q->next) ;
+        if (!p && !q) return &t->t;
+    }
+    t = (struct ftype *)perm(sizeof(struct ftype));
+    t->t = *f;
+    t->t.ptr = 0;
+    t->next = *h;
+    *h = t;
+    last = &t->t.list;
+    for (q = f->list; q; q = q->next) {
+        *last = p = (struct sym *)perm(offsetof(struct sym, name));   /* no more than the type */
+        p->type = q->type;
+        last = &p->next;
+    }
+    *last = 0;
+    return &t->t;
+}
+
 static struct sym *newfunc(struct name *n, struct type *t)
 {
-    struct sym *s = (struct sym *)perm(sizeof(struct sym));
+    struct sym *s = (struct sym *)perm(SMALL);
 
     s->name = n; s->kind = FUNCT; s->type = t; s->val = newthing();
     s->next = funcs; funcs = s;
@@ -1530,7 +1645,7 @@ static struct node *string(void)
     int k;
 
     if (!strings || (strsize + slen > 1500 && !indata)) {
-        strings = (struct sym *)perm(sizeof(struct sym));
+        strings = (struct sym *)perm(SMALL);
         strings->val = newthing();
         strsize = 0;
     }
@@ -1592,17 +1707,19 @@ static struct node *primary(void)
         next();
         break;
     case T_ID:
-        s = id->sym;
+        s = symof(id);
         if (!s) {
             struct name *nm = id;
 
             next();
             if (tok != '(') fail("not declared:", nm->s);
-            t = mktype(FUNC, &tint, 0);
-            s = newfunc(nm, t);
-            nm->sym = s;                /* (for the rest of the program) */
+            t = (struct type *)temp(sizeof(struct type));
+            t->kind = FUNC; t->to = &tint;
+            s = newfunc(nm, shared(t));
+            t = s->type;
+            setsym(nm, s);                /* (for the rest of the program) */
         } else next();
-        if (s->real) s = s->real;
+        if (s->given & 16) s = s->real;
         if (s->kind == ENUMC) n = con(&tint, (long)s->val);
         else if (s->kind == LOCAL) n = ind(adr(ptrto(s->type), 0, s->val));
         else if (s->kind == TYPEDEF) fail("this is a type:", s->name->s);
@@ -1811,7 +1928,7 @@ static int ifvalue(void)
 {
     char *t = tempp;
     struct node *n;
-    int oldtok = tok, oldahead = ahead, oldlen = slen;  /* (we are in the middle of next) */
+    int k, oldtok = tok, oldahead = ahead, oldlen = slen;  /* (we are in the middle of next) */
 
     inif = 1;
     ahead = 0;
@@ -1822,8 +1939,9 @@ static int ifvalue(void)
     tint.kind = INT; tuint.kind = UINT;
     inif = 0;
     tok = oldtok; ahead = oldahead; slen = oldlen;
-    tempp = t;
-    return n->val != 0;
+    k = n->val != 0;
+    release(t);
+    return k;
 }
 
 /* ----------------------------------------------------------- expressions: code */
@@ -2074,7 +2192,7 @@ static struct sym *params;      /* and the parameters, if it is a function */
 
 static int istype(void)
 {
-    if (tok == T_ID) return id->sym && id->sym->kind == TYPEDEF;
+    if (tok == T_ID) return symof(id) && symof(id)->kind == TYPEDEF;
     switch (tok) {
     case K_CHAR: case K_CONST: case K_DOUBLE: case K_ENUM: case K_FLOAT: case K_INT: case K_LONG:
     case K_SHORT: case K_SIGNED: case K_STRUCT: case K_UNION: case K_UNSIGNED: case K_VOID: case K_VOLATILE:
@@ -2098,8 +2216,9 @@ static struct type *structure(int isunion)
     struct name *tag = 0;
     unsigned size = 0;
 
+    stay = 1;
     next();
-    if (tok == T_ID) { tag = id; s = id->tag; next(); }
+    if (tok == T_ID) { tag = id; s = findtag(id); next(); }
     if (s && tok != '{') {
         if (s->type->kind != STRUCT) fail("this is an enum:", tag->s);
         return s->type;
@@ -2113,7 +2232,7 @@ static struct type *structure(int isunion)
     while (tok != '}') {
         base = specifier();
         do {
-            f = (struct sym *)perm(sizeof(struct sym));
+            f = (struct sym *)perm(SMALL);
             f->kind = FIELD;
             f->type = declarator(base);
             f->name = declname;
@@ -2142,7 +2261,7 @@ static struct type *enumeration(void)
 
     next();
     if (tok == T_ID) {
-        if (!id->tag) declare(id, TAG, &tint);
+        if (!findtag(id)) declare(id, TAG, &tint);
         next();
     }
     if (have('{')) {
@@ -2170,6 +2289,7 @@ static struct type *specifier(void)
     for (;;) {
         if (isstorage()) {
             storage = tok;
+            if (tok == K_EXTERN || tok == K_TYPEDEF) stay = 1;
             next();
             continue;
         }
@@ -2186,8 +2306,8 @@ static struct type *specifier(void)
         case K_LONG: any = l = 1; next(); continue;
         case K_FLOAT: case K_DOUBLE: fail("this type is not supported yet", 0);
         }
-        if (tok == T_ID && !t && !sign && !any && id->sym && id->sym->kind == TYPEDEF) {
-            t = id->sym->type;
+        if (tok == T_ID && !t && !sign && !any && symof(id) && symof(id)->kind == TYPEDEF) {
+            t = symof(id)->type;
             next();
             continue;
         }
@@ -2201,15 +2321,17 @@ static struct type *specifier(void)
 /* the parameters of a function, after its ( */
 static struct type *parameters(struct type *result)
 {
-    struct type *f = mktype(FUNC, result, 0), *base;
+    struct type *f = (struct type *)temp(sizeof(struct type)), *base;
     struct sym *p, *last = 0;
     int old = tok == T_ID && !istype(), keep = storage;
 
+    f->kind = FUNC; f->to = result;
+    stay = 1;
     if (tok == ')') { next(); params = 0; return f; }
     f->known = !old;
     do {
         if (tok == T_DOTS) { next(); f->dots = 1; break; }
-        p = (struct sym *)perm(sizeof(struct sym));
+        p = (struct sym *)temp(sizeof(struct sym));
         if (old) {                              /* names only: their types come later */
             if (tok != T_ID) fail("a parameter's name is missing", 0);
             p->name = id;
@@ -2246,7 +2368,7 @@ static struct type *suffix(struct type *t)
         f->to = suffix(t);
         params = p;
         if (f->to->kind == ARRAY || f->to->kind == FUNC) fail("a function cannot have this as its result", 0);
-        return f;
+        return shared(f);
     }
     if (!have('[')) return t;
     if (tok != ']') {
@@ -2275,12 +2397,19 @@ static struct type *declarator(struct type *t)
 
             declname = 0;
             f->to = suffix(t);
-            return f;
+            return shared(f);
         } else {                                /* what is in the brackets is about what comes after them */
-            struct type *hole = mktype(VOID, 0, 0), *inner = declarator(hole), *ptr;
-            struct name *n = declname;
-            struct sym *p = params;
-            int direct = inner == hole;
+            struct type *hole, *inner, *ptr;
+            struct name *n;
+            struct sym *p;
+            int direct;
+
+            stay = 1;
+            hole = mktype(VOID, 0, 0);
+            inner = declarator(hole);
+            n = declname;
+            p = params;
+            direct = inner == hole;
 
             want(')');
             t = suffix(t);
@@ -2305,8 +2434,10 @@ static struct type *declarator(struct type *t)
 
 static struct type *typename(void)
 {
+    int old = stay;
     struct type *t = declarator(specifier());
 
+    stay = old;
     if (declname) fail("a name is not wanted here:", declname->s);
     return t;
 }
@@ -2397,6 +2528,8 @@ static struct type *initial(struct type *t)
 static struct type *values(int g, struct type *t)
 {
     char *m = tempp;
+    struct type *old = t, *to;
+    unsigned size;
 
     indata = g;
     if (!level) strings = 0;
@@ -2408,16 +2541,21 @@ static struct type *values(int g, struct type *t)
     dataline();
     if (!text) op0(O_end);
     indata = 0;
-    tempp = m;
-    return t;
+    to = t->to; size = t->size;
+    release(m);
+    return t == old ? t : mktype(ARRAY, to, size);
 }
 
 static void localdecl(struct sym *start)
 {
-    struct type *base = specifier(), *t;
+    struct type *base, *t;
     struct name *n;
-    struct sym *s;
-    int sto = storage;
+    struct sym *s, *u;
+    int sto;
+
+    stay = 0;
+    base = specifier();
+    sto = storage;
 
     if (tok != ';') do {
         t = declarator(base);
@@ -2428,7 +2566,9 @@ static void localdecl(struct sym *start)
         if (t->kind == FUNC || sto == K_EXTERN) {
             storage = K_EXTERN;
             s = globalvar(n, t);
-            declare(n, s->kind, t)->real = s;
+            u = declare(n, s->kind, t);
+            u->real = s;
+            u->given = 16;
             continue;
         }
         if (!t->size && tok != '=') fail("the size is not known:", n->s);
@@ -2446,7 +2586,7 @@ static void localdecl(struct sym *start)
 
             codeline();
             if (t->kind == ARRAY || (t->kind == STRUCT && tok == '{')) {        /* copied from data */
-                struct sym *g = (struct sym *)perm(sizeof(struct sym));
+                struct sym *g = (struct sym *)perm(SMALL);
 
                 g->val = newthing();
                 s->type = t = values(g->val, t);
@@ -2468,7 +2608,7 @@ static struct sym *gotolabel(struct name *n)
     struct sym *s;
 
     for (s = gotos; s; s = s->next) if (s->name == n) return s;
-    s = (struct sym *)perm(sizeof(struct sym));
+    s = (struct sym *)perm(SMALL);
     s->name = n; s->val = ++labels; s->next = gotos;
     return gotos = s;
 }
@@ -2504,12 +2644,14 @@ static void loopbody(int b, int c)
 
 static void switches(void)
 {
+    char *t = tempp;
     int first = ncases, oldd = defl, olds = inswitch, oldb = breakl, l = ++labels, k;
     struct node *n = condition();
 
     numeric(n);
     if (wide(n->t)) fail("a long is not supported here yet", 0);
     gen(n, 1);
+    release(t);
     jump(O_jmp, l);
     inswitch = first; defl = 0;
     breakl = ++labels;
@@ -2543,7 +2685,9 @@ static void simple(void)
     struct node *n, *c = 0, *i = 0;
     struct sym *s;
     int l, m, k, at;
+    char *t = tempp;
 
+    stay = 0;
     codeline();
     switch (tok) {
     case ';': next(); return;
@@ -2553,6 +2697,7 @@ static void simple(void)
         n = condition();
         l = ++labels;
         cond(n, l, 0);
+        release(t);                              /* (there may be a long chain of these) */
         statement();
         if (have(K_ELSE)) {
             m = ++labels;
@@ -2685,7 +2830,7 @@ static void statement(void)
     char *t = tempp;
 
     simple();
-    tempp = t;
+    release(t);
 }
 
 static void block(void)
@@ -2703,7 +2848,7 @@ static void block(void)
     next();
     undeclare(old);
     frame = f;
-    tempp = t;
+    release(t);
 }
 
 /* ---------------------------------------------------------------- outside of functions */
@@ -2754,7 +2899,7 @@ static void function(struct sym *f, struct type *t)
 /* a variable or a function that all may know: n, of type t */
 static struct sym *globalvar(struct name *n, struct type *t)
 {
-    struct sym *s, *g = n->sym;
+    struct sym *s, *g = symof(n);
 
     for (s = funcs; s && s->name != n; s = s->next) ;
     if (!s) for (s = globals; s && s->name != n; s = s->next) ;
@@ -2764,13 +2909,13 @@ static struct sym *globalvar(struct name *n, struct type *t)
         if (t->kind == FUNC ? t->known || !s->type->known : t->size != 0) s->type = t;
     } else if (t->kind == FUNC) s = newfunc(n, t);
     else {
-        s = (struct sym *)perm(sizeof(struct sym));
+        s = (struct sym *)perm(SMALL);
         s->name = n; s->kind = GLOBAL; s->type = t; s->val = newthing();
         s->next = globals; globals = s;
     }
     if (!level) {
         if (g && g != s) fail("declared twice:", n->s);
-        n->sym = s;
+        setsym(n, s);
     }
     if (storage != K_EXTERN && t->kind != FUNC) s->given |= 1;
     if (storage == K_STATIC) s->given |= 8;
@@ -2794,21 +2939,21 @@ static void external(void)
         storage = sto;
         if (!n) fail("a name is missing", 0);
         if (sto == K_TYPEDEF) { declare(n, TYPEDEF, t); continue; }
-        if (n->sym && (n->sym->kind == TYPEDEF || n->sym->kind == ENUMC)) fail("declared twice:", n->s);
+        if (symof(n) && (symof(n)->kind == TYPEDEF || symof(n)->kind == ENUMC)) fail("declared twice:", n->s);
         if (t->kind == FUNC) {
             struct sym *p = params;
 
             globalvar(n, t);
             params = p;
-            if (tok != ',' && tok != ';') { function(n->sym, t); return; }
+            if (tok != ',' && tok != ';') { function(symof(n), t); return; }
             continue;
         }
         if (t->kind == VOID) fail("a variable cannot be void:", n->s);
         globalvar(n, t);
         if (have('=')) {
-            if (n->sym->given & 4) fail("defined twice:", n->s);
-            n->sym->given |= 5;
-            n->sym->type = values(n->sym->val, t);
+            if (symof(n)->given & 4) fail("defined twice:", n->s);
+            symof(n)->given |= 5;
+            symof(n)->type = values(symof(n)->val, t);
         }
     } while (have(','));
     want(';');
@@ -2849,6 +2994,7 @@ int main(int argc, char *argv[])
     int k, e = 0;
     long at;
 
+    getpool();
     base(&tvoid, VOID, 0); base(&tchar, CHAR, 1); base(&tuchar, UCHAR, 1);
     base(&tint, INT, 2); base(&tuint, UINT, 2);
     base(&tlong, LONG, 4); base(&tulong, ULONG, 4);
@@ -2884,7 +3030,8 @@ int main(int argc, char *argv[])
 #endif
     fwrite("ccP1\0\0\0", 1, 8, out);           /* where the names begin, later */
     next();
-    while (tok != T_END) external();
+    p = tempp;
+    while (tok != T_END) { external(); release(p); }
     if (!text) op0(O_end);
     at = ftell(out);
     if (!text) { out2(things); outs(fname); }

@@ -68,19 +68,15 @@ struct name {
 static struct file {
     FILE *f;
     char *name;
-    long at;                    /* where it is in f */
+    long at, index;             /* where it is in f, and its index */
     int base;                   /* its numbers begin after this one */
     uchar islib;
 } files[FILES];
 static int nfiles = 0;
 
 #ifdef OS9
-#define MAXT 1200
-#define MAXD 4000
-#define MAXR 700
+#define MAXR 700                /* as in c2 */
 #else
-#define MAXT 60000
-#define MAXD 100000
 #define MAXR 20000
 #endif
 
@@ -114,7 +110,7 @@ static int get2(void)
 {
     int v = getc(in);
 
-    return v << 8 | getc(in);
+    return (v & 255) << 8 | (getc(in) & 255);
 }
 
 static long get4(void)
@@ -166,7 +162,26 @@ static void publish(int k, int number, char *s)
 /* ------------------------------------------------------------------ the files */
 /* what is not here: its kind is LOST at first, and refs the place of its name */
 static char *wanted;            /* all these names */
-static unsigned nwanted = 0, maxwanted;
+static unsigned nwanted = 0;
+
+/* room for what is in all the files */
+static void tables(void)
+{
+    unsigned n = 1, d = 1, w = 1;
+    int k;
+
+    for (k = 0; k < nfiles; k++) {
+        in = files[k].f;
+        fseek(in, files[k].at, SEEK_SET);
+        if (get2() != ('c' << 8 | 'c') || get2() != ('O' << 8 | '1')) fail("this is not from c2:", files[k].name);
+        fseek(in, files[k].index = get4() + files[k].at, SEEK_SET);
+        n += get2(); d += get2(); w += get2();
+    }
+    if (sizeof(int) == 2 && (n > 65535u / sizeof(struct thing) || d > 32767)) fail("the program is too large", 0);
+    things = (struct thing *)room(n * sizeof(struct thing));
+    needs = (int *)room(d * sizeof(int));
+    wanted = room(w);
+}
 
 static void readindex(int k)
 {
@@ -176,11 +191,8 @@ static void readindex(int k)
 
     in = files[k].f;
     files[k].base = base;
-    fseek(in, files[k].at, SEEK_SET);
-    if (get2() != ('c' << 8 | 'c') || get2() != ('O' << 8 | '1')) fail("this is not from c2:", files[k].name);
-    fseek(in, get4() + files[k].at, SEEK_SET);
-    nthings += get2();
-    if (nthings >= MAXT) fail("the program has too many functions and variables", 0);
+    fseek(in, files[k].index, SEEK_SET);
+    nthings += get2(); get4();
     while ((c = get2()) != 0) {
         t = things + base + c;
         t->file = k;
@@ -192,7 +204,6 @@ static void readindex(int k)
         t->where = get4() + files[k].at;
         t->nneeds = get2();
         t->refs = nneeds;
-        if (nneeds + t->nneeds > MAXD) fail("the program is too large", 0);
         for (i = 0; i < t->nneeds; i++) needs[nneeds++] = base + get2();
     }
     while ((c = getc(in)) != 0) {
@@ -205,7 +216,6 @@ static void readindex(int k)
         t->file = k;
         t->size = c;
         t->refs = nwanted;
-        if (nwanted + strlen(s) + 1 > maxwanted) fail("there are too many names", 0);
         strcpy(wanted + nwanted, s);
         nwanted += strlen(s) + 1;
     }
@@ -390,13 +400,10 @@ int main(int argc, char *argv[])
 
     if (argc > 3 && strcmp(argv[1], "-l") == 0) { library(argv[2], argv + 3, argc - 3); return 0; }
     if (argc < 3) { fprintf(stderr, "Usage: c3 prog.o ... library prog, or c3 -l library file.o ...\n"); return 1; }
-    things = (struct thing *)room(MAXT * sizeof(struct thing));
-    needs = (int *)room(MAXD * sizeof(int));
-    maxwanted = MAXT * 3;
-    wanted = room(maxwanted);
     reloff = (int *)room(MAXR * sizeof(int));
     relto = (int *)room(MAXR * sizeof(int));
     for (k = 1; k < argc - 1; k++) openfile(argv[k]);
+    tables();
     for (k = 0; k < nfiles; k++) readindex(k);
     end = things + nthings + 1;
     resolve();
