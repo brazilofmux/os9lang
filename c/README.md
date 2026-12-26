@@ -3,12 +3,12 @@
 C, compiled to P-code, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. Code can be larger than 64K.
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
-The compiler runs on the CoCo, and compiles itself there; it also runs on the Mac. There is `int`, `char`, `long`, `unsigned`, pointers, arrays, `struct`,
-`union`, `enum`, `typedef`, all statements, the preprocessor, and programs of several files. Not there yet: `float`, `double`, `switch` with
-a `long`, bit fields.
+The compiler runs on the CoCo, and compiles itself there; it also runs on the Mac. There is `int`, `char`, `long`, `unsigned`, `float`, `double`, pointers,
+arrays, `struct`, bit fields, `union`, `enum`, `typedef`, all statements, the preprocessor, and programs of several files. Not there yet:
+`switch` with a `long`.
 
 The library has `stdio.h` (with `printf` and `scanf`), `stdlib.h`, `string.h`, `ctype.h`, `stdarg.h`, `stddef.h`, `limits.h`, `errno.h`, `assert.h`, `setjmp.h`,
-and `os9.h` for the system's own calls. Not there yet: `math.h`, `float.h`, `time.h`, `signal.h`, `locale.h`; `__DATE__` and `__TIME__`.
+`math.h`, `float.h`, and `os9.h` for the system's own calls. Not there yet: `time.h`, `signal.h`, `locale.h`; `__DATE__` and `__TIME__`.
 
     tools/build.sh
     tools/cc.sh hello.c              makes hello; on the CoCo: crun hello
@@ -19,7 +19,10 @@ On the CoCo itself, with the disk that `../tools/release-c.sh` makes ([disk.txt]
     crun hello
 
 - `src/c1.c` is the compiler, `c2.c` the assembler, `c3.c` the linker, `cc0.c` the command `cc`: all in the C that they compile.
-- `engine/crun.asm` is what runs the program; `engine/pcode.txt` lists its instructions. It shares `../engine/`.
+- `engine/crun.asm` is what runs the program; `engine/pcode.txt` lists its instructions. It shares `../engine/`. `engine/crunlib.asm` is the arithmetic of `double`
+  and what `math.h` needs: a file `crunlib` beside `crun`, read only for a program that needs it.
 - `lib/` and `include/` are the library.
 - `tools/build.sh` builds all three, `tools/test.sh` runs the tests under NitrOS-9 in VCC, `tools/cctest.sh` tests `cc` there; with `self`, it compiles itself.
+- `tools/randomc.py`, `randomreal.py`, `randompp.py` and `randomprintf.py` make random programs to compare with `clang`.
+- `tools/pages.sh` looks for the best way to put the compiler's functions into pages: `src/c1.pages`.
 - `../pascal/tools/pasm.py -C` does what `c2` and `c3` do, to check them.

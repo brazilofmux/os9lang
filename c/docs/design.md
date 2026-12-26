@@ -1,6 +1,6 @@
 # A C for NitrOS-9: design
 
-Decided 2026-12-26. Steps 1 to 4 are built. Figures were measured in VCC; one marked "guess" was not.
+Decided 2026-12-26. Steps 1 to 5 are built. Figures were measured in VCC; one marked "guess" was not.
 
 ## What it is for
 
@@ -28,7 +28,9 @@ Small programs, in C with `cmoc` (native 6809 code), in our Pascal, and with our
 - ANSI C, that of 1989, with old-style function definitions, so that sources for OS-9's own C compile. Also `//`, and
   declarations between statements.
 - `char` 8 bits and signed, `short` and `int` 16, `long` 32, pointers 16. OS-9's C has the same.
-- `float` and `double` are BASIC's SINGLE and DOUBLE, with their arithmetic. `long double` is `double`.
+- `float` and `double` are IEEE's, and each result is rounded as IEEE wants. But there is no infinity and no -0: a result that is too large stops the program,
+  as division by 0 does. The functions of `math.h` set `errno` instead. `long double` is `double`.
+- Bit fields are in units of 16 bits, the lowest bits first; an `int` field has a sign.
 - All of: `struct` and `union` by value, bit fields, `switch`, `goto`, pointers to functions, `...`, initializers.
 - A line ends with 13 in OS-9, so that is `'\n'`, as in its own C; `'\r'` is 10.
 - Values in braces must be constants, also for a variable inside a function, as in the C of 1989.
@@ -67,7 +69,8 @@ to a place that the caller gives.
 - **The engine, `crun`,** has the shared core in `engine/`, and C's own instructions: characters with a sign,
   unsigned comparisons and division, shifts, `long`, `*p++`, copying a `struct`, calls by pointer. It leaves out what BASIC and Pascal need for themselves. At
   most 7,680 bytes, 128 instructions, as theirs.
-- **The numbers** are those that `brunlib` has, assembled for `crun` in a file `crunlib`, and loaded only if a program needs them.
+- **The numbers:** `float`'s arithmetic is in `crun`, `double`'s and the functions in a file of its own, `crunlib` (6K). It is one more page of the program, read only
+  if the program needs it. Both share their sources with BASIC.
 - **The compiler, `c1`,** is written in C, the C that it compiles. On the Mac `clang` compiles it, with all its checks on. It reads the
   source once, preprocessing as it goes, and has one function in memory at a time.
 - **The assembler, `c2`,** takes out what cannot be reached and makes one instruction of two or three, a function at a time. It writes `prog.o`.
@@ -92,14 +95,30 @@ to a place that the caller gives.
 | in VCC, seconds | source | `c1` | `c2` | `c3` |
 |---|---|---|---|---|
 | `queens.c` | 0.7K | 6 | 4 | 6 |
-| `c2.c` | 27K | 126 | 55 | 16 |
-| `c1.c` | 94K | 270 | 166 | 48 |
+| `c2.c` | 27K | 135 | 56 | 16 |
+| `c1.c` | 107K | 329 | 196 | 58 |
 
-- `c1` has 27K for names, types and expressions, and needs 23K for its own source. Types made in a block go with it, functions that look alike share a type,
+- `c1` has about 25K for names, types and expressions, and needs 23K for its own source. A constant of an `enum` takes no room but its name's. Types made in a block go with it, functions that look alike share a type,
   and what an expression needs goes with the statement.
 - With 40K of data there are only two windows for code, and `c1` has four pages. `src/c1.pages` says which functions share one: that made 6 times fewer
   changes of page, and a sixth less time. `c3 -p` takes such a list for any program.
 - A function must fit in a page of 7,680 bytes. `pasm.py` can divide one; `c2` cannot yet.
+
+## Floating point
+
+A `float` is on the stack as it is in memory, 4 bytes, and is loaded, stored and passed as a `long` is; a `double` is 8 bytes. As in BASIC the work is
+done with more bits than are kept.
+
+| cycles, with loads and store | `float` | `double` | | | `float` | `double` |
+|---|---|---|---|---|---|---|
+| `x = y + z` | 970 | 2,800 | | `x = k`, an `int` | 610 | 1,900 |
+| `x = y - z` | 1,100 | 3,100 | | `k = x` | 500 | 1,200 |
+| `x = y * z` | 1,300 | 4,600 | | `x = sqrt(y)` | 14,800 | 13,100 |
+| `x = y / z` | 2,000 | 6,200 | | `x = sin(y)` | 21,400 | 19,600 |
+| `x = y < z` | 820 | 1,300 | | `x = exp(y)` | 27,600 | 25,800 |
+
+- So `float` is 2.5 to 3.5 times faster than `double`, but a function of `math.h` takes a `double`, as C wants, and has to change it.
+- `printf` needs 1K more for numbers with a point, and `scanf` some, too. Both parts are linked in only if something else in the program has a `float` or a `double`.
 
 ## Is it right
 
@@ -107,7 +126,9 @@ to a place that the caller gives.
   where it matters. Random programs for both, as for BASIC.
 - **It compiles itself** on the CoCo, and the result is the same, byte for byte, as that from the Mac.
 - `tools/randompp.py` compares the preprocessor with `clang`'s, for random macros; `tools/randomprintf.py` makes random formats.
-- Each test also with `-c`.
+- `tools/randomreal.py` makes random programs with `float` and `double`: arithmetic and changes of type, compared bit by bit, also below the smallest normal number;
+  numbers as text, both ways; `math.h`. 24, 10 and 10 programs after the last change of the arithmetic, all as from `clang` (2026-12-26).
+- Each test also with `-c`, once there is one.
 - `tools/randomc.py` writes a random program and works out what it must print. With step 2 they have `long`, values in declarations, and `struct` as argument and result:
   590 with one page of code and 9 with 2 to 4 are all right (2026-12-26).
 
@@ -121,6 +142,6 @@ Each ends with something that runs on the CoCo.
 2. **Done.** Initializers, `long`, `struct` as argument and result, `...`, `extern` in a block.
 3. **Done.** The preprocessor, several files, the library with `stdio`.
 4. **Done.** `c1` compiles itself, on the CoCo; so do `c2`, `c3` and `cc0`. The disk: `../tools/release-c.sh`.
-5. `float`, `double`, `math.h`; bit fields.
+5. **Done.** `float`, `double`, `math.h`; bit fields.
 6. `-c`, and errors with the source's line.
 7. Perhaps: native functions; BASIC's graphics and sound as a library.
