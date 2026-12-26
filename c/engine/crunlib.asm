@@ -483,7 +483,9 @@ nr6     lbsr    dtrim
         addd    #EBIAS-1012
         std     <XE
         lbsr    enorm
-        lbsr    xround
+        ldd     <XG
+        beq     nr9
+        oim     #1;<XM+7        (any digits below that)
 nr9     lbsr    pushx
         lbra    dend
 nr0     clrd

@@ -2013,9 +2013,12 @@ static struct node *unary(void)
         next();
         if (tok == '(') {
             next();
-            if (istype()) t = typename();
-            else t = expr()->t;
-            want(')');
+            if (istype()) { t = typename(); want(')'); }
+            else {
+                n = expr();
+                want(')');
+                t = after(n)->t;                /* (it may be only the beginning) */
+            }
         } else t = unary()->t;
         if (!t->size) fail("this size is not known", 0);
         return con(&tuint, (long)t->size);

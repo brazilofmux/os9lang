@@ -285,6 +285,18 @@ sn0     clrd
 * Q rounded to nearest by what is under it: SLOW, 8 bits, and SLOST, any more. But
 * half way between two numbers for memory (F = $80) it may not come to be, nor
 * stay, so that what is stored is rounded once and right. X is lost
+        ifdef   CC
+* For C another way: the last bit is 1 if anything is under it. Then any rounding to 30 bits or
+* fewer is right, also that of a number below 1.18E-38, which has fewer bits
+sround  tst     <SLOW
+        bne     sr1
+        tst     <SLOST
+        beq     srx
+sr1     stw     <STMP
+        oim     #1;<STMP+1
+        ldw     <STMP
+srx     rts
+        else
 sround  tst     <SLOW
         bmi     sru
         bne     srd
@@ -311,6 +323,7 @@ sru1    addw    #1
         leax    1,x
         stx     <SEXP
         rts
+        endc
 
 * Y's mantissa shifted right by B, below 32; what is lost in SLOW and SLOST
 sshift  stb     <SCNT

@@ -46,15 +46,26 @@ static void bits(void *p, int n)
 static void pd(double x) { if (x == 0) x = 0 * 0.0; bits(&x, 8); }
 static double z(double x) { return x == 0 ? 0 * 0.0 : x; }    /* (we have no -0) */
 static void pf(float x) { if (x == 0) x = 0 * 0.0f; bits(&x, 4); }''')
-num = lambda x, s="": (repr(x) if x == x else "0.0") + s
+nparts = 0
+def part(what):
+    """another function: one may not be larger than a page"""
+    global nparts
+    if nparts: out("}")
+    nparts += 1; out(f"static void part{nparts}(void)\n{{\n    {what}")
+def end(): out("}\nint main(void)\n{\n" + "".join(f"    part{k + 1}();\n" for k in range(nparts)) + "    return 0;\n}")
+num = lambda x, s="": repr(x or 0.0) + s
 if kind == "bits":
     N = 90; D, F, L = [], [], []
     ok = lambda x, m: abs(x) <= m
     while len(D) < N:
         a = double(); b = near(a, double, float) if R.random() < .3 else double()
+        if R.random() < .2:             # the product or the quotient is a subnormal number
+            a = b2d(R.randrange(200, 1000) << 52 | R.getrandbits(52)); b = b2d((1023 - (d2b(a) >> 52) + R.randrange(-52, 4) if R.random() < .5 else (d2b(a) >> 52) + 1023 + R.randrange(-3, 52)) % 2047 << 52 | R.getrandbits(52))
         if ok(a, 1.7e308) and ok(b, 1.7e308): D.append((a, b))
     while len(F) < N:
         a = single(); b = near(a, single, f) if R.random() < .3 else single()
+        if R.random() < .2:
+            a = b2f(R.randrange(20, 126) << 23 | R.getrandbits(23)); b = f(R.uniform(1, 2) * 2.0 ** -R.randrange(125, 151) / a) if R.random() < .5 else f(a * R.uniform(1, 2) * 2.0 ** R.randrange(125, 150))
         if ok(a, 3.4e38) and ok(b, 3.4e38): F.append((a, b))
     def mask(a, b, top, g):
         m = 0
@@ -112,27 +123,28 @@ int main(void)
     return 0;
 }''')
 elif kind == "text":
-    out("int main(void)\n{\n    double x; float g; int n; char *e;")
-    for _ in range(110):
+    for i in range(110):
+        if i % 20 == 0: part("double x; char *e;")
         x = double(); k = R.randrange(7)
         if k == 0: x = round(R.uniform(-100, 100), R.randrange(5))
         if k == 1: x = R.randrange(-40, 40) / 8
-        w = R.choice(("", "", str(R.randrange(1, 30)))); p = R.choice(("", f".{R.randrange(18)}", f".{R.randrange(4)}", f".{R.randrange(60)}"))
+        x = x or 0.0; w = R.choice(("", "", str(R.randrange(1, 30)))); p = R.choice(("", f".{R.randrange(18)}", f".{R.randrange(4)}", f".{R.randrange(60)}"))
         fl = "".join(c for c in "-+ #0" if R.random() < .15); c = R.choice("eEfgGfg")
         if c == "f" and abs(x) > 1e60 and R.random() < .8: c = "e"
         t = R.choice((repr(x), f"{x:.{R.randrange(1, 30)}e}", str(R.getrandbits(R.randrange(4, 120))), f"{R.getrandbits(70)}.{R.getrandbits(R.randrange(1, 90))}e{R.randrange(-340, 280)}",
                       f".{R.getrandbits(40)}", f"{R.randrange(100)}.", f" +{x:.3f}abc", "1e", "e5", f"0.000{R.getrandbits(20)}E-{R.randrange(12)}+"))
         out(f'    printf("[%{fl}{w}{p}{c}]", {num(x)}); x = strtod("{t}", &e); pd(x); printf("%s\\n", e);')
+    part("double x; float g; int n;")
     for _ in range(14):
         a, b, c = double(), f(R.uniform(-1000, 1000)), R.randrange(1000)
         s = f"{a!r} {b!r},{c} {R.choice(('-', '+', ''))}{R.randrange(10000)}.{R.randrange(100)}x"; w = R.randrange(1, 9)
         out(f'    n = sscanf("{s}", "%lf%f,%d%{w}lf", &x, &g, &n, &x); printf("%d ", n); pd(x); pf(g); printf("\\n");')
         out(f'    n = sscanf("{s}", "%lf", &x); printf("%d ", n); pd(x); printf("\\n");')
-    out("    return 0;\n}")
+    end()
 else:
-    out("int main(void)\n{\n    double x, y; int k;")
     def show(e): out(f'    printf("%.13g ", z({e}));')
-    for _ in range(26):
+    for i in range(26):
+        if i % 6 == 0: part("double x, y; int k;")
         x = R.choice((R.uniform(-1, 1), R.uniform(-10, 10), R.uniform(-1000, 1000), R.randrange(-10, 11) / 2, R.uniform(-1, 1) * 10.0 ** R.randrange(-20, 1))); a = abs(x)
         out(f"    x = {num(x)};")
         for g in ("sin", "cos", "tan", "atan", "floor", "ceil", "fabs") + (("asin", "acos") if a <= 1 else ()) + (("exp", "sinh", "cosh", "tanh") if a < 700 else ()):
@@ -146,4 +158,4 @@ else:
             z = R.uniform(-5, 5) * 10.0 ** R.randrange(-3, 6)
             show(f"atan2({num(z)}, x)"); show(f"fmod({num(z)}, x)"); show(f"fmod({num(z * 1e30)}, {num(a)})")
             out('    printf("\\n");')
-    out("    return 0;\n}")
+    end()

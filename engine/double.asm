@@ -165,6 +165,13 @@ sx9     rts
 * it may not come to be that, nor stay
 xround  ldd     <XG
         beq     xr9
+        ifdef   CC
+        ldx     <LSP
+        bne     xr0
+        oim     #1;<XM+7        in an instruction: see sround in single.asm
+        rts
+xr0     tsta
+        endc
         bmi     xr3
 xr1     ldd     <XM+6
         anda    #7
