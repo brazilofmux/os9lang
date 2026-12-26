@@ -19,6 +19,9 @@ Here:
     tools/selftest.sh [FILE ...]       p7 and p7asm on the CoCo against those here
     tools/pctest.sh                    the command pc
 
+`tools/release-pascal.sh FOLDER`, in the folder above, makes disks with all of this
+and the programs in `examples/`.
+
 `build.sh` leaves the CoCo's files in `build/`: `prun`, `pc`, `reals` (p7reals),
 `mathlib.p` (p7math, with OS-9's line ends), `p7.pc` (p7) and `pasm.pc` (p7asm).
 

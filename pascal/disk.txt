@@ -1,0 +1,35 @@
+A Pascal for NitrOS-9 Level 2 on the 6309
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
+80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+  pc hello         compile hello.pas; allow a minute or two
+  prun hello       run it
+
+More to compile and run in the same way:
+
+  sieve            the Byte sieve, ten times: 1899 primes
+  queens           eight queens on a chess board
+  wave             real numbers, a sine wave
+  words            how often each word is in a file: prun words readme
+
+Your own program goes in a file that ends in .pas; any editor will do,
+such as NitrOS-9's own: /dd/cmds/edit myprog.pas
+Then "pc myprog" and "prun myprog". Afterwards, "chx /dd/cmds" gives you
+the usual commands back.
+
+If there is a mistake, pc says in which line, and stops at the first one.
+
+It is standard Pascal, ISO 7185, all of it. Integers go to 32767; reals
+have 15 digits. A file in the program's heading is the one named after
+the program on the command line, as in words.pas. It does not have Turbo
+Pascal's extensions such as string and unit.
+A program can have up to 300 names in use at once, and a procedure can be
+up to 7.5K when compiled.
+
+In CMDS: pc runs p7, the compiler, then p7asm, the assembler, which uses
+p7math and p7reals. prun runs what they make, and is all that a finished
+program needs.
