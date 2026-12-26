@@ -1151,7 +1151,7 @@ static void op0(int op)
 static void op1(int op, int v)
 {
 #ifndef OS9
-    if (text) { fprintf(out, " %s %d\n", optext[op], v); return; }
+    if (text) { fprintf(out, " %s %d\n", optext[op], op == O_calli ? v & 255 : v); return; }
 #endif
     putc(op, out);
     out2(v);
@@ -1182,7 +1182,7 @@ static void opf(int op, int f, int k)
 {
 #ifndef OS9
     if (text) {
-        if (op == O_call) fprintf(out, " call P%d,%d\n", f, k);
+        if (op == O_call) fprintf(out, " call P%d,%d\n", f, k & 255);
         else fprintf(out, op == O_lap ? " lap P%d\n" : " word P%d\n", f);
         return;
     }
@@ -2317,19 +2317,22 @@ static void genchange(struct node *n, int used)
     else if (t->kind == UCHAR) op0(O_zxt);
 }
 
+/* a call's operand: how many bytes the arguments take, and 256 for each word of the result, for native code */
 static void gencall(struct node *n, int used)
 {
     struct node *a;
+    int k = (int)n->val;
 
     for (a = n->r; a; a = a->r) {
         gen(a->l, 1);
         if (a->t->kind == STRUCT) { op1(O_con, (int)argsize(a->t)); op0(O_push); }
     }
+    if (n->t->kind != DOUBLE && n->t->kind != VOID) k += words(n->t) << 8;
     a = n->l;
     if (a->op == N_ADR && a->s && a->s->kind == FUNCT) {
-        opf(O_call, a->s->val, (int)n->val);
+        opf(O_call, a->s->val, k);
         a->s->given |= 2;
-    } else { gen(a, 1); op1(O_calli, (int)n->val); }
+    } else { gen(a, 1); op1(O_calli, k); }
     if (n->t->kind == DOUBLE) { if (used) op0(O_dres); }
     else if (!used && n->t->kind != VOID) drop(n->t);
 }

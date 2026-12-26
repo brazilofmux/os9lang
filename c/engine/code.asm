@@ -411,6 +411,20 @@ o_far   std     <T1
         ldd     <T1
         NEXTE
 
+* native code, which c2n makes. Registers and stack are as P-code has them, but that E may be anything. By
+* jsr <NVEC it has the P-code after that done, up to the next nat; by NVEC+3 a call, whose operands
+* follow; and it returns by jmp <NVEC+6 or +9. So what a call comes back to is P-code: how much the
+* arguments take, and nat
+o_nat   jmp     ,y
+n_esc   puls    y
+        NEXTE
+n_call  puls    y
+        lde     #TAB/256
+        bra     o_call
+n_ret   lde     #TAB/256
+        bra     o_ret
+n_retf  lde     #TAB/256
+        bra     o_retf
 * calls
 o_call  pshs    d
         ldx     <PGW

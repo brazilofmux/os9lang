@@ -57,7 +57,8 @@ LEND    rmb     2               where an instruction of crunlib's ends,
 LERR    rmb     2               with run-time error B
 LRET    rmb     2               and a routine, with D
 LSP     rmb     2               S when a routine began; 0: it is an instruction
-        ifgt    .-$100
+NVEC    equ     $F4             native code's ways into crun: four jmp's (c/src/native.c knows where)
+        ifgt    .-NVEC
         error   the direct page is full
         endc
 LIBVER  equ     1               crunlib's first word

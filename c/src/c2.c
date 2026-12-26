@@ -2,6 +2,7 @@
  *
  * One function is in memory at a time. Its instructions become fewer: what cannot be reached goes, two
  * or three become one. ../../pascal/tools/pasm.py -C does the same; both must agree, byte for byte.
+ * With NATIVE it is c2n: native.c makes 6309 code.   c2n [-f list] prog.p prog.o   (only what the list names)
  *
  * What c1 writes: ccP1, where the names begin (4 bytes); then operations, a byte and what ops.h says:
  *   proc number, name   endp the frame's size   data kind number   byte count bytes   str number, count
@@ -74,6 +75,9 @@ struct ins {
     uchar flag;                 /* reached; later: a long jump */
     int s, a, b;
     int lab, line;
+#ifdef NATIVE
+    int end;                    /* of a jump: where its code ends */
+#endif
 };
 
 #ifdef OS9
@@ -82,7 +86,12 @@ struct ins {
 #define MAXR 700
 #define MAXN 500
 #define MAXS 3000
+#ifdef NATIVE
+#define MAXX 1500
+#define CHOSEN 800
+#else
 #define MAXX 5000
+#endif
 #else
 #define MAXI 20000
 #define MAXL 6000
@@ -90,6 +99,7 @@ struct ins {
 #define MAXN 20000
 #define MAXS 60000
 #define MAXX 60000
+#define CHOSEN 20000
 #endif
 
 static struct ins *code;        /* and one more, for labels at the end */
@@ -559,6 +569,10 @@ static void put1(int v)
     at++;
 }
 
+#ifdef NATIVE
+#include "native.c"
+#endif
+
 static void function(int number, int frame)
 {
     struct ins *i, *end;
@@ -570,6 +584,9 @@ static void function(int number, int frame)
     simplify();
     shorten();
     pairs(0); pairs(1); pairs(2);
+#ifdef NATIVE
+    if (ischosen() && native(number, frame)) return;
+#endif
     /* all jumps short, then those that must be long */
     end = code + n;
     for (i = code; i < end; i++) { i->flag = 0; i->op = final(i); }
@@ -746,6 +763,9 @@ int main(int argc, char *argv[])
     int c, op, number = 0, k, last = 0;         /* last: c1's last label so far */
     char *p;
 
+#ifdef NATIVE
+    if (argc == 5 && strcmp(argv[1], "-f") == 0) { choose(argv[2]); argv += 2; argc -= 2; }
+#endif
     if (argc != 3) { fprintf(stderr, "Usage: c2 prog.p prog.o\n"); return 1; }
     in = fopen(argv[1], "rb");
     if (!in) { fprintf(stderr, "c2: cannot open %s\n", argv[1]); return 1; }
@@ -769,6 +789,9 @@ int main(int argc, char *argv[])
         for (p = spec[k]; *p; p++) sizes[k] += *p == 'w' ? 2 : *p == 'p' ? 3 : 1;
     }
     tables();
+#ifdef NATIVE
+    prepare();
+#endif
     fwrite("ccO1\0\0\0", 1, 8, out);
     while ((op = trans[c = getc(in)]) != E_end) switch (op) {
     case E_proc:

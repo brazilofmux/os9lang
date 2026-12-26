@@ -25,6 +25,19 @@ start   sty     <STOP
         stx     <LERR
         leax    lret,pcr
         stx     <LRET
+        lda     #$7E            four jmp's
+        sta     <NVEC
+        sta     <NVEC+3
+        sta     <NVEC+6
+        sta     <NVEC+9
+        leax    n_esc,pcr
+        stx     <NVEC+1
+        leax    n_call,pcr
+        stx     <NVEC+4
+        leax    n_ret,pcr
+        stx     <NVEC+7
+        leax    n_retf,pcr
+        stx     <NVEC+10
         ldx     <T2
         endc
         endc
