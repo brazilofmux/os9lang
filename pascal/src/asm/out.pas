@@ -405,9 +405,10 @@ begin
       get(f);
       w := blank;
       k := 0;
-      while not eoln(f) and (k < 8) do begin
+      while (f^ > ' ') and (k < 8) do begin
          k := k + 1;
-         read(f, w[k])
+         w[k] := f^;
+         get(f)
       end;
       n := findmnem(w, krt);
       if n < 0 then begin
@@ -491,14 +492,18 @@ begin
             done := n = 0
          end
       end else if c = ' ' then begin
-         while (f^ = ' ') and not eoln(f) do get(f);
+         repeat                 { at a line's end f^ is a blank too }
+            get(f)
+         until (f^ <> ' ') or eoln(f);
          if not eoln(f) then begin
             w := blank;
             k := 0;
-            while not eoln(f) and (f^ <> ' ') and (k < 8) do begin
+            c := f^;
+            while (c > ' ') and (k < 8) do begin
                k := k + 1;
-               w[k] := f^;
-               get(f)
+               w[k] := c;
+               get(f);
+               c := f^
             end;
             if w = 'line    ' then read(f, line)
             else if w = 'proc    ' then begin

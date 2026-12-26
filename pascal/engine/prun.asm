@@ -171,7 +171,7 @@ st8     ldd     ,x++
 
 * open the P-code file, whose name starts the command line: path A
 openpc  ldx     #PARMS
-        lda     #1
+        lbsr    inexec
         SYS     I$Open
         rts
 
@@ -2012,7 +2012,7 @@ op0a    equ     *
         ldb     #13
         lbra    rterr
 op1     lda     f.arg,x
-        beq     temp
+        lbeq     temp
         ldu     f.name,x
         cmpa    #$FF
         beq     named
@@ -2052,9 +2052,18 @@ named   lbsr    closef
         bsr     empty
         puls    a
         lbra    op5
-nm2     SYS     I$Open
+nm2     bsr     inexec
+        SYS     I$Open
         lbcs    cannot
         lbra    op5
+* the name X, for reading: @ before it says that it is in the execution directory
+inexec  lda     #1
+        ldb     ,x
+        cmpb    #'@
+        bne     ix9
+        leax    1,x
+        lda     #5
+ix9     rts
 * path A's file, positioned at 0, gets size 0. (It must be at 0 first:
 * RBF can lose track of its sector otherwise)
 empty   pshs    x,u

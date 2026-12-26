@@ -1,17 +1,26 @@
 # Pascal: p7 for NitrOS-9
 
 p7, an ISO 7185 Pascal compiler, making P-code for the 6309 (`docs/pcode.md`),
-and `prun`, which runs it. p7 runs on the Mac or Linux, and on the CoCo itself:
-it is compiled by itself into 85K of P-code. The assembler, pasm.py, still runs
-only on the Mac or Linux, so the CoCo cannot yet make a program all alone.
+an assembler for it, and `prun`, which runs the program. All of it runs on a
+CoCo 3 with a 6309, 512K and NitrOS-9 Level 2; and on the Mac or Linux.
 
-    tools/build.sh                     build/p7 and build/prun (needs Free Pascal, podman)
+On the CoCo, with `prun`, `pc`, `p7`, `p7asm`, `p7math` and `p7reals` in the
+execution directory, all with the attributes e and pe:
+
+    pc prog                            prog.pas compiled into prog
+    prun prog                          run it
+
+Here:
+
+    tools/build.sh                     build all of it (needs Free Pascal, podman)
     build/p7 prog.pas prog.p           compile
     tools/pasm.py -l prog.p prog       assemble
-    prun prog                          on the CoCo
-    prun p7 prog.pas prog.p            compile on the CoCo; p7 is build/p7.pc
-    tools/test.sh [NAME ...]           compile and run the tests in VCC
-    tools/selftest.sh [FILE ...]       p7 on the CoCo against p7 here
+    tools/test.sh [NAME ...]           compile here and run the tests in VCC
+    tools/selftest.sh [FILE ...]       p7 and p7asm on the CoCo against those here
+    tools/pctest.sh                    the command pc
+
+`build.sh` leaves the CoCo's files in `build/`: `prun`, `pc`, `reals` (p7reals),
+`mathlib.p` (p7math, with OS-9's line ends), `p7.pc` (p7) and `pasm.pc` (p7asm).
 
 Works: all of ISO 7185, with conformant arrays (level 1). It passes the Pascal
 Acceptance Test, which `tools/pat.sh` runs. It has 16-bit integers and 64-bit
@@ -21,14 +30,19 @@ program heading names is the one named on the command line
 (`prun prog words.txt`); any other is temporary. `{$E+}` before the program
 allows `reset(f, 'name')` and `rewrite(f, 'name')`.
 
-Not yet: Turbo Pascal's extensions, and the assembler on the CoCo. What is
-missing is refused when a program is compiled or assembled.
+Not yet: Turbo Pascal's extensions. What is missing is refused when a program is
+compiled or assembled.
+
+There are two assemblers. `tools/pasm.py` is the first; `src/asm` is the one for
+the CoCo, in Pascal, which works a routine at a time with files for the rest,
+and makes the same program, byte for byte. A routine must fit in a page there,
+7.5K; pasm.py cuts larger ones.
 
 On the CoCo p7 has smaller tables, `src/sizes6309.pas`: 300 identifiers in scope
 at once, names of 63 letters, and so on; a program beyond them is refused with
 a message. Otherwise it makes the same P-code, byte for byte, which
 `tools/selftest.sh` checks with every test program. `src/p7.calls` says how often
-p7's routines call each other; the assembler puts those that do so often in one
+p7's routines call each other, `src/asm/pasm.calls` the assembler's; the assembler puts those that do so often in one
 page. It is only for speed and may be out of date.
 
 `lib/math.pas` has sin, cos, exp, ln and arctan, in Pascal; the assembler adds

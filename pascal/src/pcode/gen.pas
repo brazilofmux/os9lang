@@ -27,7 +27,7 @@ end;
 procedure eline;
 begin
    if prevline <> lastline then begin
-      writeln(obj, '        line ', prevline:1);
+      writeln(obj, ' line ', prevline:1);
       lastline := prevline
    end
 end;
@@ -35,7 +35,7 @@ end;
 procedure eop(o: opname);
 begin
    eline;
-   write(obj, '        ');
+   write(obj, ' ');
    wname(o);
    pc := pc + 1
 end;
@@ -252,8 +252,8 @@ var
 begin
    if reals[i].lab = 0 then begin
       reals[i].lab := gnewlabel;
-      writeln(obj, '        data G', reals[i].lab:1);
-      write(obj, '        real ');
+      writeln(obj, ' data G', reals[i].lab:1);
+      write(obj, ' real ');
       if reals[i].neg and (reals[i].len > 0) then write(obj, '-');
       if reals[i].len = 0 then write(obj, '0');
       for k := 1 to reals[i].len do
@@ -766,7 +766,7 @@ end;
 
 procedure gframeend;
 begin
-   writeln(obj, '        endp ', curframe + maxdepth:1)
+   writeln(obj, ' endp ', curframe + maxdepth:1)
 end;
 
 { the caller pushed each low bound first, so it lies above the high one:
@@ -792,7 +792,7 @@ procedure gprocentry(s, lab, nw, lowest: integer);
 var
    k: integer;
 begin
-   write(obj, '        proc P', lab:1, ',');
+   write(obj, ' proc P', lab:1, ',');
    for k := 0 to syms[s].len - 1 do write(obj, pool[syms[s].name + k]);
    writeln(obj);
    curnw := nw;
@@ -810,9 +810,9 @@ end;
 
 procedure gmainentry(inlab, outlab: integer);
 begin
-   writeln(obj, '        bss G', stdlab[1]:1, ',', stdsize:1);
-   writeln(obj, '        bss G', stdlab[2]:1, ',', stdsize:1);
-   writeln(obj, '        proc P0,program');
+   writeln(obj, ' bss G', stdlab[1]:1, ',', stdsize:1);
+   writeln(obj, ' bss G', stdlab[2]:1, ',', stdsize:1);
+   writeln(obj, ' proc P0,program');
    gframebegin(0);
    eglob('lag     ', inlab);
    eglob('lag     ', outlab);
@@ -837,7 +837,7 @@ var
    n: integer;
 begin
    n := gnewlabel;
-   writeln(obj, '        bss G', n:1, ',', size:1);
+   writeln(obj, ' bss G', n:1, ',', size:1);
    gglobal := n
 end;
 
@@ -1254,7 +1254,7 @@ end;
 { static data at label n begins }
 procedure gdatabegat(n: integer);
 begin
-   if not quietdata then writeln(obj, '        data G', n:1)
+   if not quietdata then writeln(obj, ' data G', n:1)
 end;
 
 procedure gstaticitem(var x: item; n: integer);
@@ -1275,7 +1275,7 @@ begin
    for i := 1 to strlen do begin
       if (i - 1) mod 16 = 0 then begin
          if i > 1 then writeln(obj);
-         write(obj, '        byte ')
+         write(obj, ' byte ')
       end else
          write(obj, ',');
       write(obj, gchar(strbuf[i]):1)
@@ -1294,7 +1294,7 @@ begin
    for i := 0 to setsize - 1 do begin
       b := 0;
       for j := 7 downto 0 do b := b * 2 + ord(bits[8 * i + j]);
-      if i mod 16 = 0 then write(obj, '        byte ')
+      if i mod 16 = 0 then write(obj, ' byte ')
       else write(obj, ',');
       write(obj, b:1);
       if i mod 16 = 15 then writeln(obj)

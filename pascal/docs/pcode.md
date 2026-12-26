@@ -74,6 +74,9 @@ in the heap once it is open. A temporary file gets a place on the disk only when
 its buffer is full, so small ones cost no path and no disk access; of the others
 up to 13 can be open at once, as OS-9 gives a process 16 paths.
 
+A name that begins with `@` is that of a file in the execution directory, for
+`reset` and for prun's program.
+
 An element that is a character, a boolean or a number in 0..255 takes one byte in
 the file, so a `file of char` or `file of 0..255` can hold any OS-9 file. In the
 variable it is a word, as everywhere: element size 1 means its low byte.

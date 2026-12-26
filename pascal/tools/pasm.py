@@ -267,14 +267,14 @@ def mathlib(out):
             ren, first = {}, True
             for l in procs[p]:
                 m = re.match(r"\s+(call|callx \d+,)\s*(P\d+)$", l)
-                if m: l = "        rt " + names[m[2]] if names[m[2]] in ("scale", "expo") else f"        call P{num[m[2]]}"
-                elif "proc" in l: l = f"        proc P{num[p]},{names[p]}"
+                if m: l = " rt " + names[m[2]] if names[m[2]] in ("scale", "expo") else f" call P{num[m[2]]}"
+                elif "proc" in l: l = f" proc P{num[p]},{names[p]}"
                 else:
                     for g in re.findall(r"\bG\d+\b", l):
-                        if g not in ren: ren[g] = f"G{new()}"; o.write(f"        data {ren[g]}\n{data[g]}\n")
+                        if g not in ren: ren[g] = f"G{new()}"; o.write(f" data {ren[g]}\n{data[g].replace('        ', ' ')}\n")
                     for g in re.findall(r"\bL\d+\b", l): ren.setdefault(g, f"L{new()}")
                     l = re.sub(r"\b[LG]\d+\b", lambda k: ren[k[0]], l)
-                o.write(l + "\n")
+                o.write(re.sub("^ +", " ", l) + "\n")
 
 def target(q, l): return q["labels"].get(l, q["via"].get(l))
 
@@ -380,7 +380,7 @@ def main(src, out, listing, calls):
     text = open(src).read().split("\n"); need = set()
     for k in range(len(text)):
         m = re.match(r"\s+rt (%s)$" % "|".join(MATH), text[k])
-        if m: p = f"P{LIB0 + 1 + MATH.index(m[1])}"; need.add(p); text[k] = "        call " + p
+        if m: p = f"P{LIB0 + 1 + MATH.index(m[1])}"; need.add(p); text[k] = " call " + p
     if need:
         take = False
         for l in open(HERE + "/../build/mathlib.p"):
