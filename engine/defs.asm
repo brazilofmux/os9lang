@@ -22,6 +22,8 @@ HDR     equ     7               a frame's header
 
 * (OS-9 allows a process 16 paths)
 
+F$Fork  equ     $03
+F$Wait  equ     $04
 F$Exit  equ     $06
 F$Mem   equ     $07
 F$Icpt  equ     $09

@@ -30,6 +30,39 @@ st1     lda     ,x+
         sta     ,u
 st2     lds     <STOP           (not before: the line was up there, and an
 *                               interrupt uses the stack)
+        ifdef   BASIC
+        ldx     #PARMS          a program in memory?
+        lda     ,x+
+        cmpa    #'*
+        bne     st2f
+        ldy     #4
+st2g    lda     ,x+             the number of its block
+        lsla
+        lsla
+        lsla
+        lsla
+        ldb     #4
+st2h    lsla
+        rolw
+        decb
+        bne     st2h
+        leay    -1,y
+        bne     st2g
+        stw     <CODE
+        inc     <INMEM
+        lbsr    mapcb
+        ldx     #WORK
+        ldw     #HLEN
+        tfm     u+,x+
+        leau    C.BLKS-HLEN,u
+        ldx     #BLKS
+        ldw     #128
+        tfm     u+,x+
+        lbsr    clrcb
+        pshs    a
+        bra     st2i
+st2f    equ     *
+        endc
         lbsr    openpc
         lbcs    oserr
         pshs    a
@@ -37,7 +70,7 @@ st2     lds     <STOP           (not before: the line was up there, and an
         ldy     #HLEN
         SYS     I$Read
         lbcs    oserr
-        ldd     WORK
+st2i    ldd     WORK
         cmpd    #MAGIC
         lbne    badfile
         ldd     WORK+2
@@ -76,6 +109,19 @@ st3     lda     ,s
         ldx     WORK+4          the static data
         ldy     WORK+6
         beq     st4
+        ifdef   BASIC
+        tst     <INMEM
+        beq     st3a
+        pshs    x
+        lbsr    mapcb
+        puls    x
+        leau    C.DATA,u
+        tfr     y,w
+        tfm     u+,x+
+        lbsr    clrcb
+        bra     st4
+st3a    equ     *
+        endc
         SYS     I$Read
         lbcs    oserr
 st4     ldd     WORK+4          and the storage after it, cleared
@@ -89,6 +135,10 @@ st4     ldd     WORK+4          and the storage after it, cleared
         tfm     s,x+
         leas    1,s
 * the code
+        ifdef   BASIC
+        tst     <INMEM
+        bne     st5a            it is there
+        endc
         ldb     WORK+10
         ifdef   BASIC
         lda     WORK+22         and blocks for the parts of brunlib
@@ -126,6 +176,28 @@ st5     pshs    a
         bne     st5
         puls    a
         SYS     I$Close
+        ifdef   BASIC
+        bra     st5b
+* the control block at U; and away with it, it was at the window's place
+mapcb   ldx     <CODE
+        ldb     #1
+        SYS     F$MapBlk
+        lbcs    oserr
+        rts
+clrcb   leau    -1,u            (U is somewhere in it, but not at its start)
+        tfr     u,d
+        anda    #$E0
+        clrb
+        tfr     d,u
+        incb
+        SYS     F$ClrBlk
+        rts
+st5a    leas    1,s
+        leax    sig,pcr
+        ldu     #0
+        SYS     F$Icpt
+st5b    equ     *
+        endc
 * as many windows as there are pages and room
         ifdef   BASIC
         lbsr    libs            (and T2: the most windows)
@@ -189,8 +261,19 @@ openpc  ldx     #PARMS
 * map page A of the code: its address in U
 mapblk  tfr     a,b
         clra
+        ifdef   BASIC
+        tst     <INMEM
+        beq     mb1
+        ldx     #BLKS
+        abx
+        abx
+        ldx     ,x
+        bra     mb2
+mb1     equ     *
+        endc
         addd    <CODE
         tfr     d,x
+mb2     equ     *
         ldb     #1
         SYS     F$MapBlk
         rts

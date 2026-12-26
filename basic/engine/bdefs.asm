@@ -50,7 +50,7 @@ SLEN    rmb     2
 FP      rmb     2               INPUT's next field, and the end of its line
 FEND    rmb     2
 EKO     rmb     1               the keyboard's echo is off
-        rmb     1
+INMEM   rmb     1               a program in memory: CODE is its control block
 LIBC    rmb     2               and the one with its second
 TRAPV   rmb     2               where a run-time error goes (0: the program ends)
 BUSY    rmb     1               one is being handled
@@ -89,6 +89,9 @@ TPTR    rmb     2
 YSAV    rmb     10              an operand put aside
 LEFT    rmb     2               characters of a number still to come
 ENDDP2  equ     .               (at most $100)
+        ifgt    ENDDP2-$100
+        error   the direct page is full
+        endc
 TEMPS   equ     $0500           descriptors of strings in an expression
 TEND    equ     TEMPS+24*4
 * and behind them, for errors: the frame, S, the statement, and the next
@@ -114,4 +117,13 @@ E.NIL   equ     51
 E.STACK equ     28
 E.MEM   equ     7
 TRUE    equ     -1
+* a program in memory: the control block, which the one who starts us has filled. Our
+* parameter is * and its number, four digits of 4 bits + $40. In it are the header as in a file,
+C.ERR   equ     26              what we leave there: the error (0: none), its page and place
+C.PAGE  equ     27
+C.OFF   equ     28
+C.BLKS  equ     32              the blocks of the pages, 2 bytes each: LIBPG of the program,
+C.DATA  equ     256             and brunlib's 4; the static data
+LIBPG   equ     60
+BLKS    equ     PARMS           (where we keep them: 128 bytes)
 LIBVER  equ     1               brunlib's first word; pasm.py puts it there

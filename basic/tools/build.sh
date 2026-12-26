@@ -16,6 +16,8 @@ podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
 # a module can be at $E000, and from $FE00 on is not its own
 [ -f build/brun ] && [ "$(wc -c < build/brun)" -le 7680 ] || { echo "brun is too large, or missing"; exit 1; }
 python3 $P/tools/pasm.py -B --lib build/brunlib
+# a test of running from memory
+$P/build/p7 tests/runner.pas build/runner.p && python3 $P/tools/pasm.py build/runner.p build/runner.pc || exit 1
 # the assembler, in Pascal: build/bcasm for here, bcasm.pc for the CoCo
 A=src/asm; B=$P/src/asm; python3 $P/tools/pasm.py -B --pas build/optab.pas || exit 1
 awk '/^procedure errortexts/ {e = 1} {print > (e ? "build/errtab.pas" : "build/optable.pas")}' build/optab.pas

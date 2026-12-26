@@ -684,20 +684,30 @@ end;
 
 { call routine s, whose body is at level body }
 procedure gcall(s, body, save, mark: integer);
+var
+   i: integer;
 begin
-   if level = body - 1 then eop('call    ')
+   if syms[s].ext = 1 then begin          { one of the engine's }
+      eop('rt      ');
+      write(obj, ' ');
+      for i := 0 to syms[s].len - 1 do write(obj, pool[syms[s].name + i])
+   end else if level = body - 1 then eop('call    ')
    else begin
       eop('callx   ');
       write(obj, ' ', level - body + 1:1, ',')
    end;
-   if level = body - 1 then write(obj, ' ');
-   writeln(obj, 'P', syms[s].adr:1);
+   if syms[s].ext <> 1 then begin
+      if level = body - 1 then write(obj, ' ');
+      write(obj, 'P', syms[s].adr:1)
+   end;
+   writeln(obj);
    gaftercall(save, mark)
 end;
 
+{ external: a run-time routine of the engine, by its name }
 procedure gextern(s: integer);
 begin
-   gnotyet
+   if syms[s].ext <> 1 then gnotyet
 end;
 
 { a function's result: the call left it on the stack }

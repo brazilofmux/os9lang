@@ -31,6 +31,10 @@ A routine's code begins with the size of what is below U. Temporaries have
 fixed places there, so making one takes no time. The caller pushes the
 arguments, and `ret` takes them away.
 
+A routine declared `external` (with `{$E+}`) is one of the engine's own: a call of it is `rt` and its
+name. Its arguments are on the stack, the last one on top, and it takes them away. `basic/tests/runner.pas`
+has all that are meant for that.
+
 ## Pages
 
 Code is in pages of 7.5K. The assembler cuts a routine that is bigger than a

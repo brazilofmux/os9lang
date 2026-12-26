@@ -161,6 +161,23 @@ rterr1  equ     *
         endc
         lbsr    closeall        while the stack still holds them
         lds     <STOP
+        ifdef   BASIC
+        tst     <INMEM          a program in memory: who started us will tell
+        beq     rterr3
+        ldu     WINS+1          (there may be room only where a window is)
+        ldb     #1
+        SYS     F$ClrBlk
+        lbsr    mapcb
+        ldd     <IPSAV
+        subd    <WBASE
+        std     C.OFF,u
+        lda     <ERRNO
+        ldb     <PAGE
+        std     C.ERR,u
+        ldb     #2
+        lbra    quit
+rterr3  equ     *
+        endc
         ldb     <ERRNO
         pshs    b
         ldd     #0

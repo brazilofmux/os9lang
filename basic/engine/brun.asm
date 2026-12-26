@@ -464,14 +464,26 @@ libs    lda     WORK+23
         stb     <T0
         lbeq    li9
         clr     <T0+1
-        leax    libname,pcr
+        tst     <INMEM
+        beq     li0
+        pshs    a
+        bra     li1
+li0     leax    libname,pcr
         lda     #5              in the execution directory
         SYS     I$Open
         lbcs    oserr
         pshs    a
 li1     lsr     <T0
         bcc     li6
-        lda     <T0+1
+        tst     <INMEM
+        beq     li1a
+        lda     <T0+1           in memory: each has its page
+        adda    #LIBPG
+        sta     <T1
+        lbsr    mapblk
+        lbcs    badmem
+        bra     li1b
+li1a    lda     <T0+1
         ldb     #PGSIZE/256
         mul
         tfr     b,a
@@ -488,7 +500,7 @@ li1     lsr     <T0
         lda     ,s
         SYS     I$Read
         lbcs    oserr
-        inc     <T1
+li1b    inc     <T1
         ldb     <T0+1
         bne     li2
         stu     <LIBB
@@ -517,8 +529,10 @@ li4a    clrd
 li4     bsr     link
 li6     inc     <T0+1
         tst     <T0
-        bne     li1
+        lbne    li1
         puls    a
+        tst     <INMEM
+        bne     li9
         SYS     I$Close
 li9     rts
 libname fcc     /brunlib/

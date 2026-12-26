@@ -262,7 +262,7 @@ with (`pasm.py --codes` makes them), so a `bcasm` of another version refuses the
 
 A BASIC should answer. `basic` is where you type numbered lines, and `RUN`. A line is
 compiled when it is entered, so a mistake shows at once, and `RUN` only joins the lines.
-Nothing of this is built yet; what is measured is marked so, in the emulator.
+Of the steps below the first is built; what is measured is marked so, in the emulator.
 
 **What a line costs** (measured, the compiler and the assembler run on whole programs):
 
@@ -289,6 +289,20 @@ disk. This works, and the blocks stay ours when the child ends (tried with two s
 programs). `brunlib` is loaded once, by `basic`, and shared the same way. Starting `brun`
 takes half a second when it is in memory (measured), 0.8 from the disk. A program that
 goes wrong cannot hurt the editor.
+
+*How they talk* (built; `tests/runner.pas` does it, and `MEM=1 tools/test.sh` runs all the tests that
+way): `brun *NNNN` has the number of a block, four digits of 4 bits + $40. In that control block are:
+
+| offset | what |
+|---|---|
+| 0 | the header, as in a program's file |
+| 26 | when `brun` ends: the error, 0 for none; its page; its place there, 2 bytes |
+| 32 | the blocks of the program's pages, 2 bytes each, at most 60; then those of `brunlib`'s four |
+| 256 | the static data |
+
+`brun` has no lines and no messages then: `basic` tells what went wrong. On the other side `prun` has
+`blknew`, `blkfree`, `blkget`, `blkput` and `runit`, which a Pascal program declares as
+`external`. The block that was used last stays in a window.
 
 **Memory**, in blocks of 8K. NitrOS-9 leaves about 50 of a 512K machine's (measured, with one
 screen); the rest is an estimate:
@@ -372,8 +386,8 @@ Each ends with something that runs on the CoCo.
    needs the array's `DIM` before it, and so does passing `A()`.
 5. **Done.** `bc` on the CoCo, and a disk.
 6. `basic`: type and run. In this order:
-   1. `brun` runs a program from blocks that it is given; `prun` gets the routines
-      that copy to and from pages, for `basic`.
+   1. **Done.** `brun` runs a program from blocks that it is given; `prun` has the routines
+      that copy to and from blocks, for `basic`. (`brun` has 7 bytes left of its 7,680.)
    2. The compiler takes one line at a time from the store; the assembler for a line; joining.
       Checked against `bc` with random editing, on the Mac and on the CoCo.
    3. The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,

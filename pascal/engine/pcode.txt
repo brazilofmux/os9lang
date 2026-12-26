@@ -171,6 +171,12 @@ pack
 movv
 halt
 rfix
+# for basic (basic/docs/design.md): 8K blocks outside the 64K, and a child
+blknew
+blkfree
+blkget
+blkput
+runit
 # the same, in reals.asm, for rtr
 %rr
 radd

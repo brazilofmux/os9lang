@@ -1239,6 +1239,113 @@ pa4     ldb     ,y+             bytes to words
 pa9     puls    u
         lbra    drop10
 
+* ------------------------------------------ memory outside the 64K, a child
+* blknew(n): the number of the first of n new blocks, or 0
+r_blknew puls   d
+        SYS     F$AllRAM
+        bcc     bn1
+        clrd
+bn1     lbra    rtres
+* blkfree(block, n)
+r_blkfree ldb   1,s
+        ldx     2,s
+        SYS     F$DelRAM
+        lbra    drop4
+* blkget(block, place in it, var buffer, index there, n), and blkput the other way
+r_blkget bsr    stmap
+        beq     bg9
+        tfm     u+,x+
+bg9     ldu     <T0
+        leas    10,s
+        lbra    rtend
+r_blkput bsr    stmap
+        beq     bg9
+        tfm     x+,u+
+        bra     bg9
+* the block at 10,s here: its address and the place's in U, the buffer's in X, n in W (and Z);
+* T0: what U was. It takes the window whose turn it is, but not that of the page that we
+* are in, and keeps it, as page STORE
+stmap   stu     <T0
+        ldx     #WINS
+        ldb     <NWIN
+        decb
+        bne     bw0
+        inc     <NWIN           a small program with one window: one more
+        leax    3,x
+        pshs    x
+        bra     bw8
+bw0     incb
+bw1     lda     ,x
+        cmpa    #STORE
+        beq     bw5
+        leax    3,x
+        decb
+        bne     bw1
+        ldb     <VICT
+bw3     incb
+        cmpb    <NWIN
+        blo     bw4
+        clrb
+bw4     ldx     #WINS
+        abx
+        abx
+        abx
+        lda     ,x
+        cmpa    <PAGE
+        beq     bw3
+        stb     <VICT
+        bra     bw6
+bw5     ldd     10,s
+        cmpd    <STB
+        beq     bw7
+bw6     ldu     1,x
+        pshs    x
+        ldb     #1
+        SYS     F$ClrBlk
+bw8     ldx     12,s
+        stx     <STB
+        ldb     #1
+        SYS     F$MapBlk
+        lbcs    oserr
+        puls    x
+        lda     #STORE
+        sta     ,x
+        stu     1,x
+bw7     ldu     1,x
+        ldd     8,s
+        leau    d,u
+        ldd     6,s
+        addd    4,s
+        tfr     d,x
+        ldw     2,s
+        rts
+* runit(var line): a program, a blank and its parameters, up to a CR. Its status, or below 0
+* if it could not start
+r_runit lbsr    flushout
+        pshs    u
+        ldx     2,s
+        leau    ,x
+ru1     lda     ,u+
+        cmpa    #32
+        bne     ru1
+        leay    ,u              the parameters: U, and Y bytes
+ru2     lda     ,y+
+        cmpa    #13
+        bne     ru2
+        subr    u,y
+        lda     #$11
+        clrb
+        SYS     F$Fork
+        bcs     ru8
+        SYS     F$Wait
+        bcs     ru8
+        clra
+        bra     ru9
+ru8     lda     #$FF
+ru9     puls    u
+        leas    2,s
+        lbra    rtres
+
         include tables.inc
         emod
 eom     equ     *
