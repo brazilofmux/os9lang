@@ -9,8 +9,9 @@ It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
   cc hello.c       compile hello.c
   crun hello       run it
 
-The others: queens.c, sieve.c, orbit.c, which uses math.h, and words.c,
-which counts words: after "cc words.c", "crun words readme".
+The others: queens.c, sieve.c, orbit.c, which uses math.h, words.c, which
+counts words: after "cc words.c", "crun words readme"; draw.c, a picture that
+moves, and tune.c, which plays.
 Your own program goes in a file that ends in .c; any editor will do, such as
 NitrOS-9's own: /dd/cmds/edit myprog.c
 Afterwards, "chx /dd/cmds" gives you the usual commands back.
@@ -33,6 +34,11 @@ to no memory of the program, ends it with a message:
 
 Such a program is larger and slower, so do it while you look for errors. An
 index that is too large is found only if it leads out of all that memory.
+
+graph.h draws: 320 x 200 dots with 16 or 4 colours, 640 x 200 with 4 or 2;
+lines, boxes, ellipses, filling, images. sound.h has sound(440, 500), a tone
+of half a second, and play("O3 L8 C D E"), notes as in BASIC's PLAY. The two
+headers, in CC, say what there is. A window must be free: /w.
 
 Compiling takes a while: a quarter of a minute for a small program.
 

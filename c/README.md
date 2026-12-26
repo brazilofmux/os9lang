@@ -8,7 +8,7 @@ arrays, `struct`, bit fields, `union`, `enum`, `typedef`, all statements, the pr
 `switch` with a `long`.
 
 The library has `stdio.h` (with `printf` and `scanf`), `stdlib.h`, `string.h`, `ctype.h`, `stdarg.h`, `stddef.h`, `limits.h`, `errno.h`, `assert.h`, `setjmp.h`,
-`math.h`, `float.h`, and `os9.h` for the system's own calls. Not there yet: `time.h`, `signal.h`, `locale.h`; `__DATE__` and `__TIME__`.
+`math.h`, `float.h`, `graph.h` for pictures and `sound.h` for tones and tunes, and `os9.h` for the system's own calls. Not there yet: `time.h`, `signal.h`, `locale.h`; `__DATE__` and `__TIME__`.
 
     tools/build.sh
     tools/cc.sh hello.c              makes hello; on the CoCo: crun hello
@@ -26,6 +26,7 @@ other. The compiler itself is native code.
   and what `math.h` needs: a file `crunlib` beside `crun`, read only for a program that needs it.
 - `lib/` and `include/` are the library.
 - `tools/build.sh` builds all three, `tools/test.sh` runs the tests under NitrOS-9 in VCC (`NATIVE=1`: in native code, `CHECK=1`: with `-g`), `tools/cctest.sh` tests `cc` there; with `self`, it compiles itself.
+- `tools/pictest.sh` compares pictures: what the emulated CoCo 3 shows with what the same drawing code makes on the Mac (`pictures/`, `tools/gmodel.c`).
 - `tools/randomc.py`, `randomreal.py`, `randompp.py` and `randomprintf.py` make random programs to compare with `clang`.
 - `tools/pages.sh` looks for the best way to put the compiler's functions into pages: `src/*.pages`.
 - `../pascal/tools/pasm.py -C` does what `c2` and `c3` do, to check them.

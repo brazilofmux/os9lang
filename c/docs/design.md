@@ -176,6 +176,32 @@ done with more bits than are kept.
 - So `float` is 2.5 to 3.5 times faster than `double`, but a function of `math.h` takes a `double`, as C wants, and has to change it.
 - `printf` needs 1K more for numbers with a point, and `scanf` some, too. Both parts are linked in only if something else in the program has a `float` or a `double`.
 
+## Graphics and sound
+
+`lib/graph.c` draws, in C: what is cut off at the edges, a line's steps, ellipses, filling, images. Below it is one routine in machine code, `lib/gfx.asm`:
+a dot, a box, a run of a line, a row read or written, half a wave of sound. It is a native function like those that `c2n` makes, so `c3` puts it into
+a page of the program (1.8K), only if it is used, and `crun` knows nothing of it. The screen's memory is mapped where another page of code was, with interrupts
+off, for a row at a time. A program of a single page has no other: then its page is mapped a second time.
+
+`graph.c` and `sound.c` are native code in every program. Measured in the emulator, called from P-code, 320 x 200 with 16 colours:
+
+| | ms | | ms |
+|---|---|---|---|
+| a dot | 1.1 | the whole screen | 180 |
+| a line of 320 dots | 28 | an ellipse of 180 x 140 | 220 |
+| | | the same, filled | 280 |
+
+- `crun` shows the text window before it reports an error: else the message stays behind the picture, and once something is written there NitrOS-9 does not
+  show that window again when the program ends. With this `crun` is full: 7,680 bytes.
+- **Sound** is as BASIC's (`../../basic/docs/design.md`): the program measures once how much time the clock's interrupts leave. 18 tones from 65 to 9,000 Hz were
+  within 11 cents (hundredths of a semitone), and a tune of 6.3 seconds was 0.4% too long. The twelve pitches are divided once and then shifted: with three `long` divisions for each note eighths came
+  6 ms late.
+- `tools/pictest.sh`: 15 pictures, dot for dot as the Mac draws them, and 96 more at random, as P-code and as native code (2026-12-26). The last of the 200 rows
+  cannot be compared: a CoCo 3 does not show it.
+
+**The library** has a directory now: each file's names, and which others it needs. `c3` had a table of all the library's functions, and with these it was too
+large for `c1` to be linked on the CoCo. Now it opens the tables only of the files that the program needs. A small program is linked in 3.3 seconds instead of 4.2.
+
 ## Is it right
 
 - `cmoc` has 16-bit `int`s and makes programs for the same machine: a second opinion for `int` and `long`. On the Mac `clang` is one, for programs that convert to 16 bits
@@ -203,4 +229,5 @@ Each ends with something that runs on the CoCo.
 4. **Done.** `c1` compiles itself, on the CoCo; so do `c2`, `c3` and `cc0`. The disk: `../tools/release-c.sh`.
 5. **Done.** `float`, `double`, `math.h`; bit fields.
 6. **Done.** Checks of pointers (`cc -g`), and errors with the source's file and line.
-7. Native functions: **done** but for variables in registers. Perhaps: BASIC's graphics and sound as a library.
+7. Native functions: **done** but for variables in registers.
+8. **Done.** Graphics and sound: `graph.h`, `sound.h`.

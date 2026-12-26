@@ -63,7 +63,15 @@ re4     leax    5,x
         decb
         bne     re2
         bra     re1
-re8     leax    m_err,pcr
+re8     equ     *
+        ifdef   CC
+        ldb     <PICT
+        beq     re8b
+        leax    m_sel,pcr       (an error's text is not to be hidden; and once something is written
+        bsr     errmsg          there, NitrOS-9 would not show that window again when we end)
+re8b    equ     *
+        endc
+        leax    m_err,pcr
         bsr    errmsg
         ifdef   CC
         ldb     <LFILE+1        its name, if there is one: after the messages
@@ -139,6 +147,7 @@ m_err   fcc     "Error in line "
         ifdef   CC
 m_err   fcc     "crun: "
         fcb     0
+m_sel   fcb     $1B,$21,0
 m_line  fcc     "line "
         else
 m_err   fcc     "p7: run-time error at line "

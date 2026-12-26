@@ -60,6 +60,7 @@ LSP     rmb     2               S when a routine began; 0: it is an instruction
 LFILE   rmb     2               an error's file
 FBLK    rmb     1               see fastmap: the block with our process descriptor
 FOFF    rmb     2               and where in it the blocks we have are; 0: ask the system
+PICT    rmb     1               a picture covers the terminal that errors go to (c/lib/window.c)
 NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/native.c knows where, and
 *                               where PGW and HLIM are)
         ifne    PGW-$3D
@@ -67,6 +68,18 @@ NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/
         endc
         ifne    HLIM-5
         error   native.c has another HLIM
+        endc
+        ifne    WINS-$18        so do lib/gfx.asm's, and that this is scratch
+        error   gfx.asm has another WINS
+        endc
+        ifne    SRET-$47
+        error   gfx.asm has another SRET
+        endc
+        ifne    DRES-$B2
+        error   gfx.asm has another DRES
+        endc
+        ifne    PICT-$CA
+        error   window.c has another PICT
         endc
         ifgt    .-NVEC
         error   the direct page is full

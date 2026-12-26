@@ -3,8 +3,10 @@
  * c3 -p list prog.o ...: the list says which functions share a page of code. Each of its lines is "page"
  * and names; what it does not name goes where there is room.
  *
- * A library is ccL1, how many files are in it, the length of each (4 bytes), the files. Only what is used
- * goes into the program, and only that is read, but for the indexes. c2.c says what is in such a file,
+ * A library is ccL2, how many files are in it, how long its directory is, the length of each file (4 bytes), the directory,
+ * the files. The directory has for each file which files it needs, itself included (a bit each), its names, and the names that
+ * these files want from elsewhere; after both comes an empty one. So a file that is not needed is not looked at. Of the
+ * others only what is used goes into the program, and only that is read, but for the indexes. c2.c says what is in such a file,
  * ../../pascal/tools/pasm.py what a program looks like; its link and main do the same, and
  * the result must be the same, byte for byte.
  */
@@ -192,6 +194,115 @@ static void publish(int k, int number, char *s)
 static char *wanted;            /* all these names */
 static unsigned nwanted = 0;
 
+/* Which files of the libraries are needed? The others' tables would only take room. Here is each name that is asked for,
+ * after a byte that most others differ in */
+static uchar *asked, *lastasked;
+
+static int isasked(char *s, int add)
+{
+    char *q;
+    uchar *p;
+    int c = 0;
+
+    for (q = s; *q; q++) c = c * 3 + *q;
+    c = (c & 127) + 1;
+    for (p = asked; p < lastasked; p += strlen((char *)p) + 1) if (*p++ == c && strcmp((char *)p, s) == 0) return 1;
+    if (add) {
+        *lastasked++ = c;
+        strcpy((char *)lastasked, s);
+        lastasked += strlen(s) + 1;
+    }
+    return 0;
+}
+
+static void gets0(char *s)
+{
+    while ((*s++ = getc(in)) != 0) ;
+}
+
+/* the file that begins at place at of in: its index; how long the names are that it asks for */
+static unsigned header(long at, char *name)
+{
+    fseek(in, at, SEEK_SET);
+    if (get2() != ('c' << 8 | 'c') || get2() != ('O' << 8 | '1')) fail("this is not from c2:", name);
+    fseek(in, get4() + at, SEEK_SET);
+    get4();
+    return get2();
+}
+
+/* from there to its names */
+static void tonames(void)
+{
+    int c, i;
+    char s[128];
+
+    while (get2()) {
+        c = getc(in) & 15; get2();
+        if (c == ROOM) continue;
+        get4(); get4();
+        for (i = get2(); i; i--) get2();
+        if (c == FUNC) gets0(s);
+    }
+}
+
+#define LIBS 8
+static struct lib { FILE *f; char *name; } libs[LIBS];
+static int nlibs = 0;
+
+static void add(FILE *f, char *name, long at, int islib)
+{
+    if (nfiles == FILES) fail("too many files", 0);
+    files[nfiles].f = f;
+    files[nfiles].name = name;
+    files[nfiles].at = at;
+    files[nfiles++].islib = islib;
+}
+
+static void fromlib(struct lib *l)
+{
+    int k, i, count, take, size;
+    long at;
+    uchar set[(FILES + 7) / 8], one[(FILES + 7) / 8];
+    char s[128];
+
+    in = l->f;
+    fseek(in, 4L, SEEK_SET);
+    count = get2(); size = (count + 7) / 8;
+    at = 8 + 4L * count + get2();
+    memset(set, 0, sizeof set);
+    fseek(in, 8 + 4L * count, SEEK_SET);
+    for (k = 0; k < count; k++) {
+        fread(one, 1, size, in);
+        for (take = 0; gets0(s), s[0]; ) if (!take && isasked(s, 0)) take = 1;
+        if (take) for (i = 0; i < size; i++) set[i] |= one[i];
+        while (gets0(s), s[0]) if (take) isasked(s, 1);
+    }
+    fseek(in, 8L, SEEK_SET);
+    for (k = 0; k < count; k++) {
+        if (set[k >> 3] & 1 << (k & 7)) add(in, l->name, at, 1);
+        at += get4();
+    }
+}
+
+static void choose(void)
+{
+    unsigned n = 9;
+    int k, c;
+    char s[128];
+
+    for (k = 0; k < nfiles; k++) { in = files[k].f; n += 2 * header(0L, files[k].name); }
+    for (k = 0; k < nlibs; k++) { in = libs[k].f; fseek(in, 6L, SEEK_SET); n += 2 * get2(); }
+    lastasked = asked = (uchar *)room(n);
+    isasked("_start", 1);
+    for (k = 0; k < nfiles; k++) {
+        in = files[k].f;
+        header(0L, files[k].name); tonames();
+        while ((c = getc(in)) != 0) { get2(); gets0(s); if (c != 'P' && c != 'F') isasked(s, 1); }
+    }
+    for (k = 0; k < nlibs; k++) fromlib(&libs[k]);
+    free(asked);
+}
+
 /* room for what is in all the files */
 static void tables(void)
 {
@@ -269,33 +380,19 @@ static void readindex(int k)
     }
 }
 
-static void add(FILE *f, char *name, long at, int islib)
-{
-    if (nfiles == FILES) fail("too many files", 0);
-    files[nfiles].f = f;
-    files[nfiles].name = name;
-    files[nfiles].at = at;
-    files[nfiles++].islib = islib;
-}
-
 static void openfile(char *name)
 {
-    int k, count;
-    long at, len;
+    int k;
 
     in = fopen(name, "rb");
     if (!in) fail("cannot open", name);
-    if (get2() != ('c' << 8 | 'c')) fail("this is not from c2:", name);
-    k = get2();
+    k = get2() == ('c' << 8 | 'c') ? get2() : 0;
     if (k == ('O' << 8 | '1')) { add(in, name, 0L, 0); return; }
-    if (k != ('L' << 8 | '1')) fail("this is not from c2:", name);
-    count = get2();
-    at = 6 + 4 * count;
-    for (k = 0; k < count; k++) {
-        len = get4();
-        add(in, name, at, 1);
-        at += len;
-    }
+    if (k == ('L' << 8 | '1')) fail("this library is of an older c3:", name);
+    if (k != ('L' << 8 | '2')) fail("this is not from c2:", name);
+    if (nlibs == LIBS) fail("too many files", 0);
+    libs[nlibs].f = in;
+    libs[nlibs++].name = name;
 }
 
 /* ------------------------------------------------------------------ what is used */
@@ -480,27 +577,89 @@ static void stub(int n)
     putc(2 * E_retf, out);
 }
 
+/* whose name is s? The names of all files are a text: a 'P' before those that they have, another before those that they ask for */
+static int whose(char *text, char *s)
+{
+    int k = 0;
+
+    for (; *text != 'E'; text += strlen(text) + 1) {
+        if (*text == 'N') k++;
+        else if (*text == 'P' && strcmp(text + 1, s) == 0) return k;
+    }
+    return -1;
+}
+
+#ifdef OS9
+#define TEXT 9000
+#else
+#define TEXT 60000
+#endif
+
 static void library(char *name, char **argv, int argc)
 {
-    int k, c;
-    FILE *f;
+    int k, m, c, i, more, size = (argc + 7) / 8;
+    char *text = room(TEXT), *p = text, *q;
+    uchar *sets = (uchar *)room(argc * size + 1), *a, *b;
+    unsigned dir = 0;
 
+    if (argc > FILES) fail("too many files", 0);
+    for (k = 0; k < argc; k++) {
+        in = fopen(argv[k], "rb");
+        if (!in) fail("cannot open", argv[k]);
+        header(0L, argv[k]); tonames();
+        while ((c = getc(in)) != 0) {
+            get2();
+            if (p - text > TEXT - 140) fail("the library is too large", 0);
+            *p = c; gets0(p + 1);
+            if (c != 'F') p += strlen(p) + 1;
+        }
+        fclose(in);
+        *p++ = 'N'; *p++ = 0;
+    }
+    *p = 'E';
+    for (k = 0, p = text; k < argc; k++, p += 2) {      /* whom each needs, */
+        sets[k * size + (k >> 3)] |= 1 << (k & 7);
+        for (; *p != 'N'; p += strlen(p) + 1) {
+            if (*p == 'P') continue;
+            m = whose(text, p + 1);
+            if (m < 0) *p = 'O';
+            else sets[k * size + (m >> 3)] |= 1 << (m & 7);
+        }
+    }
+    do {                        /* and whom those need */
+        more = 0;
+        for (k = 0; k < argc; k++) for (m = 0; m < argc; m++) {
+            a = sets + k * size; b = sets + m * size;
+            if (a[m >> 3] & 1 << (m & 7)) for (i = 0; i < size; i++) if (b[i] & ~a[i]) { a[i] |= b[i]; more = 1; }
+        }
+    } while (more);
     out = fopen(name, "wb");
     if (!out) fail("cannot write", name);
-    fwrite("ccL1", 1, 4, out);
-    put2(argc);
+    fwrite("ccL2", 1, 4, out);
+    put2(argc); put2(0);
     for (k = 0; k < argc; k++) {
-        f = fopen(argv[k], "rb");
-        if (!f) fail("cannot open", argv[k]);
-        fseek(f, 0L, SEEK_END);
-        put4(ftell(f));
-        fclose(f);
+        in = fopen(argv[k], "rb");
+        fseek(in, 0L, SEEK_END);
+        put4(ftell(in));
+        fclose(in);
     }
+    for (k = 0, p = text; k < argc; k++, p += 2) {
+        a = sets + k * size;
+        fwrite(a, 1, size, out);
+        for (; *p != 'N'; p += strlen(p) + 1) if (*p == 'P') fwrite(p + 1, 1, strlen(p), out);
+        putc(0, out);
+        for (m = 0, q = text; m < argc; m++, q += 2)
+            for (; *q != 'N'; q += strlen(q) + 1) if (*q == 'O' && a[m >> 3] & 1 << (m & 7)) fwrite(q + 1, 1, strlen(q), out);
+        putc(0, out);
+    }
+    dir = (unsigned)(ftell(out) - 8 - 4L * argc);
     for (k = 0; k < argc; k++) {
-        f = fopen(argv[k], "rb");
-        while ((c = getc(f)) != EOF) putc(c, out);
-        fclose(f);
+        in = fopen(argv[k], "rb");
+        while ((c = getc(in)) != EOF) putc(c, out);
+        fclose(in);
     }
+    fseek(out, 6L, SEEK_SET);
+    put2(dir);
     if (fclose(out)) fail("cannot write", name);
 }
 
@@ -518,6 +677,7 @@ int main(int argc, char *argv[])
     if (argc > 4 && strcmp(argv[1], "-p") == 0) { readlist(argv[2]); argv += 2; argc -= 2; }
     if (argc < 3) { fprintf(stderr, "Usage: c3 [-p list] prog.o ... library prog, or c3 -l library file.o ...\n"); return 1; }
     for (k = 1; k < argc - 1; k++) openfile(argv[k]);
+    choose();
     tables();
     for (k = 0; k < nfiles; k++) readindex(k);
     end = things + nthings + 1;

@@ -1815,7 +1815,8 @@ static struct sym *newfunc(struct name *n, struct type *t)
 /* With -g the library's functions are not checked, but what they are given: these take no null pointer */
 static char takers[] = " strcpy strncpy strcat strncat strcmp strncmp strcoll strchr strrchr strlen strspn strcspn strpbrk \
 strstr memcpy memmove memset memcmp memchr atoi atol atof printf fprintf sprintf puts fputs gets fgets \
-fopen fclose fread fwrite fgetc fputc ungetc fseek ftell rewind scanf fscanf sscanf remove rename getenv qsort ";
+fopen fclose fread fwrite fgetc fputc ungetc fseek ftell rewind scanf fscanf sscanf remove rename getenv qsort \
+gget gput play ";
 
 static int ptaker(struct node *f)
 {

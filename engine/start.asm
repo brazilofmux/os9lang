@@ -3,6 +3,9 @@
 start   sty     <STOP
         stx     <T2
         clr     <HAVE
+        ifdef   CC
+        clr     <PICT
+        endc
         ifdef   BASIC
         lbsr    startup
         else
