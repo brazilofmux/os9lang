@@ -509,13 +509,21 @@ rf8a    stf     <T0
         bra     rf7a
 o_retw  ldd     ,y++
 ret2    std     <T1
+        ifdef   BASIC
         bsr     unframe
+        else
+        lbsr    unframe         (too far in prun)
+        endc
         puls    d
         NEXT
 o_retfw ldd     ,y++
 retf2   std     <T1
         ldd     -8,u
         std     <T2
+        ifdef   BASIC
         bsr     unframe
+        else
+        lbsr    unframe         (too far in prun)
+        endc
         ldd     <T2
         NEXT

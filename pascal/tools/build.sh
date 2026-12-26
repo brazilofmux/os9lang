@@ -12,6 +12,7 @@ podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     cd /w/pascal/build && lwasm -3 -f raw -I ../engine -I ../../engine -l -o reals ../engine/reals.asm > reals.lst &&
     lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o prun ../engine/prun.asm > prun.lst && os9 ident prun &&
     lwasm -3 -f os9 -o pc ../engine/pc.asm' | grep -a "size\|rror\|CRC"
+for f in reals prun pc; do [ -s build/$f ] || { echo "build: no build/$f"; exit 1; }; done
 # p7 and the assembler for the CoCo, compiled by p7; and the assembler for here
 A=src/asm; python3 tools/pasm.py --pas build/optab.pas || exit 1
 awk '/^procedure errortexts/ {e = 1} {print > (e ? "build/errtab.pas" : "build/mnetab.pas")}' build/optab.pas
