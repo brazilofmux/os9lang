@@ -15,8 +15,9 @@ start   sty     <STOP
         stb     <RERR
         else
         clrd
-        std     <OUTN
-        std     <INL
+        std     <STDOUT
+        std     <STDIN
+        std     <ERRP
         endc
         endc
         ldd     #0

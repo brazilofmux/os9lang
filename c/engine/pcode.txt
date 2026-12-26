@@ -180,8 +180,31 @@ i2l
 # a struct at an address, and its size on top: pushed, as an argument
 push
 
-# native routines, for rt
+# native routines, for rt: the library's fast parts, and the bytes of their arguments. All but
+# _exit have a result
 %rt
-putchar
-getchar
-exit
+_exit 2
+_files 4
+_params 0
+_os9 4
+_sbrk 2
+_flush 2
+_get 8
+_put 6
+fputc 4
+fgetc 2
+putchar 2
+getchar 0
+setjmp 2
+longjmp 4
+memcpy 6
+memmove 6
+memset 6
+memcmp 6
+memchr 6
+strlen 2
+strcpy 4
+strcat 4
+strcmp 4
+strncmp 6
+strchr 4

@@ -41,6 +41,7 @@ struct sym {
 struct name {                   /* every word in the source, once */
     struct name *next;
     struct sym *sym, *tag;
+    struct macro *macro;
     uchar key;                  /* a keyword's token */
     char s[1];
 };
@@ -84,7 +85,7 @@ static char *keywords[] = { "auto", "break", "case", "char", "const", "continue"
 #define POOL 1000000
 #endif
 
-static FILE *in, *out;
+static FILE *out;
 static int ch;                  /* the next character */
 static int line = 1;
 static int tok;
@@ -94,13 +95,7 @@ static struct name *id;
 static char str[STRMAX + 1];    /* a string or a word */
 static int slen;
 
-static void fail(char *msg, char *what)
-{
-    fprintf(stderr, "c1: line %d: %s", line, msg);
-    if (what) fprintf(stderr, " %s", what);
-    fprintf(stderr, "\n");
-    exit(1);
-}
+static void fail(char *msg, char *what);
 
 /* Memory: what stays grows up, what goes when a statement or a block ends grows down */
 #define ALIGN (sizeof(char *))
@@ -133,7 +128,7 @@ static char *temp(unsigned n)
     return clear(tempp, n);
 }
 
-/* ---------------------------------------------------------------- the scanner */
+/* ---------------------------------------------------------------- words */
 static struct name *names[HASH];
 
 static struct name *word(char *s)
@@ -153,9 +148,107 @@ static struct name *word(char *s)
     return n;
 }
 
+/* ---------------------------------------------------------------- what is read
+ *
+ * Files, and on top of them the texts of macros. Text ends with SEP, a blank that # does not
+ * show; PAINT before a word says that it is not to be replaced any more. In the text of a macro
+ * PARAM, RAW and SHOW and a byte stand for a parameter: replaced first, as it is, or as a string.
+ */
+enum { PAINT = 1, PARAM, RAW, SHOW, SEP };
+
+struct macro {
+    int params;                 /* -1: there is no (; -2: __LINE__, -3: __FILE__ */
+    uchar on;                   /* its text is being read */
+    char text[1];
+};
+
+struct source {
+    FILE *f;
+    char *p;                    /* or a text */
+    char *begin;
+    struct macro *m;
+    char *name;                 /* what was read before: its name, line, next character */
+    int line, saved, ifs;
+};
+
+#define SOURCES 40
+#define IFS 32
+#define PARAMS 31
+#define WORD 127
+#ifndef TEXT
+#define TEXT 20000              /* for macros being replaced: twice this */
+#endif
+
+static struct source sources[SOURCES], *src = sources;
+static char texts[TEXT], *textp = texts;        /* the texts in sources */
+static char work[TEXT], *workp = work;          /* arguments, and what is being put together */
+static char *fname, *mainname;
+static char wbuf[WORD + 1];     /* a word */
+static uchar ifs[IFS];          /* 1: after #else */
+static int nifs = 0;
+static int bol = 1;             /* nothing but blanks yet in this line */
+static int indir = 0;           /* in a directive: the end of the line ends it */
+static int inif = 0;            /* in the expression after #if */
+
+static void fail(char *msg, char *what)
+{
+    if (fname != mainname) fprintf(stderr, "c1: %s, line %d: %s", fname, line, msg);
+    else fprintf(stderr, "c1: line %d: %s", line, msg);
+    if (what) fprintf(stderr, " %s", what);
+    fprintf(stderr, "\n");
+    exit(1);
+}
+
+static struct source *push(void)
+{
+    if (src == sources + SOURCES - 1) fail("too many files or macros, one in the other", 0);
+    src++;
+    src->f = 0; src->p = 0; src->m = 0;
+    src->saved = ch; src->name = fname; src->line = line; src->ifs = nifs;
+    return src;
+}
+
+/* the next character: to ch */
 static void get(void)
 {
-    ch = getc(in);
+    int c;
+
+    if (src->p) {
+        c = *src->p & 255;
+        if (c) { src->p++; ch = c; return; }
+        if (!src->m) { ch = EOF; return; }              /* an argument: its reader ends it */
+        src->m->on = 0;
+        textp = src->begin;
+        ch = src->saved;
+        src--;
+        return;
+    }
+    if (ch == '\n') line++;
+    while ((c = getc(src->f)) == '\\') {                /* at the end of a line: goes on in the next */
+        c = getc(src->f);
+        if (c == '\n') { line++; continue; }
+        if (c != EOF) ungetc(c, src->f);
+        c = '\\';
+        break;
+    }
+    ch = c;
+    if (c != EOF) return;
+    if (nifs != src->ifs) fail("#endif is missing", 0);
+    if (src == sources) return;
+    fclose(src->f);
+    fname = src->name; line = src->line; ch = src->saved;
+    src--;
+}
+
+/* the one after ch */
+static int peek(void)
+{
+    int c;
+
+    if (src->p) return *src->p & 255;
+    c = getc(src->f);
+    if (c != EOF) ungetc(c, src->f);
+    return c;
 }
 
 static int letter(int c)
@@ -168,6 +261,491 @@ static int digit(int c)
     return c >= '0' && c <= '9';
 }
 
+static void directive(void);
+
+/* over blanks, comments and directives; 0 if there was nothing, SEP if only that */
+static int white(void)
+{
+    int had = 0, c;
+
+    for (;;) {
+        switch (ch) {
+        case '\n':
+            if (indir) return had;
+            get();
+            bol = 1; had = ' ';
+            continue;
+        case ' ': case '\t': case '\r': case '\f': case '\v':
+            had = ' ';
+            get();
+            continue;
+        case SEP:
+            if (!had) had = SEP;
+            get();
+            continue;
+        case '/':
+            c = peek();
+            if (c == '/') while (ch != '\n' && ch != EOF) get();
+            else if (c == '*') {
+                get(); get();
+                for (;;) {
+                    if (ch == EOF) fail("a comment does not end", 0);
+                    c = ch;
+                    get();
+                    if (c == '*' && ch == '/') break;
+                }
+                get();
+            } else break;
+            had = ' ';
+            continue;
+        case '#':
+            if (!bol || indir || src->p) break;
+            directive();
+            continue;
+        }
+        bol = 0;
+        return had;
+    }
+}
+
+static struct name *readword(void)
+{
+    int n = 0;
+
+    while (letter(ch) || digit(ch)) {
+        if (n == WORD) fail("a word is too long", 0);
+        wbuf[n++] = ch;
+        get();
+    }
+    wbuf[n] = 0;
+    return word(wbuf);
+}
+
+/* ---------------------------------------------------------------- macros */
+static void add(int c)
+{
+    if (workp == work + TEXT) fail("a macro becomes too long", 0);
+    *workp++ = c;
+}
+
+static void adds(char *s)
+{
+    while (*s) add(*s++);
+}
+
+/* a string, a number or another character, but no word: to the work */
+static void copytoken(void)
+{
+    int q = ch;
+
+    if (q == '"' || q == '\'') {
+        add(q);
+        get();
+        while (ch != q) {
+            if (ch == '\n' || ch == EOF) fail("a quote is missing", 0);
+            if (ch == '\\') { add(ch); get(); }
+            add(ch);
+            get();
+        }
+        add(q);
+        get();
+    } else if (digit(q) || (q == '.' && digit(peek()))) {
+        while (letter(ch) || digit(ch) || ch == '.') {
+            q = ch;
+            add(ch);
+            get();
+            if ((q == 'e' || q == 'E') && (ch == '+' || ch == '-')) { add(ch); get(); }
+        }
+    } else {
+        add(q);
+        get();
+    }
+}
+
+/* text p, to be read next. m: the macro that it is of; 0: an argument */
+static void pushtext(char *p, struct macro *m)
+{
+    unsigned n = (unsigned)strlen(p);
+    struct source *s = push();
+
+    if ((unsigned)(texts + TEXT - textp) < n + 2) fail("a macro becomes too long", 0);
+    s->m = m;
+    s->begin = s->p = textp;
+    strcpy(textp, p);
+    textp += n;
+    if (m) { *textp++ = SEP; *textp = 0; m->on = 1; }
+    textp++;
+    get();
+}
+
+static int replace(struct name *n);
+
+/* the argument p with its macros replaced, at the end of the work */
+static char *expanded(char *p)
+{
+    char *r = workp;
+    struct name *n;
+    int c;
+
+    pushtext(p, 0);
+    for (;;) {
+        c = white();
+        if (c) add(c);
+        if (ch == EOF) break;
+        if (ch == PAINT) {
+            add(ch); get();
+            adds(readword()->s);
+        } else if (letter(ch)) {
+            n = readword();
+            c = 0;
+            if (n->macro && n->macro->on) add(PAINT);
+            else if (n->macro) {
+                if (replace(n)) continue;
+                c = 1;
+            }
+            adds(n->s);
+            if (c) add(' ');                    /* (one may have been read, looking for a parenthesis) */
+        } else copytoken();
+    }
+    textp = src->begin;
+    ch = src->saved;
+    src--;
+    add(0);
+    return r;
+}
+
+/* the argument p as a string */
+static void show(char *p)
+{
+    int q = 0;
+
+    add('"');
+    for (; *p; p++) {
+        if (*p == SEP || *p == PAINT) continue;
+        if (*p == '"' || (*p == '\\' && q)) add('\\');
+        if (*p == '\\' && q) { add(*p++); if (*p == '"' || *p == '\\') add('\\'); }
+        else if (q ? *p == q : *p == '"' || *p == '\'') q = q ? 0 : *p;
+        add(*p);
+    }
+    add('"');
+}
+
+/* the arguments of n, after the parenthesis: to args, and how many */
+static int arguments(struct name *n, char **args)
+{
+    int count = 0, depth = 0, c;
+    struct name *w;
+
+    indir++;                                    /* (a # is no directive in them) */
+    args[0] = workp;
+    get();
+    for (;;) {
+        c = white();
+        if (ch == '\n' && indir > 1) fail("the arguments do not end:", n->s);
+        if (ch == '\n') { get(); c = ' '; if (workp != args[count] && workp[-1] != ' ') add(' '); continue; }
+        if (c && (depth || (ch != ')' && ch != ',')) && workp != args[count] && workp[-1] != ' ') add(c);
+        if (ch == EOF) fail("the arguments do not end:", n->s);
+        if (ch == PAINT) {
+            add(ch); get();
+            adds(readword()->s);
+        } else if (letter(ch)) {
+            w = readword();
+            if (w->macro && w->macro->on) add(PAINT);
+            adds(w->s);
+        } else if (depth == 0 && (ch == ',' || ch == ')')) {
+            while (workp != args[count] && (workp[-1] == ' ' || workp[-1] == SEP)) workp--;
+            add(0);
+            count++;
+            if (ch == ')') break;
+            if (count == PARAMS) fail("too many arguments:", n->s);
+            args[count] = workp;
+            get();
+        } else {
+            if (ch == '(') depth++;
+            if (ch == ')') depth--;
+            copytoken();
+        }
+    }
+    get();
+    indir--;
+    return count;
+}
+
+/* the word n was read: if it is a macro, its text comes next. 0 if not */
+static int replace(struct name *n)
+{
+    struct macro *m = n->macro;
+    char *args[PARAMS], *full[PARAMS], *begin = workp, *r, *p;
+    int k, count, c;
+
+    if (!m || m->on) return 0;
+    if (m->params >= 0) {
+        white();
+        if (ch != '(') return 0;
+        count = arguments(n, args);
+        if (count != m->params && !(m->params == 0 && count == 1 && !*args[0])) fail("not the right number of arguments:", n->s);
+        for (k = 0; k < m->params; k++) {
+            full[k] = 0;
+            for (p = m->text; *p; p++) if (*p <= SHOW && *p > PAINT) { if (*p == PARAM && p[1] == k + 1) { full[k] = expanded(args[k]); break; } p++; }
+        }
+    }
+    r = workp;
+    if (m->params == -2) {
+        for (k = 10000; k > 1 && line < k; k /= 10) ;
+        for (; k; k /= 10) add(line / k % 10 + '0');
+    } else if (m->params == -3) {
+        add('"');
+        for (p = fname; *p; p++) { if (*p == '\\' || *p == '"') add('\\'); add(*p); }
+        add('"');
+    } else for (p = m->text; (c = *p) != 0; p++) {
+        if (c > SHOW || c <= PAINT) { add(c); continue; }
+        k = *++p - 1;
+        if (c == PARAM) { add(SEP); adds(full[k]); add(SEP); }
+        else if (c == RAW) adds(*args[k] == PAINT ? args[k] + 1 : args[k]);
+        else show(args[k]);
+    }
+    add(0);
+    pushtext(r, m);
+    workp = begin;
+    return 1;
+}
+
+static struct name *wantword(void)
+{
+    white();
+    if (!letter(ch)) fail("a name is missing", 0);
+    return readword();
+}
+
+static void setmacro(struct name *n, int params, char *text)
+{
+    struct macro *m = (struct macro *)perm(sizeof(struct macro) + (unsigned)strlen(text));
+
+    m->params = params;
+    strcpy(m->text, text);
+    n->macro = m;
+}
+
+static void define(void)
+{
+    struct name *n = wantword(), *w, *names[PARAMS];
+    int params = -1, k, blank, paste = 0;
+    char *begin = workp, *last = 0;             /* the last parameter in the text, if nothing came after it */
+
+    if (ch == '(') {
+        params = 0;
+        get();
+        white();
+        if (ch != ')') for (;;) {
+            if (params == PARAMS) fail("too many parameters:", n->s);
+            names[params++] = wantword();
+            white();
+            if (ch != ',') break;
+            get();
+        }
+        if (ch != ')') fail("missing: ')'", 0);
+        get();
+    }
+    white();
+    while (ch != '\n' && ch != EOF) {
+        if (ch == '#') {
+            get();
+            if (ch == '#') {
+                get();
+                white();
+                if (workp == begin || ch == '\n' || ch == EOF) fail("## needs something on both sides", 0);
+                if (last) *last = RAW;
+                paste = 1;
+                continue;
+            }
+            if (params < 0) add('#');
+            else {
+                w = wantword();
+                for (k = 0; k < params && names[k] != w; k++) ;
+                if (k == params) fail("this is not a parameter:", w->s);
+                add(SHOW);
+                add(k + 1);
+            }
+            last = 0;
+        } else if (letter(ch)) {
+            w = readword();
+            for (k = 0; k < params && names[k] != w; k++) ;
+            last = 0;
+            if (k < params) {
+                last = workp;
+                add(paste ? RAW : PARAM);
+                add(k + 1);
+            } else adds(w->s);
+        } else {
+            last = 0;
+            copytoken();
+        }
+        paste = 0;
+        blank = white();
+        if (blank && ch != '\n' && ch != EOF && !(ch == '#' && peek() == '#')) add(' ');
+    }
+    add(0);
+    if (n->macro && (n->macro->params != params || strcmp(n->macro->text, begin) != 0)) fail("defined before with another text:", n->s);
+    if (!n->macro) setmacro(n, params, begin);
+    workp = begin;
+}
+
+/* ---------------------------------------------------------------- directives */
+#define DIRS 8
+static char *dirs[DIRS];        /* where the files of #include are */
+static int ndirs = 0;
+
+/* over the rest of the line */
+static void restline(void)
+{
+    int q;
+
+    for (;;) {
+        white();
+        if (ch == '\n' || ch == EOF) return;
+        if (ch == '"' || ch == '\'') {
+            q = ch;
+            get();
+            while (ch != q && ch != '\n' && ch != EOF) {
+                if (ch == '\\') get();
+                if (ch != '\n' && ch != EOF) get();
+            }
+            if (ch != q) return;
+        }
+        get();
+    }
+}
+
+static int ifvalue(void);
+
+/* over what #if and its kin leave out. taken: also what comes after #else */
+static void skip(int taken)
+{
+    int depth = 0;
+
+    for (;;) {
+        restline();
+        if (ch == EOF) fail("#endif is missing", 0);
+        get();
+        white();
+        if (ch != '#') continue;
+        get();
+        white();
+        if (!letter(ch)) continue;
+        readword();
+        if (strcmp(wbuf, "if") == 0 || strcmp(wbuf, "ifdef") == 0 || strcmp(wbuf, "ifndef") == 0) depth++;
+        else if (strcmp(wbuf, "endif") == 0) {
+            if (!depth) { nifs--; return; }
+            depth--;
+        } else if (!depth && strcmp(wbuf, "else") == 0) {
+            if (ifs[nifs - 1]) fail("#else is there twice", 0);
+            ifs[nifs - 1] = 1;
+            if (!taken) return;
+        } else if (!depth && strcmp(wbuf, "elif") == 0) {
+            if (ifs[nifs - 1]) fail("#elif after #else", 0);
+            if (!taken && ifvalue()) return;
+        }
+    }
+}
+
+static void newif(int value)
+{
+    if (nifs == IFS) fail("too many #if, one in the other", 0);
+    ifs[nifs++] = 0;
+    if (!value) skip(0);
+}
+
+/* file name of the folder in dir's first n characters */
+static FILE *tryopen(char *dir, int n, char *name, char **full)
+{
+    FILE *f;
+    char *p = workp;
+
+    if (n + strlen(name) + 2 > (unsigned)(work + TEXT - workp)) fail("this name is too long:", name);
+    memcpy(p, dir, n);
+    if (n && p[n - 1] != '/') p[n++] = '/';
+    strcpy(p + n, name);
+    f = fopen(p, "r");
+    if (f) { *full = perm((unsigned)strlen(p) + 1); strcpy(*full, p); }
+    return f;
+}
+
+static void include(void)
+{
+    char *begin = workp, *name, *full, *p;
+    FILE *f = 0;
+    int k, q;
+
+    white();
+    while (letter(ch) && replace(readword())) white();
+    q = ch;
+    if (q == '<') q = '>';
+    else if (q != '"') fail("a file's name is missing", 0);
+    get();
+    while (ch != q) {
+        if (ch == '\n' || ch == EOF) fail("a file's name does not end", 0);
+        if (ch != SEP) add(ch);
+        get();
+    }
+    add(0);
+    get();
+    restline();
+    name = begin;
+    if (*name == '/') f = tryopen("", 0, name, &full);
+    else {
+        if (q == '"') {
+            for (p = fname + strlen(fname); p != fname && p[-1] != '/'; p--) ;
+            f = tryopen(fname, (int)(p - fname), name, &full);
+        }
+        for (k = 0; k < ndirs && !f; k++) f = tryopen(dirs[k], (int)strlen(dirs[k]), name, &full);
+    }
+    if (!f) fail("cannot open", name);
+    workp = begin;
+    push()->f = f;
+    fname = full; line = 0; ch = '\n';
+}
+
+static void directive(void)
+{
+    struct name *n;
+    char *begin = workp;
+
+    indir++;
+    get();
+    white();
+    if (letter(ch)) {
+        readword();
+        if (strcmp(wbuf, "define") == 0) define();
+        else if (strcmp(wbuf, "undef") == 0) wantword()->macro = 0;
+        else if (strcmp(wbuf, "include") == 0) { include(); indir--; bol = 1; return; }
+        else if (strcmp(wbuf, "ifdef") == 0) { n = wantword(); newif(n->macro != 0); }
+        else if (strcmp(wbuf, "ifndef") == 0) { n = wantword(); newif(n->macro == 0); }
+        else if (strcmp(wbuf, "if") == 0) newif(ifvalue());
+        else if (strcmp(wbuf, "elif") == 0 || strcmp(wbuf, "else") == 0) {
+            if (nifs == src->ifs) fail("#if is missing", 0);
+            if (ifs[nifs - 1]) fail("#endif is missing", 0);
+            if (wbuf[2] == 's') ifs[nifs - 1] = 1;
+            skip(1);
+        } else if (strcmp(wbuf, "endif") == 0) {
+            if (nifs == src->ifs) fail("#if is missing", 0);
+            nifs--;
+        } else if (strcmp(wbuf, "error") == 0) {
+            while (ch != '\n' && ch != EOF) { add(ch); get(); }
+            add(0);
+            fail("#error", begin + (*begin == ' '));
+        } else if (strcmp(wbuf, "line") == 0) {
+            white();
+            line = 0;
+            while (digit(ch)) { line = line * 10 + ch - '0'; get(); }
+            line--;
+        } else if (strcmp(wbuf, "pragma") != 0) fail("this is no directive: #", wbuf);
+    } else if (ch != '\n' && ch != EOF) fail("a directive is missing after #", 0);
+    restline();
+    indir--;
+    bol = 1;
+}
+
+/* ---------------------------------------------------------------- tokens */
 /* the next character of a string or a character constant */
 static int charc(void)
 {
@@ -236,6 +814,7 @@ static void number(void)
     if (numval > 0x7fffffff || (u && (l || numval > 65535))) numtype = &tulong;
     else if (l || numval > 65535 || (numval > 32767 && !u && base == 10)) numtype = &tlong;
     else numtype = u || numval > 32767 ? &tuint : &tint;
+    if (inif) numtype = u || numval > 0x7fffffff ? &tulong : &tlong;
 }
 
 /* c, or if c2 comes next, t */
@@ -248,67 +827,51 @@ static int two(int c, int c2, int t)
 
 static int scan(void)
 {
-    int c;
+    int c, paren;
+    struct name *n;
 
 again:
-    while (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f') {
-        if (ch == '\n') {
-            line++;
-            get();
-            while (ch == ' ' || ch == '\t') get();
-            if (ch == '#') while (ch != '\n' && ch != EOF) get();     /* no preprocessor yet */
-        } else get();
-    }
-    if (ch == EOF) return T_END;
+    white();
+    if (ch == EOF || ch == '\n') return T_END;          /* (a directive's) */
+    if (ch == PAINT) { get(); id = readword(); return id->key ? id->key : T_ID; }
     if (letter(ch)) {
-        slen = 0;
-        while (letter(ch) || digit(ch)) {
-            if (slen < STRMAX) str[slen++] = ch;
-            get();
+        n = readword();
+        if (n->macro && replace(n)) goto again;
+        id = n;                                 /* (now: an #if may have come in between) */
+        if (!inif) return id->key ? id->key : T_ID;
+        numval = 0;
+        numtype = &tlong;
+        if (strcmp(id->s, "defined") == 0) {
+            white();
+            paren = ch == '(';
+            if (paren) get();
+            numval = wantword()->macro != 0;
+            white();
+            if (paren) { if (ch != ')') fail("missing: ')'", 0); get(); }
         }
-        str[slen] = 0;
-        id = word(str);
-        return id->key ? id->key : T_ID;
+        return T_NUM;
     }
     if (digit(ch)) { number(); return T_NUM; }
     c = ch;
     get();
     switch (c) {
     case '"':
-        slen = 0;
-        for (;;) {
-            while (ch != '"') {
-                if (slen == STRMAX) fail("a string is too long", 0);
-                c = charc();
-                str[slen++] = c;
-            }
-            get();
-            while (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') { if (ch == '\n') line++; get(); }
-            if (ch != '"') break;
-            get();
+        while (ch != '"') {
+            if (slen == STRMAX) fail("a string is too long", 0);
+            c = charc();
+            str[slen++] = c;
         }
+        get();
         str[slen] = 0;
         return T_STR;
     case '\'':
         c = charc();
-        numval = c > 127 ? c + 65280u : c;              /* a char has a sign */
-        numtype = &tint;
+        numval = c > 127 ? c + (inif ? 0xffffff00 : 65280u) : c;        /* a char has a sign */
+        numtype = inif ? &tlong : &tint;
         if (ch != '\'') fail("a quote is missing", 0);
         get();
         return T_NUM;
-    case '/':
-        if (ch == '/') { while (ch != '\n' && ch != EOF) get(); goto again; }
-        if (ch != '*') return two(c, '=', T_DIVA);
-        get();
-        for (;;) {
-            if (ch == EOF) fail("a comment does not end", 0);
-            if (ch == '\n') line++;
-            c = ch;
-            get();
-            if (c == '*' && ch == '/') break;
-        }
-        get();
-        goto again;
+    case '/': return two(c, '=', T_DIVA);
     case '+': return ch == '+' ? two(c, '+', T_INC) : two(c, '=', T_ADDA);
     case '-':
         if (ch == '>') { get(); return T_ARROW; }
@@ -336,14 +899,19 @@ again:
     case ';': case ',': case ':': case '?': case '~':
         return c;
     }
-    str[0] = c; str[1] = 0;
-    fail("this cannot be:", str);
+    wbuf[0] = c; wbuf[1] = 0;
+    fail("this cannot be:", wbuf);
     return 0;
 }
 
+static int ahead = 0;           /* a token that was read already */
+
 static void next(void)
 {
-    tok = scan();
+    tok = ahead;
+    ahead = 0;
+    if (!tok) { slen = 0; tok = scan(); }
+    if (tok == T_STR) while ((ahead = scan()) == T_STR) ;       /* strings become one */
 }
 
 static int have(int t)
@@ -1126,6 +1694,26 @@ static int constant(void)
     return (int)fit(&tint, n->val);
 }
 
+/* the value after #if: an int is a long there */
+static int ifvalue(void)
+{
+    char *t = tempp;
+    struct node *n;
+    int oldtok = tok, oldahead = ahead, oldlen = slen;  /* (we are in the middle of next) */
+
+    inif = 1;
+    ahead = 0;
+    tint.kind = LONG; tuint.kind = ULONG;
+    next();
+    n = value(conditional());
+    if (n->op != N_CON || tok != T_END) fail("a constant is needed", 0);
+    tint.kind = INT; tuint.kind = UINT;
+    inif = 0;
+    tok = oldtok; ahead = oldahead; slen = oldlen;
+    tempp = t;
+    return n->val != 0;
+}
+
 /* ----------------------------------------------------------- expressions: code */
 static char *opnames[] = { 0, 0, 0, 0,
     "addp", "sub", "mul", "div", "divu", "mod", "modu", "and", "or", "xor", "shl", "shr", "shru",
@@ -1463,7 +2051,7 @@ static struct type *enumeration(void)
 static struct type *specifier(void)
 {
     struct type *t = 0;
-    int sign = 0, any = 0, l = 0;
+    int sign = 0, any = 0, l = 0, sto;
 
     storage = 0;
     for (;;) {
@@ -1479,9 +2067,9 @@ static struct type *specifier(void)
         case K_INT: any = 1; next(); continue;
         case K_CHAR: t = &tchar; next(); continue;
         case K_VOID: t = &tvoid; next(); continue;
-        case K_STRUCT: t = structure(0); continue;
-        case K_UNION: t = structure(1); continue;
-        case K_ENUM: t = enumeration(); continue;
+        case K_STRUCT: sto = storage; t = structure(0); storage = sto; continue;
+        case K_UNION: sto = storage; t = structure(1); storage = sto; continue;
+        case K_ENUM: sto = storage; t = enumeration(); storage = sto; continue;
         case K_LONG: any = l = 1; next(); continue;
         case K_FLOAT: case K_DOUBLE: fail("this type is not supported yet", 0);
         }
@@ -1952,7 +2540,7 @@ static void simple(void)
         return;
     case T_ID:
         /* a label? only the scanner's next character can tell */
-        while (ch == ' ' || ch == '\t') get();
+        while (ch == ' ' || ch == '\t' || ch == SEP) get();
         if (ch == ':') {
             s = gotolabel(id);
             if (s->given) fail("this label is there twice:", id->s);
@@ -2059,6 +2647,7 @@ static struct sym *globalvar(struct name *n, struct type *t)
         n->sym = s;
     }
     if (storage != K_EXTERN && t->kind != FUNC) s->given |= 1;
+    if (storage == K_STATIC) s->given |= 8;
     return s;
 }
 
@@ -2104,36 +2693,73 @@ static void base(struct type *t, int kind, unsigned size)
     t->kind = kind; t->size = size;
 }
 
+/* all tokens, one in a line: to compare the preprocessor with another one */
+static void tokens(void)
+{
+    int k;
+
+    for (next(); tok != T_END; next()) {
+        fprintf(out, "%d", tok);
+        if (tok == T_NUM) fprintf(out, " %lu %d", numval, numtype->kind);
+        else if (tok == T_ID || tok >= K_AUTO) fprintf(out, " %s", id->s);
+        else if (tok == T_STR) for (k = 0; k < slen; k++) fprintf(out, " %d", str[k] & 255);
+        fprintf(out, "\n");
+    }
+}
+
+/* the name with which another file can use s; or that this one needs */
+static void linkname(struct sym *s, int kind)
+{
+    if (s->given & 1) {
+        if (!(s->given & 8)) fprintf(out, " pub %c%d,%s\n", kind, s->val, s->name->s);
+    } else if (s->given & 8) { line = 0; fail("not defined:", s->name->s); }
+    else if (kind == 'G' || s->given & 2) fprintf(out, " ext %c%d,%s\n", kind, s->val, s->name->s);
+}
+
 int main(int argc, char *argv[])
 {
     struct sym *s;
-    struct name *n;
-    int k;
+    char *p, *q;
+    int k, e = 0;
 
-    if (argc != 3) { fprintf(stderr, "Usage: c1 prog.c prog.p\n"); return 1; }
-    in = fopen(argv[1], "r");
-    if (!in) { fprintf(stderr, "c1: cannot open %s\n", argv[1]); return 1; }
-    out = fopen(argv[2], "w");
-    if (!out) { fprintf(stderr, "c1: cannot write %s\n", argv[2]); return 1; }
     base(&tvoid, VOID, 0); base(&tchar, CHAR, 1); base(&tuchar, UCHAR, 1);
     base(&tint, INT, 2); base(&tuint, UINT, 2);
     base(&tlong, LONG, 4); base(&tulong, ULONG, 4);
     for (k = 0; keywords[k]; k++) word(keywords[k])->key = K_AUTO + k;
-    ch = '\n'; line = 0;                        /* (as a # can be in the first line) */
+    fname = mainname = "c1"; line = 0;
+    setmacro(word("__LINE__"), -2, "");
+    setmacro(word("__FILE__"), -3, "");
+    setmacro(word("__STDC__"), -1, "1");
+    setmacro(word("OS9"), -1, "1");
+    for (k = 1; k < argc && argv[k][0] == '-'; k++) {
+        p = argv[k] + 2;
+        if (argv[k][1] == 'I' && ndirs < DIRS) dirs[ndirs++] = p;
+        else if (argv[k][1] == 'D') {
+            q = strchr(p, '=');
+            if (q) *q++ = 0;
+            setmacro(word(p), -1, q ? q : "1");
+        } else if (argv[k][1] == 'E') e = 1;
+        else break;
+    }
+    if (argc - k != 2) { fprintf(stderr, "Usage: c1 [-Ifolder] [-Dname=text] prog.c prog.p\n"); return 1; }
+    src->f = fopen(argv[k], "r");
+    if (!src->f) { fprintf(stderr, "c1: cannot open %s\n", argv[k]); return 1; }
+    out = fopen(argv[k + 1], "w");
+    if (!out) { fprintf(stderr, "c1: cannot write %s\n", argv[k + 1]); return 1; }
+    fname = mainname = argv[k];
+    ch = '\n';                                  /* (as a # can be in the first line) */
+    if (e) { tokens(); return 0; }
+    fprintf(out, "* file %s\n", fname);
     next();
     while (tok != T_END) external();
-    n = word("main");
-    s = n->sym;
-    if (!s || s->kind != FUNCT || !(s->given & 1)) { line = 0; fail("there is no main", 0); }
-    fprintf(out, " proc P0,program\n call P%d,0\n rt exit,2\n endp 0\n", s->val);
-    for (s = funcs; s; s = s->next)
-        if (s->given == 2) fprintf(out, " native P%d,%s\n", s->val, s->name->s);
+    for (s = funcs; s; s = s->next) linkname(s, 'P');
     for (s = globals; s; s = s->next) {
-        if (!(s->given & 1)) fail("this variable is not defined:", s->name->s);
-        if (!s->type->size) fail("the size is not known:", s->name->s);
+        linkname(s, 'G');
+        if (!(s->given & 1)) continue;
+        if (!s->type->size) { line = 0; fail("the size is not known:", s->name->s); }
         if (!(s->given & 4)) fprintf(out, " bss G%d,%u\n", s->val, s->type->size);
     }
     fprintf(out, "* cc: 0 errors\n");
-    if (fclose(out)) { fprintf(stderr, "c1: cannot write %s\n", argv[2]); return 1; }
+    if (fclose(out)) { fprintf(stderr, "c1: cannot write %s\n", argv[k + 1]); return 1; }
     return 0;
 }

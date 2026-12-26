@@ -2,31 +2,34 @@
 # Compile tests/NAME.c and run them under NitrOS-9 in VCC, headless, all in one session;
 # the output must be NAME.exp, then "exit" and the status if that is not 0.
 #   tools/test.sh [NAME ...]      (KEEP=folder keeps everything, V=n shows n lines of a difference)
-# A NAME.err is what the compiler must say instead, NAME.inp the input. EXTRA=folder has more tests.
+# A NAME.err is what the compiler must say instead, NAME.inp the input, NAME.arg the
+# parameters, and the folder NAME.d has the other files of the program. EXTRA=folder has more tests.
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 run=; bad=0; good=0
-[ -f build/crun ] || { echo "build it first"; exit 1; }
+[ -f build/c.lib ] || { echo "build it first"; exit 1; }
 for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     n=$(basename "$f" .c); e=${f%.c}
     [ $# -gt 0 ] && { case " $* " in *" $n "*) ;; *) continue;; esac; }
-    build/c1 "$f" "$W/$n.p" > "$W/$n.msg" 2>&1; st=$?
+    build/c1 -Iinclude "$f" "$W/$n.p" > "$W/$n.msg" 2>&1; st=$?
     if [ -f "$e.err" ]; then
-        [ $st = 0 ] && { python3 ../pascal/tools/pasm.py -C "$W/$n.p" "$W/no" > "$W/$n.msg" 2>&1; st=$?; }
+        [ $st = 0 ] && { python3 ../pascal/tools/pasm.py -C "$W/$n.p" build/c.lib "$W/no" > "$W/$n.msg" 2>&1; st=$?; }
         if [ $st = 1 ] && grep -qF -- "$(cat "$e.err")" "$W/$n.msg"; then good=$((good+1)); else echo "FAIL  $n: $(head -1 "$W/$n.msg")"; bad=$((bad+1)); fi; continue
     fi
-    if [ $st != 0 ] || ! python3 ../pascal/tools/pasm.py -C "$W/$n.p" "$W/o/$n" >> "$W/$n.msg" 2>&1; then
+    more=                       # the other files of a program are in a folder
+    for g in "$e.d"/*.c; do [ -f "$g" ] && { m="$W/$n.$(basename "$g" .c).p"; build/c1 -Iinclude "$g" "$m" >> "$W/$n.msg" 2>&1 || st=$?; more="$more $m"; }; done
+    if [ $st != 0 ] || ! python3 ../pascal/tools/pasm.py -C "$W/$n.p" $more build/c.lib "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
-    run="$run $n"; cp "$e.exp" "$W/$n.exp"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
+    run="$run $n"; [ -f "$e.arg" ] && cp "$e.arg" "$W/"; cp "$e.exp" "$W/$n.exp"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
 done
 [ -n "$run" ] && {
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
 cp build/crun "$W/"
-{ echo "-x"; for n in $run; do i=; [ -f "$W/i/$n.i" ] && i="<$n.i "; echo "crun $n $i>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
+{ echo "-x"; for n in $run; do i=; [ -f "$W/i/$n.i" ] && i="<$n.i "; echo "crun $n $(cat "$W/$n.arg" 2>/dev/null) $i>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
     os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; os9 copy crun d1.dsk,CMDS/crun
     os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/crun; os9 copy -l go d1.dsk,go

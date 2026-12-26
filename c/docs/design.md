@@ -1,6 +1,6 @@
 # A C for NitrOS-9: design
 
-Decided 2026-12-26. Steps 1 and 2 are built. Figures were measured in VCC; one marked "guess" was not.
+Decided 2026-12-26. Steps 1 to 3 are built. Figures were measured in VCC; one marked "guess" was not.
 
 ## What it is for
 
@@ -75,11 +75,21 @@ to a place that the caller gives.
 - **The library** is in C, but for what must be fast (`memcpy`, `strlen`, ...) or calls OS-9. `stdio.h`, `stdlib.h`, `string.h`, `ctype.h`, `math.h`, `setjmp.h`,
   `stdarg.h`, `limits.h`, `float.h`, `errno.h`, `signal.h`, `time.h`, and `os9.h` for the system's calls.
 
+## Several files, and the library
+
+- `c1` writes for each file which names others can use, and which it needs. The assembler puts files together; a library is several such files in one, and
+  only the functions and variables that are used go into the program. A program may have its own function in place of one of the library's.
+- The engine has what must be fast: `fputc` and `fgetc`, `strlen`, `strcpy`, `memcpy` and the like, `setjmp`, and `_os9` for the system's calls. The rest of `lib/` is C.
+- A terminal gets a line at a time, a file 256 bytes. What waits for standard output is written before something is read.
+- "hello, world" with `printf` is 2K; `printf` itself is 1.2K. A `sprintf` with a number and a string takes 10 ms.
+- `rename` and `system` run the shell. `getenv` knows nothing, as OS-9 has no such thing.
+
 ## Is it right
 
 - `cmoc` has 16-bit `int`s and makes programs for the same machine: a second opinion for `int` and `long`. On the Mac `clang` is one, for programs that convert to 16 bits
   where it matters. Random programs for both, as for BASIC.
 - **It compiles itself** on the CoCo, and the result is the same, byte for byte, as that from the Mac.
+- `tools/randompp.py` compares the preprocessor with `clang`'s, for random macros; `tools/randomprintf.py` makes random formats.
 - Each test also with `-c`.
 - `tools/randomc.py` writes a random program and works out what it must print. With step 2 they have `long`, values in declarations, and `struct` as argument and result:
   590 with one page of code and 9 with 2 to 4 are all right (2026-12-26).
@@ -92,7 +102,7 @@ Each ends with something that runs on the CoCo.
    programs above, and change the instructions until the figures are good, before the rest is built on them. Also done: `struct`, `union`, `enum`,
    `typedef`, `unsigned`, pointers to functions.
 2. **Done.** Initializers, `long`, `struct` as argument and result, `...`, `extern` in a block.
-3. The preprocessor, several files, the library with `stdio`.
+3. **Done.** The preprocessor, several files, the library with `stdio`.
 4. `c1` compiles itself, on the CoCo. A disk.
 5. `float`, `double`, `math.h`; bit fields.
 6. `-c`, and errors with the source's line.

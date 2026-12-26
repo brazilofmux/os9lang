@@ -1,0 +1,11 @@
+var1 = 6
+only() = 15
+MAX(3, 4) = 4
+hidden() = 1
+twice(21) = 42
+shared = 5
+table[2] = 3
+twice(0) = 100
+6 a "b" 'd'
+here
+p.a + p.b = 3

@@ -11,6 +11,8 @@ basic/engine, its files begin with bcP3, and it has none of the libraries. After
 offset 21 comes: 22 the parts of brunlib that it needs (bit 0: always; 1: dbls.asm,
 2: files.asm, 3: extra.asm, 4: graph.asm, 5: graph2.asm)  23 DATA's page and offset (page 255: none).
 With -C before all that, it is for C: c/engine/, and its files begin with ccP3.
+   pasm.py -C [-l] FILE... OUT    what c1 wrote for each file, and libraries (*.lib): several
+                            such in one file, of which only what is used goes in
    pasm.py -B P Q OUT       P and Q are what bc writes: the program, and its SUBs
    pasm.py -B --text P Q    print them as text
    pasm.py -B --codes FILE  write the numbers of BASIC's instructions, for bc
@@ -45,12 +47,15 @@ DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # 
 ops, rts, rrs, lops, cur = [], [], [], [], None
 PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3, "graph": 4, "graph2": 5, "music": 6}      # where they are in brunlib
 LIBVER, LIB1 = 6, 3            # its first word, and the number of its first routine
+RTSIZE = {}                    # C: how much the arguments of a native routine take
 mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
     if not f: continue
     if f[0][0] == "%": cur = mods.setdefault(f[1], []) if len(f) > 1 else dict(rt=rts, rr=rrs, lop=lops)[f[0][1:]]
-    elif cur is not None: cur.append(f[0])
+    elif cur is not None:
+        cur.append(f[0])
+        if len(f) > 1: RTSIZE[f[0]] = int(f[1])
     else: ops.append((f[0], f[1:]))
 OP = {n: (2 * i, a) for i, (n, a) in enumerate(ops)}
 if C:                          # each jump has a second form, with 0 and then a word
@@ -105,7 +110,7 @@ if BASIC or C:
 
 # what may come between a string's address and its use, and the uses
 PUSH = ("c0", "c1", "conb", "conw", "lal", "lalw", "ldl", "ldlw", "ldg")
-LAST = [rts.index(n) for n in (("exit",) if C else ("done", "halt")) if n in rts]
+LAST = [rts.index(n) for n in (("_exit",) if C else ("done", "halt")) if n in rts]
 USERS = [("rt", [rts.index(n)]) for n in ("wrs", "scmp", "prs") if n in rts]
 
 def die(n, msg): sys.exit(f"pasm: line {n}: {msg}")
@@ -589,10 +594,63 @@ def chunks(dat):
     for c in out: c += b"\xff\xff\0\0"           # on at page, place; the last: no more
     return out, where
 
+def link(files):
+    """C: the files that c1 made, as the lines of one. A file that is a library has several, each
+    ending with its "* cc"; what the program defines itself is not taken from there"""
+    mods, pubs = [], {}
+    for k, f in enumerate(files):
+        text = open(f).read().split("\n"); at = 0
+        for n, l in enumerate(text):
+            if l.startswith("* file "): name = l[7:]
+            if l.startswith("* cc:"): mods.append((text[at:n + 1], k > 0 and f.endswith(".lib"), name)); at = n + 1
+        if any(text[at:]): sys.exit(f"pasm: {f} is not complete")
+    base, out, lost, all_ = 0, [], [], []
+    for lines, lib, f in mods:
+        top = 0
+        move = lambda s: re.sub(r"(?<![\w])([PGL])(\d+)", lambda x: x[1] + str(int(x[2]) + base), s)
+        names = {}
+        for l in lines:
+            m = l.split(None, 1)
+            if m and m[0] in ("pub", "ext"):
+                g, nm = m[1].split(","); g = move(g)
+                if m[0] == "ext": names[g] = nm; continue
+                if nm in pubs and not (lib and not pubs[nm][1]):
+                    sys.exit(f"pasm: {nm} is defined twice: in {pubs[nm][2]} and {f}")
+                if nm not in pubs: pubs[nm] = (g, lib, f)
+                else: names[g] = nm             # the program has its own
+        all_.append((lines, lib, base, names))
+        base += 1 + max((int(x) for l in lines for x in re.findall(r"(?<![\w])[PGL](\d+)", l if not l.startswith(" byte") else "")), default=0)
+    for lines, lib, base, names in all_:
+        new = {}
+        for g, nm in names.items():
+            if nm in pubs:
+                if pubs[nm][0][0] != g[0]: sys.exit(f"pasm: {nm} is a function in one file and a variable in another")
+                new[g] = pubs[nm][0]
+            elif g[0] == "P" and nm in rts:     # one of the engine's; the routine is for a pointer to it
+                k = RTSIZE[nm]
+                out += [f" native {g},{nm}", f" proc {g},{nm}"] + [f" ldl {6 + a}" for a in range(k - 2, -1, -2)] + [f" rt {nm},{k}", " retf", " endp 0"]
+            else: lost.append((g, nm))
+        fix = lambda x: new.get(x[1] + str(int(x[2]) + base), x[1] + str(int(x[2]) + base))
+        for l in lines:
+            if l.startswith((" pub", " ext", "* cc")): continue
+            if l.startswith(" line") and lib: l = " line 0"
+            if l.startswith(" proc"):
+                a, b_ = l.split(",", 1); g = re.sub(r"P(\d+)", lambda x: "P" + str(int(x[1]) + base), a)
+                l = g + "," + b_
+            elif l.startswith(" bss") or l.startswith(" data"): l = re.sub(r"([G])(\d+)", lambda x: x[1] + str(int(x[2]) + base), l)
+            elif not l.startswith(" byte"): l = re.sub(r"(?<![\w])([PGL])(\d+)", fix, l)
+            out.append(l)
+    for nm in ("main", "_start"):
+        if nm not in pubs: sys.exit(f"pasm: not defined: {nm}")
+    return out + [" proc P0,program", f" call {pubs['_start'][0]},0", " endp 0", "* cc: 0 errors"], dict(lost)
+
 def main(src, out, listing, calls):
     consts, d = {}, None
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
-    text = decode(*src) if BASIC else open(src).read().split("\n"); need = set()
+    lost = {}
+    if C: text, lost = link(src)
+    else: text = decode(*src) if BASIC else open(src).read().split("\n")
+    need = set()
     for k in range(len(text)):
         m = not BASIC and re.match(r"\s+rt (%s)$" % "|".join(MATH), text[k])
         if m: p = f"P{LIB0 + 1 + MATH.index(m[1])}"; need.add(p); text[k] = " call " + p
@@ -630,7 +688,6 @@ def main(src, out, listing, calls):
             cur["frame"] = int(rest); cur["own"] = own; own = set(); cur = outer.pop(); continue
         if m == "native":
             g, nm = rest.split(",")
-            if nm not in rts: sys.exit(f"pasm: no function {nm}")
             natives[g] = rts.index(nm); continue
         if m == "bss": bss.append(rest.split(",")); continue
         if m == "data":
@@ -697,6 +754,7 @@ def main(src, out, listing, calls):
     while todo:
         q = todo.pop()
         if q in live: continue
+        if q in lost: sys.exit(f"pasm: not defined: {lost[q]}")
         live.add(q)
         for i in procs[q]["ins"]:
             if i.m in ("call", "callx"): todo.append(i.a[0 if C else -1])
@@ -713,6 +771,7 @@ def main(src, out, listing, calls):
     descr = {q: 0 for q in descr if q in procs}
     pointed = {w[0] if isinstance(w, tuple) else w for g in seen for _, w in points[g]}
     named = pointed | {v[0] if isinstance(v, tuple) else v for p in procs.values() for i in p["ins"] for v in i.a if isinstance(v, (str, tuple))}
+    for g in named & set(lost): sys.exit(f"pasm: not defined: {lost[g]}")
     bss = [x for x in bss if x[0] in named]
     real = any(i.m == "rtr" for p in procs.values() for i in p["ins"])
     if real:                                  # the reals' part of the engine
@@ -991,5 +1050,5 @@ else:
     l, calls = a[:1] == ["-l"], None
     a = a[l:]
     if a[:1] == ["-c"]: calls, a = a[1], a[2:]
-    if len(a) != 2 + BASIC: sys.exit(__doc__)
-    main(a[:2] if BASIC else a[0], a[-1], l, calls)
+    if len(a) < 2 or (not C and len(a) != 2 + BASIC): sys.exit(__doc__)
+    main(a[:2] if BASIC else a[:-1] if C else a[0], a[-1], l, calls)
