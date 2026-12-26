@@ -1,7 +1,7 @@
 #!/bin/bash
 # basic's compiler and assembler for lines on the (emulated) CoCo: random editing (tests/edits.py)
 # of the programs of tests must have there the messages and the programs that it has here.
-#   tools/linetest.sh [SEED [FILE.bas ...]]    JOBS=10 sessions at once, FRAMES=90000 each at most, KEEP=folder
+#   tools/linetest.sh [SEED [FILE.bas ...]]    JOBS=10 sessions at once, FRAMES=150000 each at most, KEEP=folder
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/all"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; JOBS=${JOBS:-10}; seed=${1:-1}; shift; [ $# -gt 0 ] || set -- tests/s[1-9]*/*.bas
@@ -15,7 +15,7 @@ session() { # NUMBER
         os9 copy lines.pc d.dsk,lines.pc; for f in go i*; do os9 copy -l $f d.dsk,$f; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
-    VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 170 "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-90000}" "DOS
+    VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 170 "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-150000}" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go

@@ -300,7 +300,7 @@ way): `brun *NNNN` has the number of a block, four digits of 4 bits + $40. In th
 | 26 | when `brun` ends or pauses: the error, 0 for none; its page; its place there, 2 bytes |
 | 30 | to `brun` when it wakes: 1 a statement, 2 one that goes into the program, 3 `CONT`, 4 the end; from it: is there a way on |
 | 31 | is it another program: its DATA from the start, no ON ERROR |
-| 32 | the blocks of the program's pages, 2 bytes each, at most 60 (32 with a prompt); then those of `brunlib`'s four |
+| 32 | the blocks of the program's pages, 2 bytes each, at most 60 (32 with a prompt); then those of `brunlib`'s six |
 | 112 | the process to signal, 0 for none: then `brun` ends; 113: wake up; the rest to 119 is `brun`'s own |
 | 256 | the static data |
 
@@ -317,11 +317,11 @@ screen); the rest is an estimate:
 |---|---|
 | `basic`: 5 of data, 1 engine, about 11 of code | 17 |
 | the lines, their text and code | up to 8 |
-| `brunlib` | 4 |
+| `brunlib` | 6 |
 | `brun` and the program's variables | 6 |
 | the joined code | up to 6 |
 
-That is 41 at the most, also between runs, as `brun` just stays; a statement without a number takes one more while it runs. It fits, but
+That is 43 at the most, also between runs, as `brun` just stays; a statement without a number takes one more while it runs. It fits, but
 with little to spare, so memory is asked for as it is needed, and a second screen or a RAM disk may be
 too much for the largest programs.
 
@@ -402,7 +402,7 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 
 ## Graphics and sound
 
-(Step 7. Part 1 is built, the others are planned. Times are measured in the emulator.)
+(Step 7. Parts 1 and 2 are built, the others are planned. Times are measured in the emulator.)
 
 **The screen.** `SCREEN` opens a window of NitrOS-9's (`/w`) and shows it; `SCREEN 0`, and the end of the
 program, go back to the text. Standard input and output become that window's, if they were a terminal, so
@@ -428,7 +428,8 @@ emulator, whose video follows the chip): the last can be drawn on and read, not 
 |---|---|---|
 | a point | 3 ms | 0.1 ms |
 | a line of 320 points | 30 ms | 20 ms |
-| a circle, radius 50 | 80 ms | not measured yet |
+| a circle, radius 50 | 80 ms | 70 ms |
+| the whole screen filled by `PAINT` | not measured | 2 s |
 
 Its circles are ellipses in 320 x 200, it has no `POINT`, its fill stops at any other colour and not at the one that `PAINT` names,
 and its lines need not have QBasic's dots. So we draw. `I$GetStt` with code $8F tells the screen's first block, its
@@ -441,14 +442,30 @@ has: a program with graphics has 8K less for its data. A program knows one routi
 How much memory a program may take beyond its need is now in its file (`engine/bdefs.asm`): before, one with 18K of
 arrays did not start if it also used LONG or DOUBLE. So the files are `bcP3`, and programs that 0.3 compiled must be compiled again.
 
+`CIRCLE`, `PAINT`, `VIEW`, `WINDOW` and `PMAP` are in a sixth part, `engine/graph2.asm`. It has no window of its own: as `files.asm`'s,
+its page takes the place of a page of the program while it runs, so it costs a program none of its 64K. It calls `graph.asm` through a table
+that `SCREEN` fills in. A program that draws only points and lines does not load it.
+
+**Circles** are QBasic's: the midpoint circle, whose points are then moved in by the aspect and rounded, a half to the even side.
+The compiler gives an angle with its sine and cosine, so nothing here needs them. The aspect is rounded to 24 bits, as QBasic's
+SINGLE has; ours have 32.
+
+**`PAINT`** also follows QBasic's rule: all between two dots of the border is painted, and the paint goes on above and below only if
+that changed something (or the colour is 0). It keeps a list of the pieces of rows to do, and a bit for each piece it has seen, in blocks of
+memory outside the 64K, two at least, that it gives back. If there are none: error 7.
+
+**A string that is written in the program** is used where it stands, in the page of code. When a program has only one window for its code,
+which graphics and DOUBLE together bring about, `PRINT USING`'s part took the place of that page, and printed something else. Now the
+compiler has such a string copied first, as it did for the names of files.
+
 **Not as in QBasic.** `SCREEN`'s pages: there is only 0. `COLOR` in text takes the nearest of NitrOS-9's 8 colours. `SCREEN 0`
-goes back to the text as it was, and does not clear it. Not there yet: `POINT` with one argument, `PALETTE USING`, `CLS` with 1 or 2
-(any number clears it all).
+goes back to the text as it was, and does not clear it. Not there yet: `PALETTE USING`, `VIEW PRINT`, and `PAINT` with a
+pattern: the last two are error 5 of the compiler.
 
 **What there will be**, in this order, each compared dot by dot with our interpreter's picture:
 
 1. **Done.** `SCREEN`, `CLS`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE` with `B`, `BF` and a style, `STEP`.
-2. `CIRCLE` with arcs and aspect, `PAINT` with a border colour, `VIEW`, `WINDOW`, `PMAP`.
+2. **Done.** `CIRCLE` with arcs and aspect, `PAINT` with a border colour, `VIEW`, `WINDOW`, `PMAP`, `POINT` with one argument, `CLS` 0 to 2.
 3. `GET` and `PUT`, `DRAW`.
 4. `SOUND` and `PLAY`, by the system's tone call. The program waits while it sounds: no music in the background.
 5. Large arrays outside the 64K.
@@ -499,7 +516,7 @@ Each ends with something that runs on the CoCo.
    3. **Done.** The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
    4. **Done.** Statements without a number, `STOP`, `CONT` and `CLEAR`. (`brun` has 11 bytes left.)
-7. (Part 1 of 5 done.) Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
+7. (Parts 1 and 2 of 5 done.) Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
 
 ## Left out
 

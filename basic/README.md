@@ -5,7 +5,8 @@ Level 2. It compiles, assembles and runs on the CoCo itself. It has all four kin
 numbers, strings and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF`,
 `SELECT CASE`, `FOR`, `DO`, `WHILE`, `GOTO`, `GOSUB`, `ON`, `CONST`, `DIM`, `SUB`,
 `FUNCTION`, `DEF FN`, `TYPE`, `STRING * n`, `ON ERROR`, files, `PRINT USING`. `basic` is for typing programs in and running them.
-Graphics have begun: `SCREEN`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT` and `LINE`. Circles, sound and more come later.
+Graphics have begun: `SCREEN`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE`,
+`CIRCLE`, `PAINT`, `VIEW`, `WINDOW` and `PMAP`. `GET` and `PUT`, `DRAW` and sound come later.
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
 On the CoCo:
@@ -22,7 +23,7 @@ or `basic`, and there `LOAD prog`, `RUN`, `LIST`, lines with numbers, or stateme
   in `../engine/`. The rest is in the file `brunlib`, of which a program loads what it
   uses: `engine/funcs.asm` is `SIN` and the like, `engine/strs.asm` the functions of
   strings, `INPUT` and `DATA`, `engine/dbls.asm` LONG and DOUBLE, `engine/files.asm`
-  files, `engine/extra.asm` `PRINT USING`.
+  files, `engine/extra.asm` `PRINT USING`, `engine/graph.asm` and `engine/graph2.asm` graphics.
 - The command `bc` is `../pascal/engine/pc.asm`, as Pascal's `pc` is.
 
 `../tools/release-basic.sh FOLDER` makes the disks. `tools/build.sh` builds it, after Pascal. `tools/test.sh` runs the tests under

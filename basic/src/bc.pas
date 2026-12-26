@@ -56,17 +56,17 @@ type
             tge, thash, tdot, tother,
             { reserved words, in the order of kw }
             kabs, kand, kas, kasc, katn, kbeep, kcall, kcase, kcdbl, kchrs,
-            kcint, kclng, kcls, kcolor, kconst, kcos, kcsng, kchdir, kclose, kcvd, kcvi, kcvl, kcvs, kdata, kdates, kdeclare, kdef, kdefint, kdefsng,
+            kcint, kcircle, kclng, kcls, kcolor, kconst, kcos, kcsng, kchdir, kclose, kcvd, kcvi, kcvl, kcvs, kdata, kdates, kdeclare, kdef, kdefint, kdefsng,
             kdefdbl, kdeflng, kdefstr, kdim, kdo, kdouble, kelse, kelseif,
             kend, kendif, keqv, kerase, kerl, kerr, kerror, kexit, kexp, keof, kfix, kfor, kfunction, kfield, kfattr, kfiles, kfree, kgo, kgosub, kget, 
             kgoto, khexs, kif, kimp, kinkeys, kinput, kinputs, kinstr, kint,
             kinteger, kis, kkill, klbound, klcases, klefts, klen, klet, kline,
             klocate, klog, klong, kloop, klset, kloc, klock, klof, klprint, kltrims, kmids, kmod, kmkdir, kmkds, kmkis, kmkls, kmkss, knext, knot, kname, 
-            kocts, kon, koption, kopen, kor, kpalette, kpoint, kpreset, kprint, kpset, kput, krandom, kread, kredim, krem,
+            kocts, kon, koption, kopen, kor, kpaint, kpalette, kpmap, kpoint, kpreset, kprint, kpset, kput, krandom, kread, kredim, krem,
             krestore, kresume, kreturn, krights, krnd, krset, krtrims, kreset, krmdir, kscreen, kselect, kseek, ksgn, kshared,
             ksin, ksingle, ksleep, kspaces, kspc, ksqr, kstatic, kstep, kstop, kstrs,
             kstring, kstrings, ksub, kswap, ksystem, ktab, ktan, kthen, ktimes,
-            ktimer, kto, ktype, kubound, kucases, kuntil, kunlock, kusing, kval, kwend, kwhile, kwidth, kwrite, kxor);
+            ktimer, kto, ktype, kubound, kucases, kuntil, kunlock, kusing, kval, kview, kwend, kwhile, kwidth, kwindow, kwrite, kxor);
    { tyfix: STRING * n, tyrec: a TYPE. Both need another number, sx: n, or the
      entry of the TYPE }
    typ = (tyint, tylng, tysng, tydbl, tystr, tyfix, tyrec);
@@ -223,6 +223,7 @@ var
    tused: array [1..tmpmax] of boolean;
    ntmp: integer;
    graphics: boolean;           { there is a statement of it }
+   lone: boolean;              { see spots }
    gflags: integer;             { what a statement of graphics has, see graph }
    i: integer;
    c: char;
@@ -1456,14 +1457,15 @@ begin nostring; rt(rscat) end;
 function more: boolean;
 begin more := tok = tcomma; if tok = tcomma then next end;
 
-{ graph.asm's routine n. The flags of all but 0 are gflags, those of points, and hi * 256 }
+{ graph.asm's routine n; from 6 on graph2.asm's. The flags of all but 0 are gflags, those of points, and hi * 256 }
 procedure graph(n, hi: integer);
 begin
    if n > 0 then op1(xconw, hi * 256 + gflags);
-   op1(xconw, n); rt(rgraf); graphics := true
+   op1(xconw, n); if n < 6 then rt(rgraf) else rt(rgraf2); graphics := true
 end;
 
-{ [STEP] (x, y). In gflags: b if y is a SINGLE, 2 b if x is, 4 b for STEP. Others are INTEGERs }
+{ [STEP] (x, y). In gflags: b if y is a SINGLE, 2 b if x is, 4 b for STEP. Others are INTEGERs.
+  lone: it can be (x), and stays so if it is }
 procedure spots(b: integer);
    procedure coordinate(b: integer);
    var x: item;
@@ -1474,7 +1476,9 @@ procedure spots(b: integer);
    end;
 begin
    if tok = kstep then begin next; gflags := gflags + 4 * b end;
-   open; coordinate(2 * b); comma; coordinate(b); close
+   open; coordinate(2 * b);
+   if (tok = trpar) and lone then next
+   else begin lone := false; comma; coordinate(b); close end
 end;
 
 { [#]n }
@@ -1981,8 +1985,18 @@ begin
       end;
       kpoint: begin
          if tok <> tlpar then error(6);
-         gflags := 0; spots(1); op1(xconw, 0); graph(3, 0);
-         x.con := false; x.pend := teol; x.wide := false; x.ty := tyint
+         gflags := 0; lone := true; spots(1);
+         x.con := false; x.pend := teol; x.wide := false; x.ty := tyint;
+         if lone then begin
+            if gflags > 0 then op0(xf2i);
+            gflags := 0; op1(xconw, 9); rt(rgraf2); graphics := true; x.ty := tysng
+         end
+         else begin op1(xconw, 0); graph(3, 0) end;
+         lone := false
+      end;
+      kpmap: begin
+         open; valued(tysng); comma; integral; close; op1(xconw, 8); rt(rgraf2); graphics := true;
+         x.con := false; x.pend := teol; x.wide := false; x.ty := tysng
       end;
       kfattr: begin
          open; filenum; comma; integral; close;
@@ -2035,7 +2049,7 @@ begin
       end
    end
    else if tok in [kabs, katn, kcdbl, kclng, kcint, kcos, kcsng, kexp, kfix, kint, klog, krnd,
-                   ksgn, ksin, ksqr, ktan, ktimer, kerr, kerl, kfree, keof, kloc, klof, kseek, kpoint,
+                   ksgn, ksin, ksqr, ktan, ktimer, kerr, kerl, kfree, keof, kloc, klof, kseek, kpoint, kpmap,
                    kfattr, kcvi, kcvl, kcvs, kcvd] then func(x)
    else if tok in [kasc, kchrs, kdates, khexs, kinkeys, kinputs, kinstr, klcases,
                    klefts, klen, kltrims, kmids, kocts, krights, krtrims,
@@ -2327,6 +2341,7 @@ var x: item; more, tab, each: boolean; how: integer;       { how: 0 no file, 1 #
    { the item on the stack, of kind k, by the format }
    procedure byformat(k: integer);
    begin
+      if (k = 0) and litout then mine;      { extra.asm can take the place of a literal's page }
       op1(xconw, k); address(fmt); address(at); out(ruse)
    end;
 
@@ -3468,6 +3483,81 @@ begin
    graph(1, hi)
 end;
 
+{ CIRCLE [STEP] (x, y), radius [, [colour] [, [start] [, [end] [, aspect]]]]. An angle is
+  given with its sine and cosine }
+procedure circles;
+var hi: integer;
+   procedure angle(b: integer);
+   var g: integer;
+   begin
+      if more then
+         if not ending and (tok <> tcomma) then begin
+            valued(tysng); g := temp(tysng, 0); put(g, tysng);
+            fetch(g, tysng); fetch(g, tysng); rt(rsin); fetch(g, tysng); rt(rcos); hi := hi + b
+         end
+   end;
+begin
+   next; gflags := 0; hi := 0; spots(1); comma; valued(tysng);
+   if more then
+      if ending or (tok = tcomma) then op1(xconw, 0) else begin integral; hi := 8 end
+   else op1(xconw, 0);
+   angle(1); angle(2);
+   if more then begin valued(tysng); hi := hi + 4 end;
+   graph(10, hi)
+end;
+
+{ PAINT [STEP] (x, y) [, [colour] [, border]] }
+procedure paints;
+var hi: integer; x: item;
+begin
+   next; gflags := 0; hi := 0; spots(1);
+   if more then
+      if ending or (tok = tcomma) then op1(xconw, 0)
+      else begin
+         expr(x); settle(x); if x.ty = tystr then error(5);     { no tiles yet }
+         toint(x); hi := 8
+      end
+   else op1(xconw, 0);
+   if more then begin
+      if tok = tcomma then error(5);
+      integral; hi := hi + 16
+   end
+   else op1(xconw, 0);
+   graph(11, hi)
+end;
+
+{ VIEW, or WINDOW: [[SCREEN] (x, y)-(x, y) [, [colour] [, border]]] }
+procedure views(world: boolean);
+var i: integer; t: typ;
+   procedure corner;
+   begin open; valued(t); comma; valued(t); close end;
+begin
+   next; gflags := 0; t := tyint; if world then t := tysng;
+   if ending then begin if not world then for i := 1 to 6 do op1(xconw, 0) end
+   else begin
+      if (tok = kprint) and not world then error(5);           { not yet }
+      gflags := 1; if tok = kscreen then begin next; gflags := 3 end;
+      corner; if tok <> tminus then error(6);
+      next; corner;
+      if not world then
+         for i := 1 to 2 do
+            if not more then op1(xconw, 0)
+            else if (i = 1) and (tok = tcomma) then op1(xconw, 0)
+            else begin integral; gflags := gflags + 4 * i end
+   end;
+   graph(6 + ord(world), 0)
+end;
+
+{ CLS n: it is 0, 1 or 2 }
+procedure clears;
+var g, l: integer;
+begin
+   integral; g := temp(tyint, 0); put(g, tyint); l := newlabel;
+   fetch(g, tyint); op1(xconw, 0); op0(xlt); fetch(g, tyint); op1(xconw, 2); op0(xgt); op0(xorr);
+   opl(xjfw, l); op1(xconw, 5); rt(rerror); place(l);
+   fetch(g, tyint)
+end;
+
 procedure randomize;
 var g: integer; ask: packed array [1..38] of char;
 begin
@@ -3805,7 +3895,7 @@ begin
                       kerror, kresume, kopen, kclose, kreset, kget, kput, kseek, kfield, klock,
                       kunlock, kwidth, kname, kkill, kmkdir, krmdir, kchdir, kfiles, kwrite,
                       ksub, kfunction, kshared, kstatic, ktype, klset, krset, kread, kredim, krestore, ksleep,
-                      kscreen, kcolor, kpalette, kpset, kpreset] then
+                      kscreen, kcolor, kpalette, kpset, kpreset, kcircle, kpaint, kview, kwindow] then
          case tok of
             kelseif: begin otherwise; free := true end;
             kend: ends;
@@ -3833,7 +3923,7 @@ begin
                next; slen := 1; str[1] := chr(7); literal; rt(rprs)
             end;
             kcls: begin
-               next; if not ending then begin integral; op0(xdrop) end;
+               next; if ending then op1(xconw, -1) else clears;
                rt(rcls)
             end;
             kopen: opens;
@@ -3863,6 +3953,10 @@ begin
             kscreen: screens;
             kcolor: colours;
             kpalette: palettes;
+            kcircle: circles;
+            kpaint: paints;
+            kview: views(false);
+            kwindow: views(true);
             kpset: plot(64);
             kpreset: plot(32);
             kmids: midset;
@@ -3943,99 +4037,38 @@ end;
 
 { ------------------------------------------------------------ the start }
 
+{ the reserved words, in the order of their tokens, with a blank behind each }
 procedure tables;
-var c: char; k: token;
-   procedure kword(k: token; w: word9);
-   begin kw[k] := w end;
+type run = packed array [1..60] of char;
+var c: char; k, t: token; at: integer;
+   procedure words(r: run);
+   var i: integer;
+   begin
+      for i := 1 to 60 do
+         if at < 99 then
+            if r[i] <> ' ' then begin kw[t][at] := r[i]; at := at + 1 end
+            else begin
+               while at <= kwlen do begin kw[t][at] := ' '; at := at + 1 end;
+               if t < kxor then begin t := succ(t); at := 1 end else at := 99
+            end
+   end;
 begin
-   kword(kabs, 'ABS      ');   kword(kand, 'AND      ');
-   kword(kas, 'AS       ');   kword(kasc, 'ASC      ');
-   kword(katn, 'ATN      ');   kword(kbeep, 'BEEP     ');
-   kword(kcdbl, 'CDBL     ');   kword(kclng, 'CLNG     ');
-   kword(kcall, 'CALL     ');   kword(kcase, 'CASE     ');
-   kword(kchrs, 'CHR$     ');   kword(kcint, 'CINT     ');
-   kword(kcls, 'CLS      ');   kword(kcolor, 'COLOR    ');   kword(kconst, 'CONST    ');
-   kword(kcos, 'COS      ');   kword(kcsng, 'CSNG     ');
-   kword(kdata, 'DATA     ');   kword(kdates, 'DATE$    ');
-   kword(kdeclare, 'DECLARE  ');   kword(kdef, 'DEF      ');   kword(kdefint, 'DEFINT   ');
-   kword(kdefsng, 'DEFSNG   ');   kword(kdefdbl, 'DEFDBL   ');
-   kword(kdeflng, 'DEFLNG   ');   kword(kdefstr, 'DEFSTR   ');
-   kword(kdim, 'DIM      ');   kword(kdo, 'DO       ');
-   kword(kdouble, 'DOUBLE   ');   kword(kelse, 'ELSE     ');
-   kword(kelseif, 'ELSEIF   ');   kword(kend, 'END      ');
-   kword(kendif, 'ENDIF    ');   kword(keqv, 'EQV      ');
-   kword(kerase, 'ERASE    ');kword(kerl, 'ERL      ');   kword(kerr, 'ERR      ');
-   kword(kerror, 'ERROR    ');   kword(kexit, 'EXIT     ');
-   kword(kexp, 'EXP      ');   kword(kfix, 'FIX      ');
-   kword(kfor, 'FOR      ');   kword(kfunction, 'FUNCTION ');   kword(kgo, 'GO       ');
-   kword(kgosub, 'GOSUB    ');   kword(kgoto, 'GOTO     ');
-   kword(khexs, 'HEX$     ');   kword(kif, 'IF       ');
-   kword(kimp, 'IMP      ');   kword(kinkeys, 'INKEY$   ');
-   kword(kinput, 'INPUT    ');   kword(kinputs, 'INPUT$   ');
-   kword(kinstr, 'INSTR    ');   kword(kint, 'INT      ');
-   kword(kinteger, 'INTEGER  ');   kword(kis, 'IS       ');
-   kword(klbound, 'LBOUND   ');   kword(klcases, 'LCASE$   ');
-   kword(klefts, 'LEFT$    ');   kword(klen, 'LEN      ');
-   kword(klet, 'LET      ');   kword(kline, 'LINE     ');
-   kword(klocate, 'LOCATE   ');   kword(klog, 'LOG      ');
-   kword(klong, 'LONG     ');   kword(kloop, 'LOOP     ');
-   kword(klset, 'LSET     ');   kword(kltrims, 'LTRIM$   ');   kword(kmids, 'MID$     ');
-   kword(kmod, 'MOD      ');   kword(knext, 'NEXT     ');
-   kword(knot, 'NOT      ');   kword(kocts, 'OCT$     ');
-   kword(kon, 'ON       ');   kword(koption, 'OPTION   ');
-   kword(kor, 'OR       ');   kword(kprint, 'PRINT    ');
-   kword(krandom, 'RANDOMIZE');   kword(kread, 'READ     ');
-   kword(kredim, 'REDIM    ');   kword(krem, 'REM      ');
-   kword(krestore, 'RESTORE  ');   kword(kresume, 'RESUME   ');   kword(kreturn, 'RETURN   ');
-   kword(krights, 'RIGHT$   ');   kword(krnd, 'RND      ');
-   kword(kpalette, 'PALETTE  ');   kword(kpoint, 'POINT    ');
-   kword(kpreset, 'PRESET   ');   kword(kpset, 'PSET     ');   kword(kscreen, 'SCREEN   ');
-   kword(krset, 'RSET     ');   kword(krtrims, 'RTRIM$   ');   kword(kselect, 'SELECT   ');
-   kword(ksgn, 'SGN      ');   kword(kshared, 'SHARED   ');
-   kword(ksin, 'SIN      ');   kword(ksingle, 'SINGLE   ');
-   kword(ksleep, 'SLEEP    ');   kword(kspaces, 'SPACE$   ');
-   kword(kspc, 'SPC      ');   kword(ksqr, 'SQR      ');
-   kword(kstatic, 'STATIC   ');   kword(kstep, 'STEP     ');   kword(kstop, 'STOP     ');
-   kword(kstrs, 'STR$     ');   kword(kstring, 'STRING   ');
-   kword(kstrings, 'STRING$  ');   kword(ksub, 'SUB      ');   kword(kswap, 'SWAP     ');
-   kword(ksystem, 'SYSTEM   ');   kword(ktab, 'TAB      ');
-   kword(ktan, 'TAN      ');   kword(kthen, 'THEN     ');
-   kword(ktimes, 'TIME$    ');   kword(ktimer, 'TIMER    ');
-   kword(kto, 'TO       ');   kword(ktype, 'TYPE     ');   kword(kubound, 'UBOUND   ');
-   kword(kucases, 'UCASE$   ');   kword(kuntil, 'UNTIL    ');
-   kword(kval, 'VAL      ');   kword(kwend, 'WEND     ');
-   kword(kwhile, 'WHILE    ');   kword(kxor, 'XOR      ');
-   kword(kchdir, 'CHDIR    ');
-   kword(kclose, 'CLOSE    ');
-   kword(kcvd, 'CVD      ');
-   kword(kcvi, 'CVI      ');
-   kword(kcvl, 'CVL      ');
-   kword(kcvs, 'CVS      ');
-   kword(keof, 'EOF      ');
-   kword(kfield, 'FIELD    ');
-   kword(kfattr, 'FILEATTR ');
-   kword(kfiles, 'FILES    ');
-   kword(kfree, 'FREEFILE ');
-   kword(kget, 'GET      ');
-   kword(kkill, 'KILL     ');
-   kword(kloc, 'LOC      ');
-   kword(klock, 'LOCK     ');
-   kword(klof, 'LOF      ');
-   kword(klprint, 'LPRINT   ');
-   kword(kmkdir, 'MKDIR    ');
-   kword(kmkds, 'MKD$     ');
-   kword(kmkis, 'MKI$     ');
-   kword(kmkls, 'MKL$     ');
-   kword(kmkss, 'MKS$     ');
-   kword(kname, 'NAME     ');
-   kword(kopen, 'OPEN     ');
-   kword(kput, 'PUT      ');
-   kword(kreset, 'RESET    ');
-   kword(krmdir, 'RMDIR    ');
-   kword(kseek, 'SEEK     ');
-   kword(kunlock, 'UNLOCK   ');   kword(kusing, 'USING    ');
-   kword(kwidth, 'WIDTH    ');
-   kword(kwrite, 'WRITE    ');
+   t := kabs; at := 1;
+   words('ABS AND AS ASC ATN BEEP CALL CASE CDBL CHR$ CINT CIRCLE CLNG');
+   words(' CLS COLOR CONST COS CSNG CHDIR CLOSE CVD CVI CVL CVS DATA D');
+   words('ATE$ DECLARE DEF DEFINT DEFSNG DEFDBL DEFLNG DEFSTR DIM DO D');
+   words('OUBLE ELSE ELSEIF END ENDIF EQV ERASE ERL ERR ERROR EXIT EXP');
+   words(' EOF FIX FOR FUNCTION FIELD FILEATTR FILES FREEFILE GO GOSUB');
+   words(' GET GOTO HEX$ IF IMP INKEY$ INPUT INPUT$ INSTR INT INTEGER ');
+   words('IS KILL LBOUND LCASE$ LEFT$ LEN LET LINE LOCATE LOG LONG LOO');
+   words('P LSET LOC LOCK LOF LPRINT LTRIM$ MID$ MOD MKDIR MKD$ MKI$ M');
+   words('KL$ MKS$ NEXT NOT NAME OCT$ ON OPTION OPEN OR PAINT PALETTE ');
+   words('PMAP POINT PRESET PRINT PSET PUT RANDOMIZE READ REDIM REM RE');
+   words('STORE RESUME RETURN RIGHT$ RND RSET RTRIM$ RESET RMDIR SCREE');
+   words('N SELECT SEEK SGN SHARED SIN SINGLE SLEEP SPACE$ SPC SQR STA');
+   words('TIC STEP STOP STR$ STRING STRING$ SUB SWAP SYSTEM TAB TAN TH');
+   words('EN TIME$ TIMER TO TYPE UBOUND UCASE$ UNTIL UNLOCK USING VAL ');
+   words('VIEW WEND WHILE WIDTH WINDOW WRITE XOR                      ');
    for c := 'A' to 'Z' do begin first[c] := tother; deft[c] := tysng end;
    for k := kxor downto kabs do first[kw[k][1]] := k
 end;

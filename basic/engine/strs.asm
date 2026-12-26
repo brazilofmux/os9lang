@@ -1161,15 +1161,20 @@ r_inch  lbsr    flush
         SYS     I$Read
         lbcs    gl8
 ik9     lbra    sret
-r_cls   ldx     <SCR
+* cls(what), -1: CLS alone
+r_cls   puls    d
+        ldx     <SCR
         beq     cl1
         jsr     9,x
+        bcs     cl3
         bra     cl2
-cl1     lda     #12
+cl1     decb
+        beq     cl3             (1 is a picture's)
+        lda     #12
         lbsr    putc
 cl2     clrd
         std     <POS
-        lbra    rtend
+cl3     lbra    rtend
 * locat(row, column), from 1; 0: as it was, the column 1
 r_locat ldd     ,s              the column
         bne     lo1

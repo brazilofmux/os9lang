@@ -430,7 +430,7 @@ end;
 procedure edges;
 var
    k, op, n: integer;
-   used: array [0..4] of boolean;
+   used: array [0..5] of boolean;
 
 procedure addedge(e: integer);
 var
@@ -447,7 +447,7 @@ end;
 
 begin
    pedge[cur] := nedge + 1;
-   for k := 0 to 4 do used[k] := false;
+   for k := 0 to 5 do used[k] := false;
    k := 0;
    while k < top do begin
       op := m.code[k];
@@ -455,7 +455,8 @@ begin
       else if op = xrtl then begin
          used[0] := true;
          n := m.code[k + 1];
-         if n >= ingraph then used[4] := true
+         if n >= ingraph2 then begin used[4] := true; used[5] := true end
+         else if n >= ingraph then used[4] := true
          else if n >= inextra then used[3] := true
          else if n >= infiles then used[2] := true
          else if n >= indbls then used[1] := true
@@ -465,7 +466,7 @@ begin
    nedge := nedge + 1;
    edge[nedge] := 0;
    plibs[cur] := ord(used[0]) + 2 * ord(used[1]) + 4 * ord(used[2])
-                 + 8 * ord(used[3]) + 16 * ord(used[4])
+                 + 8 * ord(used[3]) + 16 * ord(used[4]) + 32 * ord(used[5])
 end;
 
 { --------------------------------------------------------- reading }

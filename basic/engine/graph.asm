@@ -4,97 +4,7 @@
 * blocks. For a few dots at a time interrupts are masked, the block comes in place of brunlib's
 * first part by the MMU's register, and that one goes back. The rules are QBasic's: which
 * dots a line has, where it is cut, what a colour is
-BASIC   equ     1
-        include defs.asm
-        include bdefs.asm
-I$Dup   equ     $82
-SS.ScInf equ    $8F             the screen: A blocks, from B on, X the offset there; Y, U: its size
-MMU     equ     $FFA8           a process's registers
-LINES   equ     200
-BATCH   equ     8               dots drawn with interrupts masked, and bytes filled
-FILLED  equ     128
-
-* scratch, in place of LONG's and DOUBLE's, which nothing needs over a statement
-        org     XS              while the arguments are read
-FLG     rmb     2               what the statement has, see its routine
-RET     rmb     2
-RET2    rmb     2
-TFM     rmb     4               a SINGLE as memory has it
-FRC     rmb     2
-STK     rmb     1
-BSX     rmb     2               what STEP counts from
-BSY     rmb     2
-PTX     rmb     2               a point
-PTY     rmb     2
-        org     XS              and while we draw
-COL     rmb     1               the colour, in all dots of a byte
-NM      rmb     1               the bits of a byte that stay
-DOT     rmb     1               the dot in the byte, from the left
-BLK     rmb     1               the block, and the window's own
-OWN     rmb     1
-WEND    rmb     2               the window's end
-MAJ4    rmb     2               four times the longer side, and the other
-MIN4    rmb     2
-NDOT    rmb     2               dots, or bytes, to come
-SB      rmb     2               a row down or up, in bytes
-BAT     rmb     1
-YMAJ    rmb     1               the longer side is Y's
-EE      rmb     2
-CA      rmb     2               clipping: this end, the other one
-        org     XS+24
-STY     rmb     2               the style
-FLH     rmb     1               FLG's first byte
-GC      rmb     2               the colour as it was given
-X0      rmb     2               the first point, and the second
-Y0      rmb     2
-X1      rmb     2
-Y1      rmb     2
-AX      rmb     2               the line that is drawn: its ends. The order is used
-AY      rmb     2
-BX      rmb     2
-BY      rmb     2
-CB      rmb     2
-CBIT    rmb     1
-CN      rmb     2
-CD      rmb     2
-CDEN    rmb     2
-        ifgt    .-ENDSCR
-        error   too much scratch
-        endc
-
-* ours, while a screen is open; Y points here. The masks must be first
-        org     0
-V.NM    rmb     8               by dot: the bits that stay
-V.LM    rmb     8               those of the dots before it
-V.RM    rmb     8               those of the dots after it
-* a mode's: as in modes
-V.MODE  rmb     1
-V.TYPE  rmb     1               the window's type
-V.CHRS  rmb     1               characters in a row
-V.W     rmb     2               the last column
-V.BPR   rmb     1               bytes in a row
-V.S2    rmb     1               more than 2 dots in a byte? more than 4?
-V.S3    rmb     1
-V.PM    rmb     1               dots in a byte - 1
-V.LAST  rmb     1               the last colour
-V.MUL   rmb     1               a colour in all dots of a byte is it times this
-V.BITS  rmb     1               bits in a dot
-V.FG    rmb     1
-V.PATH  rmb     1
-V.SBLK  rmb     1
-V.SOFF  rmb     2
-V.OWN   rmb     1
-V.REG   rmb     2
-V.VX1   rmb     2               what can be drawn on
-V.VX2   rmb     2
-V.VY1   rmb     2
-V.VY2   rmb     2
-V.LX    rmb     2               the last point
-V.LY    rmb     2
-V.SAV   rmb     3               the standard paths that were the text's, + 1
-V.WID   rmb     2
-VSIZE   equ     .
-MSIZE   equ     V.FG-V.MODE
+        include gdefs.asm
 
         pragma  autobranchlength
         org     0
@@ -115,11 +25,32 @@ entry   equ     *
         beq     en1
         lbsr    flush
 en1     puls    d
+        subb    #SECOND
+        bhs     en2
+        addb    #SECOND
         lslb
         leax    grafs,pcr
         ldd     d,x
         ldx     <GRAFW
         jmp     d,x
+* graph2.asm's: it comes into a window of the program's
+en2     leay    vars,pcr
+        stu     <USAV
+        lslb
+        stb     <STK
+        ldx     <SCR
+        lbeq    gbad
+        clrd
+        std     V.SOFT,y
+        lda     <PAGE
+        sta     <FPGE
+        lda     <LIBG
+        deca
+        lbsr    setpage
+        ldd     <WBASE
+        addd    #GENTRY2
+        tfr     d,x
+        jmp     ,x
 grafs   fdb     g_screen
         fdb     g_pset
         fdb     g_line
@@ -132,11 +63,17 @@ gin     stu     <USAV           Y = ours; no screen is open: error 5
         ldx     <SCR
         beq     gbad
         leay    vars,pcr
+        clrd
+        std     V.SOFT,y
         rts
 gbad    ldb     #5
 gerr    ldu     <USAV
         lbra    rterr
-goverf  ldb     #6
+goverf  ldx     V.SOFT,y
+        beq     gov1
+        tfr     x,s             (g_wind goes on)
+        rts
+gov1    ldb     #6
         bra     gerr
 gout    ldu     <USAV
         lbra    rtend
@@ -151,6 +88,9 @@ coord   puls    x
         bcs     cd1
         puls    d
         jmp     [RET]
+* a SINGLE that is popped, so
+cdint   puls    x
+        stx     <RET
 cd1     ldx     #TFM
         lbsr    sstore
         bcs     goverf
@@ -216,27 +156,237 @@ cdbig   ldd     <TFM             -2^31 still fits
         lbne    goverf
 cd0     clrd
 cd9     jmp     [RET]
-* PTX and PTY: a point, popped; the bit after its two says STEP: from BSX and BSY
+* a point, popped to V.PT; the bit after its two says STEP: from V.BS
 point   puls    x
         stx     <RET2
+        tst     V.WIN,y
+        bne     pt1
         bsr     coord
-        std     <PTY
-        bsr     coord
-        std     <PTX
+        std     V.PT+2,y
+        lbsr    coord
+        std     V.PT,y
         lsr     <FLG+1
         bcc     pt9
-        ldd     <PTX
-        addd    <BSX
-        std     <PTX
-        ldd     <PTY
-        addd    <BSY
-        std     <PTY
+        bsr     addbs
 pt9     jmp     [RET2]
-fromlast ldd    V.LX,y
-        std     <BSX
-        ldd     V.LY,y
-        std     <BSY
+pt1     leax    V.PT+4,y
+        bsr     wcoord
+        leax    V.PT,y
+        bsr     wcoord
+        lsr     <FLG+1
+        bcc     pt9
+        bsr     addbs
+        bra     pt9
+* a coordinate becomes the SINGLE at X
+wcoord  ldd     ,s++
+        std     <RET
+        pshs    x
+        puls    d
+        std     <RET3
+        lsr     <FLG+1
+        bcs     wc1
+        puls    d
+        lbsr    i2fs
+wc1     ldx     <RET3
+wc2     lbsr    sstore
+        lbcs    goverf
+        jmp     [RET]
+* V.PT + V.BS
+addbs   tst     V.WIN,y
+        bne     ab1
+        ldd     V.PT,y
+        addd    V.BS,y
+        std     V.PT,y
+        ldd     V.PT+2,y
+        addd    V.BS+2,y
+        std     V.PT+2,y
         rts
+ab1     leax    V.PT,y
+        bsr     ab2
+        leax    V.PT+4,y
+ab2     pshs    x
+        lbsr    sload
+        ldx     6,s
+        leax    8,x             (V.BS is behind it)
+        lbsr    sload
+        lbsr    sadd
+        ldx     6,s
+        lbsr    sstore
+        lbcs    goverf
+        puls    x,pc
+* 8 bytes from X to where D says, from Y on
+copy8   pshs    u
+        leau    d,y
+        ldq     ,x
+        stq     ,u
+        ldq     4,x
+        stq     4,u
+        puls    u,pc
+setlast leax    V.PT,y
+        ldd     #V.LP
+        bra     copy8
+fromlast leax   V.LP,y
+        ldd     #V.BS
+        bra     copy8
+
+* PTX and PTY: the dot of V.PT; of the point at X
+dotof   leax    V.PT,y
+dotx    tst     V.WIN,y
+        bne     dt1
+        ldd     ,x
+        addd    V.OX,y
+        std     <PTX
+        ldd     2,x
+        addd    V.OY,y
+        std     <PTY
+        rts
+dt1     pshs    x
+        lbsr    sload
+        bsr     tovx
+        addd    V.OX,y
+        std     <PTX
+        puls    x
+        leax    4,x
+        lbsr    sload
+        bsr     tovy
+        addd    V.OY,y
+        std     <PTY
+        rts
+* the SINGLE on the stack, a place in the WINDOW, is popped: D = the column, or row, from V.OX on
+tovx    puls    x
+        stx     <RET3
+        leax    V.WX1,y
+        lbsr    sload
+        lbsr    ssub
+        bsr     vwide
+        lbsr    smul
+        bsr     wwide
+        lbsr    sdiv
+        bsr     vleft
+tv1     lbsr    sadd
+        lbsr    cdint
+        jmp     [RET3]
+tovy    puls    x
+        stx     <RET3
+        leax    V.WY1,y
+        tim     #2;V.WIN,y
+        bne     tv2
+        leax    V.WY2,y         up: from its upper end
+tv2     lbsr    sload
+        lbsr    ssub
+        tim     #2;V.WIN,y
+        bne     tv3
+        bsr     minus
+tv3     bsr     vhigh
+        lbsr    smul
+        bsr     whigh
+        lbsr    sdiv
+        bsr     vtop
+        bra     tv1
+minus   ldd     2,s
+        beq     mi1
+        eora    #$80
+        std     2,s
+mi1     rts
+* onto the stack: how wide the view is, the WINDOW; where that begins; and the other way
+vwide   ldd     V.VX2,y
+        subd    V.VX1,y
+        lbra    i2fs
+vhigh   ldd     V.VY2,y
+        subd    V.VY1,y
+        lbra    i2fs
+vleft   ldd     V.VX1,y
+        subd    V.OX,y
+        lbra    i2fs
+vtop    ldd     V.VY1,y
+        subd    V.OY,y
+        lbra    i2fs
+wwide   leax    V.WX2,y
+        bra     ww1
+whigh   leax    V.WY2,y
+ww1     puls    d
+        std     <RET
+        pshs    x
+        lbsr    sload
+        ldx     6,s
+        leax    -8,x            the lower end
+        lbsr    sload
+        lbsr    ssub
+        ldd     4,s             (over the address)
+        std     6,s
+        ldd     2,s
+        std     4,s
+        puls    d
+        std     ,s
+        jmp     [RET]
+* back: D, a column or row from V.OX on, becomes a place in the WINDOW, on the stack
+towx    puls    x
+        stx     <RET3
+        lbsr    i2fs
+        bsr     vleft
+        lbsr    ssub
+        bsr     wwide
+        lbsr    smul
+        bsr     vwide
+        lbsr    sdiv
+        leax    V.WX1,y
+tz1     lbsr    sload
+        lbsr    sadd
+        jmp     [RET3]
+towy    puls    x
+        stx     <RET3
+        lbsr    i2fs
+        bsr     vtop
+        lbsr    ssub
+        bsr     whigh
+        lbsr    smul
+        bsr     vhigh
+        lbsr    sdiv
+        leax    V.WY1,y
+        tim     #2;V.WIN,y
+        bne     tz1
+        bsr     minus
+        leax    V.WY2,y
+        bra     tz1
+* the dot PTX, PTY is the last point
+lastat  ldd     <PTY
+        subd    V.OY,y
+        ldw     <PTX
+        subw    V.OX,y
+        tst     V.WIN,y
+        bne     la1
+        stw     V.LP,y
+        std     V.LP+2,y
+        rts
+la1     pshsw
+        bsr     towy
+        leax    V.LP+4,y
+        lbsr    sstore
+        puls    d
+        bsr     towx
+        leax    V.LP,y
+        lbsr    sstore
+        rts
+* the middle of the view is
+center  ldd     V.W,y
+        ldw     #LINES-1
+        tst     V.VIEW,y        (no VIEW, or one with SCREEN: of the screen)
+        beq     ce1
+        tim     #2;V.VIEW,y
+        bne     ce1
+        ldd     V.VX2,y
+        subd    V.VX1,y
+        ldw     V.VY2,y
+        subw    V.VY1,y
+ce1     incd
+        lsrd
+        addd    V.OX,y
+        std     <PTX
+        incw
+        lsrw
+        addw    V.OY,y
+        stw     <PTY
+        bra     lastat
 
 * before drawing: U = the window's register, and COL from GC and FLH: 8 a colour was given,
 * 32 PRESET, 64 it is PSET (-1 is a colour there, 255)
@@ -331,12 +481,13 @@ args    puls    x
         std     <GC
         lbsr    fromlast
         lbsr    point
+        lbsr    dotof
         ldq     <PTX
         stq     <X0
         jmp     [CB]
 * pset(point, colour, flags)
 g_pset  bsr     args
-        stq     V.LX,y
+        lbsr    setlast
         ldx     #X0
         bsr     outside
         bne     ps1
@@ -424,36 +575,45 @@ gl0     std     <STY
         bne     gl1
         ldd     #-1
         std     <STY
-gl1     clrd                    the second: STEP is from the first, which comes next
-        std     <BSX
-        std     <BSY
-        ldb     <FLG+1
+gl1     ldb     <FLG+1          the second: STEP is from the first, which comes next
         stb     <CBIT
+        andb    #$FB
+        stb     <FLG+1
         lbsr    point
-        ldq     <PTX
-        stq     <X1
+        leax    V.PT,y
+        ldd     #V.P2
+        lbsr    copy8
         lbsr    fromlast
-        ldq     <BSX
-        stq     <X0
+        leax    V.LP,y
+        ldd     #V.PT
+        lbsr    copy8
         tim     #16;<FLH
         beq     gl3
         lbsr    point
+gl3     lbsr    dotof
         ldq     <PTX
         stq     <X0
-gl3     tim     #4;<CBIT
+        leax    V.PT,y          what the second's STEP is from
+        ldd     #V.BS
+        lbsr    copy8
+        leax    V.P2,y
+        ldd     #V.PT
+        lbsr    copy8
+        tim     #4;<CBIT
         beq     gl4
-        ldd     <X1
-        addd    <X0
-        std     <X1
-        ldd     <Y1
-        addd    <Y0
-        std     <Y1
-gl4     ldq     <X1
-        stq     V.LX,y
+        lbsr    addbs
+gl4     lbsr    dotof
+        ldq     <PTX
+        stq     <X1
+        lbsr    setlast
         lbsr    gdraw
         lda     <FLH
         bita    #2
-        lbne    filled
+        beq     gl5
+        bsr     filled
+        bra     gl9
+gl5     equ     *
+        lda     <FLH
         bita    #1
         bne     box
         ldq     <X0
@@ -516,7 +676,7 @@ fi2     cmpw    V.VY2,y
         ble     fi3
         ldw     V.VY2,y
 fi3     cmpr    w,d
-        bgt     gl9
+        bgt     fi9
         std     <Y0
         stw     <Y1
 fi4     ldd     <Y0
@@ -526,7 +686,7 @@ fi4     ldd     <Y0
         std     <Y0
         cmpd    <Y1
         ble     fi4
-        bra     gl9
+fi9     rts
 * row D from X0 to X1, in any order, as far as it can be drawn
 across  std     <AY
         cmpd    V.VY1,y
@@ -973,7 +1133,17 @@ sc3     ldu     <SCR
         beq     sc4
         cmpb    V.MODE,y        the one that it has: nothing happens
         lbeq    gout
-sc4     leau    V.MODE,y
+sc4     pshs    x
+        leau    V.J,y           graph2.asm is told where ours are
+        leax    given,pcr
+        ldf     #(givene-given)/2
+sc4a    ldd     ,x++
+        addd    <GRAFW
+        std     ,u++
+        decf
+        bne     sc4a
+        puls    x
+        leau    V.MODE,y
         ldw     #MSIZE
         tfm     x+,u+
         ldx     <SCR
@@ -1067,13 +1237,8 @@ sc9     sta     V.OWN,y
         lbsr    esc
 sc10    lbsr    allpal
         lbsr    nomask
-        clrd                    all of it can be drawn on
-        std     V.VX1,y
-        std     V.VY1,y
-        ldd     V.W,y
-        std     V.VX2,y
-        ldd     #LINES-1
-        std     V.VY2,y
+        bsr     noview
+        clr     V.WIN,y
         lda     V.LAST,y
         sta     V.FG,y
         lbsr    center
@@ -1122,13 +1287,18 @@ instead exg     a,b
         puls    a
         SYS     I$Dup           (the lowest that is free)
         rts
-* the last point in the middle
-center  ldd     V.W,y
-        incd
-        lsrd
-        std     V.LX,y
-        ldd     #LINES/2
-        std     V.LY,y
+* no VIEW; and all of the screen can be drawn on
+noview  clrd
+        std     V.OX,y
+        std     V.OY,y
+        sta     V.VIEW,y
+allview clrd
+        std     V.VX1,y
+        std     V.VY1,y
+        ldd     V.W,y
+        std     V.VX2,y
+        ldd     #LINES-1
+        std     V.VY2,y
         rts
 * the masks
 nomask  leax    ,y
@@ -1255,13 +1425,65 @@ hook    puls    x
         pshs    u
         leay    vars,pcr
         jmp     ,x
+* CLS D: 2 the rows of the text; 0 everything; 1 and -1 (nothing given) the VIEW, if there is one.
+* Then carry says that the cursor stays
 wipe    bsr     hook
-        lbsr    center
+        stu     <USAV
+        cmpd    #2
+        lbgt    gbad
+        cmpd    #-1
+        lblt    gbad
         lbsr    flush
-        lda     #12
-        ldw     #1
-        lbsr    codes1
+        cmpd    #2
+        beq     wi2
+        tstd
+        beq     wi1
+        tst     V.VIEW,y
+        beq     wi1
+        lbsr    black
+        lbsr    fillvu
+        lbsr    center
+        orcc    #1
         puls    u,pc
+wi1     lbsr    center
+        lda     #12
+wi3     ldw     #1
+        lbsr    codes1
+        andcc   #$FE
+        puls    u,pc
+wi2     lbsr    savevu
+        ldd     #LINES-9
+        std     V.VY2,y
+        bsr     black
+        bsr     fillvu
+        lbsr    backvu
+        lda     #1              the cursor goes home
+        bra     wi3
+* the view, all of it, in colour COL
+fillvu  ldd     V.VX1,y
+        std     <X0
+        ldd     V.VX2,y
+        std     <X1
+        ldd     V.VY1,y
+        std     <Y0
+        ldd     V.VY2,y
+        std     <Y1
+        lbra    filled
+* drawing is in colour 0
+black   lda     #32
+        sta     <FLH
+        lbra    gdraw
+* the view put aside, for all of the screen; and back
+savevu  ldq     V.VX1,y
+        stq     V.NW,y
+        ldq     V.VY1,y
+        stq     V.NW+4,y
+        lbra    allview
+backvu  ldq     V.NW,y
+        stq     V.VX1,y
+        ldq     V.NW+4,y
+        stq     V.VY1,y
+        rts
 shut    bsr     hook
         bsr     key
         bsr     shut0
@@ -1535,6 +1757,40 @@ tw1     bita    #$10
 tw2     rts
 
 BUFSIZE equ     256
+given   equ     *               in the order of graph2.asm
+        fdb     across
+        fdb     backvu
+        fdb     bytes
+        fdb     cdint
+        fdb     center
+        fdb     copy8
+        fdb     dotof
+        fdb     dotx
+        fdb     down
+        fdb     fillvu
+        fdb     fits
+        fdb     fromlast
+        fdb     gdraw
+        fdb     goverf
+        fdb     lastat
+        fdb     line
+        fdb     loc
+        fdb     noview
+        fdb     outside
+        fdb     over
+        fdb     point
+        fdb     put
+        fdb     row
+        fdb     savevu
+        fdb     setlast
+        fdb     tovx
+        fdb     tovy
+        fdb     towx
+        fdb     towy
+        fdb     vwide
+        fdb     wc2
+        fdb     wwide
+givene  equ     *
 vars    rmb     VSIZE
 BUF     rmb     BUFSIZE
         end

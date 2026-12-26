@@ -1,0 +1,5 @@
+10 SCREEN 7
+20 FOR I = 0 TO 39: LINE (I * 8, 0)-(I * 8, 199), 4: PSET (I * 8, 199 * (I MOD 2)), 0: NEXT
+30 FOR Y = 3 TO 195 STEP 8: FOR I = 0 TO 39: LINE (I * 8 + 2, Y)-(I * 8 + 6, Y), 4: NEXT I, Y
+40 PAINT (1, 100), 14, 4
+50 FOR Y = 0 TO 199 STEP 100: FOR I = 0 TO 90: PSET (I * 3, Y + I MOD 7), 0: NEXT I, Y: PAINT (4, 1), 2, 4

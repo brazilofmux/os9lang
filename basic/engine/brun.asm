@@ -516,6 +516,8 @@ libs    lda     WORK+23
 libs2   clr     <T0+1
         tst     <INMEM
         beq     li0
+        lda     #LIBPG          (basic adds pages before them)
+        sta     LPG
         pshs    a
         bra     li1
 li0     leax    libname,pcr
