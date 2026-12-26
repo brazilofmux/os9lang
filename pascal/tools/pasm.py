@@ -9,7 +9,7 @@ and gives static storage its addresses. A routine too big for a page is cut
 into pieces, where the fewest branches cross; a "far" goes on in the next, and
 a branch to another piece goes by way of a far in its own. A string constant
 that the next instructions use up goes in the code, not in the data. The file:
-   0  "p7P1"            4  where the data goes    6  its length
+   0  "p7P2"            4  where the data goes    6  its length
    8  the end of the storage after it            10  pages
   11  the program's page and offset (3 bytes)    14  the line table's place in
   the file (4 bytes)   18  its entries           20  the data, the pages, the
@@ -18,12 +18,12 @@ import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA0, PAGE = 0x500, 7680      # a page must fit at $E000, below $FE00
 
-ops, rts, cur = [], [], None
+ops, rts, rrs, cur = [], [], [], None
 for l in open(HERE + "/../engine/pcode.txt"):
     f = l.split("#")[0].split()
     if not f: continue
-    if f[0] == "%rt": cur = rts
-    elif cur is rts: rts.append(f[0])
+    if f[0][0] == "%": cur = dict(rt=rts, rr=rrs)[f[0][1:]]
+    elif cur is not None: cur.append(f[0])
     else: ops.append((f[0], f[1:]))
 OP = {n: (2 * i, a) for i, (n, a) in enumerate(ops)}
 SIZE = dict(b=1, u=1, w=2, r=1, R=2, p=3)
@@ -79,23 +79,88 @@ def forms(m, a):
         if v in (0, 1): return [("c%d" % v, [])]
         return [("conb", a)] if u(v) else [("conw", a)]
     if m in ("lag", "lap"): return [("conw", a)]
-    if m in ("ldl", "stl", "lal", "adi"): return [(m if b(v) else m + "w", a)]
-    if m == "adp": return [(m if u(v) else m + "w", a)]
+    if m in ("adi", "adp"): return [(m + "w", a)]
+    if m in ("ldl", "stl", "lal"): return [(m if b(v) else m + "w", a)]
     if m == "ldo": return [("ldi", [])] if v == 0 else [("ldo", a)]
     if m == "sto": return [("sti", [])] if v == 0 else [("sto", a)]
     if m == "idx":
         lo, hi, n = a; c = hi - lo + 1
         if c > 65535: c = 65535
-        if u(c) and n in (1, 2): return [("idx%d" % n, [lo, c])]
+        if n in (1, 2): return [("idx%d" % n, [lo, c])]
         return [("idxn", [lo, c, n])] if u(c) and u(n) else [("idxw", [lo, c, n])]
     if m in ("jmp", "jf", "jfk", "jtk"): return [(m, a), (m + "w", a)]
-    if m == "caseq": return ([(m, a)] if b(v) else []) + [(m + "w", a)]
-    if m in ("nxtul", "nxtdl"): return ([(m, a)] if b(v) and b(a[1]) else []) + [(m + "w", a)]
-    if m in ("ret", "retf", "retr"): return [(m if u(v) else m + "w", a)]
+    if m in ("caseq", "nxtul", "nxtdl"): return [(m + "w", a)]
+    if m in ("ret", "retf"): return [(m if b(v) else m + "w", a)]
+    if m == "retr": return [(m if u(v) else m + "w", a)]
     return [(m, a)]
 
 class Ins:
-    __slots__ = "n line forms k off size".split()
+    __slots__ = "n line m a forms k off size".split()
+
+def plus(g, k):
+    """a symbol, or one with an offset, k further on"""
+    if isinstance(g, tuple): g, j = g; k += j
+    return (g, k)
+
+CMP = ("eq", "ne", "lt", "le", "gt", "ge")
+def sym(v): return isinstance(v, tuple) or isinstance(v, str) and v[0] in "G"
+
+def fuse(t):
+    """one or two instructions that do what the last few in t do: how many
+    those are, and the new ones; or None"""
+    (m, a), n = t[-1], len(t)
+    p, pa = t[-2] if n > 1 else ("", [])
+    q, qa = t[-3] if n > 2 else ("", [])
+    word = lambda v: isinstance(v, int) and -32768 <= v <= 32767
+    if m == "jf":
+        if p in CMP and q == "con": return 3, [("ji" + p, qa + a)]
+        if p in CMP: return 2, [("j" + p, a)]
+    if m in ("add", "sub"):
+        if p == "ldl" and b(pa[0]): return 2, [(m + "l", pa)]
+        if p == "ldg": return 2, [(m + "g", pa)]
+    if m in ("stl", "stg"):
+        v, near = m[2], m == "stg" or b(a[0])
+        if p == "adi" and q == "ld" + v and qa == a and near: return 3, [("inc" + v, a + pa)]
+        if p == "con" and near: return 2, [("si" + v, a + pa)]
+        if p == "ld" + v and near and (v == "g" or b(pa[0])): return 2, [("mv" + v, pa + a)]
+    if m in ("ldl", "ldg") and p == "st" + m[2] and pa == a and (m == "ldg" or b(a[0])): return 2, [("te" + m[2], a)]
+    if m == "addp":
+        if p == "lag": return 2, [("adp", pa)]
+        if p == "lal": return 2, [("adl", pa)]
+        if p == "lax": return 2, [("adx", pa)]
+    if m == "adp" and p == "idx" and sym(a[0]) and pa[2] in (1, 2):
+        return 2, [("ixg%d" % pa[2], [pa[0], min(pa[1] - pa[0] + 1, 65535), a[0]])]
+    if m == "ldo" and a[0] or m == "adp" and isinstance(a[0], int):
+        k, rest = a[0], [("ldo", [0])] if m == "ldo" else []
+        if p == "adp": v = pa[0]; return 2, [(p, [v + k if isinstance(v, int) else plus(v, k)])] + rest
+        if p in ("adl", "adx") and word(pa[-1] + k): return 2, [(p, pa[:-1] + [pa[-1] + k])] + rest
+        if p in ("ixg1", "ixg2"): return 2, [(p, pa[:2] + [plus(pa[2], k)])] + rest
+    if m == "ldo" and not a[0] and p == "adp": return 2, [("ldag", pa)]
+    if m == "sto" and p == "con": return 2, [("stic", a + pa)]
+    return None
+
+def shorten(p):
+    """routine p's instructions, fused where no label is in between"""
+    at = {}
+    for l, k in p["labels"].items(): at.setdefault(k, []).append(l)
+    out, floor = [], 0
+    for k, x in enumerate(p["ins"]):
+        if k in at:
+            floor = len(out)
+            for l in at[k]: p["labels"][l] = floor
+        out.append(x)
+        todo = []
+        while True:
+            f = fuse([(i.m, i.a) for i in out[max(floor, len(out) - 3):]])
+            if f:
+                n, new = f; first = out[-n]; del out[-n:]
+                todo = [(m, a, first) for m, a in new] + todo
+            if not todo: break
+            m, a, first = todo.pop(0)
+            i = Ins(); i.n, i.line, i.m, i.a = first.n, first.line, m, a; out.append(i)
+    for l in at.get(len(p["ins"]), []): p["labels"][l] = len(out)
+    p["ins"] = out
+    for i in out: i.k, i.forms = 0, forms(i.m, i.a)
 
 class Lib:
     """build/math.p: its routines, each with its lines, and its data"""
@@ -222,21 +287,30 @@ def main(src, out, listing):
         if cur is None: die(n, "outside a routine: " + l)
         a = [val(x, n) for x in rest.split(",")] if rest and m != "rt" else []
         if m == "rt":
-            if rest not in rts: die(n, f"the engine has no routine {rest} yet")
-            a = [rts.index(rest)]
+            if rest in rrs: m, a = "rtr", [("~real", rrs.index(rest))]
+            elif rest in rts: a = [rts.index(rest)]
+            else: die(n, f"the engine has no routine {rest} yet")
         if m == "lap":
-            descr[a[0]] = 0; a = ["~" + a[0]]
-        i = Ins(); i.n, i.line, i.k, i.forms = n, line, 0, forms(m, a)
-        for nm, _ in i.forms:
+            m = "lag"; descr[a[0]] = 0; a = ["~" + a[0]]
+        i = Ins(); i.n, i.line, i.m, i.a = n, line, m, a
+        for nm, _ in forms(m, a):
             if nm not in OP: die(n, "no such instruction: " + nm)
         cur["ins"].append(i)
     if not done: sys.exit("pasm: the compiler did not finish")
+    real = any(i.m == "rtr" for p in procs.values() for i in p["ins"])
+    if real:                                  # the reals' part of the engine
+        data += open(HERE + "/../build/reals", "rb").read()
+        i = Ins(); i.n, i.line, i.m, i.a = 0, procs["P0"]["ins"][0].line, "rt", [rts.index("rfix")]
+        procs["P0"]["ins"].insert(0, i)
+        for l in procs["P0"]["labels"]: procs["P0"]["labels"][l] += 1
     used = set()
+    for p in procs.values(): shorten(p)
     for p in procs.values():
         ins = p["ins"]; into = set(p["labels"].values())
         for k, x in enumerate(ins):
             for v in x.forms[0][1]:
-                if v in consts:
+                if isinstance(v, tuple): v = v[0]; used.add(v)
+                elif v in consts:
                     j = k + 1
                     while j < len(ins) and ins[j].forms[0][0] in PUSH: j += 1
                     if (x.forms[0][0] == "conw" and len(consts[v]) < 256 and j < len(ins)
@@ -276,6 +350,9 @@ def main(src, out, listing):
                 if k == "s": o += bytes([len(v)]) + v; continue
                 if k in "rR": v = p["at"][target(p, v)] - len(o)
                 elif nm == "sets": v = p["frame"] + 2 * v
+                elif isinstance(v, tuple):
+                    if v[0] == "~real": v = int.from_bytes(data[30 + 2 * v[1]:][:2], "big")
+                    else: v = syms[v[0]] + v[1]
                 elif isinstance(v, str): v = syms[v]
                 if not -32768 <= v <= 65535: die(i.n, "operand too large")
                 if SIZE[k] == 1 and not (u(v) if k == "u" else b(v)): die(i.n, f"{nm}: operand {v} too large")
@@ -286,7 +363,7 @@ def main(src, out, listing):
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
-    head = b"p7P1" + b"".join(v.to_bytes(k, "big") for v, k in (
+    head = b"p7P2" + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
         (20 + len(data) + len(body), 4), (len(lines), 2)))
     assert len(head) == 20

@@ -46,8 +46,17 @@ A string constant that is used at once (written, compared, assigned) is in the
 code, after a `lac`, which gives its address there: the page stays mapped until
 the next instructions have used it. Other constants are static data.
 
+The assembler also fuses common sequences into one instruction, such as a
+comparison with a constant and the jump after it (`jieq`), or an index and the
+array's address (`ixg2`). `fuse` in `tools/pasm.py` has the list.
+
+The routines for reals are not in the engine but in `engine/reals.asm`, 3K that
+the assembler puts at the start of the data of a program that uses them. They
+reach the engine through a few jumps that `rfix` fills in at the start.
+
 Static storage, the heap and the stack share the program's own memory, from
-$0500 up.
+$0500 up. A program gets 24K, or enough for 16K of heap and stack beside its
+static storage; more comes with the shell's `#nnK`, at the cost of windows.
 
 ## Conformant arrays
 

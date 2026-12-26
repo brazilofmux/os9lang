@@ -24,14 +24,10 @@ stg w
 ldx u w
 stx u w
 lax u w
-adi b
 adiw w
-adp u
 adpw w
 adu w
 addp
-idx1 w u
-idx2 w u
 idxn w u u
 idxw w w w
 chk w w
@@ -48,11 +44,8 @@ jtk r
 jtkw R
 forup R
 fordn R
-caseq b r
 caseqw w R
-nxtul b b r
 nxtulw w w R
-nxtdl b b r
 nxtdlw w w R
 nxtug w w R
 nxtdg w w R
@@ -77,6 +70,40 @@ mulu
 conf w
 lsp w
 setd w w
+idx1 w w
+idx2 w w
+# made by the assembler from several
+jeq R
+jne R
+jlt R
+jle R
+jgt R
+jge R
+jieq w R
+jine w R
+jilt w R
+jile w R
+jigt w R
+jige w R
+addl b
+subl b
+addg w
+subg w
+sil b w
+sig w w
+mvl b b
+mvg w w
+incl b w
+incg w w
+adx u w
+adl w
+ixg1 w w w
+ixg2 w w w
+ldag w
+stic w w
+tel b
+teg w
+rtr w
 rt u
 err u
 drop
@@ -141,6 +168,11 @@ fcls
 fbind
 fname
 pack
+movv
+halt
+rfix
+# the same, in reals.asm, for rtr
+%rr
 radd
 rsub
 rmul
@@ -161,5 +193,3 @@ wrr
 rdr
 scale
 expo
-movv
-halt

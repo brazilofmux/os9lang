@@ -19,7 +19,8 @@ for f in tests/{m1,m1err,m2,m2err,m3,m3err,l1,l1err,ext,p6309}/*.pas ${EXTRA:+"$
         else echo "FAIL  $n: $(head -1 "$W/$n.msg")"; bad=$((bad+1)); fi; continue
     fi
     if ! python3 tools/pasm.py "$W/$n.p" "$W/o/$n" > "$W/$n.pasm" 2>&1; then
-        skip="$skip $n($(tail -1 "$W/$n.msg" | sed 's/p7: line [0-9]*: //'))"; continue; fi
+        if [ -s "$W/$n.msg" ]; then skip="$skip $n($(tail -1 "$W/$n.msg" | sed 's/p7: line [0-9]*: //'))"
+        else echo "FAIL  $n: $(tail -1 "$W/$n.pasm")"; bad=$((bad+1)); fi; continue; fi
     run="$run $n"
     for x in inp exp rte exp16 rte16; do [ -f "$e.$x" ] && cp "$e.$x" "$W/x/$n.${x%16}"; done
 done
@@ -44,13 +45,21 @@ $(p 4)shell <go >>go.e
 $(p 60)/dd/cmds/mfree
 " > "$W/log" 2>&1
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null' "$run"
+# each prompt of the shell in go.e is followed by what the command ended with
+podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest os9 copy -l /w/d1.dsk,go.e /w/go.e
+python3 - "$W" $run <<'EOF'
+import re, sys
+r = re.split(r"\{Term\|\d+\}/D1:", open(sys.argv[1] + "/go.e", errors="replace").read())[1:]
+for n, x in zip(sys.argv[2:], r):
+    m = re.search(r"ERROR #(\d+)", x); open(f"{sys.argv[1]}/r/{n}.s", "w").write("exit %d\n" % int(m[1] if m else 0))
+EOF
 [ -f "$W/r/done.x" ] || { echo "the session did not finish"; sed '/^ *$/d' "$W/screen" | tail -12; }
 for n in $run; do
     x="$W/x/$n.exp"
-    { cat "$W/r/$n.x" 2>/dev/null; if grep -q "run-time error" "$W/r/$n.e" 2>/dev/null; then echo "exit 2"; else echo "exit 0"; fi; } > "$W/r/$n.got"
+    { cat "$W/r/$n.x" 2>/dev/null; cat "$W/r/$n.s"; } > "$W/r/$n.got"
     t=; [ -f "$W/x/$n.rte" ] && t="$W/x/$n.rte"
     if cmp -s "$W/r/$n.got" "$x" && { [ -z "$t" ] || cmp -s "$W/r/$n.e" "$t"; }; then good=$((good+1)); else bad=$((bad+1)); echo "FAIL  $n  $(head -1 "$W/r/$n.e" 2>/dev/null)"; [ -n "$V" ] && diff "$x" "$W/r/$n.got" | head -${V}; fi
 done
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest os9 dir /w/d1.dsk | tr -s ' \t' '\n' | grep '^p7t[0-9a-f]*$' && echo 'temporary files are left' && bad=$((bad+1))
 sed '/^ *$/d' "$W/screen" | grep -i "free\|total" | tail -4
-echo "$good passed, $bad failed; not compiled yet:${skip:- none}"; [ $bad = 0 ]
+echo "$good passed, $bad failed; not compiled yet:${skip:- none}"; [ $bad = 0 ] && [ -z "$EXTRA" -o $good != 0 ]
