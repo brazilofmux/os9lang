@@ -1,7 +1,6 @@
 * what prun.asm and reals.asm share: OS-9's calls, a file variable, the direct
 * page, macros
 MEMORY  equ     $6000           data memory at least; more with #nnK
-STKMIN  equ     $1000           what must be left for the stack and the heap
 STKBIG  equ     $4000
 MEMBIG  equ     $A000           (which leaves two windows)
 MAXWIN  equ     4

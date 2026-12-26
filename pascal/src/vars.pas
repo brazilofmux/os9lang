@@ -14,7 +14,7 @@ var
    lntop, lotop: integer;
    { the source line being scanned (or a piece of a long one), read
      whole so that a listing shows it before any error in it }
-   srcline: array [1..linemax] of char;
+   srcline: packed array [1..linemax] of char;
    srclen, srcpos: integer;  { its length, and the next character }
    { characters put back into the input, so a peek can cross a piece
      of a long line and the next read still sees them }
@@ -46,15 +46,15 @@ var
    idbuf: packed array [1..maxidlen] of char;  { sident: lower case }
    idlen: integer;
    { sstring: its characters }
-   strbuf: array [1..strmax] of char;
+   strbuf: packed array [1..strmax] of char;
    strlen: integer;
    pending: boolean;         { a symbol was read ahead: pendsy }
    pendsy: symbol;
    kw: array [1..nkw] of kwname;
-   kwsy: array [1..nkw] of symbol;
-   lower: array [char] of char;     { lower case, whatever the character
+   kwsy: packed array [1..nkw] of symbol;
+   lower: packed array [char] of char;     { lower case, whatever the character
                                       set }
-   isletter, isdigit: array [char] of boolean;
+   isletter, isdigit: packed array [char] of boolean;
 
    { the symbol table }
    pool: packed array [1..poolmax] of char;
@@ -93,7 +93,7 @@ var
                                      realdig[1..realnd] times ten to
                                      this }
    { a real literal's digits }
-   realdig: array [1..maxidlen] of integer;
+   realdig: packed array [1..maxidlen] of octet;
    realnd: integer;
    flds: array [1..fldmax] of fldrec;
    fldtop: integer;
@@ -136,7 +136,8 @@ var
    scopeserial: integer;
    { statement sequences: the enclosing one, and the statement depth it
      was opened at }
-   seqparent, seqd: array [1..seqmax] of integer;
+   seqparent: array [1..seqmax] of integer;
+   seqd: packed array [1..seqmax] of octet;
    seqtop, curseq, stmtdepth: integer;
    { each block's outermost sequence }
    blockseq: array [0..scopemax] of integer;
@@ -153,7 +154,6 @@ var
    unitmode: boolean;        { compiling a segment, not a program }
    { Turbo Pascal's dialect (docs/plans/turbo.md): a target sets it in
      ginit, a source with $MODE TURBO }
-   turbo: boolean;
    rangecheck: boolean;      { index and subrange checks: Turbo's $R }
    begun: boolean;           { the first symbol is read: too late to
                                change the dialect }
@@ -184,7 +184,7 @@ var
      symbol, read again at each use }
    withself: array [1..withmax] of integer;
    randsym: integer;         { Turbo's RandSeed }
-   tpstrs: array [0..255] of integer;   { Turbo's string[n] types }
+   tpstrs: array [0..tpmax] of integer;   { Turbo's string[n] types }
    { Turbo units: the ones whose interfaces this compilation has read,
      in order (a unit's own, last): name in parpool, its scope's
      symbols, its initialisation's symbol }
@@ -210,7 +210,7 @@ var
      conditionals whose text is being compiled, and what the comment
      just read asks to be passed over (1: to $ELSE or $ENDIF, 2: to
      $ENDIF) }
-   defs: array [1..32] of condname;
+   defs: array [1..defmax] of condname;
    deftop: integer;
    cdepth: integer;
    condskip: integer;

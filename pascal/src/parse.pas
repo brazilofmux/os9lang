@@ -50,8 +50,8 @@ function stdint(lo, hi: integer): integer;
 begin
    if (lo >= -128) and (hi <= 127) then stdint := tshort
    else if (lo >= 0) and (hi <= 255) then stdint := tbyte
-   else if (lo >= -32768) and (hi <= 32767) then stdint := tint16
-   else if (lo >= 0) and (hi <= 65535) then stdint := tword
+   else if (lo >= -maxint - 1) and (hi <= maxint) then stdint := tint16
+   else if (lo >= 0) then stdint := tword
    else stdint := tint
 end;
 
@@ -77,8 +77,8 @@ end;
   integers) }
 function worktype(lo, hi: integer): integer;
 begin
-   if (lo >= -32768) and (hi <= 32767) then worktype := tint16
-   else if (lo >= 0) and (hi <= 65535) then worktype := tword
+   if (lo >= -maxint - 1) and (hi <= maxint) then worktype := tint16
+   else if (lo >= 0) then worktype := tword
    else worktype := tint
 end;
 
@@ -507,6 +507,20 @@ function typeden: integer; forward;
 
 procedure formals(s: integer; isfunc: boolean); forward;
 
+{ is a field of type t in record rec a byte: a small ordinal in a packed
+  one }
+function bytefield(rec, t: integer): boolean;
+begin
+   bytefield := typs[rec].packd and bytesized(t) and not turbo
+end;
+
+{ the storage it takes }
+function fieldroom(rec, t: integer): integer;
+begin
+   if bytefield(rec, t) then fieldroom := 1
+   else fieldroom := room(typs[t].size)
+end;
+
 { fields of record rec from offset off; last is the field to link
   after }
 procedure fieldlist(rec: integer; var off, last: integer);
@@ -556,7 +570,7 @@ begin
       for f := first to lastf do begin
          flds[f].typ := t;
          flds[f].off := off;
-         off := off + room(typs[t].size)
+         off := off + fieldroom(rec, t)
       end;
       more := false;
       if sy = ssemicolon then begin
@@ -579,7 +593,7 @@ begin
          addfield(tagt);
          flds[last].off := off;
          flds[last].istag := true;
-         off := off + room(typs[tagt].size)
+         off := off + fieldroom(rec, tagt)
       end else begin
          for k := 1 to maxidlen do idbuf[k] := tagname[k];
          idlen := taglen;
@@ -697,8 +711,8 @@ begin
    { hi - lo cannot overflow unless the bounds' signs differ }
    if lo < 0 then
       if hi > 0 then
-         if hi > 16777216 + lo then error(70);
-   if hi - lo >= 16777216 div n then error(70);
+         if hi > maxint + lo then error(70);
+   if hi - lo >= maxint div n then error(70);
    typs[t].size := (hi - lo + 1) * n;
    arraytype := t
 end;
@@ -903,7 +917,8 @@ begin
          off := off + room(typs[ty].size)
       end;
       if sy <> send then expect(ssemicolon, 12)
-   end else if sy in [sprocedure, sfunction, sctor, sdtor] then begin
+   end else if turbo and
+      (sy in [sprocedure, sfunction, sctor, sdtor]) then begin
       f := fldtop;
       methodhead(t, off, last);
       if fldtop > f then
@@ -1039,7 +1054,7 @@ begin
       typs[t].base := s
    end else if turbo and (sy = sobject) then
       t := objecttype
-   else if sy = sstrkw then begin
+   else if turbo and (sy = sstrkw) then begin
       { Turbo's string[n], string being string[255] }
       getsym;
       n := 255;
@@ -1167,6 +1182,7 @@ end;
 
 function schema(pk, bracket: boolean): integer;
 var
+   lo, hi: integer;
    t, it, el, nm, hn, l1, l2: integer;
    ipk: boolean;
 begin
@@ -1207,8 +1223,11 @@ begin
    if typs[it].form = fint then begin
       typs[t].lo := -maxint;
       typs[t].hi := maxint
-   end else
-      bounds(it, typs[t].lo, typs[t].hi);
+   end else begin
+      bounds(it, lo, hi);
+      typs[t].lo := lo;
+      typs[t].hi := hi
+   end;
    typs[t].pk := pk and bytesized(el);
    typs[t].packd := pk;
    typs[t].cf := true;
@@ -1375,7 +1394,7 @@ begin
          x.novar := (typs[withtyp[k]].packd or flds[f].istag) and
                     not turbo;
          x.typ := flds[f].typ;
-         x.pk := false;
+         x.pk := bytefield(withtyp[k], x.typ);
          getsym
       end
    end;
@@ -1463,8 +1482,8 @@ begin
               that (ISO 6.6.3.3) }
             x.novar := (typs[x.typ].packd or flds[f].istag) and
                        not turbo;
+            x.pk := bytefield(x.typ, flds[f].typ);
             x.typ := flds[f].typ;
-            x.pk := false;
             getsym
          end
       end else begin
@@ -1619,94 +1638,24 @@ begin
    end
 end;
 
-{ and, or or xor of two 16-bit halves (0..65535) }
-function bits16(op: symbol; a, b: integer): integer;
-var
-   i, p, r, ba, bb, bit: integer;
+{ Turbo's constant a op b, for and, or, xor, shl and shr, and wrapping
+  for +, - and * }
+function bitfold(op: symbol; a, b: integer): integer;
 begin
-   r := 0;
-   p := 1;
-   for i := 1 to 16 do begin
-      ba := a mod 2;
-      bb := b mod 2;
-      if op = sand then bit := ba * bb
-      else if op = sor then bit := ord(ba + bb > 0)
-      else bit := (ba + bb) mod 2;
-      r := r + bit * p;
-      if i < 16 then p := p * 2;
-      a := a div 2;
-      b := b div 2
-   end;
-   bits16 := r
+   error(107);
+   bitfold := 0
 end;
 
-{ Turbo's constant a op b for and, or, xor, shl and shr: 32 bits, two's
-  complement, done in halves so that nothing overflows }
-function bitfold(op: symbol; a, b: integer): integer;
-var
-   ah, al, bh, bl, i: integer;
+function wrapfold(op: symbol; a, b: integer): integer;
 begin
-   split16(a, ah, al);
-   if op in [sand, sor, sxor] then begin
-      split16(b, bh, bl);
-      ah := bits16(op, ah, bh);
-      al := bits16(op, al, bl)
-   end else if (b < 0) or (b > 31) then begin
-      ah := 0;
-      al := 0
-   end else
-      for i := 1 to b do
-         if op = sshl then begin
-            al := al * 2;
-            ah := (ah * 2 + al div 65536) mod 65536;
-            al := al mod 65536
-         end else begin
-            al := al div 2 + ah mod 2 * 32768;
-            ah := ah div 2
-         end;
-   bitfold := join16(ah, al)
+   error(107);
+   wrapfold := 0
 end;
 
 { the one integer below -maxint }
 function leastint(v: integer): boolean;
 begin
    if v < 0 then leastint := v + maxint < 0 else leastint := false
-end;
-
-{ the product of two halves (0..65535) as two halves }
-procedure mul16(a, b: integer; var h, l: integer);
-var
-   t0, t1: integer;
-begin
-   t0 := a mod 256 * b;
-   t1 := a div 256 * b;
-   l := t0 mod 65536 + t1 mod 256 * 256;
-   h := t0 div 65536 + t1 div 256 + l div 65536;
-   l := l mod 65536
-end;
-
-{ Turbo's constant a + b, a - b and a * b: 32 bits, wrapping, done in
-  halves so that nothing overflows here }
-function wrapfold(op: symbol; a, b: integer): integer;
-var
-   ah, al, bh, bl, h, l, h2, l2: integer;
-begin
-   split16(a, ah, al);
-   split16(b, bh, bl);
-   if op = sstar then begin
-      mul16(al, bl, h, l);
-      mul16(ah, bl, h2, l2);
-      h := h + l2;
-      mul16(al, bh, h2, l2);
-      h := h + l2
-   end else if op = splus then begin
-      l := al + bl;
-      h := ah + bh + l div 65536
-   end else begin
-      l := al + 65536 - bl;
-      h := ah + 65535 - bh + l div 65536
-   end;
-   wrapfold := join16(h mod 65536, l mod 65536)
 end;
 
 { the constant -v }
@@ -2722,7 +2671,7 @@ begin
    end else if code >= 18 then begin  { hi, lo, swap: Turbo's }
       if host(x.typ) <> tint then error(30);
       if x.mode = mconst then begin
-         split16(x.val, lo, hi);       { hi: the low half }
+         error(107);
          if code = 18 then x.val := hi div 256
          else if code = 19 then x.val := hi mod 256
          else x.val := hi mod 256 * 256 + hi div 256
@@ -2778,9 +2727,7 @@ begin
          end;
          { TP 5.5 squares even a constant in its work type }
          if w <> tint then begin
-            split16(x.val, hi, lo);
-            if (w = tint16) and (lo >= 32768) then x.val := lo - 65536
-            else x.val := lo
+            error(107)
          end
       end else begin
          gsqr(x);
@@ -2799,7 +2746,7 @@ begin
       if host(x.typ) <> tint then error(30);
       if x.mode = mconst then begin
          if turbo then begin
-            split16(x.val, hi, lo);
+            error(107);
             x.val := lo mod 256           { Turbo: the low byte }
          end else if (x.val < 0) or (x.val > 255) then error(53)
       end else begin
@@ -2944,13 +2891,7 @@ begin
    if val then begin
       if y.mode = mconst then begin
          if typs[t].size < 4 then begin
-            split16(y.val, h, l);
-            if typs[t].size = 1 then begin
-               l := l mod 256;
-               if (typs[t].lo < 0) and (l >= 128) then l := l - 256
-            end else if (typs[t].lo < 0) and (l >= 32768) then
-               l := l - 65536;
-            y.val := l
+            error(107)
          end
       end else begin
          gload(y);
@@ -3052,7 +2993,7 @@ begin
          if x.mode = mconst then x.val := 1 - x.val else gnot(x);
          x.typ := tbool
       end
-   end else if sy = sat then begin
+   end else if turbo and (sy = sat) then begin
       getsym;
       atop(x)
    end else if turbo and (sy = sinherited) then
@@ -5577,7 +5518,7 @@ begin
    if turbo and (fsym <> 0) then
       if (syms[fsym].val = 1) and (syms[fsym].objt <> 0) then
          gsetresult(1);           { a constructor: built, unless Fail }
-   if isasm then begin
+   if turbo and isasm then begin
       { an assembler routine: a function's result is left in r1 (r1
         and r2 for a real) }
       if sy <> sasm then error(120);
@@ -5603,7 +5544,7 @@ begin
       if not labs[i].defined then
          { Turbo: an unused label is no error, a goto to none is }
          if not turbo or labused(i) then error(40);
-   if (fsym <> 0) and not isasm then
+   if (fsym <> 0) and not (turbo and isasm) then
       if syms[fsym].cls = cfunc then
          if not syms[fsym].resset and not turbo then error(96);
    if fsym <> 0 then
@@ -5614,7 +5555,7 @@ begin
                glocalfile('p7_fcls ', syms[i].adr,
                           typs[syms[i].typ].size);
    if fsym = 0 then gmainexit
-   else if isasm then
+   else if turbo and isasm then
       gprocexit(false, false)     { r1 as the asm left it }
    else gprocexit((syms[fsym].cls = cfunc) or turbo and
                   (syms[fsym].val = 1) and (syms[fsym].objt <> 0),
@@ -5752,7 +5693,7 @@ begin
    getsym;
    expect(ssemicolon, 12);
    expect(sinterface, 114);
-   if sy = suses then usesclause;
+   if turbo and (sy = suses) then usesclause;
    interfacepart(u, own);
    unithead := u
 end;
@@ -5784,13 +5725,13 @@ begin
    if sy = sprogram then begin
       while (sy <> ssemicolon) and (sy <> seof) do getsym;
       getsym
-   end else if sy = sunitkw then begin
+   end else if turbo and (sy = sunitkw) then begin
       getsym;
       getsym;
       expect(ssemicolon, 12);
       expect(sinterface, 114)
    end;
-   if sy = suses then usenames(n)
+   if turbo and (sy = suses) then usenames(n)
 end;
 
 { a unit compiled on its own: its implementation's uses too, past its
@@ -5800,7 +5741,7 @@ begin
    while (sy <> simpl) and (sy <> seof) do getsym;
    if sy = simpl then begin
       getsym;
-      if sy = suses then usenames(n)
+      if turbo and (sy = suses) then usenames(n)
    end
 end;
 
@@ -5917,7 +5858,7 @@ begin
    u := unithead(true);
    curunit := u;
    expect(simpl, 115);
-   if sy = suses then usesclause;
+   if turbo and (sy = suses) then usesclause;
    k := 0;
    declarations(k, 0);
    isym := uinit[u];
@@ -6008,7 +5949,7 @@ begin
       end;
       expect(ssemicolon, 12)
    end;
-   if sy = suses then usesclause
+   if turbo and (sy = suses) then usesclause
 end;
 
 procedure programme;
@@ -6228,8 +6169,8 @@ begin
    typs[tchar].size := 1;
    tshort := inttype(-128, 127, 1);
    tbyte := inttype(0, 255, 1);
-   tint16 := inttype(-32768, 32767, 2);
-   tword := inttype(0, 65535, 2);
+   tint16 := inttype(-maxint, maxint, 2);
+   tword := inttype(0, maxint, 2);
    syms[stdsym('integer  ')].typ := tint16;
    syms[stdsym('maxint   ')].val := 32767;
    s := stdid('shortint ', ctype);
@@ -6445,7 +6386,7 @@ begin { compiler }
    { $UNITLIB: the units it uses found by name, read first }
    if turbo and unitlib then unitlibrary;
    { the texts of the units this one uses, the driver's, first }
-   while usedtext and (sy = sunitkw) do useunit;
+   while turbo and usedtext and (sy = sunitkw) do useunit;
    if turbo and (sy = sunitkw) then compileunit
    else if extend and isdirective('segment  ') then unitpart
    else programme;

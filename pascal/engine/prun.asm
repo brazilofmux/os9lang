@@ -41,14 +41,14 @@ st2     lds     <STOP           (not before: the line was up there, and an
         lbcs    oserr
         pshs    a
         ldx     #WORK
-        ldy     #20
+        ldy     #22
         SYS     I$Read
         lbcs    oserr
         ldd     WORK
-        cmpd    #$7037          p7P2
+        cmpd    #$7037          p7P3
         lbne    badfile
         ldd     WORK+2
-        cmpd    #$5032
+        cmpd    #$5033
         lbne    badfile
         ldd     WORK+8          the end of static storage
         std     <HTOP
@@ -57,16 +57,14 @@ st2     lds     <STOP           (not before: the line was up there, and an
         ldd     #0
         std     <FREEL
         ldd     WORK+8          room for the heap and the stack: STKBIG if
-        addd    #STKBIG         that is not beyond MEMBIG, else what is left
-        bcs     st2a            up to there, but at least STKMIN
+        addd    #STKBIG         that is not beyond MEMBIG, and at least what
+        bcs     st2a            the file says that it needs
         cmpd    #MEMBIG
-        bls     st2b
-st2a    ldd     WORK+8
-        addd    #STKMIN
-        lbcs    badmem
-        cmpd    #MEMBIG
+        bls     st2c
+st2a    ldd     #MEMBIG
+st2c    cmpd    WORK+20
         bhs     st2b
-        ldd     #MEMBIG
+        ldd     WORK+20
 st2b    cmpd    <STOP
         bls     st3
         SYS     F$Mem           more memory than we were given
@@ -1000,7 +998,7 @@ rterr   stb     <ERRNO
         lbcs     re9
         pshs    a
         ldx     #WORK           the header again
-        ldy     #20
+        ldy     #22
         SYS     I$Read
         lda     ,s
         ldx     WORK+14

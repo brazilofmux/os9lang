@@ -9,12 +9,12 @@ and gives static storage its addresses. A routine too big for a page is cut
 into pieces, where the fewest branches cross; a "far" goes on in the next, and
 a branch to another piece goes by way of a far in its own. A string constant
 that the next instructions use up goes in the code, not in the data. The file:
-   0  "p7P2"            4  where the data goes    6  its length
+   0  "p7P3"            4  where the data goes    6  its length
    8  the end of the storage after it            10  pages
   11  the program's page and offset (3 bytes)    14  the line table's place in
-  the file (4 bytes)   18  its entries           20  the data, the pages, the
+  the file (4 bytes)   18  its entries   20  the memory it needs   22  the data, the pages, the
   line table: page, offset, line (1, 2, 2 bytes); the run-time errors, a line each"""
-import os, re, sys
+import os, re, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA0, PAGE = 0x500, 7680      # a page must fit at $E000, below $FE00
 
@@ -65,6 +65,7 @@ real too large
 
 # what may come between a string's address and its use, and the uses
 PUSH = ("c0", "c1", "conb", "conw", "lal", "lalw", "ldl", "ldlw", "ldg")
+LAST = [rts.index(n) for n in ("done", "halt")]
 USERS = [("rt", [rts.index(n)]) for n in ("wrs", "scmp")]
 
 def die(n, msg): sys.exit(f"pasm: line {n}: {msg}")
@@ -139,6 +140,73 @@ def fuse(t):
     if m == "sto" and p == "con": return 2, [("stic", a + pa)]
     return None
 
+JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg")
+ENDS = ("jmp", "ret", "retf", "retr", "goto", "err")
+
+def simplify(p, outside):
+    """routine p without what cannot be reached: conditions that are constant
+    are decided, and a jump to a jump goes where that one does. outside has the
+    labels that gotos in other routines go to"""
+    ins, at = p["ins"], p["labels"]
+    fresh = 0
+    def label(k):                             # a label at instruction k
+        nonlocal fresh
+        for l, j in at.items():
+            if j == k: return l
+        fresh += 1; l = f"{p['name']}:{fresh}"; at[l] = k; return l
+    def follow(k, c, near=40):
+        """from k, with constant c on top (None: no matter): where it ends, and what
+        is on top there: a constant still, or None when it has been used"""
+        while near and k < len(ins):
+            near -= 1; m, a = ins[k].m, ins[k].a
+            if m == "jmp": k = at[a[0]]
+            elif c is None: break
+            elif m == "jf": k, c = (k + 1 if c else at[a[0]]), None
+            elif m == "jfk": k, c = (k + 1, None) if c else (at[a[0]], c)
+            elif m == "jtk": k, c = (at[a[0]], c) if c else (k + 1, None)
+            elif m == "not" and c in (0, 1): k, c = k + 1, 1 - c
+            else: break
+        return k, c
+    again = True
+    while again:
+        again = False
+        # conditions and jumps
+        for k in range(len(ins)):
+            x = ins[k]; m, a = x.m, x.a
+            if m == "con" and isinstance(a[0], int):
+                j, c = follow(k + 1, a[0])
+                if c is None and j != k + 1: x.m, x.a = "jmp", [label(j)]; again = True
+            elif m == "jmp" or m == "jf":
+                j, _ = follow(at[a[0]], None)
+                if j != at[a[0]]: x.a = [label(j)]; again = True
+            elif m in ("jfk", "jtk"):         # on arrival the top is 0, or 1
+                j, c = follow(at[a[0]], int(m == "jtk"))
+                if c is not None:
+                    if j != at[a[0]] and c == int(m == "jtk"): x.a = [label(j)]; again = True
+                elif m == "jfk": x.m, x.a = "jf", [label(j)]; again = True
+        # what can be reached
+        seen, todo = set(), [0] + [at[l] for l in at if l in outside]
+        while todo:
+            k = todo.pop()
+            while k < len(ins) and k not in seen:
+                seen.add(k); x = ins[k]
+                if x.m in JUMPS: todo.append(at[x.a[-1]])
+                if x.m in ENDS or x.m == "rt" and x.a[0] in LAST: break
+                k += 1
+        drop = {k for k in range(len(ins)) if k not in seen}
+        for k in seen:                        # a jump to the next one
+            if ins[k].m == "jmp" and all(j in drop for j in range(k + 1, at[ins[k].a[0]])) and at[ins[k].a[0]] > k: drop.add(k)
+        if drop:
+            again = True; new, n = [0] * (len(ins) + 1), 0
+            for k in range(len(ins)): new[k] = n; n += k not in drop
+            new[len(ins)] = n
+            ins[:] = [x for k, x in enumerate(ins) if k not in drop]
+        else: new = range(len(ins) + 1)
+        refs = {x.a[-1] for x in ins if x.m in JUMPS} | outside
+        for l in list(at):
+            if l in refs: at[l] = new[at[l]]
+            else: del at[l]
+
 def shorten(p):
     """routine p's instructions, fused where no label is in between"""
     at = {}
@@ -173,7 +241,7 @@ class Lib:
             if f[0] == "proc":
                 p, nm = f[1].split(","); cur = self.procs[p] = []; self.names[nm] = p
             if f[0] == "data": d = f[1]; continue
-            if f[0] == "byte": self.data[d] = l; continue
+            if f[0] in ("byte", "real"): self.data[d] = l; continue
             cur.append(l)
         self.used = set()
     def take(self, p):
@@ -253,6 +321,19 @@ def cut(p):
     for q in out: assert q["size"] <= PAGE
     p["first"] = out[0]; return out
 
+def depth(procs, top):
+    """the stack that the longest chain of calls takes, a routine once in it"""
+    done, busy = {}, set()
+    def go(q):
+        if q in done or q in busy: return done.get(q, 0)
+        busy.add(q); d = 0
+        for i in procs[q]["ins"]:
+            if i.m in ("call", "callx"): d = max(d, go(i.a[-1]))
+        busy.discard(q); done[q] = d + procs[q]["frame"] + 24
+        return done[q]
+    sys.setrecursionlimit(10000)
+    return go(top)
+
 def main(src, out, listing):
     consts, d = {}, None
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
@@ -283,6 +364,10 @@ def main(src, out, listing):
             cur["frame"] = int(rest); cur = None; continue
         if m == "bss": bss.append(rest.split(",")); continue
         if m == "data": d = consts[rest] = bytearray(); continue
+        if m == "real":
+            v = float(rest)
+            if v in (float("inf"), float("-inf")): die(n, "real too large")
+            d += struct.pack(">d", v); continue
         if m == "byte": d += bytes(int(x) for x in rest.split(",")); continue
         if cur is None: die(n, "outside a routine: " + l)
         a = [val(x, n) for x in rest.split(",")] if rest and m != "rt" else []
@@ -297,6 +382,21 @@ def main(src, out, listing):
             if nm not in OP: die(n, "no such instruction: " + nm)
         cur["ins"].append(i)
     if not done: sys.exit("pasm: the compiler did not finish")
+    outside = {i.a[1] for p in procs.values() for i in p["ins"] if i.m == "goto"}
+    for p in procs.values(): simplify(p, outside)
+    live, todo = set(), ["P0"]                # the routines that are used
+    while todo:
+        q = todo.pop()
+        if q in live: continue
+        live.add(q)
+        for i in procs[q]["ins"]:
+            if i.m in ("call", "callx"): todo.append(i.a[-1])
+            elif i.m == "lag" and str(i.a[0])[0] == "~": todo.append(i.a[0][1:])
+    for q in list(procs):
+        if q not in live: del procs[q]
+    descr = {q: 0 for q in descr if q in procs}
+    named = {v for p in procs.values() for i in p["ins"] for v in i.a if isinstance(v, str)}
+    bss = [x for x in bss if x[0] in named]
     real = any(i.m == "rtr" for p in procs.values() for i in p["ins"])
     if real:                                  # the reals' part of the engine
         data += open(HERE + "/../build/reals", "rb").read()
@@ -363,10 +463,10 @@ def main(src, out, listing):
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
-    head = b"p7P2" + b"".join(v.to_bytes(k, "big") for v, k in (
+    head = b"p7P3" + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
-        (20 + len(data) + len(body), 4), (len(lines), 2)))
-    assert len(head) == 20
+        (22 + len(data) + len(body), 4), (len(lines), 2), (min(top + 2048 + depth(procs, "P0"), 65535), 2)))
+    assert len(head) == 22
     open(out, "wb").write(head + data + body + b"".join(
         bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines) + ERRORS)
     if listing:

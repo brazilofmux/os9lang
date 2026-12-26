@@ -253,20 +253,18 @@ end;
 { real constant i as static data: its label }
 function greallit(i: integer): integer;
 var
-   k, v: integer;
+   k: integer;
 begin
    if reals[i].lab = 0 then begin
       reals[i].lab := gnewlabel;
       writeln(obj, '        data G', reals[i].lab:1);
-      write(obj, '        byte ');
-      for k := 3 downto 0 do begin
-         if k = 3 then v := reals[i].c3
-         else if k = 2 then v := reals[i].c2
-         else if k = 1 then v := reals[i].c1
-         else v := reals[i].c0;
-         write(obj, v div 256:1, ',', v mod 256:1);
-         if k > 0 then write(obj, ',')
-      end;
+      write(obj, '        real ');
+      if reals[i].neg then write(obj, '-');
+      if reals[i].len = 0 then write(obj, '0');
+      for k := 1 to reals[i].len do
+         write(obj, parpool[reals[i].at + k - 1]);
+      if (reals[i].len > 0) and (reals[i].e10 <> 0) then
+         write(obj, 'e', reals[i].e10:1);
       writeln(obj)
    end;
    greallit := reals[i].lab
@@ -878,386 +876,47 @@ end;
 
 { ---------------------------------------------------- the target's own }
 
-{ the double nearest realdig[1..realnd] * 10^e10, negated if neg: its
-  entry in reals.  Exact (one correctly rounded operation) for up to 15
-  significant digits and a power of ten up to 22; otherwise within a few
-  units in the last place. }
-{ the real constant v (not negative), negated if neg, as its IEEE
-  double's four 16-bit pieces }
-function encreal(v: real; neg: boolean): integer;
-var
-   m, f, l: real;
-   i, e, ebits, h, l1, l0, c3: integer;
-begin
-   f := 0;
-   ebits := 0;
-   if (v <> 0) and (ebits = 0) then begin
-      m := v;
-      e := 0;
-      while m >= 2 do begin
-         m := m / 2;
-         e := e + 1
-      end;
-      while m < 1 do begin
-         m := m * 2;
-         e := e - 1
-      end;
-      if e > 1023 then
-         ebits := 2047
-      else if e >= -1022 then begin
-         ebits := e + 1023;
-         f := (m - 1) * 4503599627370496.0       { 2^52 }
-      end else begin
-         { subnormal: v * 2^1074, an integer below 2^52 }
-         f := v;
-         for i := 1 to 1074 do f := f * 2
-      end
-   end;
-   if ebits = 2047 then error(45);          { too large for a real }
-   h := trunc(f / 4294967296.0);
-   l := f - h * 4294967296.0;
-   l1 := trunc(l / 65536.0);
-   l0 := trunc(l - l1 * 65536.0);
-   c3 := ebits * 16 + h div 65536;
-   if neg then c3 := c3 + 32768;
-   encreal := newreal(l0, l1, h mod 65536, c3)
-end;
-
-{ real constant i's value, on the host }
-function decreal(i: integer): real;
-var
-   f, v, p16: real;
-   e, k: integer;
-begin
-   { the power of two in a variable: FPC works an integer and a real
-     constant in single precision }
-   p16 := 65536;
-   f := (reals[i].c3 mod 16) * p16 + reals[i].c2;
-   f := f * p16 + reals[i].c1;
-   f := f * p16 + reals[i].c0;
-   e := (reals[i].c3 mod 32768) div 16;
-   if e = 0 then begin
-      v := f;
-      for k := 1 to 1074 do v := v / 2
-   end else begin
-      v := 1 + f / 4503599627370496.0;
-      if e >= 1023 then
-         for k := 1 to e - 1023 do v := v * 2
-      else
-         for k := 1 to 1023 - e do v := v / 2
-   end;
-   if reals[i].c3 >= 32768 then v := -v;
-   decreal := v
-end;
-
-{ Turbo's constant expressions: a op b, real constants (+ - * /),
-  worked on the host, whose doubles are the machine's }
+{ Turbo's constant expressions of reals }
 function gcrealop(op: symbol; a, b: integer): integer;
-var
-   x, y, z, big: real;
 begin
-   x := decreal(a);
-   y := decreal(b);
-   z := 0;
-   { what would not fit is refused, and not worked here: the machine
-     p7 runs on may stop at it }
-   big := 1.79769313486231e308;
-   if (op = splus) or (op = sminus) then begin
-      if abs(x) > big - abs(y) then
-         if ((x < 0) = (y < 0)) = (op = splus) then overflow
-   end else if op = sstar then begin
-      if abs(x) > 1 then
-         if abs(y) > big / abs(x) then overflow
-   end else if abs(y) < 1 then
-      if abs(x) > big * abs(y) then overflow;
-   if op = splus then z := x + y
-   else if op = sminus then z := x - y
-   else if op = sstar then z := x * y
-   else begin
-      if y = 0 then begin
-         atprev;
-         error(44)
-      end;
-      z := x / y
-   end;
-   gcrealop := encreal(abs(z), z < 0)
+   gnotyet;
+   gcrealop := a
 end;
 
-{ Turbo's constant trunc (rnd false) or round of real constant i }
 function gcrealtoint(i: integer; rnd: boolean): integer;
-var
-   x, half: real;
-   r: integer;
 begin
-   x := decreal(i);
-   half := 0.5;
-   if not rnd then half := 1;
-   { what is past the half decides: x + 0.5 is rounded itself }
-   if (x >= 2147483647.0 + half) or (x <= -2147483648.0 - half) then
-      overflow;
-   r := trunc(x);
-   if rnd then
-      if x - r >= half then r := r + 1
-      else if r - x >= half then r := r - 1;
-   gcrealtoint := r
+   gnotyet;
+   gcrealtoint := 0
 end;
 
 { real constant i without its sign }
 function gcrealabs(i: integer): integer;
 begin
-   if reals[i].c3 >= 32768 then
-      gcrealabs := newreal(reals[i].c0, reals[i].c1, reals[i].c2,
-                           reals[i].c3 - 32768)
-   else
-      gcrealabs := i
+   with reals[i] do gcrealabs := newreal(at, len, e10, false)
 end;
 
-{ the real literal realdig[1..realnd] times ten to e10, negated if neg:
-  the nearest double, ties to even, as IEEE 754 has it.  Worked exactly,
-  in numbers of 16-bit limbs (32-bit integers are all ISO promises):
-  value = num / den, scaled by 2^s until 2^53 <= num / den < 2^54, then
-  54 quotient bits and the remainder decide the rounding.  A subnormal
-  is redone at the fixed scale 2^1075. }
+{ the real literal realdig[1..realnd] times ten to e10, negated if neg }
 function gcreal(neg: boolean; e10: integer): integer;
-const
-   bigmax = 200;                { limbs: 3,200 bits, past the need }
-type
-   big = record
-            n: integer;         { limbs in use; d[0] the lowest }
-            d: array [0..bigmax] of integer
-         end;
 var
-   num, den, t, q: big;
-   first, nd, s, ebits, c3, k: integer;
-   rbit, sticky, sub: boolean;
-
-   procedure bset(var a: big; v: integer);
-   begin
-      a.n := 1;
-      a.d[0] := v
-   end;
-
-   { a := a * m + c; m and c small (a limb times m fits 31 bits) }
-   procedure bmuladd(var a: big; m, c: integer);
-   var
-      i, x: integer;
-   begin
-      for i := 0 to a.n - 1 do begin
-         x := a.d[i] * m + c;
-         a.d[i] := x mod 65536;
-         c := x div 65536
-      end;
-      while c > 0 do begin
-         if a.n > bigmax then error(45);
-         a.d[a.n] := c mod 65536;
-         c := c div 65536;
-         a.n := a.n + 1
-      end
-   end;
-
-   procedure btrim(var a: big);
-   begin
-      while (a.n > 1) and (a.d[a.n - 1] = 0) do a.n := a.n - 1
-   end;
-
-   function bitlen(var a: big): integer;
-   var
-      b, v: integer;
-   begin
-      btrim(a);
-      v := a.d[a.n - 1];
-      b := 0;
-      while v > 0 do begin
-         b := b + 1;
-         v := v div 2
-      end;
-      bitlen := (a.n - 1) * 16 + b
-   end;
-
-   { a := a * 2^k }
-   procedure bshl(var a: big; k: integer);
-   var
-      w, i, c, x: integer;
-   begin
-      w := k div 16;
-      k := k mod 16;
-      if w > 0 then begin
-         if a.n + w > bigmax then error(45);
-         for i := a.n - 1 downto 0 do a.d[i + w] := a.d[i];
-         for i := 0 to w - 1 do a.d[i] := 0;
-         a.n := a.n + w
-      end;
-      c := 1;
-      for i := 1 to k do c := c * 2;
-      if k > 0 then bmuladd(a, c, 0)
-   end;
-
-   function bcmp(var a, b: big): integer;
-   var
-      i, r: integer;
-   begin
-      btrim(a);
-      btrim(b);
-      if a.n <> b.n then begin
-         if a.n > b.n then bcmp := 1 else bcmp := -1
-      end else begin
-         r := 0;
-         i := a.n - 1;
-         while (r = 0) and (i >= 0) do begin
-            if a.d[i] > b.d[i] then r := 1
-            else if a.d[i] < b.d[i] then r := -1;
-            i := i - 1
-         end;
-         bcmp := r
-      end
-   end;
-
-   { a := a - b, b <= a }
-   procedure bsub(var a, b: big);
-   var
-      i, x, br: integer;
-   begin
-      br := 0;
-      for i := 0 to a.n - 1 do begin
-         x := a.d[i] - br;
-         if i < b.n then x := x - b.d[i];
-         if x < 0 then begin
-            x := x + 65536;
-            br := 1
-         end else
-            br := 0;
-         a.d[i] := x
-      end;
-      btrim(a)
-   end;
-
-   function bzero(var a: big): boolean;
-   begin
-      btrim(a);
-      bzero := (a.n = 1) and (a.d[0] = 0)
-   end;
-
-   { num and den from the digits and e10 }
-   procedure fraction;
-   var
-      i: integer;
-   begin
-      bset(num, 0);
-      for i := first to realnd do bmuladd(num, 10, realdig[i]);
-      bset(den, 1);
-      if e10 >= 0 then
-         for i := 1 to e10 do bmuladd(num, 10, 0)
-      else
-         for i := 1 to -e10 do bmuladd(den, 10, 0)
-   end;
-
-   function pow2(k: integer): integer;
-   var
-      i, r: integer;
-   begin
-      r := 1;
-      for i := 1 to k do r := r * 2;
-      pow2 := r
-   end;
-
-   { q := num div den, known to be below 2^54; num := the remainder }
-   procedure quotient;
-   var
-      i: integer;
-   begin
-      bset(q, 0);
-      for i := 1 to 3 do q.d[i] := 0;
-      q.n := 4;
-      for i := 53 downto 0 do begin
-         t := den;
-         bshl(t, i);
-         if bcmp(num, t) >= 0 then begin
-            bsub(num, t);
-            q.d[i div 16] := q.d[i div 16] + pow2(i mod 16)
-         end
-      end
-   end;
-
-   { q := q div 2, or one more: ties to even, from the bit shifted
-     out and the sticky remainder }
-   procedure halve;
-   var
-      i, c: integer;
-   begin
-      rbit := odd(q.d[0]);
-      c := 0;
-      for i := 3 downto 0 do begin
-         q.d[i] := q.d[i] + c * 65536;
-         c := q.d[i] mod 2;
-         q.d[i] := q.d[i] div 2
-      end;
-      if rbit and (sticky or odd(q.d[0])) then begin
-         i := 0;
-         q.d[0] := q.d[0] + 1;
-         while q.d[i] = 65536 do begin
-            q.d[i] := 0;
-            i := i + 1;
-            q.d[i] := q.d[i] + 1
-         end
-      end
-   end;
-
+   first, i, n: integer;
 begin
    first := 1;
    while (first < realnd) and (realdig[first] = 0) do
       first := first + 1;
-   nd := realnd - first + 1;
-   if realdig[first] = 0 then
-      gcreal := newreal(0, 0, 0, ord(neg) * 32768)
-   else if nd + e10 > 310 then begin
-      error(45);                { too large for a real }
-      gcreal := 0
-   end else if nd + e10 < -325 then
-      gcreal := newreal(0, 0, 0, ord(neg) * 32768)
-   else begin
-      fraction;
-      { 2^53 <= num * 2^s / den < 2^54 }
-      s := 53 - (bitlen(num) - bitlen(den));
-      if s >= 0 then bshl(num, s) else bshl(den, -s);
-      t := den;
-      bshl(t, 53);
-      if bcmp(num, t) < 0 then begin
-         bshl(num, 1);
-         s := s + 1
-      end;
-      ebits := 1076 - s;
-      sub := ebits <= 0;
-      if sub then begin
-         { a subnormal: num * 2^1075 / den, below 2^53 }
-         fraction;
-         bshl(num, 1075)
-      end;
-      quotient;
-      sticky := not bzero(num);
-      halve;
-      if sub then begin
-         { 2^52 after rounding: the least normal }
-         if q.d[3] >= 16 then ebits := 1 else ebits := 0
-      end else if q.d[3] >= 32 then begin
-         { 2^53 after rounding: one more bit }
-         q.d[3] := 16;
-         for k := 0 to 2 do q.d[k] := 0;
-         ebits := ebits + 1
-      end;
-      if ebits >= 2047 then error(45);     { too large for a real }
-      c3 := ebits * 16 + q.d[3] mod 16;
-      if neg then c3 := c3 + 32768;
-      gcreal := newreal(q.d[0], q.d[1], q.d[2], c3)
-   end
+   n := realnd - first + 1;
+   if realdig[first] = 0 then n := 0;
+   if n + e10 > 309 then error(45);         { too large for a real }
+   if n + e10 < -325 then n := 0;
+   if parpooltop + n > poolmax then error(51);
+   for i := 1 to n do
+      parpool[parpooltop + i] := chr(ord('0') + realdig[first + i - 1]);
+   gcreal := newreal(parpooltop + 1, n, e10, neg);
+   parpooltop := parpooltop + n
 end;
 
 function gcrealneg(i: integer): integer;
-var
-   c3: integer;
 begin
-   c3 := reals[i].c3;
-   if c3 >= 32768 then c3 := c3 - 32768 else c3 := c3 + 32768;
-   gcrealneg := newreal(reals[i].c0, reals[i].c1, reals[i].c2, c3)
+   with reals[i] do gcrealneg := newreal(at, len, e10, not neg)
 end;
 
 { the integer v as a real constant.  The digits of a real literal the

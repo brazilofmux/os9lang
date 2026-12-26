@@ -7,6 +7,8 @@ program p7(output, src, obj, ulib);
   wants each declaration before its use and ISO 7185 has no modules:
 
      head.pas       the program heading, the front end's constants
+     sizes.pas      the sizes of the compiler's tables, or for p7 on the
+                    CoCo itself sizes6309.pas
      s32/const.pas  the code generator's constants
      types.pas      the front end's types
      s32/type.pas   the code generator's types
@@ -39,33 +41,9 @@ label
    99;
 
 const
-   maxidlen = 250;     { significant characters in an identifier: all of
-                         them }
-   strmax = 1024;      { characters in a string constant }
-   linemax = 256;      { characters of a source line read at a time;
-                         a longer line comes in pieces }
-   poolmax = 200000;   { characters of all identifiers in scope }
-   symmax = 8000;      { identifiers in scope }
-   typmax = 4000;      { types }
-   parmax = 8000;      { formal parameters, all procedures }
-   labmax = 1000;      { labels in scope }
-   scopemax = 64;      { nested scopes }
-   casemax = 4000;     { constants of the case statements being
-                         compiled }
-   fldmax = 8000;      { record fields, all records }
-   fwdmax = 200;       { pointer types naming a type not yet declared }
-   withmax = 32;       { nested with statements }
    setmax = 255;       { the largest set element }
-   realmax = 4000;     { real constants }
-   pcmax = 2000;       { PChar strings in one typed constant }
-   incmax = 200;       { files included by one text }
-   incpoolmax = 8000;  { the characters of their names }
-   ppmax = 32;         { program parameters }
-   plistmax = 64;      { parameters in one list }
-   seqmax = 200000;    { statement sequences, all the program }
-   pendmax = 1000;     { gotos to labels not yet defined }
-   formax = 64;        { nested for statements }
-   unitmax = 32;       { Turbo units, one compilation's }
-   loopmax = 64;       { nested loops: BP 7's break and continue }
    nkw = 35;           { reserved words }
    nerr = 133;          { error messages }
+   turbo = false;      { Turbo Pascal's dialect is not for this target:
+                         what depends on it is never reached, and the
+                         assembler leaves it out }

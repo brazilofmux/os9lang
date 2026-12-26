@@ -348,15 +348,15 @@ end;
 
 { ------------------------------------------------------- real numbers }
 
-function newreal(a0, a1, a2, a3: integer): integer;
+function newreal(a, n, e: integer; negative: boolean): integer;
 begin
    if realtop = realmax then error(81);
    realtop := realtop + 1;
    with reals[realtop] do begin
-      c0 := a0;
-      c1 := a1;
-      c2 := a2;
-      c3 := a3;
+      at := a;
+      len := n;
+      e10 := e;
+      neg := negative;
       lab := 0
    end;
    newreal := realtop
@@ -578,7 +578,7 @@ begin
             k := defined(cw);
             if w = 'define  ' then begin
                if k = 0 then begin
-                  if deftop = 32 then error(109);
+                  if deftop = defmax then error(109);
                   deftop := deftop + 1;
                   defs[deftop] := cw
                end
@@ -607,12 +607,9 @@ begin
             if begun and not (turbo and (w = 'turbo   ')) then
                error(109);
             if (w = 'turbo   ') and not turbo then begin
-               turbo := true;
-               { a Turbo text file begins with TP's record }
-               typs[ttext].size := typs[ttext].size + tprec
+               error(107)
             end
-            else if w = 'turbo   ' then
-            else if w = 'iso     ' then turbo := false
+            else if w = 'iso     ' then
             else error(109);
             rangecheck := not turbo
          end else if turbo then
@@ -731,28 +728,6 @@ begin
       if k = 2 then cdepth := cdepth - 1;
       skipcond(k = 1)
    end
-end;
-
-{ 32-bit two's complement values as two 16-bit halves (0..65535 each),
-  for the bit operations of Turbo's constants, without overflow }
-procedure split16(v: integer; var h, l: integer);
-var
-   u: integer;
-begin
-   if v >= 0 then begin
-      h := v div 65536;
-      l := v mod 65536
-   end else begin
-      u := v + maxint + 1;       { v + 2^31 }
-      h := u div 65536 + 32768;
-      l := u mod 65536
-   end
-end;
-
-function join16(h, l: integer): integer;
-begin
-   if h >= 32768 then join16 := (h - 65536) * 65536 + l
-   else join16 := h * 65536 + l
 end;
 
 { Turbo identifiers may hold an underscore }
@@ -935,25 +910,7 @@ begin
             if turbo and (idlen = 10) then
                if isword14('destructor    ') then sy := sdtor
          end else if turbo and (ch = '$') then begin
-            { Turbo's hexadecimal: up to 32 bits, two's complement }
-            nextch;
-            hi := 0;
-            lo := 0;
-            i := 0;
-            while isdigit[ch] or (lower[ch] >= 'a') and
-                  (lower[ch] <= 'f') do begin
-               if isdigit[ch] then d := ord(ch) - ord('0')
-               else d := ord(lower[ch]) - ord('a') + 10;
-               lo := lo * 16 + d;
-               hi := hi * 16 + lo div 65536;
-               lo := lo mod 65536;
-               if hi > 65535 then error(3);
-               i := i + 1;
-               nextch
-            end;
-            if i = 0 then error(80);
-            ival := join16(hi, lo);
-            sy := snumber
+            error(107)
          end else if isdigit[ch] then begin
             realnd := 0;
             while isdigit[ch] do begin
@@ -998,7 +955,7 @@ begin
                if not isdigit[ch] then error(80);
                ex := 0;
                while isdigit[ch] do begin
-                  if ex < 10000 then ex := ex * 10 + ord(ch) - ord('0');
+                  if ex < 1000 then ex := ex * 10 + ord(ch) - ord('0');
                   nextch
                end;
                if eneg then e10 := e10 - ex else e10 := e10 + ex
@@ -1046,14 +1003,14 @@ begin
                            d := d * 16 + ord(ch) - ord('0')
                         else
                            d := d * 16 + ord(lower[ch]) - ord('a') + 10;
-                        if d > 9999999 then error(3);
+                        if d > 999 then error(3);
                         i := i + 1;
                         nextch
                      end
                   end else
                      while isdigit[ch] do begin
                         d := d * 10 + ord(ch) - ord('0');
-                        if d > 9999999 then error(3);
+                        if d > 999 then error(3);
                         i := i + 1;
                         nextch
                      end;
@@ -1362,7 +1319,6 @@ begin
    for i := 1 to 10 do isdigit[digs[i]] := true;
    extend := false;
    unitmode := false;
-   turbo := false;
    rangecheck := true;
    begun := false;
    vstrict := true;
@@ -1401,7 +1357,7 @@ begin
    tptr := 0;
    tvoid := 0;
    { every mode: ISO's factor asks whether a type is string[0]'s }
-   for i := 0 to 255 do tpstrs[i] := 0;
+   for i := 0 to tpmax do tpstrs[i] := 0;
    sigcount := 0;
    callvia := false;
    selfvia := false;

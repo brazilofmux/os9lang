@@ -1,5 +1,6 @@
 
 type
+   octet = 0..255;     { a byte, in a packed record }
    symbol = (sident, snumber, srealnum, sstring, splus, sminus, sstar,
              sslash, seql, sneq, slss, sleq, sgtr, sgeq,
              slparen, srparen, slbrack, srbrack, scomma, ssemicolon,
@@ -65,19 +66,19 @@ type
                                it }
           end;
 
-   symrec = record
+   symrec = packed record
                name: integer;      { first character in pool }
-               len: integer;
+               len: octet;
                cls: idclass;
                typ: integer;       { the type; a function's result }
-               lev: integer;       { the level it is declared at }
+               lev: octet;       { the level it is declared at }
                adr: integer;       { variable: offset or label; proc:
                                      label }
                val: integer;       { constant's value; std routine's
                                      code }
                isvarpar: boolean;  { a variable parameter: adr holds its
                                      address }
-               npar: integer;      { procedure: number of parameters }
+               npar: octet;      { procedure: number of parameters }
                nw: integer;        { procedure: words its parameters
                                      take }
                par: integer;       { procedure: index of the first in
@@ -94,15 +95,15 @@ type
                                      somewhere }
                usedid: integer;    { the scope (by serial) that last
                                      named it from inside }
-               ext: integer;       { routine: 0 here, 1 external, 2
+               ext: octet;       { routine: 0 here, 1 external, 2
                                      fortran, 3 exported from a
                                      segment or unit }
-               unit: integer;      { the Turbo unit whose interface
+               unit: octet;      { the Turbo unit whose interface
                                      declares it, or 0 }
-               uord: integer;      { and its place among the unit's
+               uord: octet;      { and its place among the unit's
                                      exports (0 its initialisation):
                                      what a generator names it by }
-               objt: integer;      { a Turbo method: its object type }
+               objt: octet;      { a Turbo method: its object type }
                isconstpar: boolean; { BP 7's const parameter: not
                                       to be assigned }
                alias: boolean;     { Turbo's absolute: another's
@@ -112,11 +113,11 @@ type
                                      statement's control variable }
             end;
 
-   parrec = record
+   parrec = packed record
                typ: integer;       { its type; a functional one's
                                      result }
                isvar: boolean;
-               kind: integer;      { 0 value, 1 variable, 2 procedural,
+               kind: octet;      { 0 value, 1 variable, 2 procedural,
                                      3 functional }
                sub, nsub, subnw: integer;  { procedural: its own
                                              parameters, as a
@@ -128,13 +129,13 @@ type
                                      address, then each dimension's
                                      bounds }
                name: integer;      { first character in parpool }
-               len: integer;
+               len: octet;
                isconst: boolean;   { BP 7's const parameter }
                sym: integer        { its symbol: a type denoter may
                                      enter names between parameters }
             end;
 
-   typrec = record
+   typrec = packed record
                form: typform;
                size: integer;      { bytes }
                base: integer;      { subrange: host; pointer: target;
@@ -148,10 +149,10 @@ type
                cf: boolean;        { array: a conformant array schema;
                                      lo and hi are its index type's
                                      bounds }
-               bnd, blev: integer; { conformant: the frame address and
+               bnd: integer; blev: octet; { conformant: the frame address and
                                      level of its low bound, the high
                                      one above }
-               bnm, bl1, bl2: integer; { conformant: the bound
+               bnm: integer; bl1, bl2: octet; { conformant: the bound
                                          identifiers' names in parpool,
                                          the high one after the low, and
                                          their lengths }
@@ -160,14 +161,15 @@ type
                  table's label, its virtual methods, and a symbol to
                  name the table by in a unit }
                isobj: boolean;
-               parent, vmtoff, vmtlab, nvirt, vmtsym: integer;
+               parent, vmtlab, nvirt, vmtsym: octet;
+               vmtoff: integer;
                openarr: boolean     { BP 7's open array: a conformant
                                       one indexed from 0 }
             end;
 
-   fldrec = record
+   fldrec = packed record
                name: integer;      { first character in parpool }
-               len: integer;
+               len: octet;
                typ: integer;
                off: integer;       { byte offset in the record }
                istag: boolean;     { a variant part's tag field }
@@ -176,17 +178,21 @@ type
                { an object's method: its routine's symbol (0 for a
                  field), its slot in the virtual-method table (0 for a
                  static one), the object type that declared it }
-               meth, virt, owner: integer;
+               meth, virt, owner: octet;
                hidden: boolean     { BP 7's private, seen from another
                                      unit }
             end;
 
-   setbits = array [0..255] of boolean;
+   setbits = packed array [0..255] of boolean;
 
-   { a real constant: its IEEE 754 double as four 16-bit pieces, c0 the
-     lowest; lab, its data label once the code generator has made one }
-   realrec = record
-                c0, c1, c2, c3: integer;
+   { a real constant, as decimal digits: the assembler finds the double
+     nearest to them; lab, its data label once the code generator has
+     made one }
+   realrec = packed record
+                at: integer;        { the first digit in parpool }
+                len: octet;         { 0: it is zero }
+                e10: integer;       { times ten to this }
+                neg: boolean;
                 lab: integer
              end;
 
