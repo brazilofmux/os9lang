@@ -1,0 +1,18 @@
+< 11  10 > 5 
+< 11  10 >in< 11  20 >not 100
+< 11  20 >then
+< 11  20 >elseif
+< 11  20 >< 11  20 >its own
+ 1 -1 
+ 2 < 11  30 > 3  1 
+< 6  30 >99999
+< 2  30 >word
+< 5  30 >sub
+< 11  100 >still
+back
+< 200  40 >< 5  40 >h2
+ 0  40 
+< 11  40 >h3 11 
+ 4 
+h3 20 
+Error in line 39: RESUME without error

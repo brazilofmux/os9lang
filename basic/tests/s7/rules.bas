@@ -1,0 +1,40 @@
+' where RESUME NEXT goes, ERL, READ, the handler's own ON ERROR
+ON ERROR GOTO h
+10 x = 5: x = 1 / z: PRINT x
+WHILE 1 / z: PRINT "in"; : GOTO w: WEND
+w:
+20 IF 1 / z THEN 100
+PRINT "not 100"
+IF 1 / z THEN PRINT "then" ELSE PRINT "else"
+IF 0 THEN
+ELSEIF 1 / z THEN
+  PRINT "elseif"
+END IF
+SELECT CASE 1 / z
+CASE 0: PRINT "wrong"
+END SELECT
+SELECT CASE 3
+CASE 1: PRINT "wrong"
+CASE 2, 1 / z: PRINT "its own"
+END SELECT
+30 FOR i = 1 TO 3: PRINT i; 1 / (i - 2): NEXT
+READ a%: READ s$: PRINT s$
+READ a(9): READ s$: PRINT s$
+a(9) = SQR(-1)
+40 GOSUB sb: PRINT "back"
+ERROR 200
+70000 ERROR 300
+ON ERROR GOTO h2
+PRINT 1 / z
+PRINT ERR; ERL
+PRINT 1 / z
+ON ERROR GOTO h3
+PRINT 8 / z
+RESUME NEXT
+100 PRINT "wrong": END
+sb: PRINT "sub": y = 1 / z: PRINT "still": RETURN
+h: PRINT "<"; ERR; ERL; ">"; : RESUME NEXT
+h2: PRINT "h2": ON ERROR GOTO h: RESUME NEXT
+h3: PRINT "h3"; ERR: IF ERR = 11 THEN z = 2: RESUME
+ON ERROR GOTO 0
+DATA 99999, "word", next

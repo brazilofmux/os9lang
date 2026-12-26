@@ -226,6 +226,14 @@ aref
 aeras
 aclr
 bound
+onerr
+onoff
+res
+resn
+resl
+error
+err
+erl
 
 # those of dbls.asm: LONG and DOUBLE
 %rr dbls

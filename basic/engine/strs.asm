@@ -782,6 +782,13 @@ nx1     ldx     <WBASE
         ldb     ,x+
         cmpb    #255
         beq     nx3
+        lda     <DPAGE          if it is no good for the variable it stays the next
+        sta     OLDPG
+        ldw     <DOFF
+        stw     OLDOF
+        ldw     <IPSAV
+        stw     <RDIP
+        stw     RDEND
         clra
         tfr     d,w
         ldy     #INBUF
@@ -810,7 +817,9 @@ nx3     lda     ,x
         bra     nx1
 nx4     puls    a
         lbsr    setpage
-nodata  ldb     #4
+nodata  clrd
+        std     <RDIP
+        ldb     #4
         lbra    rterr
 * the next one, for a number: READ takes no &H
 nxnum   lbsr    nxdat
@@ -844,6 +853,9 @@ gf1     lbsr    getnum
 r_inn   lbsr    nxfld
         bra     gn0
 r_rdn   lbsr    nxnum
+        ldd     #6              dnum, and perhaps d2l, are still to come
+        addd    <IPSAV
+        std     RDEND
 gn0     pshs    x
         tfr     w,d
         lbra    rtres
@@ -1294,6 +1306,7 @@ ad2     leay    -4,y
         lbsr    aget
         ldy     ,s
         stx     ,y
+        sty     -2,x            whose it is
 ad3     lds     <T2
         lbra    rtend
 adbad   ldb     #9
@@ -1435,8 +1448,15 @@ r_aeras ldy     ,s
         andb    #$80
         pshs    d
         bra     r_aclr
-ae0     tfr     d,x
-        ldb     2,y
+ae0     tfr     y,x
+        bsr     aer
+ae9     leas    2,s
+        lbra    rtend
+* the memory of the array of descriptor X, and its strings, given back
+aer     pshs    x
+        ldb     2,x
+        ldx     ,x
+        tstb
         bpl     ae1
         ldd     -4,x
         subd    #4
@@ -1447,16 +1467,15 @@ ae1     clrd
         std     [,s]
         leax    -4,x            the lowest: the strings may have it
         cmpx    <ARRB
-        bne     ae9
+        bne     ae8
 ae2     ldd     ,x
         leax    d,x
         stx     <ARRB
         cmpx    <ATOP
-        bhs     ae9
+        bhs     ae8
         ldd     2,x
         beq     ae2
-ae9     leas    2,s
-        lbra    rtend
+ae8     puls    x,pc
 * the strings of the D bytes at X
 sclear  pshs    d,x
 sc1     ldx     2,s
@@ -1506,3 +1525,244 @@ r_bound ldx     4,s
         decd
 bn1     leas    6,s
         lbra    rtres
+
+* ---------------------------------------------------------- ON ERROR
+* pasm.py puts a table of the statements at the end of each page of a program with ON
+* ERROR; the page's last 2 bytes say where. For each: its place, with flags on top:
+S.NEXT  equ     $80             page and place of what RESUME NEXT goes to follow (page
+*                               255: it is no statement). Else it is the one behind it
+S.ERL   equ     $40             ERL from here on (it is 0 at the page's start)
+S.FROM  equ     $20             page and place of what RESUME goes to
+STABP   equ     $1DFE
+
+* an error, by way of rterr: on in the handler, with the stack below what it needs
+trap    clrd
+        std     <TRAPV
+        ldb     <ERRNO
+        std     <ERRV
+        ldd     <RDIP           in reading DATA?
+        beq     tr0
+        cmpd    <IPSAV
+        bhi     tr0
+        ldd     RDEND
+        cmpd    <IPSAV
+        blo     tr0
+        lda     OLDPG
+        sta     <DPAGE
+        ldd     OLDOF
+        std     <DOFF
+tr0     ldd     <IPSAV
+        subd    <WBASE
+tr1     decd                    in the instruction before
+        std     <T0
+        ldx     <WBASE
+        ldd     STABP,x
+        leax    d,x
+        clrd
+        std     <ERLV
+        leay    ,x
+tr2     ldd     ,x
+        cmpd    #$FFFF
+        beq     tr5
+        anda    #$1F
+        cmpd    <T0
+        bhi     tr5
+        leay    ,x              the last one so far
+        lda     ,x++
+        bita    #S.NEXT
+        beq     tr3
+        leax    3,x
+tr3     bita    #S.ERL
+        beq     tr4
+        ldw     ,x++
+        stw     <ERLV
+tr4     bita    #S.FROM
+        beq     tr2
+        leax    3,x
+        bra     tr2
+tr5     lda     ,y
+        bita    #S.NEXT
+        beq     tr6
+        lda     2,y
+        ldw     3,y
+        cmpa    #255
+        bne     tr7
+* not in a statement: a DEF FN's expression, or what a procedure does first. It is an
+* error of the statement that called it
+        lda     2,u
+        ldx     3,u
+        ldu     ,u
+        lbsr    setpage
+        tfr     x,d
+        bra     tr1
+tr6     lda     ,x
+        anda    #$1F
+        ldb     1,x
+        tfr     d,w
+        lda     <PAGE
+tr7     sta     TNPG
+        stw     TNPL
+        ldd     ,y
+        anda    #$1F
+        tfr     d,w
+        ldb     ,y++
+        lda     <PAGE
+        bitb    #S.FROM
+        beq     tr9
+        bitb    #S.NEXT
+        beq     tr8
+        leay    3,y
+tr8     bitb    #S.ERL
+        beq     tr8a
+        leay    2,y
+tr8a    lda     ,y
+        ldw     1,y
+tr9     sta     TRPG
+        stw     TRPL
+        stu     TRU
+        bsr     unwind
+        ldd     HIGH
+        std     TRS
+        tfr     d,s
+        ldx     <MAINU          the handler has a stack of its own
+        ldq     -6,x
+        stq     TM6
+        ldd     -2,x
+        std     TM2
+        sts     -2,x
+        sts     -4,x
+        ldd     <TSP
+        std     -6,x
+        inc     <BUSY
+        tfr     x,u
+        lda     <ONPG
+        deca
+        ldx     <ONPL
+* on at page A, place X
+goon    lbsr    setpage
+        ldy     <WBASE
+        exg     x,d
+        leay    d,y
+        lde     #TAB/256
+        NEXT
+
+* all that is below what S is between frame U's statements is dropped: strings and arrays
+* of procedures, and TEMPS. HIGH: that S
+unwind  sts     LOW
+        ldd     -4,u
+        std     HIGH
+        ldx     <SBOT
+un1     cmpx    <SPTR
+        bhs     un3
+        ldd     2,x
+        bsr     within
+        bcs     un2
+        clrd
+        std     2,x
+un2     ldd     ,x
+        leax    4,x
+        leax    d,x
+        bra     un1
+un3     ldx     <ARRB
+un4     cmpx    <ATOP
+        bhs     un6
+        ldd     2,x
+        bsr     within
+        bcs     un5
+        pshs    x
+        tfr     d,x
+        lbsr    aer
+        puls    x
+un5     ldd     ,x
+        leax    d,x
+        bra     un4
+un6     ldx     <TSP
+        cmpx    -6,u
+        bls     un7
+        leax    -4,x
+        lbsr    spop
+        bra     un6
+un7     rts
+* is D in that part of the stack? No: carry
+within  cmpd    LOW
+        blo     wi9
+        cmpd    HIGH
+        blo     wi1
+        orcc    #1
+        rts
+wi1     andcc   #$FE
+wi9     rts
+
+* onerr(page, place); onoff: ON ERROR GOTO 0
+r_onerr puls    d
+        std     <ONPL
+        puls    d
+        incb
+        stb     <ONPG
+        bsr     arm
+        lbra    rtend
+r_onoff clr     <ONPG
+        bsr     arm
+        tst     <BUSY
+        lbeq    rtend
+        ldb     <ERRV+1         in the handler: now it ends the program
+        lbra    rterr
+arm     clrd
+        tst     <BUSY
+        bne     arm1
+        tst     <ONPG
+        beq     arm1
+        leax    trap,pcr
+        tfr     x,d
+arm1    std     <TRAPV
+        rts
+* res, resn, resl: RESUME, RESUME NEXT, and to a line, which a jump after it does
+r_res   lda     TRPG
+        ldx     TRPL
+        bra     rm1
+r_resn  lda     TNPG
+        ldx     TNPL
+rm1     bsr     handled
+        ldu     TRU
+        lds     TRS
+        lbra    goon
+r_resl  bsr     handled
+        lbsr    unwind
+        lds     HIGH
+        ldy     <IPSAV
+        lde     #TAB/256
+        NEXT
+handled tst     <BUSY
+        bne     hd1
+        ldb     #20
+        lbra    rterr
+hd1     pshs    a,x
+        clr     <BUSY
+        bsr     arm
+        ldx     <MAINU
+        ldq     TM6
+        stq     -6,x
+        ldd     TM2
+        std     -2,x
+        clrd
+        std     <ERRV
+        puls    a,x,pc
+r_error puls    d
+        tsta
+        bne     er5
+        tstb
+        bne     er6
+er5     ldb     #5
+er6     lbra    rterr
+r_err   ldd     <ERRV
+        lbra    rtres
+r_erl   ldd     <ERLV
+        bmi     el1
+        lbsr    i2fs
+        lbra    rtend
+el1     clrw
+        pshsw
+        ldx     #SBIAS+15
+        pshs    d
+        pshs    x
+        lbra    rtend

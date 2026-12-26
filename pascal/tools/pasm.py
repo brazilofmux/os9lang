@@ -43,8 +43,13 @@ OP = {n: (2 * i, a) for i, (n, a) in enumerate(ops)}
 SIZE = dict(b=1, u=1, w=2, r=1, R=2, p=3)
 def isize(form):
     """bytes in an instruction"""
+    if form[0] == "stm": return 0
     return 1 + sum(1 + len(v) if k == "s" else SIZE[k] for v, k in zip(form[1], OP[form[0]][1]))
 assert len(ops) <= 128
+# BASIC with ON ERROR: "stm" says that a statement begins there; a = [where RESUME goes if not
+# there, where RESUME NEXT goes if not to the next one, or "none": no statement, ERL].
+# See basic/engine/strs.asm for the table that is made of them, at the end of each page
+OP["stm"] = (None, [])
 
 # as in p7's own run-time, by number
 ERRORS = """error
@@ -79,7 +84,7 @@ real too large
 
 if BASIC:
     byn = dict(l.rstrip().split(" ", 1) for l in open(ENGINE + "errors.txt") if l[0] != "#")
-    ERRORS = "".join(byn.get(str(n), "Error %d" % n) + "\r" for n in range(max(map(int, byn)) + 1)).encode()
+    ERRORS = "".join(byn.get(str(n), byn["0"]) + "\r" for n in range(max(map(int, byn)) + 1)).encode()
 
 # what may come between a string's address and its use, and the uses
 PUSH = ("c0", "c1", "conb", "conw", "lal", "lalw", "ldl", "ldlw", "ldg")
@@ -161,6 +166,10 @@ def fuse(t):
 JUMPS = ("jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti", "nxtl", "nxtf")
 ENDS = ("jmp", "ret", "retf", "retr", "goto", "err", "retsub")
 
+def follower(ins, k):
+    """the next statement after the one at k (the program's end has none, and no errors)"""
+    return next((j for j in range(k + 1, len(ins)) if ins[j].m == "stm"), k)
+
 def simplify(p, outside):
     """routine p without what cannot be reached: conditions that are constant
     are decided, and a jump to a jump goes where that one does. outside has the
@@ -209,6 +218,9 @@ def simplify(p, outside):
             while k < len(ins) and k not in seen:
                 seen.add(k); x = ins[k]
                 if x.m in JUMPS: todo.append(at[x.a[-1]])
+                if x.m == "stm":
+                    if x.a[0]: todo.append(at[x.a[0]])
+                    if x.a[1] != "none": todo.append(at[x.a[1]] if x.a[1] else follower(ins, k))
                 if x.m in ENDS or x.m == "rt" and x.a[0] in LAST: break
                 k += 1
         drop = {k for k in range(len(ins)) if k not in seen}
@@ -220,7 +232,7 @@ def simplify(p, outside):
             new[len(ins)] = n
             ins[:] = [x for k, x in enumerate(ins) if k not in drop]
         else: new = range(len(ins) + 1)
-        refs = {x.a[-1] for x in ins if x.m in JUMPS} | outside
+        refs = {x.a[-1] for x in ins if x.m in JUMPS} | outside | {l for x in ins if x.m == "stm" for l in x.a[:2]}
         for l in list(at):
             if l in refs: at[l] = new[at[l]]
             else: del at[l]
@@ -305,22 +317,31 @@ def layout(q):
                 if not b(q["at"][target(q, a[-1])] - (i.off + i.size - 1)): i.k += 1; again = True
         if not again: return q
 
+def entries(ins, k, i, j):
+    """how many bytes instruction k needs in the table of statements, at the most, in a piece
+    of a routine from i on to j"""
+    if ins[k].m != "stm": return 0
+    a = ins[k].a; last = not any(ins[q].m == "stm" for q in range(k + 1, j))
+    return 2 + 3 * bool(a[0]) + 3 * bool(a[1] or last) + 2 * bool(a[2])
+
 def cut(p):
-    ins, at = p["ins"], p["labels"]
+    ins, at = p["ins"], p["labels"]; marked = any(x.m == "stm" for x in ins); LIMIT = PAGE - (9 if marked else 0)
     def part(i, j, last):
         q = dict(name=p["name"], frame=p["frame"], head=0 if i else 2, via={}, ins=ins[i:j],
                  labels={l: k - i for l, k in at.items() if i <= k < j or last and k == j})
         def far(l, line):
-            x = Ins(); x.n, x.line, x.k, x.forms = 0, line, 0, [("far", [l])]; q["ins"].append(x)
+            x = Ins(); x.n, x.line, x.m, x.k, x.forms = 0, line, "far", 0, [("far", [l])]; q["ins"].append(x)
         if not last:
             l = f"{p['name']}/{j}"; at[l] = j; far(l, ins[j - 1].line)
         for x in ins[i:j]:
             l = br(x)
             if l and l not in q["labels"] and l not in q["via"]:
                 q["via"][l] = len(q["ins"]); far(l, x.line)
+        q["tab"] = 5 + sum(entries(ins, k, i, j) for k in range(i, j)) if marked else 0
+        if not last: q["on"] = f"{p['name']}/{j}"
         return layout(q)
     def br(x): return x.forms[-1][1][-1] if OP[x.forms[-1][0]][1][-1:] == ["R"] else None
-    if sum(isize(i.forms[-1]) for i in ins) + 2 <= PAGE:
+    if sum(isize(x.forms[-1]) + 10 * (x.m == "stm") for x in ins) + 2 <= LIMIT:
         p["first"] = part(0, len(ins), True); return [p["first"]]
     cross = [0] * (len(ins) + 1)              # the branches over each place
     for k, x in enumerate(ins):
@@ -336,19 +357,19 @@ def cut(p):
     while i < len(ins):
         size, outside, sizes = 2 + 4, set(), []       # as if all branches were long
         for j in range(i, len(ins)):
-            x = ins[j]; size += isize(x.forms[-1])
+            x = ins[j]; size += isize(x.forms[-1]) + 10 * (x.m == "stm")
             if br(x) and not i <= at[br(x)] <= j: outside.add(br(x))
-            if size + 4 * len(outside) > PAGE: break
+            if size + 4 * len(outside) > LIMIT: break
             sizes.append(size)
         else: j = len(ins)
         if j < len(ins):
             ok = [k for k in range(i + 1, j + 1) if sizes[k - i - 1] > PAGE * 3 // 4]
             if not ok: sys.exit(f"pasm: routine {p['name']} cannot be cut into pages")
-            if BASIC: ok = [k for k in ok if ins[k].line != ins[k - 1].line]     # where nothing waits on the stack
+            if BASIC: ok = [k for k in ok if (ins[k].m == "stm" and ins[k].a[1] != "none" and ins[k].line == ins[min(k + 1, len(ins) - 1)].line if marked else ins[k].line != ins[k - 1].line)]     # where nothing waits on the stack
             if not ok: sys.exit(f"pasm: a line is too long for a page")
             j = min(ok, key=lambda k: (cross[k], -k))
         out.append(part(i, j, j == len(ins))); i = j
-    for q in out: assert q["size"] <= PAGE
+    for q in out: assert q["size"] + q["tab"] <= PAGE
     p["first"] = out[0]; return out
 
 def together(pieces, calls):
@@ -450,7 +471,7 @@ def main(src, out, listing, calls):
         if s[0] == "G" and "+" in s: g, k = s.split("+"); return (g, int(k))
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
-    done, own, outer = False, set(), []; dat, datat = [], {}
+    done, own, outer = False, set(), []; dat, datat = [], {}; handlers = set()
     for n, l in enumerate(text, 1):
         l = l.rstrip()
         if l.startswith("*"): done |= l == ("* bc: 0 errors" if BASIC else "* p7: 0 errors"); continue
@@ -460,6 +481,7 @@ def main(src, out, listing, calls):
         if not f: continue
         m, rest = f[0], f[1] if len(f) > 1 else ""
         if m == "line": line = int(rest); continue
+        if m == "erl": cur["erl"] = int(rest); continue
         if m == "proc":
             p, nm = rest.split(",", 1)
             outer.append(cur); cur = procs[p] = dict(name=nm, labels={}, ins=[], n=n); continue
@@ -477,6 +499,14 @@ def main(src, out, listing, calls):
         if m == "restore" and BASIC:
             for m, a in (("conw", ["~dp:" + rest]), ("conw", ["~do:" + rest]), ("rt", [rts.index("rest")] if "rest" in rts else [("~m:strs", int.from_bytes(native("strs")[LINKS + 2 * mods["strs"].index("rest"):][:2], "big"))])):
                 i = Ins(); i.n, i.line, i.m, i.a = n, line, "rtl" if isinstance(a[0], tuple) else m, a; cur["ins"].append(i)
+            continue
+        if BASIC and m == "stm":
+            a = ["", "none"] if rest == "none" else [("" if x == "L0" else x) for x in rest.split(",")] if rest else ["", ""]
+            i = Ins(); i.n, i.line, i.m, i.a = n, line, m, a + [cur.get("erl", 0)]; cur["ins"].append(i); continue
+        if BASIC and m == "onerr":
+            strs = int.from_bytes(native("strs")[LINKS + 2 * mods["strs"].index("onerr"):][:2], "big"); handlers.add(rest)
+            for m, a in (("conw", ["~lp:" + rest]), ("conw", ["~lo:" + rest]), ("rtl", [("~m:strs", strs)])):
+                i = Ins(); i.n, i.line, i.m, i.a = n, line, m, a; cur["ins"].append(i)
             continue
         if BASIC and m == "lits":
             i = Ins(); i.n, i.line, i.m, i.a = n, line, m, [bytes(int(x) for x in rest.split(",")) if rest else b""]; cur["ins"].append(i); continue
@@ -506,7 +536,12 @@ def main(src, out, listing, calls):
             if nm not in OP: die(n, "no such instruction: " + nm)
         cur["ins"].append(i)
     if not done: sys.exit("pasm: the compiler did not finish")
-    outside = {i.a[1] for p in procs.values() for i in p["ins"] if i.m == "goto"}
+    outside = {i.a[1] for p in procs.values() for i in p["ins"] if i.m == "goto"} | handlers
+    if not handlers:                          # then nobody asks for the statements
+        for p in procs.values():
+            new = [0]
+            for i in p["ins"]: new.append(new[-1] + (i.m != "stm"))
+            p["labels"] = {l: new[k] for l, k in p["labels"].items()}; p["ins"] = [i for i in p["ins"] if i.m != "stm"]
     for p in procs.values(): simplify(p, outside)
     live, todo = set(), ["P0"]                # the routines that are used
     while todo:
@@ -563,17 +598,18 @@ def main(src, out, listing, calls):
     for g, size in bss: syms[g] = top; top += int(size)
     if top > 0xE000: sys.exit(f"pasm: {top} bytes of storage do not fit")
     pieces = [q for p in procs.values() for q in cut(p)]
-    pages = []
+    pages, tabs = [], []                      # what is used: from the start, and at the end
     if calls: pieces = together(pieces, calls)
     for p in pieces:
         for k, used in enumerate(pages):
-            if used + p["size"] <= PAGE: break
-        else: k = len(pages); pages.append(0)
+            if used + tabs[k] + p["size"] + p.get("tab", 0) <= PAGE: break
+        else: k = len(pages); pages.append(0); tabs.append(4 if handlers else 0)
+        tabs[k] += p.get("tab", 0)
         p["page"], p["base"] = k, pages[k]; pages[k] += p["size"]
     def room(n):                               # n bytes in the first page that has them
         for k, used in enumerate(pages):
-            if used + n <= PAGE: break
-        else: k = len(pages); pages.append(0)
+            if used + tabs[k] + n <= PAGE: break
+        else: k = len(pages); pages.append(0); tabs.append(4 if handlers else 0)
         pages[k] += n; return k, pages[k] - n
     blobs = []
     # all parts in one page, or LONG's and DOUBLE's in another, which bit 15 tells
@@ -598,10 +634,23 @@ def main(src, out, listing, calls):
     code, lines, where = [bytearray(PAGE) for _ in pages], [], {}
     for p in pieces:
         for l, k in p["labels"].items(): where[l] = (p["page"], p["base"] + p["at"][k])
+    for l in handlers: syms["~lp:" + l], syms["~lo:" + l] = where[l]
+    table = [([], [0]) for _ in pages]        # its bytes, and ERL so far
     for nm, p in procs.items(): p["page"], p["base"] = p["first"]["page"], p["first"]["base"]
     for p in sorted(pieces, key=lambda p: (p["page"], p["base"])):
         o = bytearray((p["frame"]).to_bytes(2, "big")[:p["head"]]); last = None
+        stms = [i for i in p["ins"] if i.m == "stm"]; tab, erl = table[p["page"]]
+        far3 = lambda w: bytes([w[0]]) + w[1].to_bytes(2, "big")
+        if handlers and not (stms and stms[0].off == 0):    # what comes before is no statement
+            tab.append((p["base"] | 0x8000 | 0x4000 * bool(erl[0])).to_bytes(2, "big") + b"\xff\0\0" + bytes(2 * bool(erl[0]))); erl[0] = 0
+        for k, i in enumerate(stms):
+            frm, on, e = i.a; e = erl[0] if on == "none" else e
+            if not on and k == len(stms) - 1: on = p.get("on") or (p["page"], p["base"] + i.off)
+            tab.append((p["base"] + i.off | 0x8000 * bool(on) | 0x4000 * (e != erl[0]) | 0x2000 * bool(frm)).to_bytes(2, "big")
+                       + (b"\xff\0\0" if on == "none" else far3(on if isinstance(on, tuple) else where[on]) if on else b"") + (e.to_bytes(2, "big") if e != erl[0] else b"")
+                       + (far3(where[frm]) if frm else b"")); erl[0] = e
         for i in p["ins"]:
+            if i.m == "stm": continue
             if i.line != last: lines.append((p["page"], p["base"] + i.off, i.line)); last = i.line
             nm, a = i.forms[i.k]; code_, t = OP[nm]
             if len(a) != len(t): die(i.n, f"{nm} takes {len(t)} operands")
@@ -622,6 +671,10 @@ def main(src, out, listing, calls):
                 o += (v & (0xFFFF if SIZE[k] == 2 else 0xFF)).to_bytes(SIZE[k], "big")
         assert len(o) == p["size"]
         code[p["page"]][p["base"]:p["base"] + len(o)] = o
+    if handlers:
+        for k, (tab, _) in enumerate(table):
+            tab = b"".join(tab) + b"\xff\xff"; at = PAGE - 2 - len(tab); assert pages[k] <= at
+            code[k][at:] = tab + at.to_bytes(2, "big"); pages[k] = PAGE
     for k, at, b2 in blobs: code[k][at:at + len(b2)] = b2
     for q, at in descr.items():
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
@@ -641,6 +694,7 @@ def main(src, out, listing, calls):
 def tables(out):
     with open(out, "w") as f:
         f.write("* made by pasm.py from pcode.txt\nOPS     equ     %d\n" % len(ops))
+        if BASIC: f.write("MAXERR  equ     %d\n" % (ERRORS.count(b"\r") - 1))
         if "setd" in OP: f.write("X.setd  equ     %d\n" % OP["setd"][0])
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))

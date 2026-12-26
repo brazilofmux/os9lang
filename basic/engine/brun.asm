@@ -3,6 +3,8 @@
 * The machine is Pascal's (pascal/docs/pcode.md), and most of it is shared: see
 * engine/. TRUE is -1 here. Between statements nothing is on the stack but the
 * return places of GOSUBs, 5 bytes each: page, place, and what D held.
+* In a frame -2 has what S is with none of those, -4 what it is now, -6 TSP; ON ERROR
+* needs the last two
 BASIC   equ     1
         include defs.asm
         include bdefs.asm
@@ -32,6 +34,7 @@ o_gosub pshs    d
         tfr     s,d
         cmpd    <HLIM
         blo     gsfull
+        sts     -4,u
         ldd     ,y
         leay    d,y
         NEXT
@@ -48,6 +51,7 @@ o_retsub cmps   -2,u
 rs1     ldy     <WBASE
         addr    x,y
         puls    d
+        sts     -4,u
         NEXTE
 norets  ldb     #3
         lbra    operr
@@ -55,6 +59,7 @@ o_rdrop cmps    -2,u            RETURN to a line: the place is dropped
         beq     norets
         leas    3,s
         puls    d
+        sts     -4,u
         NEXT
 * NEXT for a step of 1: the variable, its limit, the loop's start
 o_nxti  ldx     ,y++
@@ -141,10 +146,15 @@ r_enter leax    2,s
         leas    1,s
         leax    2,s
         stx     -2,u
+        stx     -4,u
+        ldx     <TSP
+        stx     -6,u
         lbra    rtend
 * init(how much stack); the terminal's kind and width
-r_init  leax    -2,u
+r_init  leax    -6,u
         stx     -2,u
+        stx     -4,u
+        stu     <MAINU
         clrd
         std     <SEED+1
         lda     #5
@@ -167,6 +177,7 @@ in8     ldx     #80
 in9     stx     <WID
         ldd     #TEMPS
         std     <TSP
+        std     -6,u
         ldd     <HTOP
         std     <SBOT
         std     <SPTR

@@ -50,12 +50,12 @@ type
             kabs, kand, kas, kasc, katn, kbeep, kcall, kcase, kcdbl, kchrs,
             kcint, kclng, kcls, kconst, kcos, kcsng, kdata, kdates, kdeclare, kdef, kdefint, kdefsng,
             kdefdbl, kdeflng, kdefstr, kdim, kdo, kdouble, kelse, kelseif,
-            kend, kendif, keqv, kerase, kexit, kexp, kfix, kfor, kfunction, kgo, kgosub,
+            kend, kendif, keqv, kerase, kerl, kerr, kerror, kexit, kexp, kfix, kfor, kfunction, kgo, kgosub,
             kgoto, khexs, kif, kimp, kinkeys, kinput, kinputs, kinstr, kint,
             kinteger, kis, klbound, klcases, klefts, klen, klet, kline,
             klocate, klog, klong, kloop, klset, kltrims, kmids, kmod, knext, knot,
             kocts, kon, koption, kor, kprint, krandom, kread, kredim, krem,
-            krestore, kreturn, krights, krnd, krset, krtrims, kselect, ksgn, kshared,
+            krestore, kresume, kreturn, krights, krnd, krset, krtrims, kselect, ksgn, kshared,
             ksin, ksingle, ksleep, kspaces, kspc, ksqr, kstatic, kstep, kstop, kstrs,
             kstring, kstrings, ksub, kswap, ksystem, ktab, ktan, kthen, ktimes,
             ktimer, kto, ktype, kubound, kucases, kuntil, kval, kwend, kwhile, kxor);
@@ -189,6 +189,7 @@ var
    nlstr: integer;
    resg: array [typ] of integer;        { where functions leave their values }
    park: integer;
+   traps: boolean;              { there is ON ERROR: pasm is told of each statement }
    litout: boolean;             { a literal may be waiting on TEMPS }
    scall: integer;              { does the statement call a function? as swide }
    { arguments: a stack }
@@ -259,7 +260,8 @@ begin
    50: write(output, 'type not defined');
    51: write(output, 'element not defined');
    52: write(output, 'STRING * n expected');
-   53: write(output, 'TYPE without END TYPE')
+   53: write(output, 'TYPE without END TYPE');
+   54: write(output, 'RESUME is for the main program')
    end
 end;
 
@@ -1862,7 +1864,9 @@ begin
       krnd:
          if tok = tlpar then sngarg(x, 'rndx     ')
          else begin x.con := false; x.ty := tysng; rt('rnd      ') end;
-      ktimer: begin x.con := false; x.ty := tysng; rt('timer    ') end
+      ktimer: begin x.con := false; x.ty := tysng; rt('timer    ') end;
+      kerl: begin x.con := false; x.ty := tysng; rt('erl      ') end;
+      kerr: begin x.con := false; x.ty := tyint; rt('err      ') end
    end
 end;
 
@@ -1904,7 +1908,7 @@ begin
       end
    end
    else if tok in [kabs, katn, kcdbl, kclng, kcint, kcos, kcsng, kexp, kfix, kint, klog, krnd,
-                   ksgn, ksin, ksqr, ktan, ktimer] then func(x)
+                   ksgn, ksin, ksqr, ktan, ktimer, kerr, kerl] then func(x)
    else if tok in [kasc, kchrs, kdates, khexs, kinkeys, kinputs, kinstr, klcases,
                    klefts, klen, kltrims, kmids, kocts, krights, krtrims,
                    kspaces, kstrs, kstrings, ktimes, kucases, kval] then begin
@@ -2089,9 +2093,9 @@ procedure assign;
 var p, q: spot; at, n, back, d: integer; first, lc: boolean;
 begin
    first := false;
-   if tok = tname then if nextpar then if calling then begin
+   if tok = tname then if nextpar then if traps or calling then begin
       { an element, and a function that may change its subscripts, or that they change
-        something with: the value comes first }
+        something with, or both may be an error: the value comes first }
       at := tokat; n := nlit; d := 0; lc := false; looktype(p); next;
       repeat
          if tok = tlpar then d := d + 1 else if tok = trpar then d := d - 1
@@ -2206,12 +2210,54 @@ begin
    else begin op0('rdrop    '); opl('jmp      ', dest) end
 end;
 
+{ ON ERROR GOTO a line of the main program's, or 0 }
+procedure onerror;
+var k: integer;
+begin
+   next; if tok <> kgoto then error(34);
+   next; if not (tok in [tint, treal, tname]) then error(16);
+   if tok = tint then k := tval else k := 1;
+   if k = 0 then begin next; rt('onoff    ') end
+   else begin
+      k := entry(slabel, tyint); next;
+      if sb[k] = 0 then sb[k] := 1 else if sb[k] <> 1 then error(15);
+      opl('onerr    ', sval[k])
+   end
+end;
+
+{ RESUME, RESUME 0, RESUME NEXT, or to a line }
+procedure resumes;
+var k: integer;
+begin
+   if cur > 0 then error(54);
+   next; k := 0;
+   if not ending then
+      if tok = knext then begin k := -1; next end
+      else if tok <> tint then k := 1
+      else if tval <> 0 then k := 1
+      else next;
+   if k = 0 then rt('res      ')
+   else if k < 0 then rt('resn     ')
+   else begin rt('resl     '); opl('jmp      ', dest) end
+end;
+
+{ a place for RESUME and RESUME NEXT: a statement begins. If from > 0, RESUME goes to
+  that label instead; if on > 0, RESUME NEXT to that one }
+procedure stm(from, on: integer);
+begin
+   if traps then begin
+      write(obj, ' stm');
+      if (from > 0) or (on > 0) then write(obj, ' L', from: 1, ',L', on: 1);
+      writeln(obj)
+   end
+end;
+
 procedure ongo;
 var k, after, l: integer; sub: boolean;
 begin
    next;
-   if tok = tname then if nlen = 5 then
-      if name[1] = 'E' then if name[2] = 'R' then error(5);
+   if tok = kerror then onerror
+   else begin
    integral; rt('onck     ');
    sub := tok = kgosub;
    if not sub and (tok <> kgoto) then error(34);
@@ -2228,6 +2274,7 @@ begin
       place(l)
    until tok <> tcomma;
    op0('drop     '); place(after)
+   end
 end;
 
 { IF c THEN or IF c GOTO: a line, or a block that ends at END IF }
@@ -2236,7 +2283,7 @@ var no, done: integer;
 begin
    next; no := newlabel; condition(no, false);
    if tok = kgoto then begin
-      enter(bline); jump('jmp      ')
+      enter(bline); jump('jmp      '); stm(0, 0)
    end
    else begin
       if tok <> kthen then error(17);
@@ -2246,13 +2293,13 @@ begin
       end
       else begin
          enter(bline);
-         if tok in [tint, treal] then opl('jmp      ', dest)
+         if tok in [tint, treal] then begin opl('jmp      ', dest); stm(0, 0) end
       end
    end;
    if bkind[nest] = bline then begin
       statements;
       if tok = kelse then begin
-         done := newlabel; opl('jmp      ', done); place(no); no := done;
+         stm(0, 0); done := newlabel; opl('jmp      ', done); place(no); no := done;
          next;
          if tok in [tint, treal] then opl('jmp      ', dest);
          statements
@@ -2270,7 +2317,7 @@ begin
    opl('jmp      ', bexit[nest]); place(btop[nest]);
    if tok = kelse then begin next; bkind[nest] := belse end
    else begin
-      next; btop[nest] := newlabel; condition(btop[nest], false);
+      next; stm(0, 0); btop[nest] := newlabel; condition(btop[nest], false);
       if tok <> kthen then error(17);
       next
    end
@@ -2455,9 +2502,13 @@ procedure selects;
 var x: item;
 begin
    next; if tok <> kcase then error(6);
-   next; enter(bselect); expr(x); narrow(x);
+   next; enter(bselect); bexit[nest] := newlabel;
+   if traps then begin                  { blim: where it begins }
+      blim[nest] := newlabel; place(blim[nest]); stm(blim[nest], bexit[nest])
+   end;
+   expr(x); narrow(x);
    bty[nest] := x.ty; bvar[nest] := newvar(x.ty); put(bvar[nest], x.ty);
-   bexit[nest] := newlabel; bconst[nest] := 0
+   bconst[nest] := 0
 end;
 
 procedure cases;
@@ -2475,6 +2526,7 @@ begin
    if tok = kelse then next
    else begin
       yes := newlabel; no := newlabel; btop[nest] := no; more := true;
+      if traps then stm(blim[nest], yes);
       while more do begin
          t := teq;
          if tok = kis then begin
@@ -3007,6 +3059,7 @@ begin
    if (cres > 0) and (t in [tyint, tystr]) then op1('retf     ', i)
    else op1('ret      ', i);
    op1('line     ', pfrom); told := false; place(lpro);
+   if traps then writeln(obj, ' stm none');
    for k := msym + 1 to nsym do
       if (svis[k] = -1) and (ssort[k] = sarray) and (sline[k] = 2) then begin
          shape(k); rtg('adim     ', sval[k])
@@ -3164,28 +3217,50 @@ end;
 
 { a label where it stands }
 procedure labelled;
-var k: integer;
+var k, i: integer; ok, less: boolean; most: packed array [1..5] of char;
 begin
+   most := '65529';
    k := entry(slabel, tyint);
    if sline[k] = 0 then error(14);
    if sb[k] = 0 then sb[k] := cur + 1 else if sb[k] <> cur + 1 then error(15);
-   sline[k] := 0; place(sval[k])
+   sline[k] := 0; place(sval[k]);
+   if traps and (tok <> tname) then begin       { for ERL, up to 65529 }
+      ok := nlen <= 5; less := nlen < 5;
+      for i := 1 to nlen do
+         if ok and not less then
+            if name[i] < most[i] then less := true else ok := name[i] = most[i];
+      if ok then begin
+         write(obj, ' erl '); for i := 1 to nlen do write(obj, name[i]); writeln(obj)
+      end
+   end
 end;
 
 { statements up to the line's end or an ELSE }
 procedure statements;
-var more, free: boolean;      { free: no colon is wanted }
+var more, free, again: boolean;      { free: no colon is wanted }
     k, i: integer;
 begin
-   more := true;
+   more := true; again := true;
    while more do begin
-      free := false; if not ending then mark;
+      free := false;
+      if not ending then begin
+         mark;
+         if not (tok in [ksub, kfunction]) then stm(0, 0)
+      end;
       stat := tokat; swide := 0; scall := 0; litout := false;
+      { the handler may run while such a statement waits for its function: what they
+        need for arguments must not be the same }
+      if traps and not auto then begin
+         if again then ntmp := 0; again := tok = kcall;
+         if tok = tname then again := procof(true) <> 0;
+         if not again then if not (tok in [teol, tcolon, ksub, kfunction, kdata, kdef, kdeclare, ktype]) then again := calling;
+         if again then ntmp := 0
+      end;
       for i := 1 to ntmp do tused[i] := false;
       if intype > 0 then begin if not ending then afield end
       else
       if (tok = kelse) and (nest > 0) then begin
-         if bkind[nest] = bif then begin otherwise; free := true end
+         if bkind[nest] = bif then begin stm(0, 0); otherwise; free := true end
       end
       else if ending then
       else if tok = tname then begin
@@ -3212,6 +3287,7 @@ begin
                       kstop, ksystem, kdim, kconst, kswap, kdefint, kdefsng,
                       kdeflng, kdefdbl, kdefstr, krandom, kbeep, kcls,
                       kdata, kdef, kerase, kinput, kline, klocate, kmids, koption, kcall, kdeclare,
+                      kerror, kresume,
                       ksub, kfunction, kshared, kstatic, ktype, klset, krset, kread, kredim, krestore, ksleep] then
          case tok of
             kelseif: begin otherwise; free := true end;
@@ -3231,6 +3307,8 @@ begin
             klset: justify(false);
             krset: justify(true);
             kcall: calls;
+            kresume: resumes;
+            kerror: begin next; integral; rt('error    ') end;
             ksub, kfunction: procedures;
             kdeclare: while not (tok in [teol, tcolon]) do next;
             kbeep: begin
@@ -3301,6 +3379,9 @@ begin
          if (line[i - 1] in ['E', 'e']) and (i > 2) then yes := line[i - 2] in ['D', 'd'];
       i := i + 1
    end;
+   for i := 3 to llen - 1 do            { ERROR: perhaps ON ERROR }
+      if line[i] in ['R', 'r'] then if line[i - 1] in ['R', 'r'] then
+         if line[i + 1] in ['O', 'o'] then traps := true;
    if yes then begin
       next; if tok in [tint, treal] then next;
       if tok in [ksub, kfunction] then procedures
@@ -3339,7 +3420,8 @@ begin
    kword(kdouble, 'DOUBLE   ');   kword(kelse, 'ELSE     ');
    kword(kelseif, 'ELSEIF   ');   kword(kend, 'END      ');
    kword(kendif, 'ENDIF    ');   kword(keqv, 'EQV      ');
-   kword(kerase, 'ERASE    ');   kword(kexit, 'EXIT     ');
+   kword(kerase, 'ERASE    ');kword(kerl, 'ERL      ');   kword(kerr, 'ERR      ');
+   kword(kerror, 'ERROR    ');   kword(kexit, 'EXIT     ');
    kword(kexp, 'EXP      ');   kword(kfix, 'FIX      ');
    kword(kfor, 'FOR      ');   kword(kfunction, 'FUNCTION ');   kword(kgo, 'GO       ');
    kword(kgosub, 'GOSUB    ');   kword(kgoto, 'GOTO     ');
@@ -3360,7 +3442,7 @@ begin
    kword(kor, 'OR       ');   kword(kprint, 'PRINT    ');
    kword(krandom, 'RANDOMIZE');   kword(kread, 'READ     ');
    kword(kredim, 'REDIM    ');   kword(krem, 'REM      ');
-   kword(krestore, 'RESTORE  ');   kword(kreturn, 'RETURN   ');
+   kword(krestore, 'RESTORE  ');   kword(kresume, 'RESUME   ');   kword(kreturn, 'RETURN   ');
    kword(krights, 'RIGHT$   ');   kword(krnd, 'RND      ');
    kword(krset, 'RSET     ');   kword(krtrims, 'RTRIM$   ');   kword(kselect, 'SELECT   ');
    kword(ksgn, 'SGN      ');   kword(kshared, 'SHARED   ');
@@ -3387,7 +3469,7 @@ begin
    base := 0; nbound := 0; arrays := false;
    lineno := 0; ended := false; seek := false; swide := 0; stat := 1; minint := -intmax - 1;
    for i := 0 to hashmax do heads[i] := 0;
-   pass := 1; nproc := 0; cur := 0; curk := 0; pnest := 0; infn := false; auto := false; cres := 0;
+   pass := 1; traps := false; nproc := 0; cur := 0; curk := 0; pnest := 0; infn := false; auto := false; cres := 0;
    emode := normal; intype := 0; frec := 0; nact := 0; ntmp := 0; park := 0; litout := false; scall := 0;
    resg[tyint] := 0; resg[tylng] := 0; resg[tysng] := 0; resg[tydbl] := 0;
    resg[tystr] := 0;
@@ -3421,7 +3503,7 @@ begin
    while nest > 0 do unended;
    for i := 1 to nsym do
       if ssort[i] = slabel then if sline[i] <> 0 then tell(15, sline[i]);
-   writeln(obj, ' rt done'); writeln(obj, ' endp 2');
+   stm(0, 0); writeln(obj, ' rt done'); writeln(obj, ' endp 6');
    if errors > 0 then
       writeln(output, 'bc: ', errors: 1, ' error(s)');
    writeln(obj, '* bc: ', errors: 1, ' errors');

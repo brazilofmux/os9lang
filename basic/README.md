@@ -4,7 +4,7 @@ QuickBASIC's language, compiled to P-code, for a CoCo 3 with a 6309 and NitrOS-9
 Level 2. **Being built**: today it has all four kinds of numbers, strings
 and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF`, `SELECT CASE`, `FOR`,
 `DO`, `WHILE`, `GOTO`, `GOSUB`, `ON`, `CONST`, `DIM`, `SUB`, `FUNCTION`,
-`DEF FN`, `TYPE` and `STRING * n`. `ON ERROR`, files and `PRINT USING` come next.
+`DEF FN`, `TYPE`, `STRING * n`, `ON ERROR`. Files and `PRINT USING` come next.
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
 - `src/bc.pas` is the compiler, in our Pascal: it runs on the CoCo too.
@@ -17,7 +17,7 @@ and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF`, `SELECT CASE`,
 `tools/build.sh` builds it, after Pascal. `tools/test.sh` runs the tests under
 NitrOS-9 in the VCC emulator; `tools/selftest.sh` checks that the compiler writes
 the same on the CoCo; `tools/single.sh` checks the arithmetic of SINGLE.
-`tests/sng.py`, `strs.py`, `mix.py` (all kinds of numbers), `procs.py` (SUBs and FUNCTIONs), `recs.py` (records) and `dbl.py` make random programs, `tests/fn.py` measures the functions' errors.
+`tests/sng.py`, `strs.py`, `mix.py` (all kinds of numbers), `procs.py` (SUBs and FUNCTIONs), `recs.py` (records), `errs.py` (errors) and `dbl.py` make random programs, `tests/fn.py` measures the functions' errors.
 
     build/bc prog.bas prog.p
     python3 ../pascal/tools/pasm.py -B prog.p prog

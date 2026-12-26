@@ -1,6 +1,6 @@
 # A BASIC for NitrOS-9: design
 
-Decided 2026-12-25. Built so far: steps 1 to 3, and of step 4 `SUB`, `FUNCTION`, `TYPE` and `STRING * n`. Cycles were measured in VCC; a figure
+Decided 2026-12-25. Built so far: steps 1 to 3, and of step 4 `SUB`, `FUNCTION`, `TYPE`, `STRING * n` and `ON ERROR`. Cycles were measured in VCC; a figure
 marked "guess" was not.
 
 ## What it is for
@@ -154,8 +154,28 @@ program's own data.
 - `LSET` of a record copies the bytes that both have, whatever their `TYPE`s are.
 - Not in a `TYPE`: strings without a length, and arrays; in QBasic neither.
 
-An assignment to an element, in a statement that calls a function, finds the value first and
+An assignment to an element, in a statement that calls a function or a program with `ON ERROR`, finds the value first and
 then the indexes, as QBasic does: `A(I) = F(X)`, where `F` changes `I`.
+
+## ON ERROR
+
+- It costs a program nothing while it runs, but room: the compiler says where statements
+  begin (`stm`), and at the end of each page of code `pasm.py` puts a table of them, 2 to 10
+  bytes each, with the line numbers for `ERL`. An error looks its place up there.
+  Programs without `ON ERROR` have no such table.
+- In a frame `-4,u` has what S is between two statements, and `-6,u` the same for the
+  strings of expressions. So the handler can begin with nothing left over, and `RESUME` can go
+  back into a procedure, and into its `GOSUB`s. `RESUME` with a line drops all procedures;
+  their strings and arrays are found by their owners' addresses, which are in that part of
+  the stack.
+- The handler is in the main program; an error in it ends the program, as does `ON ERROR GOTO
+  0` there. `RESUME NEXT` goes past `END SELECT` from an error in `SELECT CASE`'s value, and to
+  a `CASE`'s own statements from one in its test. A value of `DATA` that `READ` could not use
+  is still the next one.
+- An error in a `DEF FN` of one line, or while a procedure makes its arrays, counts as one of
+  the statement that called it. What QBasic does there is not known to us.
+- Not as in QBasic: a full stack (error 28) can be trapped too; the program may end in the
+  handler without error 19. `ERDEV` is not there.
 
 ## How it is built
 
@@ -227,7 +247,7 @@ Each ends with something that runs on the CoCo.
    to 10; a `DEF FN` too comes before its use; at most 400 names and numbered lines; `INPUT ;` does not keep the cursor on
    the line, as OS-9 has shown the Enter already.
 4. `SUB`, `FUNCTION`, `SHARED`, `STATIC`, `DEF FN` of several lines, `TYPE`,
-   `STRING * n`, `LSET`, `RSET`: **done**. `ON ERROR`, files, `PRINT USING`: next. Not as in QBasic: `SHARED A()`
+   `STRING * n`, `LSET`, `RSET`, `ON ERROR`: **done**. Files, `PRINT USING`: next. Not as in QBasic: `SHARED A()`
    needs the array's `DIM` before it, and so does passing `A()`.
 5. `bc` on the CoCo, a disk, a release.
 6. `basic`: type and run.

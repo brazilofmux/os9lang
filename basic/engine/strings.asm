@@ -15,6 +15,8 @@ snew    std     <SLEN
         stx     <TSP
         std     -2,x
         beq     snx0
+        clrw                    nowhere yet, if there is no room
+        stw     -4,x
         addd    #4
         bmi     nospace
         std     <T0

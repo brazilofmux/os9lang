@@ -1,0 +1,10 @@
+bc: line 2: GOTO or GOSUB expected
+bc: line 5: expression expected
+bc: line 6: type mismatch
+bc: line 8: RESUME is for the main program
+bc: line 9: label not defined
+bc: line 13: syntax error
+bc: line 1: label not defined
+bc: line 3: label not defined
+bc: line 4: label not defined
+bc: 9 error(s)

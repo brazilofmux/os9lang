@@ -145,6 +145,12 @@ operr   sty     <IPSAV
 * run-time error B in the instruction before IPSAV: its line is found in the
 * P-code file
 rterr   stb     <ERRNO
+        ifdef   BASIC
+        ldx     <TRAPV          ON ERROR
+        beq     rterr1
+        jmp     ,x
+rterr1  equ     *
+        endc
         lbsr    closeall        while the stack still holds them
         lds     <STOP
         ldb     <ERRNO
@@ -211,6 +217,12 @@ re8     leax    m_err,pcr
         ldu     <T2
         lda     ,s
         SYS     I$Seek
+        ifdef   BASIC
+        lda     1,s
+        cmpa    #MAXERR
+        bls     re10
+        clr     1,s             one without a text
+        endc
 re10    lda     ,s
         ldx     #WORK
         ldy     #100

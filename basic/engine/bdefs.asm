@@ -46,6 +46,14 @@ FEND    rmb     2
 EKO     rmb     1               the keyboard's echo is off
 LIBP    rmb     1               the page at LIBB
 LIBC    rmb     2               the window with a second such page
+TRAPV   rmb     2               where a run-time error goes (0: the program ends)
+BUSY    rmb     1               one is being handled
+ONPG    rmb     1               the handler: its page + 1 (0: none), its place
+ONPL    rmb     2
+ERRV    rmb     2               ERR, ERL
+ERLV    rmb     2
+MAINU   rmb     2               the main program's frame
+RDIP    rmb     2               IPSAV when an item of DATA was taken
 ENDDP   equ     .
 * and what startup does not clear
 SEED    rmb     3               RND's last number
@@ -78,6 +86,20 @@ LEFT    rmb     2               characters of a number still to come
 ENDDP2  equ     .               (at most $100)
 TEMPS   equ     $0500           descriptors of strings in an expression
 TEND    equ     TEMPS+24*4
+* and behind them, for errors: the frame, S, the statement, and the next
+TRU     equ     TEND
+TRS     equ     TEND+2
+TRPG    equ     TEND+4
+TRPL    equ     TEND+5
+TNPG    equ     TEND+7
+TNPL    equ     TEND+8
+TM6     equ     TEND+10         the main program's -6,u to -1,u
+TM2     equ     TEND+14
+OLDPG   equ     TEND+16         where that item of DATA is
+OLDOF   equ     TEND+17
+LOW     equ     TEND+19         a part of the stack
+HIGH    equ     TEND+21
+RDEND   equ     TEND+23         IPSAV when that item is in its variable's form
 E.OVF   equ     6               errors of the shared part, by QuickBASIC's
 E.ZERO  equ     11              numbers
 E.IDX   equ     9
