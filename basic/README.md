@@ -27,6 +27,9 @@ On the CoCo:
 NitrOS-9 in the VCC emulator; `tools/selftest.sh` checks that the compiler and the
 assembler write the same on the CoCo as here; `tools/bctest.sh` tries the command `bc`; `tools/single.sh` checks the arithmetic of SINGLE;
 `tools/pages.sh` finds which routines of the two should share a page of code.
+For `basic`, which is not finished: `tests/edits.py SEED SESSIONS FILE.bas ...` edits programs at random and
+compares what its line compiler makes with `bc`; `tools/linetest.sh` does that on the CoCo; `LINES1=1 tools/test.sh` runs the tests
+as that compiler makes them, and `MEM=1` from memory.
 `tests/sng.py`, `strs.py`, `mix.py` (all kinds of numbers), `procs.py` (SUBs and FUNCTIONs), `recs.py` (records), `errs.py` (errors), `files.py` (files), `using.py` (`PRINT USING`) and `dbl.py` make random programs, `tests/fn.py` measures the functions' errors.
 
 Elsewhere:

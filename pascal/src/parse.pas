@@ -2193,8 +2193,9 @@ begin
                   not (typs[t].isobj and isancestor(t, a.typ)) then
                   error(29);
             { Turbo packs to the byte: a packed element (a string's
-              character) is a variable like any }
-            if a.pk and not turbo or a.novar then error(74);
+              character) is a variable like any; an external routine counts
+              bytes, too }
+            if (a.pk and not turbo or a.novar) and (syms[s].ext <> 1) then error(74);
             threaten;
             gaddr(a)
          end else if typs[t].form = fproc then begin

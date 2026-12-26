@@ -1,0 +1,4 @@
+bc: line 2: type not defined
+bc: line 3: type not defined
+bc: line 1: SUB, FUNCTION or DEF without END
+bc: 3 error(s)

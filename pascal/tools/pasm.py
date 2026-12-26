@@ -5,6 +5,7 @@
    pasm.py --inc FILE       write the engine's jump tables, for lwasm
    pasm.py --lib FILE       write lib/math.pas's routines as the assemblers want them
    pasm.py --pas FILE       write the tables for src/asm/pasm.pas
+-m keeps constants that are the same once (the assembler on the CoCo does not).
 With -B before all that, it is for BASIC: its instructions and errors are in
 basic/engine, its files begin with bcP2, and it has none of the libraries. After
 offset 21 comes: 22 the parts of brunlib that it needs (bit 0: always; 1: dbls.asm,
@@ -34,6 +35,8 @@ from fractions import Fraction
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASIC = sys.argv[1:2] == ["-B"]
 if BASIC: del sys.argv[1]
+MERGE = "-m" in sys.argv[1:]
+if MERGE: sys.argv.remove("-m")
 ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../engine/")
 DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # a page must fit at $E000, below $FE00
 
@@ -611,8 +614,12 @@ def main(src, out, listing, calls):
                             and (ins[j].forms[0][0] == "mov" or ins[j].forms[0] in USERS)):
                         x.forms = [("lac", [bytes(consts[v])])]
                     else: used.add(v)
+    merged = {}
     for g in consts:
-        if g in used: syms[g] = DATA0 + len(data); data += consts[g]
+        if g not in used: continue
+        k = bytes(consts[g])
+        if not MERGE or k not in merged: merged[k] = DATA0 + len(data); data += k
+        syms[g] = merged[k]
     for q in descr: descr[q] = len(data); syms["~" + q] = DATA0 + len(data); data += bytes(3)
     top = DATA0 + len(data)
     for g, size in bss: syms[g] = top; top += int(size)

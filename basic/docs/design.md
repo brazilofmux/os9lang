@@ -262,7 +262,7 @@ with (`pasm.py --codes` makes them), so a `bcasm` of another version refuses the
 
 A BASIC should answer. `basic` is where you type numbered lines, and `RUN`. A line is
 compiled when it is entered, so a mistake shows at once, and `RUN` only joins the lines.
-Of the steps below the first is built; what is measured is marked so, in the emulator.
+Of the steps below the first two are built; what is measured is marked so, in the emulator.
 
 **What a line costs** (measured, the compiler and the assembler run on whole programs):
 
@@ -273,8 +273,9 @@ Of the steps below the first is built; what is measured is marked so, in the emu
 | the assembler reads it | 0.03 | 0.07 |
 | the assembler makes the routine smaller and lays it out | 0.13 | 0.30 |
 
-So a line should take a quarter to half a second, without the last row. (An estimate:
-the fusing, which is in the last row, is still to be added, and the editor's own work.)
+That gave a quarter to half a second for a line, without the last row, as an estimate. Measured
+since, in the emulator, with the line compiler: 0.3 seconds for a line of a game of 119 lines (and
+2.8 to start), and 2.7 for `RUN` to join them all when none has to be compiled again.
 
 **No optimiser is needed.** Most of the last row is work across lines: jumps to jumps, code that
 nothing reaches, short branches. Measured with that left out, and instructions fused only
@@ -337,8 +338,19 @@ things (shares of the lines in 99 games and 208 NBS programs):
   `RUN` compiles everything again, in order, as `bc` does.
   An array that is used without `DIM` is declared by the first line that uses it.
 
-What must hold, and can be tested with random editing: after any changes, `RUN` does what `bc`
+What must hold, and is tested with random editing (`tests/edits.py`): after any changes, `RUN` does what `bc`
 makes of the same text, errors too. If in doubt, everything is compiled again.
+
+*How it is built* (`src/basic.pas`, `src/basic/`). The compiler is `bc`'s own source: parts of it between
+`{<name}` and `{name>}` are replaced by `basic`'s (`tools/parts.py`). A line's P-code stays in memory, is
+fused, and becomes finished bytes. Its record in the store: a header; the places for `RUN` to fill in, 5 bytes
+each; the labels it defines; its statements, for ON ERROR; the code; the text; DATA; the blocks
+that were open before it and after it. `RUN` goes along the lines twice: to find where all is, and to
+make the pages. A page is cut only between lines, and ends with the jumps out of it.
+When anything on this short way fails, all is compiled again, and that gives the messages.
+
+Not as with `bc`: labels that are missing are told only when all else is right, or after the rest; a number that is
+too large is told at once. The limits are 450 lines, 300 names, 200 labels between lines, and about 1,000 bytes of code for a line.
 
 **Between runs.** When a program ends, stops or fails, `brun` copies its variables to blocks
 of `basic`'s, at most 5 more. `PRINT X` without a number is a program of one line that starts with
@@ -388,8 +400,9 @@ Each ends with something that runs on the CoCo.
 6. `basic`: type and run. In this order:
    1. **Done.** `brun` runs a program from blocks that it is given; `prun` has the routines
       that copy to and from blocks, for `basic`. (`brun` has 7 bytes left of its 7,680.)
-   2. The compiler takes one line at a time from the store; the assembler for a line; joining.
-      Checked against `bc` with random editing, on the Mac and on the CoCo.
+   2. **Done.** The compiler takes one line at a time from the store; the assembler for a line; joining.
+      Checked against `bc` with random editing, on the Mac and on the CoCo. (Only a test program
+      uses it so far, `build/lines`.)
    3. The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
    4. Statements without a number, `STOP` and `CONT`.

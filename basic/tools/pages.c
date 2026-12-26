@@ -6,8 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-static int n, size[256], page[256], best[256], load[32], pages, cap, len[64], traces;
-static unsigned char *trace[64];
+static int n, size[512], page[512], best[512], load[32], pages, cap, len[64], traces;
+static unsigned short *trace[64];
 
 static long changes(void)
 {
@@ -30,16 +30,17 @@ int main(int c, char **v)
     if (!f) return 2;
     cap = atoi(v[2]); pages = atoi(v[3]); srandom(atoi(v[4]));
     while (fscanf(f, "%d %d %d", &id, &s, &p) == 3) {
-        if (id < 1 || id > 255) return 2;
+        if (id < 1 || id > 511) return 2;
         size[id] = s; page[id] = p < pages ? p : 0; if (id > n) n = id;
     }
     fclose(f);
     for (int i = 6; i < c; i++) {
         if (!(f = fopen(v[i], "rb"))) return 2;
         fseek(f, 0, SEEK_END); long l = ftell(f); rewind(f);
-        unsigned char *t = trace[traces] = malloc(l + 1); int o = 0;
-        l = fread(t, 1, l, f); fclose(f);
-        for (long j = 0; j < l; j++) if (size[t[j]] && (!o || t[j] != t[o - 1])) t[o++] = t[j];
+        unsigned char *b = malloc(l + 1); unsigned short *t = trace[traces] = malloc(l + 2); int o = 0;
+        l = fread(b, 1, l, f) / 2; fclose(f);
+        for (long j = 0; j < l; j++) { int e = b[2 * j] * 256 + b[2 * j + 1]; if (size[e] && (!o || e != t[o - 1])) t[o++] = e; }
+        free(b);
         len[traces++] = o;
     }
     for (int i = 1; i <= n; i++) load[page[i]] += size[i];

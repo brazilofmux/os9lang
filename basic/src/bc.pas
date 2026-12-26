@@ -1,5 +1,7 @@
 {$E+}
+{<program}
 program bc(output, src, obj, sub);
+{program>}
 
 { bc -- a BASIC compiler for NitrOS-9 on a 6309, in ISO 7185 Pascal, compiled
   by p7 for the CoCo and by Free Pascal for other machines.
@@ -14,7 +16,10 @@ program bc(output, src, obj, sub);
   statement depends only on the table of names, so that lines can later be compiled as
   they are typed.
 
-  An error skips the rest of its line, by a goto to label 90. }
+  An error skips the rest of its line, by a goto to label 90.
+
+  The compiler of basic, for typed lines, is made of this file, too: tools/parts.py takes
+  what stands between a name in "<" and the same in ">" from src/basic.pas instead. }
 
 label
    90;
@@ -24,8 +29,10 @@ const
    lineend = 256;
    strmax = 255;
    namemax = 40;        { characters in a name }
+{<sizes}
    poolmax = 6000;      { characters of all names }
    symmax = 700;        { names, and numbers of lines }
+{sizes>}
    hashmax = 63;
    boundmax = 200;      { bounds of arrays, parameters of functions }
    dimmax = 8;          { indexes of an array }
@@ -33,6 +40,8 @@ const
    litmax = 420;        { characters of a line's numbers }
    kwlen = 9;
    {codes}
+{<more}
+{more>}
    parbase = 20000;     { places of parameters, see address }
    shared = 30000;      { svis: for all procedures }
    actmax = 60;         { arguments of calls in calls }
@@ -87,10 +96,14 @@ type
           end;
    block = (bif, belse, bfor, bdo, bwhile, bselect, bline);
    modes = (normal, own, mains);
+{<types}
+{types>}
 
 var
+{<files}
    src: text;
    obj, sub: file of char;       { the P-code: the program's own, and that of SUBs }
+{files>}
    kw: array [kabs..kxor] of word9;
    line: packed array [1..linemax] of char;
    caps: packed array [1..lineend] of char;      { the same in capitals, and a blank }
@@ -211,6 +224,8 @@ var
    ntmp: integer;
    i: integer;
    c: char;
+{<store}
+{store>}
 
 { ------------------------------------------------------------- errors }
 
@@ -275,6 +290,7 @@ begin
    end
 end;
 
+{<tell}
 procedure tell(n, l: integer);
 begin
    if pass = 2 then begin
@@ -285,9 +301,11 @@ end;
 
 procedure error(n: integer);
 begin tell(n, lineno); goto 90 end;
+{tell>}
 
 { ------------------------------------------------------------- lines, tokens }
 
+{<readline}
 procedure readline;
 var c: char; n: integer;
 begin
@@ -309,6 +327,7 @@ begin
       caps[llen + 1] := ' '
    end
 end;
+{readline>}
 
 function letter(c: char): boolean;
 begin letter := (c >= 'A') and (c <= 'Z') end;
@@ -580,10 +599,14 @@ begin
          if emode = mains then svis[k] := cur
          else if (emode = own) or not infn then svis[k] := -1;
       ssort[k] := like; sval[k] := 0; sline[k] := 0; sn[k] := chr(0);
+{<made}
+{made>}
       if like = slabel then begin
          nlab := nlab + 1; sval[k] := nlab; sline[k] := lineno
       end
    end;
+{<found}
+{found>}
    entry := k
 end;
 
@@ -627,6 +650,7 @@ end;
 { Where something is, its place: the number of a G; below 0: from a procedure's U;
   from parbase on: its address is that far from U }
 
+{<emit3}
 { both: most instructions are these three bytes }
 procedure emit3(m, v: integer);
 var h, l: integer;
@@ -654,6 +678,7 @@ begin
    nglob := nglob + 1; mainw(ybss, nglob); mainw(-1, n);
    storage := nglob
 end;
+{emit3>}
 
 { n bytes in the frame }
 function local(n: integer): integer;
@@ -690,6 +715,7 @@ begin
    variable := k
 end;
 
+{<target}
 { a label, a name or a number, that code goes to: its L }
 function target: integer;
 begin
@@ -707,15 +733,18 @@ begin
    else if sb[k] <> cur + 1 then error(15);
    dest := sval[k]
 end;
+{target>}
 
 { --------------------------------------------------------------- code }
 
 { The P-code is for bcasm: a byte for the instruction, x... and y..., then its operands,
   words mostly; design.md has all }
 
+{<emit}
 { a byte of code: what is in a SUB goes to a file of its own }
 procedure emit(v: integer);
 begin if cur > 0 then write(sub, chr(v)) else write(obj, chr(v)) end;
+{emit>}
 
 procedure emitw(v: integer);
 begin
@@ -1577,7 +1606,9 @@ begin
       more := tok = tcomma; if more then next
    end;
    close; if not fresh and (m > 0) and (n <> m) then error(39);
+{<fresh}
    if fresh then begin sn[k] := chr(n); room(k, sline[k] = 2) end;
+{fresh>}
    if fixed then opg(yadpg, sval[k])
    else if m + ord(fresh) = 0 then begin        { a parameter }
       op1(xconw, n); rtg(raixn, sval[k])
@@ -2110,12 +2141,16 @@ end;
 procedure inside(b: block; n: integer);
 begin
    if nest <= pnest then error(n);
+{<inside}
    if bkind[nest] <> b then error(n)
 end;
+{inside>}
 
 { the statement nest was not ended }
 procedure unended;
 begin
+{<unended}
+{unended>}
    case bkind[nest] of
       bif, belse: tell(26, bfrom[nest]);
       bfor: tell(20, bfrom[nest]);
@@ -2393,9 +2428,11 @@ begin
    if tok = tint then k := tval else k := 1;
    if k = 0 then begin next; rt(ronoff) end
    else begin
+{<onerror}
       k := entry(slabel, tyint); next;
       if sb[k] = 0 then sb[k] := 1 else if sb[k] <> 1 then error(15);
       opl(yonerr, sval[k])
+{onerror>}
    end
 end;
 
@@ -2499,6 +2536,8 @@ end;
 procedure endif;
 begin
    if nest <= pnest then error(25);
+{<endif}
+{endif>}
    if bkind[nest] = bif then place(btop[nest])
    else if bkind[nest] <> belse then error(25);
    if bexit[nest] <> 0 then place(bexit[nest]);
@@ -2661,8 +2700,10 @@ begin
    else if tok = kwhile then b := bwhile
    else if tok <> kdo then error(6);
    next;
+{<exits}
    while k > pnest do
       if bkind[k] = b then begin
+{exits>}
          opl(xjmpw, bexit[k]); k := -1
       end
       else k := k - 1;
@@ -2742,7 +2783,9 @@ begin
          b := name[1]; next
       end;
       if b < a then begin c := a; a := b; b := c end;
+{<defs}
       for c := a to b do deft[c] := t
+{defs>}
    until tok <> tcomma
 end;
 
@@ -2798,7 +2841,9 @@ begin
    if (cur > 0) or (nest > 0) then error(47);
    next; if tok <> tname then error(27);
    k := entry(srec, tyint); if (sval[k] <> 0) or (svis[k] <> 0) then error(28);
+{<typed}
    svis[k] := 1; intype := k; next
+{typed>}
 end;
 
 { name AS type }
@@ -2875,6 +2920,8 @@ begin
       if (how = 'S') or (how = 'D') and not infn then emode := own;
       if isarray then k := entry(sarray, t) else k := entry(svar, t);
       emode := normal;
+{<dims}
+{dims>}
       if all then svis[k] := shared;
       if sval[k] = 0 then sx[k] := tx else if sx[k] <> tx then error(28);
       if not isarray then begin
@@ -2933,6 +2980,8 @@ begin
       name := kept; nlen := n; tsuf := ' ';
       emode := own; k := entry(svar, t); emode := normal;
       if (ssort[k] <> svar) or (sval[k] <> 0) then error(28);
+{<consts}
+{consts>}
       sbare[k] := true;
       if not x.con then begin
          convert(x, t); ssort[k] := sfixed; sval[k] := newvar(t);
@@ -3280,7 +3329,9 @@ begin
    next; if tok <> tint then error(6);
    if arrays then error(28);
    if tval > 1 then error(6);
+{<options}
    base := tval; next
+{options>}
 end;
 
 procedure erases;
@@ -3395,7 +3446,7 @@ begin
    lnsub := pfrom; op1(yline, pfrom); told := false; place(lpro);
    if traps then emit(ystmn);
    for k := msym + 1 to nsym do
-      if (svis[k] = -1) and (ssort[k] = sarray) and (sline[k] = 2) then begin
+      if (svis[k] = -1) and (ssort[k] = sarray) and (sline[k] = 2) and (errors = 0) then begin
          shape(k); rtg(radim, sval[k])
       end;
    opl(xjmpw, lbody); op1(yendp, flow);
@@ -3452,6 +3503,8 @@ begin
    end
    else begin
       k := entry(sproc, t); if (svis[k] <> 0) or (sval[k] = 0) then error(28);
+{<procs}
+{procs>}
       svis[k] := lineno; begins(k, sval[k], false);
       if isf then valueof(t);
       next; params(k); auto := true;
@@ -3467,6 +3520,8 @@ begin
    next; if tok <> tname then error(5);
    if not isfn then error(5);
    t := typeof; k := entry(sfunc, t); sbare[k] := true;
+{<deffn}
+{deffn>}
    if sval[k] <> 0 then error(28);
    nproc := nproc + 1; begins(k, nproc, true); sb[k] := nbound; valueof(t);
    next; n := 0;
@@ -3544,6 +3599,7 @@ begin
 end;
 
 { a line with its number not told yet }
+{<mark}
 procedure mark;
 begin
    if not told then begin
@@ -3582,6 +3638,7 @@ begin
       end
    end
 end;
+{mark>}
 
 { statements up to the line's end or an ELSE }
 procedure statements;
@@ -3719,6 +3776,7 @@ begin
    end
 end;
 
+{<line}
 procedure compileline;
 var c: char;
 begin
@@ -3733,6 +3791,7 @@ begin
    statements;
    if tok <> teol then error(9)
 end;
+{line>}
 
 { pass 1: only SUB, FUNCTION, and the DEFINTs that say what types they have }
 procedure prescan;
@@ -3746,9 +3805,10 @@ begin
          if (line[i - 1] in ['E', 'e']) and (i > 2) then yes := line[i - 2] in ['D', 'd'];
       i := i + 1
    end;
-   for i := 3 to llen - 1 do            { ERROR: perhaps ON ERROR }
+   for i := 3 to llen - 2 do            { ERROR: perhaps ON ERROR }
       if line[i] in ['R', 'r'] then if line[i - 1] in ['R', 'r'] then
-         if line[i + 1] in ['O', 'o'] then traps := true;
+         if (line[i + 1] in ['O', 'o']) and (line[i - 2] in ['E', 'e']) and
+            (line[i + 2] in ['R', 'r']) then traps := true;
    if yes then begin
       next; if tok in [tint, treal] then next;
       if tok in [ksub, kfunction] then procedures
@@ -3861,13 +3921,25 @@ begin
    for k := kxor downto kabs do first[kw[k][1]] := k
 end;
 
+{ no names yet, and no statements }
+procedure clear;
+var i: integer; c: char;
 begin
-   tables; big := '214748364';
    npool := 0; nsym := 0; nlab := 0; nglob := 0; nest := 0; errors := 0;
-   base := 0; nbound := 0; arrays := false;
-   lineno := 0; ended := false; seek := false; swide := 0; stat := 1; minint := -intmax - 1;
+   base := 0; nbound := 0; arrays := false; lineno := 0;
    for i := 0 to hashmax do heads[i] := 0;
-   blanks := '         ';
+   for c := 'A' to 'Z' do deft[c] := tysng;
+   pass := 1; traps := false; nproc := 0; cur := 0; curk := 0; pnest := 0; infn := false; auto := false; cres := 0;
+   emode := normal; intype := 0; frec := 0; nact := 0; ntmp := 0; park := 0; litout := false; scall := 0;
+   resg[tyint] := 0; resg[tylng] := 0; resg[tysng] := 0; resg[tydbl] := 0;
+   resg[tystr] := 0
+end;
+
+{ what a character is }
+procedure characters;
+var i: integer; c: char;
+begin
+   blanks := '         '; big := '214748364'; minint := -intmax - 1;
    for i := 0 to 255 do begin
       capital[chr(i)] := chr(i); inword[chr(i)] := false; sign[chr(i)] := tother
    end;
@@ -3881,14 +3953,12 @@ begin
    for c := 'A' to 'Z' do begin
       inword[c] := true; capital[chr(ord(c) + 32)] := c
    end;
-   pass := 1; traps := false; nproc := 0; cur := 0; curk := 0; pnest := 0; infn := false; auto := false; cres := 0;
-   emode := normal; intype := 0; frec := 0; nact := 0; ntmp := 0; park := 0; litout := false; scall := 0;
-   resg[tyint] := 0; resg[tylng] := 0; resg[tysng] := 0; resg[tydbl] := 0;
-   resg[tystr] := 0;
-   reset(src); rewrite(obj); rewrite(sub);
-   emit(codes); lnobj := 1; lnsub := 0;
-   op1(yproc, 0); emit(0); op1(yline, 1); rt(rinit);
-90:
+end;
+
+{ after an error: the statement that was left }
+procedure recover;
+var i: integer;
+begin
    for i := nest downto 1 do            { an error in a line's IF }
       if bkind[i] = bline then nest := i - 1;
    emode := normal; seek := false; nact := 0;
@@ -3897,7 +3967,18 @@ begin
       while tok <> teol do
          if tok = kend then begin next; if tok = ktype then i := 0 end else next;
       intype := i
-   end;
+   end
+end;
+
+{<main}
+begin
+   tables; characters; clear;
+   ended := false; seek := false; swide := 0; stat := 1;
+   reset(src); rewrite(obj); rewrite(sub);
+   emit(codes); lnobj := 1; lnsub := 0;
+   op1(yproc, 0); emit(0); op1(yline, 1); rt(rinit);
+90:
+   recover;
    readline;
    if not ended then begin
       if pass = 1 then prescan else compileline;
@@ -3921,3 +4002,4 @@ begin
       halt(8)
    end
 end.
+{main>}

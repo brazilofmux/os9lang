@@ -6,6 +6,7 @@
 # A NAME.err is what the compiler must say instead. EXTRA=folder has more.
 # A NAME.in is its input.
 # MEM=1 runs them from memory, as basic does, with tests/runner.pas.
+# LINES1=1 has them made by basic's compiler, line by line; lines get numbers if they have none.
 # With a NAME.val (from tests/sng.py) numbers are held to that, not to the .exp.
 # ORACLE=command also holds the .exp files to another BASIC, run on each program.
 cd "$(dirname "$0")/.." || exit 1
@@ -16,6 +17,12 @@ run=; vals=; bad=0; good=0; fail() { echo "FAIL  $1"; bad=$((bad+1)); }
 for f in tests/*/*.bas ${EXTRA:+"$EXTRA"/*.bas}; do
     n=$(basename "$f" .bas); e=${f%.bas}
     [ $# -gt 0 ] && { case " $* " in *" $n "*) ;; *) continue;; esac; }
+    if [ -n "$LINES1" ]; then
+        [ -f "$e.err" ] && continue
+        { python3 tests/number.py "$f" && echo FILE; } > "$W/$n.l" 2> "$W/$n.msg" || { skip="$skip $n"; continue; }
+        build/lines "$W/o/$n" "$W/$n.d" < "$W/$n.l" > "$W/$n.msg" 2>&1; [ -s "$W/o/$n" ] || { fail "$n: $(tail -2 "$W/$n.msg" | tr '\n' ' ')"; continue; }
+        python3 tests/number.py "$f" "$e.exp" > "$W/x/$n.exp"; rm -f "$W/x/$n.in"; [ -f "$e.in" ] && cp "$e.in" "$W/x/"; [ -f "$e.val" ] && cp "$e.val" "$W/x/"; run="$run $n"; continue
+    fi
     build/bc "$f" "$W/$n.p" "$W/$n.q" > "$W/$n.msg" 2>&1
     if [ -f "$e.err" ]; then
         if cmp -s "$e.err" "$W/$n.msg"; then good=$((good+1)); else fail "$n: $(head -1 "$W/$n.msg")"; fi; continue; fi
@@ -36,7 +43,7 @@ session() { # NUMBER TEST ...
         os9 copy brunlib d1.dsk,CMDS/brunlib; os9 copy prun d1.dsk,CMDS/prun; os9 copy runner d1.dsk,runner; for f in brun brunlib prun; do os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
         for f in o/*; do os9 copy $f d1.dsk,$(basename $f); done; true' || return
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 110 \
-        "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-16000}" "DOS
+        "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-40000}" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/mfree
@@ -66,4 +73,5 @@ for n in $run; do
 done
 fi
 [ -n "$vals" ] && { python3 tests/sng.py check $vals || fail "values"; }
+[ -n "$skip" ] && echo "not run, their numbers are not in order:$skip"
 echo "$good passed, $bad failed"; [ $bad = 0 ]
