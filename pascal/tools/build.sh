@@ -7,9 +7,14 @@ parts() { cat $S/head.pas $S/$1 $S/pcode/const.pas $S/types.pas $S/pcode/type.pa
 parts sizes.pas > build/p7.pas; parts sizes6309.pas > build/p7c.pas
 (cd build && fpc -Miso -Sa -Cr -Co -O1 -gl -vew -op7 p7.pas > fpc.log 2>&1) || { grep -i "error\|fatal" build/fpc.log; exit 1; }
 build/p7 lib/math.pas build/math.p && build/p7 build/p7c.pas build/p7c.p || exit 1
-python3 tools/pasm.py --inc build/tables.inc || exit 1
+python3 tools/pasm.py --inc build/tables.inc && python3 tools/pasm.py --lib build/mathlib.p || exit 1
 podman run --rm --user 0:0 -v "$PWD":/w localhost/cmoc:latest sh -c '
     cd /w/build && lwasm -3 -f raw -I ../engine -l -o reals ../engine/reals.asm > reals.lst &&
     lwasm -3 -f os9 -I . -I ../engine -l -o prun ../engine/prun.asm > prun.lst && os9 ident prun' | grep -a "size\|rror\|CRC"
-# p7 for the CoCo, compiled by itself
-python3 tools/pasm.py -c src/p7.calls build/p7c.p build/p7.pc
+# p7 and the assembler for the CoCo, compiled by p7; and the assembler for here
+A=src/asm; python3 tools/pasm.py --pas build/optab.pas || exit 1
+awk '/^procedure errortexts/ {e = 1} {print > (e ? "build/errtab.pas" : "build/mnetab.pas")}' build/optab.pas
+cat $A/head.pas build/optab.pas.const $A/body.pas build/mnetab.pas $A/work.pas $A/out.pas build/errtab.pas $A/main.pas > build/pasm.pas
+(cd build && fpc -Miso -Sa -Cr -Co -O1 -gl -vew -opasm pasm.pas > fpc.log 2>&1) || { grep -i "error\|fatal" build/fpc.log; exit 1; }
+build/p7 build/pasm.pas build/pasm.p || exit 1
+python3 tools/pasm.py -c src/p7.calls build/p7c.p build/p7.pc && python3 tools/pasm.py build/pasm.p build/pasm.pc

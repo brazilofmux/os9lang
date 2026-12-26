@@ -3,6 +3,10 @@
                             prun; -l lists the routines, CALLS (lines: how
                             often, caller, called) says which to keep together
    pasm.py --inc FILE       write the engine's jump tables, for lwasm
+   pasm.py --lib FILE       write lib/math.pas's routines as the assemblers want them
+   pasm.py --pas FILE       write the tables for src/asm/pasm.pas
+
+src/asm/pasm.pas does the same on the CoCo, and must make the same file.
 
 A function of lib/math.pas goes in when the program uses it (sin is rtsin
 there), with those it calls; a call of its scale or expo is the engine's own.
@@ -10,7 +14,8 @@ It picks each instruction's shortest form, packs the routines into 7.5K pages
 and gives static storage its addresses. A routine too big for a page is cut
 into pieces, where the fewest branches cross; a "far" goes on in the next, and
 a branch to another piece goes by way of a far in its own. A string constant
-that the next instructions use up goes in the code, not in the data. The file:
+that the next instructions use up goes in the code, not in the data, if it is
+from the same routine. The file:
    0  "p7P3"            4  where the data goes    6  its length
    8  the end of the storage after it            10  pages
   11  the program's page and offset (3 bytes)    14  the line table's place in
@@ -232,34 +237,44 @@ def shorten(p):
     p["ins"] = out
     for i in out: i.k, i.forms = 0, forms(i.m, i.a)
 
-class Lib:
-    """build/math.p: its routines, each with its lines, and its data"""
-    def __init__(self):
-        self.procs, self.data, self.names, cur = {}, {}, {}, None
-        pre = lambda t: re.sub(r"\b([LGP])(\d+)\b", r"\1M\2", t)
-        for l in open(HERE + "/../build/math.p"):
-            l = pre(l.rstrip()); f = l.split(None, 1)
-            if not f or l[0] == "*" or f[0] in ("line", "bss"): continue
-            if f[0] == "proc":
-                p, nm = f[1].split(","); cur = self.procs[p] = []; self.names[nm] = p
-            if f[0] == "data": d = f[1]; continue
-            if f[0] in ("byte", "real"): self.data[d] = l; continue
-            cur.append(l)
-        self.used = set()
-    def take(self, p):
-        """routine p's lines, and those of all it needs that are not in yet"""
-        if p in self.used: return []
-        self.used.add(p); out, more = [], []
-        for l in self.procs[p]:
-            for g in re.findall(r"\bGM\d+\b", l):
-                if g not in self.used: self.used.add(g); more += ["        data " + g, self.data[g]]
-            m = re.match(r"\s+(call|callx \d+,)\s*(PM\d+)$", l)
-            if m:
-                q = m.group(2); nm = next(n for n, k in self.names.items() if k == q)
-                if nm in ("scale", "expo"): l = "        rt " + nm
-                else: l = "        call " + q; more += self.take(q)
-            out.append(l)
-        return out + more
+MATH, LIB0 = ("sin", "cos", "exp", "ln", "atan"), 20000     # lib numbers begin after LIB0
+
+def mathlib(out):
+    """from build/math.p: its routines, each after those that call it and with
+    constants of its own, so that one reading finds all that a program needs.
+    P20001 to P20005 are MATH's"""
+    procs, data, names, cur = {}, {}, {}, None
+    for l in open(HERE + "/../build/math.p"):
+        l = l.rstrip(); f = l.split(None, 1)
+        if not f or l[0] == "*" or f[0] in ("line", "bss"): continue
+        if f[0] == "proc": p, nm = f[1].split(","); cur = procs[p] = []; names[p] = nm
+        if f[0] == "data": d = f[1]; continue
+        if f[0] in ("byte", "real"): data[d] = l; continue
+        cur.append(l)
+    calls = lambda p: [m[1] for l in procs[p] if (m := re.match(r"\s+(?:call|callx \d+,)\s*(P\d+)$", l)) and names[m[1]] not in ("scale", "expo")]
+    order, todo = [], [next(p for p in names if names[p] == "rt" + n) for n in MATH]
+    num = {p: LIB0 + 1 + k for k, p in enumerate(todo)}; left = set(todo)
+    for p in todo:
+        for q in calls(p):
+            if q not in left: left.add(q); todo.append(q)
+    while left:
+        p = next(p for p in todo if p in left and not any(p in calls(q) for q in left)); left.remove(p); order.append(p)
+    n = LIB0 + 10
+    def new(): nonlocal n; n += 1; return n
+    for p in order: num.setdefault(p, new())
+    with open(out, "w") as o:
+        for p in order:
+            ren, first = {}, True
+            for l in procs[p]:
+                m = re.match(r"\s+(call|callx \d+,)\s*(P\d+)$", l)
+                if m: l = "        rt " + names[m[2]] if names[m[2]] in ("scale", "expo") else f"        call P{num[m[2]]}"
+                elif "proc" in l: l = f"        proc P{num[p]},{names[p]}"
+                else:
+                    for g in re.findall(r"\bG\d+\b", l):
+                        if g not in ren: ren[g] = f"G{new()}"; o.write(f"        data {ren[g]}\n{data[g]}\n")
+                    for g in re.findall(r"\bL\d+\b", l): ren.setdefault(g, f"L{new()}")
+                    l = re.sub(r"\b[LG]\d+\b", lambda k: ren[k[0]], l)
+                o.write(l + "\n")
 
 def target(q, l): return q["labels"].get(l, q["via"].get(l))
 
@@ -362,18 +377,24 @@ def depth(procs, top):
 def main(src, out, listing, calls):
     consts, d = {}, None
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
-    text, lib = open(src).read().split("\n"), None
+    text = open(src).read().split("\n"); need = set()
     for k in range(len(text)):
-        m = re.match(r"\s+rt (sin|cos|exp|ln|atan)$", text[k])
-        if m:
-            lib = lib or Lib(); p = lib.names["rt" + m.group(1)]
-            text[k] = "        call " + p; text += lib.take(p)
+        m = re.match(r"\s+rt (%s)$" % "|".join(MATH), text[k])
+        if m: p = f"P{LIB0 + 1 + MATH.index(m[1])}"; need.add(p); text[k] = "        call " + p
+    if need:
+        take = False
+        for l in open(HERE + "/../build/mathlib.p"):
+            l = l.rstrip()
+            if "proc" in l: take = l.split()[1].split(",")[0] in need
+            if take:
+                if l.split()[0] == "call": need.add(l.split()[1])
+                text.append(l)
     def val(s, n):
         s = s.strip()
-        if s[0] in "LGP" and s[1:].lstrip("M").isdigit(): return s
+        if s[0] in "LGP" and s[1:].isdigit(): return s
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
-    done = False
+    done, own = False, set()
     for n, l in enumerate(text, 1):
         l = l.rstrip()
         if l.startswith("*"): done |= l == "* p7: 0 errors"; continue
@@ -386,9 +407,9 @@ def main(src, out, listing, calls):
             p, nm = rest.split(",", 1)
             cur = procs[p] = dict(name=nm, labels={}, ins=[], n=n); continue
         if m == "endp":
-            cur["frame"] = int(rest); cur = None; continue
+            cur["frame"] = int(rest); cur["own"] = own; own = set(); cur = None; continue
         if m == "bss": bss.append(rest.split(",")); continue
-        if m == "data": d = consts[rest] = bytearray(); continue
+        if m == "data": d = consts[rest] = bytearray(); own.add(rest); continue
         if m == "real":
             v = float(rest)
             if v in (float("inf"), float("-inf")): die(n, "real too large")
@@ -438,7 +459,7 @@ def main(src, out, listing, calls):
                 elif v in consts:
                     j = k + 1
                     while j < len(ins) and ins[j].forms[0][0] in PUSH: j += 1
-                    if (x.forms[0][0] == "conw" and len(consts[v]) < 256 and j < len(ins)
+                    if (x.forms[0][0] == "conw" and v in p["own"] and len(consts[v]) < 256 and j < len(ins)
                             and not any(q in into for q in range(k + 1, j + 1))
                             and (ins[j].forms[0][0] == "mov" or ins[j].forms[0] in USERS)):
                         x.forms = [("lac", [bytes(consts[v])])]
@@ -507,8 +528,41 @@ def tables(out):
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))
 
+# the assembler in Pascal: which operands are static storage (g: an id, h: an id
+# and an offset), and what a mnemonic of p7's is called while it is worked on
+STATIC = dict(ldg="g", stg="g", addg="g", subg="g", mvg="gg", sig="gw", incg="gw", teg="g", nxtug="gwR", nxtdg="gwR",
+              ixg1="wwh", ixg2="wwh", ldag="h", adpw="h")
+WORDS = "con adi adp ldl stl lal idx jmp jf jfk jtk caseq nxtul nxtdl ret retf retr".split()
+MADE = ("jeq jne jlt jle jgt jge jieq jine jilt jile jigt jige addl subl addg subg sil sig mvl mvg incl incg adx adl "
+        "ixg1 ixg2 ldag stic tel teg rtr far lac c0 c1 conb ldi sti idx1 idx2 idxn").split()
+
+def pascal(out):
+    names = [n for n, _ in ops]; q = lambda t, n: "'" + t.ljust(n) + "'"
+    with open(out + ".const", "w") as f:
+        f.write("   { made by pasm.py from engine/pcode.txt }\n")
+        for i, n in enumerate(names): f.write(f"   x{n if n != 'or' else 'orr'} = {i};\n")
+        for n in ("done", "halt", "rfix", "wrs", "scmp"): f.write(f"   r{n} = {rts.index(n)};\n")
+        f.write(f"   nops = {len(ops)};\n   reallen = {os.path.getsize(HERE + '/../build/reals')};\n")
+    with open(out, "w") as f:
+        f.write("{ made by pasm.py from engine/pcode.txt }\nprocedure optable;\nbegin\n")
+        for i, (n, a) in enumerate(ops): f.write(f"   spec[{i}] := {q(STATIC.get(n, ''.join(a)), 4)};\n")
+        f.write("end;\n\nprocedure mnemonics;\nbegin\n")
+        for i, n in enumerate(names):
+            if n in MADE or n[-1] == "w" and n[:-1] in WORDS: continue
+            f.write(f"   mnem({q(n, 8)}, kop, x{n + 'w' if n in WORDS else 'orr' if n == 'or' else n});\n")
+        for n in ("con", "adi", "adp", "idx", "caseq", "nxtul", "nxtdl"): 
+            if n not in names: f.write(f"   mnem({q(n, 8)}, kop, x{n}w);\n")
+        f.write("   mnem('lag     ', kop, xlag);\n   mnem('lap     ', kop, xlap)\nend;\n\nprocedure routines;\nbegin\n")
+        for i, n in enumerate(rts): f.write(f"   mnem({q(n, 8)}, krt, {i});\n")
+        for i, n in enumerate(rrs): f.write(f"   mnem({q(n, 8)}, krr, {i});\n")
+        f.write(";\n".join(f"   mnem({q(n, 8)}, kmath, {LIB0 + 1 + i})" for i, n in enumerate(MATH)))
+        f.write("\nend;\n\nprocedure errortexts;\nbegin\n")
+        f.write(";\n".join(f"   txt := {q(e, 40)};\n   wtext" for e in ERRORS.decode().split("\r")[:-1]) + "\nend;\n\n")
+
 a = sys.argv[1:]
 if len(a) == 2 and a[0] == "--inc": tables(a[1])
+elif len(a) == 2 and a[0] == "--lib": mathlib(a[1])
+elif len(a) == 2 and a[0] == "--pas": pascal(a[1])
 else:
     l, calls = a[:1] == ["-l"], None
     a = a[l:]

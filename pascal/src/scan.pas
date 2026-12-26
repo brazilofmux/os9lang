@@ -1533,6 +1533,15 @@ begin
    else bytesized := false
 end;
 
+{ the bytes that a file's element of type t takes in the file: 1 for a
+  small ordinal, which only that has }
+function elemsize(t: integer): integer;
+begin
+   if bytesized(t) then elemsize := 1
+   else if typs[t].size = 1 then elemsize := 2
+   else elemsize := typs[t].size
+end;
+
 function isfile(t: integer): boolean;
 begin
    isfile := typs[t].form = ffile

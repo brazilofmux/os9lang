@@ -254,7 +254,7 @@ begin
       reals[i].lab := gnewlabel;
       writeln(obj, '        data G', reals[i].lab:1);
       write(obj, '        real ');
-      if reals[i].neg then write(obj, '-');
+      if reals[i].neg and (reals[i].len > 0) then write(obj, '-');
       if reals[i].len = 0 then write(obj, '0');
       for k := 1 to reals[i].len do
          write(obj, parpool[reals[i].at + k - 1]);

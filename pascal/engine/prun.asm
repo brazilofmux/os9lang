@@ -1712,7 +1712,10 @@ fiend2  lda     #2
 fitype  pshs    y,u
         leau    f.elt,x
         ldd     f.size,x
-        std     <T2             bytes to come
+        cmpd    #1              one byte: a word's low one
+        bne     ft0
+        clr     ,u+
+ft0     std     <T2             bytes to come
 ft1     ldd     f.cnt,x
         bne     ft2
         bsr     refill
@@ -1912,6 +1915,9 @@ pu2     pshs    u
         leau    f.elt,x
         ldy     f.size,x
         beq     pu4
+        cmpy    #1              one byte: a word's low one
+        bne     pu3
+        leau    1,u
 pu3     lda     ,u+
         lbsr    putc
         leay    -1,y

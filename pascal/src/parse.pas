@@ -3506,7 +3506,7 @@ begin
             if not (x.mode in [mglob, mlocal, mind]) then error(74);
             if x.typ <> typs[f.typ].base then
                if not compatible(x.typ, typs[f.typ].base) or
-                  (typs[x.typ].size <> typs[typs[f.typ].base].size) then
+                  (typs[x.typ].size <> elemsize(typs[f.typ].base)) then
                   error(29);
             if code <= 2 then gfilevar('p7_twr  ', f, x)
             else gfilevar('p7_trd  ', f, x)
@@ -3950,10 +3950,10 @@ begin
          if code = 7 then gfileopenr('p7_reset', f, s)
          else gfileopenr('p7_rwrt ', f, s)
       end else if code = 7 then
-         gfileopen('p7_reset', f, typs[typs[f.typ].base].size,
+         gfileopen('p7_reset', f, elemsize(typs[f.typ].base),
                    istext(f.typ))
       else if code = 8 then
-         gfileopen('p7_rwrt ', f, typs[typs[f.typ].base].size,
+         gfileopen('p7_rwrt ', f, elemsize(typs[f.typ].base),
                    istext(f.typ))
       else if code = 9 then
          gfilecall('p7_get  ', f)
