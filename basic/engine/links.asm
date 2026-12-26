@@ -28,3 +28,4 @@ putstr  jmp     >0
 fmti    jmp     >0
 fmtf    jmp     >0
 echo    jmp     >0
+sround  jmp     >0

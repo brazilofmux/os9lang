@@ -33,10 +33,12 @@ OUTS    equ     WORK+100        as in fops.asm
         fdb     r_rdi
         fdb     r_rdf
         fdb     r_rds
+        fdb     r_rdn
         fdb     r_input
         fdb     r_ini
         fdb     r_inf
         fdb     r_ins
+        fdb     r_inn
         fdb     r_inln
         fdb     r_inkey
         fdb     r_inch
@@ -320,10 +322,12 @@ number  puls    d
         stw     <CY
         clrd
         clrw
-        stq     <FM             the digits
+        stq     <XM             the digits, 64 bits
+        stq     <XM+4
         std     <EXPN           the point's place, and the exponent
         std     <INV            INV: after the point; ADD4: digits seen
         sta     <NEG
+        sta     <STICKY
         lbsr    nchar
         beq     nu4
         cmpa    #'+
@@ -331,7 +335,7 @@ number  puls    d
         cmpa    #'-
         bne     nu2
         sta     <NEG
-nu1     bsr     nchar
+nu1     lbsr    nchar
         beq     nu4
 nu2     tst     <ADD4
         bne     nu3
@@ -352,9 +356,12 @@ nu5     cmpa    #'0
         sta     <SCNT
         lda     #1
         sta     <ADD4
-        ldq     <FM
-        cmpd    #$1999          room for 10 times it?
-        bhs     nu7
+        ldd     <XM
+        ord     <XM+2
+        bne     nu8
+        ldq     <XM+4
+        cmpd    #$1999          32 bits: room for 10 times it?
+        bhs     nu8
         addr    w,w             * 10
         rold
         pshsw
@@ -372,18 +379,44 @@ nu5     cmpa    #'0
         addr    d,w
         puls    d
         adcd    #0
-        stq     <FM
-        tst     <INV
+        stq     <XM+4
+nu6     tst     <INV
         beq     nu1
         ldd     <EXPN
         decd
-nu6     std     <EXPN
+nu6a    std     <EXPN
         bra     nu1
-nu7     tst     <INV            no room: only its place counts
-        bne     nu1
+nu8     ldd     <XM
+        cmpd    #$1999
+        bhs     nu7
+        clra
+        ldb     <SCNT
+        bsr     m10
+        bra     nu6
+nu7     lda     <SCNT           no room: only its place counts
+        ora     <STICKY
+        sta     <STICKY
+        tst     <INV
+        lbne    nu1
         ldd     <EXPN
         incd
-        bra     nu6
+        bra     nu6a
+* XM * 10 + D; D is what comes out at the top. X stays
+m10     std     <T0
+        pshs    x
+        ldx     #XM+8
+mt1     ldd     ,--x
+        muld    #10
+        tst     ,x              it takes it as signed
+        bpl     mt2
+        addd    #10
+mt2     addw    <T0
+        adcd    #0
+        stw     ,x
+        std     <T0
+        cmpx    #XM
+        bne     mt1
+        puls    x,pc
 * the next character that is no blank, a capital, in A; Z if there is none. nraw: a
 * blank too
 nchar   bsr     nraw
@@ -450,7 +483,8 @@ ne5     tst     <T1+1
         bne     ne5a
         clrd                    an E and no digits: QBasic makes it all 0
         clrw
-        stq     <FM
+        stq     <XM
+        stq     <XM+4
 ne5a    ldd     <T0
         tst     <T1
         beq     ne7
@@ -474,60 +508,121 @@ nudone  tst     <ADD4
         bne     nd1
         ldd     #$FFFF          no digits
         std     <CY
-nd1     ldd     #SBIAS+31
-        tst     <NEG
-        beq     nd2
-        ora     #$80
-nd2     std     <SEXP
-        ldq     <FM
-        lbsr    snorm
-        pshsw
-        pshs    d
-        ldd     <SEXP
-        pshs    d
-        beq     nd9
-        ldd     <EXPN
-        beq     nd9
-        bpl     nd3
-        negd
-nd3     cmpd    #99
-        bls     nd4
+nd1     ldd     #SBIAS+63
+        std     <SEXP
+        ldd     <XM
+        ord     <XM+2
+        ord     <XM+4
+        ord     <XM+6
+        bne     nd2
+        std     <SEXP
+        std     <EXPN
+nd2     ldd     <EXPN           far enough to be 0, or too large
+        cmpd    #99
+        ble     nd3
         ldd     #99
-nd4     stb     <PSGN
-        ldx     #SBIAS          10 ^ that
-        stx     <SEXP
-        ldd     #$8000
-        clrw
+nd3     cmpd    #-99
+        bge     nd4
+        ldd     #-99
+nd4     std     <EXPN
+nd5     ldd     <SEXP           its top bit is to be set
+        lbeq    nd12
+nd5a    ldd     <XM
+        bmi     nd6
+        ldd     <SEXP
+        decd
+        std     <SEXP
+        ldd     <XM+6
+        lsld
+        std     <XM+6
+        ldd     <XM+4
+        rold
+        std     <XM+4
+        ldd     <XM+2
+        rold
+        std     <XM+2
+        ldd     <XM
+        rold
+        std     <XM
+        bra     nd5a
+nd6     lda     <EXPN+1
+        beq     nd12
+        bmi     nd9
+        dec     <EXPN+1
+        clrd                    times 10: up to four bits more
+        lbsr    m10
+        tfr     d,w
+nd7     lsrw
+        ror     <XM
+        ror     <XM+1
+        ror     <XM+2
+        ror     <XM+3
+        ror     <XM+4
+        ror     <XM+5
+        ror     <XM+6
+        ror     <XM+7
+        bcc     nd8
+        oim     #1;<STICKY
+nd8     ldd     <SEXP
+        incd
+        std     <SEXP
+        tstw
+        bne     nd7
+        bra     nd5
+nd9     inc     <EXPN+1         divided by 10: 8 bits more, up to 4 of them count
+        clr     <XM+8
+        ldy     #XM
+        clrd
+nd10    tfr     b,e
+        ldf     ,y
+        clrd
+        divq    #10
+        stf     ,y+
+        cmpy    #XM+9
+        bne     nd10
+        tstb
+        beq     nd11
+        oim     #1;<STICKY
+nd11    ldd     <XM
+        bmi     nd11a
+        ldd     <SEXP
+        decd
+        std     <SEXP
+        ldx     #XM+9
+        ldb     #9
+        andcc   #$FE
+nd11b   rol     ,-x
+        decb
+        bne     nd11b
+        bra     nd11
+nd11a   lda     <XM+8
+        beq     nd6
+        oim     #1;<STICKY
+        bra     nd6
+nd12    lda     <XM+4
+        sta     <SLOW
+        lda     <XM+5
+        ora     <XM+6
+        ora     <XM+7
+        ora     <STICKY
+        sta     <SLOST
+        ldd     <SEXP
+        beq     nd13
+        tst     <NEG
+        beq     nd13
+        ora     #$80
+        std     <SEXP
+nd13    ldq     <XM
+        lbsr    sround
         pshsw
         pshs    d
         ldd     <SEXP
         pshs    d
-        leax    tens,pcr
-nd5     lsr     <PSGN
-        bcc     nd6
-        stx     <PX
-        ldq     2,x
-        pshsw
-        pshs    d
-        ldd     ,x
-        pshs    d
-        lbsr    smul
-        ldx     <PX
-nd6     leax    6,x
-        tst     <PSGN
-        bne     nd5
-        tst     <EXPN
-        bpl     nd7
-        lbsr    sdiv
-        bra     nd9
-nd7     lbsr    smul
-nd9     clrd
+nd14    clrd
         cmpd    <CY
         jmp     [KRET]
-* &H, &O: 16 bits
-nubase  clrd
-        std     <T0
-        lda     #3
+* &H, &O: of 16 bits it is an INTEGER, else a LONG, or with a &
+nubase  lda     #3
         sta     <SCNT
         lbsr    nraw
         cmpa    #'O
@@ -552,25 +647,45 @@ nb3     cmpa    #8              (a hexadecimal digit is below 16)
         beq     nb7
         cmpa    #16
         bhs     nb7
-nb4     equ     *
-        pshs    a
+nb4     pshs    a
         lda     #1
         sta     <ADD4
-        ldd     <T0
-        ldf     <SCNT
-nb5     lsld
-        decf
+        lda     <SCNT
+        sta     <STMP
+        ldq     <XM+4
+nb5     addr    w,w
+        rold
+        lbcs    ovflow
+        dec     <STMP
         bne     nb5
-        orb     ,s+
-        std     <T0
+        stq     <XM+4
+        puls    a
+        ora     <XM+7
+        sta     <XM+7
         bra     nb1
-nb7     ldd     <CY
+nb7     lda     -1,x
+        cmpa    #'&             a LONG
+        beq     nb9
+        cmpa    #'%
+        beq     nb8
+        ldd     <CY
         incd
         std     <CY
-nb8     ldd     <T0
-        lbsr    i2fs
-        bra     nd9
-tens    fdb     SBIAS+3
+nb8     ldd     <XM+4
+        bne     nb9
+        ldw     <XM+6
+        sexw
+        stq     <XM+4
+nb9     ldq     <XM+4
+        tsta
+        lbpl    nudone
+        comd                    below 0
+        comw
+        addw    #1
+        adcd    #0
+        stq     <XM+4
+        com     <NEG
+        lbra    nudone
         fqb     $A0000000
         fdb     SBIAS+6
         fqb     $C8000000
@@ -685,12 +800,20 @@ nx4     puls    a
         lbsr    setpage
 nodata  ldb     #4
         lbra    rterr
+* the next one, for a number: READ takes no &H
+nxnum   lbsr    nxdat
+        tstw
+        beq     nx9
+        lda     ,x
+        cmpa    #'&
+        lbeq    gn2
+nx9     rts
 * the next of INPUT's
 nxfld   lbsr    field
         rts
 r_ini   bsr     nxfld
         bra     gi1
-r_rdi   bsr     nxdat
+r_rdi   bsr     nxnum
 gi1     lbsr    getnum
         ldy     <IPSAV
         lbsr    f2int
@@ -698,13 +821,20 @@ gi1     lbsr    getnum
         lbra    rtend
 r_inf   bsr     nxfld
         bra     gf1
-r_rdf   bsr     nxdat
+r_rdf   bsr     nxnum
 gf1     lbsr    getnum
         ldx     6,s
         lbsr    sstore
         lbcs    ovflow
         leas    2,s
         lbra    rtend
+* a LONG's or DOUBLE's characters, for dnum: their address and how many
+r_inn   lbsr    nxfld
+        bra     gn0
+r_rdn   lbsr    nxnum
+gn0     pshs    x
+        tfr     w,d
+        lbra    rtres
 * a string: in quotes, or as it is
 r_ins   bsr     nxfld
         bra     gs1

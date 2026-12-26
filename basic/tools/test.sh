@@ -45,7 +45,7 @@ $(p 60)/dd/cmds/mfree
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; for f in "$@"; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 free d1.dsk | sed -n "s/ Free sectors.*//p" > free' sh "$@"
 }
 if [ -n "$run" ]; then
-set -- $run; JOBS=${JOBS:-$(($# > 160 ? ($# + 39) / 40 : 4))}      # 40 fill a disk
+set -- $run; JOBS=${JOBS:-$(($# > 120 ? ($# + 29) / 30 : 4))}      # about 40 fill a disk
  [ $# -lt $JOBS ] && JOBS=$#
 for j in $(seq "$JOBS"); do
     mine=; k=0; for n in "$@"; do k=$((k+1)); [ $((k % JOBS + 1)) = "$j" ] && mine="$mine $n"; done

@@ -1,0 +1,1 @@
+READ A#: DATA &HFF

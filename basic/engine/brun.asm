@@ -338,11 +338,16 @@ r_onck  puls    d
         include strings.asm
 
 * lib(page, place): the functions, which are in that page of the code; it gets a
-* window of its own, and learns where the engine is. All parts are in one page
+* window of its own, and learns where the engine is. There can be two such pages
 r_lib   stu     <T1
-        ldd     <LIBB
-        bne     lb3a            another part of the same page
         lda     3,s
+        ldb     <LIBB
+        beq     lb1
+        cmpa    <LIBP
+        bne     lb1
+        ldd     <LIBB
+        bra     lb3a            another part of the same page
+lb1     equ     *
         lbsr    mapblk
         bcc     lb3
         lda     <NWIN           no room: a window less for P-code
@@ -368,7 +373,14 @@ lb2a    clr     <VICT
         lda     3,s
         lbsr    mapblk
         lbcs    badmem
-lb3     stu     <LIBB
+lb3     ldb     <LIBB
+        bne     lb3b
+        stu     <LIBB
+        lda     3,s
+        sta     <LIBP
+        bra     lb3c
+lb3b    stu     <LIBC
+lb3c    equ     *
         tfr     u,d
 lb3a    addd    ,s
         tfr     d,x
@@ -413,12 +425,18 @@ lfixt   equ     *               as in links.asm
         fdb     fmti-lfixt
         fdb     fmtf-lfixt
         fdb     echo-lfixt
+        fdb     sround-lfixt
 lfixe   equ     *
 * one of its routines
 o_rtl   pshs    d
         ldx     <LIBB
         ldd     ,y++
+        bmi     rtl2
         sty     <IPSAV
+        jmp     d,x
+rtl2    sty     <IPSAV          in the second page
+        ldx     <LIBC
+        anda    #$7F
         jmp     d,x
 
         include inexec.asm

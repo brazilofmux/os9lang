@@ -44,6 +44,8 @@ SLEN    rmb     2
 FP      rmb     2               INPUT's next field, and the end of its line
 FEND    rmb     2
 EKO     rmb     1               the keyboard's echo is off
+LIBP    rmb     1               the page at LIBB
+LIBC    rmb     2               the window with a second such page
 ENDDP   equ     .
 * and what startup does not clear
 SEED    rmb     3               RND's last number
@@ -53,6 +55,27 @@ ARRB    rmb     2               where the arrays' memory begins, and ends
 ATOP    rmb     2
 DPAGE   rmb     1               the next DATA: its page + 1 (0: none), its place
 DOFF    rmb     2
+* LONG's and DOUBLE's
+XS      rmb     1               the result's sign
+YE      rmb     2               two DOUBLEs as on the stack: sign and exponent,
+YM      rmb     8               64 bits
+XE      rmb     2
+XM      rmb     8
+XG      rmb     2               and what is under x's: 16 bits, the last for any more
+PR      rmb     16              a product
+AW      rmb     2
+MW      rmb     2
+CNT     rmb     1
+DB      rmb     2               a decimal number, see decimal.asm
+DN      rmb     2
+STICKY  rmb     1
+ANY     rmb     1
+DRET    rmb     2               where to go back to
+ERET    rmb     2
+TPTR    rmb     2
+YSAV    rmb     10              an operand put aside
+LEFT    rmb     2               characters of a number still to come
+ENDDP2  equ     .               (at most $100)
 TEMPS   equ     $0500           descriptors of strings in an expression
 TEND    equ     TEMPS+24*4
 E.OVF   equ     6               errors of the shared part, by QuickBASIC's

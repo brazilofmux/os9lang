@@ -38,7 +38,7 @@ def stmt(d):
     if k == 8: return [f"PRINT {st(3)}; \"|\"; LEN({st(2)}); {num(2)}"]
     if k == 9: return [f"IF {cond()} THEN PRINT {lit()} ELSE {stmt(0)[0]}"]
     if k == 10: return [f"D$ = D$ + \"0123456789\": MID$(D$, {R.randrange(1, 9)}, {num(1)}) = {st(2)}"]
-    return [f"V! = VAL({st(1)}): PRINT {cond()}; V!"] if d else [f"PRINT {st(2)}"]
+    return [f"PRINT {cond()}; VAL({st(1)})"] if d else [f"PRINT {st(2)}"]
 for p in range(n):
     L = ["DIM W$(8)", "DEF FNS$ (P$, Q%) = LEFT$(P$ + \"<\" + P$, Q%) + \">\"",
          "DEF FNT$ (P$, A$) = FNS$(A$, 3) + P$ + LEFT$(A$, 4) + B$", "FOR I% = 1 TO 6"]

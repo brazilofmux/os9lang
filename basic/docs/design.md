@@ -70,9 +70,36 @@ Pascal's 64-bit reals would have made them three times slower than BASIC09. So:
   it still is, but with X = 2^32 it is not. `INT(LOG(X) / LOG(2))` can be one too
   small for a power of 2 (4 of the first 30). In doubles it is right for those, but
   the same with 10 fails for 14 of 30; ours for 7.
-- DOUBLE uses Pascal's reals, which are exactly rounded. An expression with a
-  DOUBLE or a LONG in it is done in DOUBLE where QBasic's rules say so.
-- LONG is 32 bits, with overflow checked, as INTEGER is.
+- **DOUBLE** is IEEE's in memory. On the stack its 64 bits of mantissa are unpacked, so
+  that adding two is not mostly packing. `+ - * /` and `SQR` are rounded exactly, after
+  each operation. `SIN` and the others are now and then one unit off in the 53rd bit
+  (3 of 2,240 random ones, two of them powers).
+  Numbers are read and printed exactly, with decimal digits as many as it takes; an exact
+  tie in the 16th prints the even one.
+- **SINGLEs beside a DOUBLE or a LONG:** `D# = X / 3` wants more than 32 bits of the
+  quotient, though it is a SINGLE by type: QBasic prints .3333333333333333. So in a statement
+  with a LONG or DOUBLE in it, SINGLEs are worked out as DOUBLEs. The compiler looks
+  through a statement for one, the first time that it matters.
+- By QBasic's rules `X * 100000` is a DOUBLE, as 100000 is a LONG. `X * 100000!` is
+  three times as fast.
+- `VAL` is a DOUBLE, but in `X = VAL(A$)`, which stores a SINGLE, it is read as one.
+- **LONG** is 32 bits, with overflow checked, as INTEGER is.
+- A `FOR` with a DOUBLE compares the sum before it is rounded, as QBasic's 80 bits do:
+  `FOR D# = 0 TO .5 STEP .1#` ends at .4.
+- LONG and DOUBLE are in the program too: 7.5K, a page of their own. The two pages of
+  such code leave two windows to P-code of the four.
+
+| Cycles, with loads and store | LONG | DOUBLE |
+|---|---|---|
+| add | 290 | 2,390 |
+| multiply | 530 | 3,950 |
+| divide | 670 | 5,710 |
+| `SQR` | | 11,430 |
+| `SIN` | | 24,400 |
+| `ATN` | | 35,240 |
+| `EXP` | | 24,300 |
+| `LOG` | | 23,430 |
+| `X ^ 2.5` | | 50,000 |
 
 ## Strings, arrays, memory
 
@@ -98,13 +125,13 @@ program's own data.
   sets, records and the like have no use here and all 128 codes are nearly
   used. The core is in `engine/` at the top, and both include it.
 - **It must stay within 7,680 bytes,** because a module can be mapped at $E000, and
-  from $FE00 on is not its own; `tools/build.sh` checks. It has 6,324. What runs
+  from $FE00 on is not its own; `tools/build.sh` checks. It has 7,201. What runs
   seldom is not in it: the functions are native code in the program, as above;
   `PRINT USING`, `INPUT`, `VAL` and `STR$` of a DOUBLE will be written in our
   Pascal, and be pages of P-code like the program's own.
 - **The compiler** is written in our Pascal, so it runs on the Mac and on the
   CoCo from the start, as p7 does. It reads the program twice: for the names of
-  procedures, labels, types and constants, then to compile. It writes the same
+  procedures, labels, types and constants, then to compile (not yet: it is one reading so far). It writes the same
   P-code text, so the assembler we have does the rest, with another table.
 - **`bc prog`** compiles and assembles `prog.bas`, and `brun prog` runs it.
 
@@ -135,17 +162,16 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 1. Every program runs in our interpreter on the Mac and in VCC, and must print
    the same. Where the two differ because of the 32 bits above, the test says so.
 2. The NBS tests. The corpora stay out of this repository.
-3. Random expressions, for each type and at its limits: `tests/rand.py`, `sng.py`, and
-   `fn.py` for the functions.
+3. Random expressions, for each type and at its limits: `tests/rand.py`, `sng.py`,
+   `mix.py`, `strs.py`, and `fn.py` and `dbl.py` for the functions.
 4. The compiler on the CoCo writes the same bytes as on the Mac.
 5. Speed against BASIC09, with the same programs.
 
-After the first part of step 3 (2026-12-25), 88 of the 99 programs of *BASIC Computer
-Games* compile. Two do not end by themselves and were not run. Of the other 86, 85 print
-what our interpreter does, from the same random numbers and the same typed answers: 36
-of them till those answers run out, and two but for the bell, which the interpreter
-leaves out. The last wants an array larger than INTEGER indexes reach. `P117` of the NBS tests shows that `READ` of a number
-like 1E-19 can be one place off in the last; DOUBLE's exact reading will mend that.
+After step 3 (2026-12-25), 91 of the 99 programs of *BASIC Computer Games* compile. Two do
+not end by themselves and were not run. Of the other 89, 88 print what our interpreter
+does, from the same random numbers and the same typed answers: 37 of them till those
+answers run out, and two but for the bell, which the interpreter leaves out. The last
+wants an array larger than INTEGER indexes reach.
 
 ## Steps
 
@@ -155,10 +181,9 @@ Each ends with something that runs on the CoCo.
    loops, `GOTO`, `GOSUB`. What the compiler does not have yet it refuses, with
    "not supported yet".
 2. **Done.** SINGLE: arithmetic, `PRINT`, `TAB`, `SPC`, the functions, `^`, `RND`,
-   `RANDOMIZE` n, `TIMER`. A SINGLE with a LONG or DOUBLE in one expression is a DOUBLE
-   in QBasic, so that is refused till step 3, `X + 100000` too; `X + 100000!` is not.
-3. Strings, `DATA`, `INPUT`, arrays, `DEF FN` on one line: **done**. LONG and DOUBLE:
-   next. Till then `VAL` gives a SINGLE, and prints as one. The line-numbered games run.
+   `RANDOMIZE` n, `TIMER`.
+3. **Done.** Strings, `DATA`, `INPUT`, arrays, `DEF FN` on one line, LONG and DOUBLE.
+   The line-numbered games run.
    Not as in QBasic: an array must have its `DIM` before it is used, or it has indexes
    to 10; a `DEF FN` too comes before its use; at most 400 names and numbered lines; `INPUT ;` does not keep the cursor on
    the line, as OS-9 has shown the Enter already.

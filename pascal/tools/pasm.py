@@ -23,7 +23,8 @@ from the same routine. The file:
   11  the program's page and offset (3 bytes)    14  the line table's place in
   the file (4 bytes)   18  its entries   20  the memory it needs   22  the data, the pages, the
   line table: page, offset, line (1, 2, 2 bytes); the run-time errors, a line each"""
-import os, re, struct, sys
+import math, os, re, struct, sys
+from fractions import Fraction
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASIC = sys.argv[1:2] == ["-B"]
 if BASIC: del sys.argv[1]
@@ -391,6 +392,31 @@ def native(k):
     """a part of BASIC's native code: jumps to the engine, its routines' places, the code"""
     return open(HERE + "/../../basic/build/" + k, "rb").read()
 
+def number(s):
+    """BASIC's, exactly: also &H and &O, LONGs of 32 bits"""
+    neg = s[0] == "-"; s = s.lstrip("-")
+    if s[0] == "&":
+        v = int(s[2:], 16) if s[1] == "H" else int(s.lstrip("&O") or "0", 8)
+        if v >= 1 << 31: v -= 1 << 32
+    else: v = Fraction(s)
+    return -v if neg else v
+
+def words(m, s, n):
+    """a constant's words, the last on the stack first. A DOUBLE has 10 bytes there:
+    sign and exponent, and 64 bits"""
+    try:
+        v = number(s)
+        if m == "conl":
+            v = round(v)
+            if not -1 << 31 <= v < 1 << 31: raise ValueError
+            return [v & 65535, v >> 16 & 65535]
+        if m == "conds": v = struct.unpack(">f", struct.pack(">f", float(v)))[0]
+        v = float(v)
+    except (ValueError, OverflowError, IndexError): die(n, "number too large: " + s)
+    if not v: return [0] * 5
+    f, e = math.frexp(abs(v)); f = int(f * 2 ** 53) << 11
+    return [f >> k & 65535 for k in (0, 16, 32, 48)] + [e - 1 + 0x3FFF | (32768 if v < 0 else 0)]
+
 def chunks(dat):
     """DATA's items in pieces of up to 1.5K, and where each is: piece, place"""
     out, where = [bytearray()], []
@@ -419,6 +445,7 @@ def main(src, out, listing, calls):
     def val(s, n):
         s = s.strip()
         if s[0] in "LGP" and s[1:].isdigit(): return s
+        if s[0] == "G" and "+" in s: g, k = s.split("+"); return (g, int(k))
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
     done, own = False, set(); dat, datat = [], {}
@@ -452,9 +479,13 @@ def main(src, out, listing, calls):
         if BASIC and m == "lits":
             i = Ins(); i.n, i.line, i.m, i.a = n, line, m, [bytes(int(x) for x in rest.split(",")) if rest else b""]; cur["ins"].append(i); continue
         if BASIC and m == "conf":                       # a SINGLE, as text: by way of a double, as QBasic
-            try: b4 = struct.pack(">f", float(rest))
+            try: b4 = struct.pack(">f", float(number(rest)))
             except (ValueError, OverflowError): die(n, "bad number " + rest)
             m, rest = "cons", "%d,%d" % (b4[0] << 8 | b4[1], b4[2] << 8 | b4[3])
+        if BASIC and m in ("conl", "cond", "conds"):    # a LONG or a DOUBLE; by way of a SINGLE
+            for v in words(m, rest, n):
+                i = Ins(); i.n, i.line, i.m, i.a = n, line, "con", [v]; cur["ins"].append(i)
+            continue
         a = [val(x, n) for x in rest.split(",")] if rest and m != "rt" else []
         if m == "rt":
             k = next((k for k in mods if rest in mods[k]), None)
@@ -484,7 +515,7 @@ def main(src, out, listing, calls):
     for q in list(procs):
         if q not in live: del procs[q]
     descr = {q: 0 for q in descr if q in procs}
-    named = {v for p in procs.values() for i in p["ins"] for v in i.a if isinstance(v, str)}
+    named = {v[0] if isinstance(v, tuple) else v for p in procs.values() for i in p["ins"] for v in i.a if isinstance(v, (str, tuple))}
     bss = [x for x in bss if x[0] in named]
     real = any(i.m == "rtr" for p in procs.values() for i in p["ins"])
     if real:                                  # the reals' part of the engine
@@ -494,7 +525,7 @@ def main(src, out, listing, calls):
         for l in procs["P0"]["labels"]: procs["P0"]["labels"][l] += 1
     first = []
     lib = [k for k in mods if any(i.m == "rtl" and i.a[0][0] == "~m:" + k for p in procs.values() for i in p["ins"])]
-    for k in lib: first += [("conw", ["~libpage"]), ("conw", ["~m:" + k]), ("rt", [rts.index("lib")])]
+    for k in lib: first += [("conw", ["~q:" + k]), ("conw", ["~p:" + k]), ("rt", [rts.index("lib")])]
     if dat and "strs" in lib:
         at = LINKS + 2 * mods["strs"].index("rest")
         first += [("conw", ["~dp:"]), ("conw", ["~do:"]), ("rtl", [("~m:strs", int.from_bytes(native("strs")[at:at + 2], "big"))])]
@@ -538,9 +569,14 @@ def main(src, out, listing, calls):
         else: k = len(pages); pages.append(0)
         pages[k] += n; return k, pages[k] - n
     blobs = []
-    if lib:                                   # all parts in one page
-        k, at = room(sum(len(native(m)) for m in lib)); syms["~libpage"] = k
-        for m in lib: syms["~m:" + m] = at; blobs.append((k, at, native(m))); at += len(native(m))
+    # all parts in one page, or LONG's and DOUBLE's in another, which bit 15 tells
+    two = sum(len(native(m)) for m in lib) > PAGE
+    for part in ([m for m in lib if m != "dbls"], ["dbls"]) if two else (lib,):
+        if not part: continue
+        k, at = room(sum(len(native(m)) for m in part))
+        for m in part:
+            syms["~q:" + m], syms["~p:" + m], syms["~m:" + m] = k, at, at | (32768 if two and m == "dbls" else 0)
+            blobs.append((k, at, native(m))); at += len(native(m))
     if dat:
         pieces_, where_ = chunks(dat); at = [room(len(c)) for c in pieces_]
         for c, (k, o), nx in zip(pieces_, at, at[1:] + [None]):
