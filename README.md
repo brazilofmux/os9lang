@@ -27,6 +27,7 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
 
 `pascal/` is the Pascal, `basic/` the BASIC, `c/` the C, which compiles itself on the CoCo, and `engine/` what
 their P-code engines share. Each has a README of its own.
+`islisp/` will be an ISLISP; so far there is its [design](islisp/docs/design.md).
 
 It needs a 6309 and Level 2, where a process's data starts at address 0.
 

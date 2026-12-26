@@ -1,0 +1,101 @@
+# ISLISP: the design
+
+Nothing of it is built yet. The two measurements below were made first, in VCC (2026-12-26), as everything rests on them.
+
+ISLISP is the small ISO Lisp (ISO/IEC 13816): functions and variables are apart, integers have any size, there are classes with
+generic functions, conditions and handlers, `format`. We work from the public domain draft 23.0 of the standard, 2007, 134 pages.
+The aim is all of it, in a process of 64K, with a live prompt: what is typed is compiled at once and runs.
+
+## Values
+
+A value is a word of 16 bits.
+
+    nnnnnnnn nnnnnnn1       an integer, -16384 to 16383
+    bbbbcccc ccccccc0       a cell of 4 bytes: number c in block b of 16
+
+So there are 128K of cells outside the program's 64K. What is in them goes by blocks, not by cells: a block has only pairs, or only
+symbols, floats or other objects. A table with an entry for each first byte of a value says which block it is, or 0 if it has
+no pairs. One look there tells whether a value is a pair and where it is.
+
+- **A pair** is one cell, two values, nothing else: a list of 1,000 takes 4K.
+- **A symbol** is 4 cells: name, function, value, properties; and what a call wants to know of the function (see below).
+- **A float** is 2 cells, a `double`.
+- **All else** is 2 cells: what it is, and up to 6 bytes. Integers up to 48 bits are there entirely; a character is one of 256 fixed ones.
+- **What has a length** (strings, vectors, compiled functions, long integers) is in blocks of its own, as many as there are. Its object
+  says where. Nobody else knows, so these can be moved together when room is short.
+
+With 512K NitrOS-9 has 408K free: the cells and more than 200K for the rest. A machine with 2 MB has a megabyte and more for strings and vectors,
+but not more cells.
+
+**To reach a cell** its block goes into a window for a moment, by the MMU's register, with interrupts masked; the system never sees it, as with
+BASIC's large arrays. Unlike there nothing is put back: whoever wants a cell sets the window first. Measured, for each element of a list
+of 1,000 scattered over four blocks:
+
+| | cycles |
+|---|---|
+| in the program's own memory, nothing checked | 29 |
+| in blocks, checked, `car` and `cdr` together | 73 |
+| the same, `car` and `cdr` one by one | 123 |
+
+A checked `car` is about 50 cycles.
+
+## Code
+
+A form is compiled to codes of a byte for a stack machine, as our other languages are. The compiler is a part of the program: there is no interpreter
+beside it, so what is typed and what is loaded behave the same. A macro is run when the compiler meets it.
+
+- D has the top of the stack, S the rest, U the frame, Y the next code; E is the page of the table, which leaves F for a cell's block.
+- The code of the running function has a window, its constants before it. A call into another block changes that window as `crun` changes pages.
+- Integers are added and compared in the codes; anything that is not two small integers without overflow goes to a routine.
+- A variable that a closure takes along and that is set again is in a cell of its own; other variables are copied into the closure. The compiler knows which is which.
+- A call at a function's end takes the place of its caller's frame, so a loop can be written as a recursion.
+- `block`, `catch`, `tagbody`, `unwind-protect` and handlers are marks on the stack, in a chain.
+
+A trial machine with 13 codes, functions found by way of their symbol, all checked: `(fib 20)` 7.3 seconds, which is 600 cycles for each call with its comparison and
+three sums. That is half as fast as C's P-code, which checks nothing. It reads two cells for each call, the symbol and the function object; with
+what is needed of the function in the symbol it will be one.
+
+## How it is made
+
+With our C. The machine is one function in assembler, as `gfx.asm` is; reader, printer, compiler, numbers and the rest are C, in pages. The machine returns to C
+when a code wants something slow, and is called again. Memory:
+
+| | |
+|---|---|
+| `crun` | 8K |
+| windows: the machine, its code, cells, C | 4 x 8K |
+| Lisp's stack, C's stack, marks for the collector, tables, buffers | 24K |
+
+- C uses cells by small routines in assembler (`car`, `cons`), which cost more than the machine's own codes. So what runs often is in the machine or
+  in Lisp; C has what is long and rare.
+- The same C is built on the Mac, with the machine and the cells written in C again, simply. Values have 16 bits there, too, so both must print the same.
+- What is best written in Lisp is; it is compiled when we build, and `islisp` loads the blocks as they were (an image). `save-image` does that for a program.
+
+## The collector
+
+It marks and sweeps. Cells never move, so a word that only looks like a value does no harm, and the stacks, Lisp's and C's, are searched
+without knowing what is what. The marks are bits in the program's memory, 4K for all cells; a block's marks are read to find free cells, so nothing is
+swept at once. Then strings and vectors are moved together if there is a need. How long it takes must be measured in step 1: for 5,000 live cells
+the estimate is half a second.
+
+## Numbers
+
+Small integers, then up to 48 bits in the object, then any size. Floats are `double` by the routines of `crunlib`, printed with as few digits as read back the same.
+
+## Is it right
+
+- The verification suite of the standard's working group, as Easy-ISLisp has it: some 9,600 checks. It stays outside this repository. All of it on the Mac, and in parts
+  at the same time in VCC. A part that we leave out is named here.
+- Random forms, on the CoCo and on the Mac; the collector running at every allocation, for a while of each test.
+- As always, no real machine until somebody tries.
+
+## Steps
+
+1. Cells, collector, reader, printer; the machine; the compiler with `quote`, `if`, `let`, `setq`, `lambda`, `defun`, `defglobal`, `while`, small integers. The prompt.
+   Then times: `fib`, `tak`, queens, sorting a list, the collector. If a design figure is wrong, it is changed here.
+2. All special forms, macros, dynamic variables, non-local exits, tail calls.
+3. Conditions and handlers; errors with their classes. The prompt lives on after any of them.
+4. Integers of any size, floats, characters, strings, vectors, arrays, sequences.
+5. Classes, generic functions, methods.
+6. Streams, files, `format`. The whole suite.
+7. The image, `save-image`, compiled files; graphics and sound from C's library. The disk.
