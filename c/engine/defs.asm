@@ -57,7 +57,16 @@ LEND    rmb     2               where an instruction of crunlib's ends,
 LERR    rmb     2               with run-time error B
 LRET    rmb     2               and a routine, with D
 LSP     rmb     2               S when a routine began; 0: it is an instruction
-NVEC    equ     $F4             native code's ways into crun: four jmp's (c/src/native.c knows where)
+FBLK    rmb     1               see fastmap: the block with our process descriptor
+FOFF    rmb     2               and where in it the blocks we have are; 0: ask the system
+NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/native.c knows where, and
+*                               where PGW and HLIM are)
+        ifne    PGW-$3D
+        error   native.c has another PGW
+        endc
+        ifne    HLIM-5
+        error   native.c has another HLIM
+        endc
         ifgt    .-NVEC
         error   the direct page is full
         endc

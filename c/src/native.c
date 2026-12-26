@@ -8,9 +8,15 @@
  * just not in use when the stack is empty. The frame is 2 bytes larger, and S, with an empty stack, is where P-code
  * has it with one value: so with one or more it is the same for both.
  *
+ * A function begins with its frame and nat, as crun wants it. Then there is another beginning, 5 bytes from
+ * the first, for native code in the same page: there jsr <NVEC+3 and the function's page and place become
+ * pshs d and lbsr. Only c3 knows that; a reference with +$4000 is where it may do so.
+ *
  * The code is made several times, at first only to see how long it is and which jumps are far.
  */
-#define NVEC 0xf4               /* as in engine/defs.asm: P-code, a call, ret, retf */
+#define NVEC 0xf0               /* as in engine/defs.asm: P-code, a call, ret, retf, the stack is full */
+#define PGW 0x3d
+#define HLIM 5
 #define NONE 0x7ffe
 
 /* registers in an index */
@@ -50,6 +56,7 @@ static struct ins *opnd;        /* the right operand has not been loaded: it is 
 static int taken;               /* there are pointers to local variables */
 static int dead;                /* what comes next is reached only by a jump */
 static int wrong;               /* this cannot be translated */
+#define DIRECT(frame) ((unsigned)(frame) < 1000)        /* (more could go round, below 0) */
 
 /* jumps if not: eq ne lt le gt ge ltu leu gtu geu, for left - right, and for right - left */
 static uchar unless[] = { 0x26, 0x27, 0x2c, 0x2e, 0x2f, 0x2d, 0x24, 0x22, 0x23, 0x25 };
@@ -221,6 +228,8 @@ static void pcode(struct ins *i)
     }
     if (i->op == E_call && !esc) {
         enter(depth || after);
+        if (real) reference(at | 0x4000, s);
+        s = 0;
         raw2(0x9d00 + NVEC + 3);                /* jsr < */
     } else {
         if (!esc) { enter(depth || after); raw2(0x9d00 + NVEC); }
@@ -229,7 +238,7 @@ static void pcode(struct ins *i)
     if (i->op == E_rt) { raw(v); raw(i->b); }
     else if (o == E_lop) raw(v * 3);
     else for (p = spec[o]; *p; p++) {
-        if (*p == 'p') { if (real) reference(at, s); raw(0); raw(0); raw(0); }
+        if (*p == 'p') { if (s && real) reference(at, s); raw(0); raw(0); raw(0); }
         else if (*p == 'w') raw2(v);
         else raw(v);
     }
@@ -631,6 +640,13 @@ static void pass(int frame)
     line = code->line;
     linoff[0] = at; linline[nlin++] = line;
     raw(2 * E_nat);
+    if (DIRECT(frame)) {
+        raw2(NEAR(-frame - 2) ? frame + 2 <= 16 ? 0x2012 : 0x2013 : 0x2014);    /* bra */
+        raw2(0x9e00 + PGW); raw2(0x3520); raw2(0x3470); raw2(0x33e4);   /* ldx <PGW  puls y  pshs x,y,u  leau ,s */
+        raw(0x30); indexed(RS, -frame - 2, 0);          /* leax -frame,s */
+        raw2(0x9c00 + HLIM); raw2(0x2402); raw2(0x9d00 + NVEC + 12);    /* cmpx <HLIM  bhs  jsr <  */
+        raw2(0x1f14);                                   /* tfr x,s */
+    }
     depth = esc = pend = flags = inx = dead = 0;
     dvar = xvar = NONE;
     opnd = 0;
@@ -687,7 +703,7 @@ static int native(int number, int frame)
         pass(frame);
         if (at != size) fail("(c2n is wrong here)");
         for (d = 1; d <= labels; d++) seen[d] = 0;
-        define(number, 1 | flt, at, where);
+        define(number, 1 | flt | (DIRECT(frame) ? 32 : 0), at, where);
         writelists();
     } else wrong = 1;
     at = -1;

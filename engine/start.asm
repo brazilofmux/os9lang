@@ -25,11 +25,12 @@ start   sty     <STOP
         stx     <LERR
         leax    lret,pcr
         stx     <LRET
-        lda     #$7E            four jmp's
+        lda     #$7E            five jmp's
         sta     <NVEC
         sta     <NVEC+3
         sta     <NVEC+6
         sta     <NVEC+9
+        sta     <NVEC+12
         leax    n_esc,pcr
         stx     <NVEC+1
         leax    n_call,pcr
@@ -38,6 +39,8 @@ start   sty     <STOP
         stx     <NVEC+7
         leax    n_retf,pcr
         stx     <NVEC+10
+        leax    n_ovf,pcr
+        stx     <NVEC+13
         ldx     <T2
         endc
         endc
@@ -282,6 +285,9 @@ st5b    equ     *
         lbsr    libs            (and T2: the most windows)
         endc
         bsr     windows
+        ifdef   CC
+        lbsr    fastmap
+        endc
         bra     st9
 windows clr     <NWIN
         clr     <VICT
@@ -324,7 +330,11 @@ st9     equ     *
         lda     #$FF
         sta     <PAGE
         lda     WORK+11
-        bsr    setpage
+        ifdef   CC
+        lbsr    setpage
+        else
+        bsr     setpage
+        endc
         ldy     <WBASE
         ldd     WORK+12
         leay    d,y
@@ -362,9 +372,93 @@ mb2     equ     *
         SYS     F$MapBlk
         rts
 
+        ifdef   CC
+* May setpage change the blocks itself? Only if all is where NitrOS-9 Level 2 has it: our process descriptor, seen
+* through the first window, must have our number and the blocks that the MMU has. If not, FOFF stays 0
+MMU     equ     $FFA8           a process's registers
+D.SysDAT equ    $4C             in block 0: where the system's blocks are listed
+D.Proc  equ     $50             and the descriptor of the process that runs
+P$DATImg equ    $40             in that: 8 words, the blocks
+fastmap clrd
+        std     <FOFF
+        SYS     F$ID
+        lbcs    oserr
+        sta     <T2
+        ldx     WINS+1
+        tfr     x,d
+        lsra
+        lsra
+        lsra
+        lsra
+        lsra
+        sta     <T2+1           which of the 8 it is
+        ldu     #MMU
+        leau    a,u
+        orcc    #$50
+        clr     ,u
+        ldy     D.Proc,x
+        ldd     D.SysDAT,x
+        cmpa    #$20
+        bhs     fm9
+        leax    d,x
+        tfr     y,d
+        lsra
+        lsra
+        lsra
+        lsra
+        lsra
+        lsla
+        ldd     a,x             its block
+        tsta
+        bne     fm9
+        stb     <FBLK
+        stb     ,u
+        tfr     y,d
+        anda    #$1F
+        cmpd    #$1F00
+        bhi     fm9
+        ldx     WINS+1
+        leax    d,x
+        addd    #P$DATImg
+        tfr     d,w
+        lda     ,x              P$ID
+        cmpa    <T2
+        bne     fm9
+        ifdef   SLOWMAP
+        bra     fm9             (to test the other way)
+        endc
+        leax    P$DATImg,x
+        ldy     #MMU
+        clrb
+fm1     cmpb    <T2+1
+        bne     fm2
+        ldd     ,x              the window itself
+        cmpd    <CODE
+        bne     fm9
+        ldb     <T2+1
+        bra     fm3
+fm2     lda     1,x
+        eora    b,y
+        anda    #$3F            (not all of a register's bits can be read)
+        bne     fm9
+fm3     leax    2,x
+        incb
+        cmpb    #8
+        bne     fm1
+        stw     <FOFF
+fm9     lda     <CODE+1
+        sta     ,u
+        andcc   #$AF
+sp0     rts
+        endc
+
 * make page A the current one; X, Y, U and B stay
 setpage cmpa    <PAGE
+        ifdef   CC
+        beq     sp0             (sp9 is too far away)
+        else
         beq     sp9
+        endc
         pshs    b,x,y,u
         ldx     #WINS
         ldb     <NWIN
@@ -393,12 +487,44 @@ sp2     ldx     #WINS
 sp2b    stb     <VICT
         ldu     1,x
         pshs    a,x
+        ifdef   CC
+        ldw     <FOFF
+        beq     sp4
+* what F$ClrBlk and F$MapBlk do, in a hundredth of the time: the block goes into the process descriptor, which is in the
+* window for a moment, and into the MMU's register
+        tfr     u,d
+        lsra
+        lsra
+        lsra
+        lsra
+        lsra
+        ldx     #MMU
+        leax    a,x
+        lsla
+        leay    a,u
+        addr    w,y
+        ldb     ,s
+        clra
+        addd    <CODE
+        ldf     <FBLK
+        orcc    #$50
+        stf     ,x
+        std     ,y
+        stb     ,x
+        andcc   #$AF
+        bra     sp5
+sp4     equ     *
+        endc
         ldb     #1
         SYS     F$ClrBlk
         lda     ,s
-        bsr    mapblk
+        ifdef   CC
+        lbsr    mapblk
+        else
+        bsr     mapblk
+        endc
         lbcs    oserr
-        puls    a,x
+sp5     puls    a,x
         sta     ,x
         stu     1,x
         lde     #TAB/256        in case the system kept only D

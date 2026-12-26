@@ -1,6 +1,7 @@
-page codeline cond drop function gen genasg gencall gotolabel isbyte jump label load lowbyte narrow near noresult op0 op1 opa opf out2 simple statement store switches words
-page adr after argsize base binding call charc con condition conditional constant dataline field findfield fit genreal getpool ind inmemory isint isnum isptr loopbody make node numeric operand operators parameters place power primary ptrto string temp unary value wide
-page add adds assign block change copytoken declarator declare expr get got have inrange isstorage istype kept keyof mktype newthing next peek perm push readword realcon release room scan setsym specifier suffix symof two typename undeclare want wantword white word
-page define directive external findtag globalvar inblock include linkname localdecl main newfunc newif opn outs restline setmacro shared skip structure values
-page binary cast chars constop convert databyte element initial integer isnull number realnumber realop same take tryopen zeros
-page arguments cheap conversion enumeration expanded genchange macroof pushtext replace
+page constop dataline initial inrange realcon
+page binary block chars cheap codeline element findfield function gotolabel inblock integer isint localdecl loopbody make noresult room simple statement switches undeclare
+page base declarator external getpool globalvar linkname main newfunc parameters realnumber shared specifier structure suffix typename
+page after assign binding call change charc condition conditional constant convert databyte expr isnull number operators place primary same string unary
+page arguments cond drop enumeration expanded gen genasg gencall genchange genreal inmemory jump label load near op1 opa opn out2 outs pushtext replace store
+page add adds adr argsize cast con copytoken declare field findtag fit get got have ind isbyte isnum isptr isstorage istype kept keyof lowbyte macroof mktype narrow newthing next node numeric op0 operand opf peek perm power ptrto push readword release scan setsym symof take temp two value want white wide word words
+page conversion define directive include newif realop restline setmacro skip tryopen values wantword zeros

@@ -41,7 +41,7 @@ function has to fit in a page. Variables, strings, malloc and the stack
 share up to 40K; "crun #40k prog" gives a program all of that.
 
 The compiler is written in the C that it compiles, and can compile itself
-here. Its source is in SRC, on the 720K disk only. That takes about 8 minutes
+here. Its source is in SRC, on the 720K disk only. That takes about 7 minutes
 and 160K of room.
 
   chd /d1/src

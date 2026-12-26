@@ -32,6 +32,8 @@ Small programs, in C with `cmoc` (native 6809 code), in our Pascal, and with our
   that `c2n` cannot translate.
 - **Calls are P-code's.** What a call comes back to is `nat`, so neither side has to know what the other is. The library is P-code; in native code the
   compiler would not be faster by it.
+- **In the same page the call is shorter.** A native function has a second beginning, for native code only, which makes the frame itself. `c3`, which knows
+  what is in one page, puts `pshs d` and `lbsr` in place of the call by way of `crun`; both take 5 bytes.
 - It translates one P-code instruction after another, and remembers which local variable is in D or X, whether the flags are right, and an operand or an
   address that need not go by way of the stack.
 - A function that would be too large for a page in native code stays P-code.
@@ -42,10 +44,19 @@ Seconds for the whole program, of which starting it is about 0.9:
 |---|---|---|---|
 | sieve, 10 times | 29.3 | 9.6 | 12.2 |
 | counting words, 200K | 38.2 | 9.1 | 12.9 |
-| 8 queens, 3 times | 11.4 | 4.3 | 4.8 |
-| `fib(23)`, almost only calls | 15.8 | 12.5 | 8.4 |
+| 8 queens, 3 times | 11.4 | 4.0 | 4.8 |
+| `fib(23)`, almost only calls | 15.8 | 9.2 | 8.4 |
 
-By hand, `fib` came to 8.9 with a shorter call for functions in the same page, and the sieve to 8.4 with a variable in Y: that is not done yet.
+By hand, the sieve came to 8.4 with a variable in Y: that is not done.
+
+### Changing pages
+
+`F$ClrBlk` and `F$MapBlk` for one change of page cost some thousands of cycles: when `c1` compiled `c2.c`, NitrOS-9 had half of the time. So `crun` does it
+itself (`setpage` in `../engine/start.asm`): with interrupts masked it writes the block's number into the process descriptor, which is in that window for a
+moment, and into the MMU's register. That made `c1` a quarter faster.
+
+It relies on where NitrOS-9 Level 2 keeps this. `fastmap` checks it when a program starts: the descriptor must have our process's number and the same 8 blocks
+as the MMU. If not, `crun` goes on asking the system, as Pascal's and BASIC's engines do. With `SLOWMAP` defined it always does, for testing.
 
 ## The language
 
@@ -118,15 +129,14 @@ to a place that the caller gives.
 
 | in VCC, seconds | source | `c1` | `c2` | or `c2n` | `c3` |
 |---|---|---|---|---|---|
-| `queens.c` | 0.7K | 5 | 3 | 4 | 5 |
-| `c2.c` | 28K | 89 | 24 | 58 | 15 |
-| `c1.c` | 107K | 219 | 85 | 187 | 53 |
+| `c2.c` | 28K | 69 | 24 | 57 | 14 |
+| `c1.c` | 107K | 168 | 83 | 184 | 41 |
 
 This is the compiler in native code. As P-code it took 329, 196 and 58 seconds for `c1.c`.
 
 - `c1` has about 25K for names, types and expressions, and needs 23K for its own source. A constant of an `enum` takes no room but its name's. Types made in a block go with it, functions that look alike share a type,
   and what an expression needs goes with the statement.
-- With 40K of data there are only two windows for code, and `c1` has eight pages. `src/c1.pages` says which functions share one, found by `tools/pages.sh`:
+- With 40K of data there are only two windows for code, and `c1` has seven pages. `src/c1.pages` says which functions share one, found by `tools/pages.sh`:
   without it the native `c1` was slower than P-code. `c3 -p` takes such a list for any program.
 - A function must fit in a page of 7,680 bytes. `pasm.py` can divide one; `c2` cannot yet.
 
@@ -172,4 +182,4 @@ Each ends with something that runs on the CoCo.
 4. **Done.** `c1` compiles itself, on the CoCo; so do `c2`, `c3` and `cc0`. The disk: `../tools/release-c.sh`.
 5. **Done.** `float`, `double`, `math.h`; bit fields.
 6. `-c`, and errors with the source's line.
-7. Native functions: **done** but for the shorter call and variables in registers. Perhaps: BASIC's graphics and sound as a library.
+7. Native functions: **done** but for variables in registers. Perhaps: BASIC's graphics and sound as a library.

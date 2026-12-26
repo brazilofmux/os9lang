@@ -48,7 +48,7 @@ enum { NONE, FUNC, DATA, ROOM, FAR, NATIVE, LOST };
 
 struct thing {
     uchar kind;
-    uchar flag;                 /* 1: used, 2: there is a pointer to it, 16: it uses floats */
+    uchar flag;                 /* 1: used, 2: there is a pointer to it, 16: it uses floats, 32: native code */
     uchar page;
     uchar file;
     unsigned size;
@@ -202,7 +202,7 @@ static void readindex(int k)
         t = things + base + c;
         t->file = k;
         t->kind = getc(in);
-        t->flag = t->kind & 16;
+        t->flag = t->kind & 48;
         t->kind &= 15;
         t->size = get2();
         if (t->kind == ROOM) continue;
@@ -416,7 +416,7 @@ static void copy(struct thing *t)
     }
     fseek(in, t->where, SEEK_SET);
     for (k = 0; k <= t->nref; k++) {
-        next = k < t->nref ? reloff[k] & 0x7fff : t->size;
+        next = k < t->nref ? reloff[k] & (t->kind == FUNC ? 0x3fff : 0x7fff) : t->size;
         while (at < next) {
             n = next - at < sizeof buf ? next - at : sizeof buf;
             if (fread(buf, 1, n, in) != n) fail("cannot read", files[t->file].name);
@@ -425,7 +425,15 @@ static void copy(struct thing *t)
         }
         if (k == t->nref) break;
         v = relto[k];
-        if (reloff[k] & 0x8000u) { get2(); put2(things[v].pointer); at += 2; }
+        if (t->kind == FUNC && (reloff[k] & 0x4000)) {          /* native code calls: jsr <, page, place */
+            n = getc(in); w = getc(in);
+            getc(in); get2();
+            if ((things[v].flag & 32) && things[v].page == t->page) {   /* or pshs d, lbsr */
+                put2(0x3406); putc(0x17, out);
+                put2(things[v].addr + 5 - (t->addr + at + 5));
+            } else { putc(n, out); putc(w, out); putfar(&things[v]); }
+            at += 5;
+        } else if (reloff[k] & 0x8000u) { get2(); put2(things[v].pointer); at += 2; }
         else if (things[v].kind == FUNC) { getc(in); get2(); putfar(&things[v]); at += 3; }
         else { w = get2(); put2(w + things[v].addr & 65535u); at += 2; }
     }
@@ -495,7 +503,7 @@ int main(int argc, char *argv[])
     /* where all goes */
     order = (int *)room((nthings + 1) * sizeof(int));
     for (k = 0; k < nwants; k++)
-        for (p = wants[k].first; p; p = things[p].pointer) if (things[p].flag & 1) { placefunc(p, wants[k].page); things[p].flag = 4 | 1; }
+        for (p = wants[k].first; p; p = things[p].pointer) if (things[p].flag & 1) { placefunc(p, wants[k].page); things[p].flag |= 4; }
     for (t = things; t < end; t++) {
         if (!(t->flag & 1) || (t->kind != FUNC && t->kind != NATIVE)) continue;
         if (!(t->flag & 4)) placefunc(t - things, -1);

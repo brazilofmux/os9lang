@@ -414,18 +414,14 @@ o_far   std     <T1
 * native code, which c2n makes. Registers and stack are as P-code has them, but that E may be anything. By
 * jsr <NVEC it has the P-code after that done, up to the next nat; by NVEC+3 a call, whose operands
 * follow; and it returns by jmp <NVEC+6 or +9. So what a call comes back to is P-code: how much the
-* arguments take, and nat
+* arguments take, and nat. A native function in the same page is called without all this: see native.c;
+* it comes to NVEC+12 if the stack is full
 o_nat   jmp     ,y
 n_esc   puls    y
         NEXTE
+* calls
 n_call  puls    y
         lde     #TAB/256
-        bra     o_call
-n_ret   lde     #TAB/256
-        bra     o_ret
-n_retf  lde     #TAB/256
-        bra     o_retf
-* calls
 o_call  pshs    d
         ldx     <PGW
         ldb     ,y+
@@ -459,10 +455,12 @@ o_calli tfr     d,w
         lda     ,w
         ldx     1,w
         bra     callh
+n_ovf   puls    y
 stkovf  leay    1,y             in its first instruction
         ldb     #E.STACK        (there are 256 bytes under S)
         lbra    operr
 * back; with a result, D
+n_ret   lde     #TAB/256
 o_ret   leas    ,u
         puls    x,y,u
         cmpx    <PGW
@@ -473,6 +471,7 @@ rt7     ldf     ,y+
         NEXT
 rt8     bsr     again
         bra     rt7
+n_retf  lde     #TAB/256
 o_retf  leas    ,u
         puls    x,y,u
         cmpx    <PGW
