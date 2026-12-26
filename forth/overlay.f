@@ -7,8 +7,6 @@
 \ about 4200 cycles. Overlays with different windows do not get in each
 \ other's way. An address in an overlay means nothing to another one in the
 \ same window, and its variables keep their values.
-CREATE OREGS 8 ALLOT
-: OCALL ( x n call -- ) >R OREGS ! OREGS 2 + ! OREGS R> SYSCALL THROW ;
 : ALLRAM ( -- block ) 0 1 $39 OCALL OREGS @ ;
 : DELRAM ( block -- ) 1 $51 OCALL ;
 : CLRBLK ( addr -- ) OREGS 6 + ! 0 1 $50 OCALL ;

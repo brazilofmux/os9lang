@@ -6,7 +6,7 @@
 # hard disk, and podman with the cmoc image. The machine's own disks are
 # only copied. FORTH_ARGS goes on the command line, AFTER has shell lines to
 # type afterwards (their output goes in out2), IDENT names saved modules to
-# check.
+# check, KEEPDISK a file for the disk.
 ROOT=$(cd "$(dirname "$0")/.." && pwd); VCC="${VCC:-$HOME/vcc}"
 FRAMES=$1; shift
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
@@ -33,4 +33,5 @@ $(p 4)date -t;forth63 $FORTH_ARGS <$first >out;date -t
 $AFTER" > "$W/log" 2>&1 || { tail -5 "$W/log"; echo "run: VCC failed"; exit 1; }
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w && os9 copy -l d1.dsk,out out; r=$?; os9 copy -l d1.dsk,out2 out2 2>/dev/null; for m in $0; do os9 copy d1.dsk,CMDS/$m $m && os9 ident $m; done; exit $r' "$IDENT" ||
     { echo "run: no output"; sed '/^ *$/d' "$W/screen"; exit 1; }
+[ -n "$KEEPDISK" ] && cp "$W/d1.dsk" "$KEEPDISK"
 cat "$W/out"; [ -f "$W/out2" ] && { echo "--- out2"; cat "$W/out2"; }; [ -n "$SHOW" ] && sed '/^ *$/d' "$W/screen"; exit 0

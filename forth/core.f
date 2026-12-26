@@ -118,3 +118,11 @@ VARIABLE EP
 : SAVE-INPUT >IN @ 1 ;
 : RESTORE-INPUT DROP >IN ! FALSE ;
 : ENVIRONMENT? 2DROP FALSE ;
+
+\ An OS-9 call with X and D; more registers go into OREGS before it, and
+\ come back there: D, X, Y, U
+CREATE OREGS 8 ALLOT
+: OCALL ( x n call -- ) >R OREGS ! OREGS 2 + ! OREGS R> SYSCALL THROW ;
+
+: BLANK BL FILL ;
+: -TRAILING BEGIN DUP WHILE 2DUP + 1- C@ BL = WHILE 1- REPEAT THEN ;

@@ -59,6 +59,9 @@ NBUF    equ     $40             a counted, upper case name
 *   and the address
 WINS    equ     $60
 WINCNT  equ     4
+vBLK    equ     $78             the block that is the source, or 0
+UVARS   equ     $7A             for Forth code: three cells, 0 at the start
+ZEROED  equ     $80
 
 LBUFSZ  equ     130
 LEVELS  equ     4
@@ -71,6 +74,7 @@ iLATST  fdb     LASTHD
 iMAIN   fdb     0               a saved program's word, or 0
 iINIT   fdb     0               what to run before it, or 0
 iOVLS   fdb     0               the overlays, linked
+iFRESH  fdb     0               what makes vSRC point to block vBLK again
 
 * ---- inner interpreter ----
 DOCOL   pshu    y               jsr DOCOL: the thread's address is on S
@@ -678,9 +682,21 @@ XDODO   CON     DODOES
         HDR     7
         fcc     "DODEFER"
 XDEFR   CON     DODEFR
+        HDR     7
+        fcc     "'SOURCE"
 VSRC    CON     vSRC
+        HDR     7
+        fcc     "#SOURCE"
 VSLEN   CON     vSLEN
+        HDR     10
+        fcc     "'SOURCE-ID"
 VSID    CON     vSID
+        HDR     3
+        fcc     "BLK"
+BLK     CON     vBLK
+        HDR     5
+        fcc     "UVARS"
+XUVARS  CON     UVARS
 VLEVEL  CON     vLEVEL
 VLBUF   CON     vLBUF
         HDR     4
@@ -901,6 +917,15 @@ skip2   tfr     x,d
         std     vTOIN
         ldd     T1
         NEXT
+
+* The buffer of a block that is being loaded may have moved
+        HDR     5
+        fcc     "FRESH"
+FRESH   ldx     vBLK
+        bne     fresh1
+        NEXT
+fresh1  ldx     iFRESH
+        jmp     ,x
 
 * ---- numbers ----
         HDR     7
@@ -1333,10 +1358,12 @@ SIGNLD  pshs    d
 
 * ---- exceptions ----
 * A frame, from U up: S, the older frame, IP, >IN, the source, the top item
-* under the xt (it lives in D, and calls use its place on the stack), and vOVF
+* under the xt (it lives in D, and calls use its place on the stack), vOVF, vBLK
         HDR     5
         fcc     "CATCH"
-CATCH   ldx     vOVF
+CATCH   ldx     vBLK
+        pshu    x
+        ldx     vOVF
         pshu    x
         ldx     ,s
         pshu    x
@@ -1364,7 +1391,7 @@ CTHRD   fdb     CDONE
 CDONE   ldx     2,u
         stx     vHND
         ldy     4,u
-        leau    20,u
+        leau    22,u
         pshs    d
         clrd
         NEXT
@@ -1397,8 +1424,10 @@ thro2
         stx     vSID
         ldx     14,u
         stx     vLEVEL
+        ldx     20,u
+        stx     vBLK
         ldx     18,u
-        leau    20,u
+        leau    22,u
         jmp     OVFIX
 thro9   lds     vS0             nothing catches it
         ldu     vR0
@@ -1530,7 +1559,7 @@ numbad  fdb     DDROP,LIT,0,RFROM,BASE,STORE,EXIT
         HDR     9
         fcc     "INTERPRET"
 INTERP  jsr     DOCOL
-int1    fdb     PNAME,DUPE,ZBRAN,int9
+int1    fdb     FRESH,PNAME,DUPE,ZBRAN,int9
         fdb     DDUP,FNAME,QDUP,ZBRAN,int4
         fdb     NIP,NIP,DUPE,NTOX,SWAP,IMMQ,STATE,AT,ZEQ,ORX,ZBRAN,int3
         fdb     EXECUT,DEPTH,ZLESS,ZBRAN,int1,LIT,-4,THROW
@@ -1558,8 +1587,13 @@ ref2    fdb     VSLEN,STORE,VSRC,STORE,LIT,0,TOIN,STORE,LIT,-1,EXIT
         fcc     "EVALUATE"
 EVAL    jsr     DOCOL
         fdb     SAVSRC,VSLEN,STORE,VSRC,STORE,LIT,-1,VSID,STORE
+        fdb     LIT,0,BLK,STORE
         fdb     LIT,0,TOIN,STORE,INTERP,RSTSRC,EXIT
-SAVSRC  ldx     vLEVEL
+        HDR     8
+        fcc     "SOURCE>R"
+SAVSRC  ldx     vBLK
+        pshu    x
+        ldx     vLEVEL
         pshu    x
         ldx     vSID
         pshu    x
@@ -1570,6 +1604,8 @@ SAVSRC  ldx     vLEVEL
         ldx     vTOIN
         pshu    x
         NEXT
+        HDR     8
+        fcc     "R>SOURCE"
 RSTSRC  pulu    x
         stx     vTOIN
         pulu    x
@@ -1580,6 +1616,8 @@ RSTSRC  pulu    x
         stx     vSID
         pulu    x
         stx     vLEVEL
+        pulu    x
+        stx     vBLK
         NEXT
         HDR     8
         fcc     "INCLUDED"
@@ -1587,7 +1625,7 @@ INCLUD  jsr     DOCOL
         fdb     VLEVEL,AT,LIT,LEVELS-1,EQUAL,ZBRAN,inc0,LIT,-9,THROW
 inc0    fdb     DUPE,TOR,PAD,SWAP,MOVE,LIT,13,PAD,RFROM,PLUS,CSTOR
         fdb     PAD,LIT,1,XOPEN,ZBRAN,inc1,DROP,LIT,-38,THROW
-inc1    fdb     SAVSRC,DUPE,VSID,STORE,TOR,LIT,1,VLEVEL,PSTOR
+inc1    fdb     SAVSRC,LIT,0,BLK,STORE,DUPE,VSID,STORE,TOR,LIT,1,VLEVEL,PSTOR
         fdb     LIT,INCLP,CATCH,RFROM,XCLOSE,RSTSRC,THROW,EXIT
 INCLP   jsr     DOCOL
 incl1   fdb     REFILL,ZBRAN,incl2,INTERP,BRAN,incl1
@@ -1612,6 +1650,7 @@ QUIT    ldu     vR0
         std     vSTATE
         std     vSID
         std     vLEVEL
+        std     vBLK
         ldy     #QLOOP
         NEXT
 QLOOP   fdb     REFILL,ZBRAN,qbye
@@ -1662,7 +1701,7 @@ cold1   std     vSLEN
         std     vATX
         ldx     #WINS
 cold0   std     ,x++
-        cmpx    #WINS+6*WINCNT
+        cmpx    #ZEROED
         blo     cold0
         ldd     #10
         std     vBASE

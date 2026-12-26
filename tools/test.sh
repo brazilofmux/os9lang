@@ -8,10 +8,10 @@ W="${KEEP:-$(mktemp -d)}"; [ -n "$KEEP" ] || trap 'rm -rf "$W"' EXIT
 # set NAME LASTLINE FILES...: each file is included; no error and the last line
 set_() {
     n=$1; last=$2; shift 2; list=
-    { echo "INCLUDE core.f"; for f in "$@"; do echo "INCLUDE $f"
+    { echo "INCLUDE core.f"; echo "$PRE"; for f in "$@"; do echo "INCLUDE $f"
         [ $f = core.fr ] && echo "A line for its ACCEPT to read"; done; echo BYE; } > "$W/t_$n.f"
     for f in "$@"; do list="$list $D/$f"; done
-    tools/run.sh 60000 "$W/t_$n.f" forth/core.f $list > "$W/$n.out" 2>&1
+    tools/run.sh 60000 "$W/t_$n.f" forth/core.f $MORE $list > "$W/$n.out" 2>&1
     if grep -aq "$last" "$W/$n.out" && ! grep -aqE "INCORRECT|WRONG NUM|\? error|[1-9][0-9]* tests failed" "$W/$n.out"
     then echo "PASS  $n"; else echo "FAIL  $n"; grep -aE "INCORRECT|WRONG NUM|\? error|run:" "$W/$n.out" | head -5; fi
 }
@@ -68,7 +68,38 @@ breakkey() {
     elif ! grep -q "'.x1b'" "${VCC:-$HOME/vcc}/headless/stubs.cpp"; then echo "SKIP  Break key: this vcc-headless has none"
     else echo "FAIL  Break key"; fi
 }
+blocks() {
+    tools/run.sh 14000 forth/tests/blocks.f forth/core.f forth/block.f > "$W/blocks.out" 2>&1
+    bad=
+    for want in '^2 4  ok' '^in one in two compiling22 back in one15  ok' 'three ? error -10' '^4 3  ok' \
+        '^? error -35' 'nofile? error -33'; do grep -aq "$want" "$W/blocks.out" || bad="$bad [$want]"; done
+    [ -z "$bad" ] && echo "PASS  blocks" || echo "FAIL  blocks, missing:$bad"
+}
+# The editor, with the arrow keys: this needs a vcc-headless that has them
+editor() {
+    grep -q "0x1c" "${VCC:-$HOME/vcc}/headless/stubs.cpp" || { echo "SKIP  editor: this vcc-headless has no arrow keys"; return; }
+    k() { printf "\\$1"; }
+    U=$(k 014) D=$(k 013) L=$(k 010) BS=$(k 030) CUT=$(k 034) OPEN=$(k 032) NEXT=$(k 022) LAST=$(k 023)
+    SHOW=1 AFTER="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~fe
+~~~1 EDIT
+~~: SQ DUP * ;
+: CUBE DUP SQQ$BS * ;
+SECOND LINE
+9 CUBE .$U$CUT$D$D$OPEN$D: LAST ;$L$L$L$L${L}XY$NEXT~BLOCK TWO$LAST~$(k 033)~~1 LOAD
+~BYE
+~~" KEEPDISK="$W/ed.dsk" tools/run.sh 16000 forth/tests/editing.f forth/core.f forth/save.f forth/overlay.f \
+        forth/ovsave.f forth/block.f forth/edit.f > "$W/editor.out" 2>&1
+    bad=; grep -aq '^729  ok' "$W/editor.out" || bad=" [729]"
+    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest os9 copy /w/ed.dsk,blocks /w/edited 2>/dev/null
+    tools/blocks.py unpack "$W/edited" "$W/edited.txt"
+    printf '\n\f\n: sq dup * ;\n: cube dup sq * ;\n9 cube .\n\n\n: lxyast ;\n\f\nblock two\n' |
+        cmp -s - "$W/edited.txt" || bad="$bad [the text]"
+    tools/blocks.py pack "$W/edited.txt" "$W/again" && cmp -s "$W/edited" "$W/again" || bad="$bad [blocks.py]"
+    [ -z "$bad" ] && echo "PASS  editor" || echo "FAIL  editor, missing:$bad"
+}
 {
+    blocks &
+    editor &
     saved_overlays &
     breakkey &
     saved &
@@ -79,6 +110,8 @@ breakkey() {
         set_ coreplus "End of additional" tester.fr core.fr errorreport.fth utilities.fth coreplustest.fth &
         set_ coreext "End of Core Ext" tester.fr core.fr errorreport.fth utilities.fth coreexttest.fth &
         set_ exception "End of Exception" tester.fr core.fr errorreport.fth utilities.fth exceptiontest.fth &
+        PRE="INCLUDE block.f
+CREATE-BLOCKS blocks" MORE=forth/block.f set_ blockset "End of Block" tester.fr core.fr errorreport.fth utilities.fth blocktest.fth &
     else echo "SKIP  Forth 2012 suite: no $D"; fi
     wait
 } | tee "$W/all"

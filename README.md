@@ -11,19 +11,23 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
   `' word TURNKEY name` writes a program that starts with that word.
 - `forth/overlay.f`: words in 8K blocks outside the process's 64K; see below.
 - `forth/ovsave.f`: saving programs that have overlays.
+- `forth/block.f`: blocks, 1K pages of source or data in an OS-9 file.
+- `forth/edit.f`: a screen editor for them, in an overlay.
+- `forth/system.f`: loads all of it and saves the command `forth`.
 - `forth/stub.asm`: what starts a saved module.
 - `tools/build.sh`: assembles `build/forth63` (lwasm, in the cmoc container).
 - `tools/run.sh FRAMES FILE...`: runs Forth source under NitrOS-9 in VCC.
 - `tools/test.sh`: runs all the tests.
+- `tools/disk.sh [DISK]`: makes an OS-9 disk with the command `forth` on it.
+- `tools/blocks.py`: turns text into blocks and back.
 
 It needs a 6309 and Level 2, where a process's data starts at address 0.
 
 ## State
 
 Of the Forth 2012 test suite, these sets run without an error: preliminary,
-core, core plus, core extensions, exception. Not there yet: double numbers,
-strings, files, search order, floating point; blocks
-and an editor. A saved program still carries the
+core, core plus, core extensions, exception, block. Not there yet: double numbers,
+strings, files, search order, floating point. A saved program still carries the
 whole Forth with it.
 
 ## Overlays
@@ -60,3 +64,18 @@ saved program. If the process is killed outright, they stay taken until a reset.
 
 Break stops any loop and returns to the prompt (`-28 THROW`, so a program can
 catch it). `BYE`, or the end of the input, leaves the Forth.
+
+## Writing programs on the CoCo
+
+On the disk from `tools/disk.sh`, in drive 1 and on an 80 column screen:
+
+    chd /d1
+    chx /d1/cmds
+    forth
+    1 EDIT        write in block 1 of the file "blocks"; Break saves and leaves
+    1 LOAD        compile it
+    1 LIST        show it
+
+`USING file` and `CREATE-BLOCKS file` go to another file of blocks. In the
+editor the arrows move; with Shift, left and right delete, down opens a line
+and up removes one; Ctrl-down and Ctrl-up go to the next and the last block.
