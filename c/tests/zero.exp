@@ -1,2 +1,2 @@
 exit 2
-crun: line 3: division by zero
+crun: zero.c line 3: division by zero

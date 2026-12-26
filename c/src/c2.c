@@ -5,7 +5,7 @@
  * With NATIVE it is c2n: native.c makes 6309 code.   c2n [-f list] prog.p prog.o   (only what the list names)
  *
  * What c1 writes: ccP1, where the names begin (4 bytes); then operations, a byte and what ops.h says:
- *   proc number, name   endp the frame's size   data kind number   byte count bytes   str number, count
+ *   file name: where the next functions are   proc number, name   endp the frame's size   data kind number   byte count bytes   str number, count
  *   (2 bytes), bytes: more of a variable with strings   bss number size
  * and the names: how many numbers there are, the file's name, pub or ext, G or P, number, name.
  *
@@ -15,7 +15,7 @@
  * needed in all, how long the names X and V are in all; for each function and variable its number, kind (1 function, +16 if it uses floats, +32: native.c, 2 data, 3 only room), size, and but for 3: how many references and lines,
  * where it is in the file (4 bytes), how many different things it needs, and these;
  * of a function the name, with a 0. Then the names:
- * 0, 0, then P (others may use it), X or V (a function, a variable that is not here), number, name; and a 0.
+ * 0, 0, then F (number, name: a file; the first is 0. A function of another one has that at the head of its lines, + $8000), P (others may use it), X or V (a function, a variable that is not here), number, name; and a 0.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +42,7 @@ enum { E_second = 127,
 #define L(name)
 enum { E_con = 200, E_lag, E_lap, E_adi, E_adp,
     E_eq, E_ne, E_lt, E_le, E_gt, E_ge, E_ltu, E_leu, E_gtu, E_geu,
-    E_flt, E_line, E_label, E_proc, E_endp, E_data, E_byte, E_zero, E_word, E_wordp, E_str, E_bss, E_pub, E_ext, E_end };
+    E_flt, E_file, E_line, E_label, E_proc, E_endp, E_data, E_byte, E_zero, E_word, E_wordp, E_str, E_bss, E_pub, E_ext, E_end };
 
 #undef E
 #define E(name, what) what,
@@ -110,6 +110,9 @@ static int *reloff, *relto;     /* references */
 static int nrel;
 static int *linoff, *linline;
 static int nlin;
+#define SRCS 32
+static char *srcs[SRCS];        /* the files */
+static int nsrc = 0, src = 0;
 static uchar *about;            /* each number: 1 and more: a native function; TAKEN: by address; PUB */
 #define TAKEN 64
 #define PUB 128
@@ -167,6 +170,26 @@ static void put2(int v)
 {
     putc(v >> 8 & 255, out);
     putc(v & 255, out);
+}
+
+/* the file s: its number, without its folder */
+static int source(char *s)
+{
+    char *p;
+    int k;
+
+    for (p = s; *p; p++) if (*p == '/') s = p + 1;
+    for (k = 0; k < nsrc && strcmp(srcs[k], s) != 0; k++) ;
+    if (k < nsrc) return k;
+    if (nsrc == SRCS) return 0;
+    return srcs[nsrc++] = strcpy(room(strlen(s) + 1), s), k;
+}
+
+/* the lines of a function begin; it may be in another file */
+static void firstline(void)
+{
+    nlin = 0;
+    if (src) { linoff[0] = 0; linline[nlin++] = src | 0x8000; }
 }
 
 /* a 16-bit number from what may be more, on a machine that has more */
@@ -607,7 +630,8 @@ static void function(int number, int frame)
     } while (more);
     if (v > 7680) fail("this function is too large: it must be divided");
     where = ftell(out);
-    nrel = nlin = 0;
+    nrel = 0;
+    firstline();
     at = 0;
     put1(frame >> 8); put1(frame);
     for (i = code; i < end; i++) {
@@ -659,6 +683,7 @@ static void names(int pass)
     things = get2();
     getname(name);
     if (pass == 1) {
+        source(name);
         about = (uchar *)room(things + 1);
         k = things > MAXL ? things : MAXL;
         seen = (int *)room((k + 1) * sizeof(int));
@@ -808,6 +833,7 @@ int main(int argc, char *argv[])
         flush();
         break;
     case E_flt: flt = 16; break;
+    case E_file: getname(name); src = source(name); *name = 0; break;
     case E_line: line = get2(); break;
     case E_label:
         k = get2() - firstlab;
@@ -825,6 +851,11 @@ int main(int argc, char *argv[])
     index2(0);
     fseek(in, where, SEEK_SET);
     names(3);
+    for (k = 0; k < nsrc; k++) {
+        index1('F'); index2(k);
+        p = srcs[k];
+        do index1(*p); while (*p++);
+    }
     index1(0);
     where = ftell(out);
     put2(things); put2(allneeds); put2(allnames);

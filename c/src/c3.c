@@ -73,8 +73,12 @@ static struct file {
     long at, index;             /* where it is in f, and its index */
     int base;                   /* its numbers begin after this one */
     uchar islib;
+    int src;                    /* its first source's place in srcs */
 } files[FILES];
 static int nfiles = 0;
+#define SRCS 100                /* (their numbers and the messages' must fit in a byte) */
+static char *srcs[SRCS];        /* the names of the program's source files, from 1 */
+static int nsrc = 1;
 
 #ifdef OS9
 #define MAXR 700                /* as in c2 */
@@ -108,6 +112,25 @@ static char *room(unsigned size)
 
     if (!p) fail("there is not enough memory", 0);
     memset(p, 0, size);
+    return p;
+}
+
+/* room for what is small and stays: malloc needs some for each piece. (Where an int has 32 bits, a pointer
+ * must be at a multiple of 8) */
+static char *keep(unsigned size)
+{
+    static char *next = 0;
+    static unsigned left = 0;
+    char *p;
+
+    if (sizeof(int) > 2) size = (size + 7) & ~7u;
+    if (size > left) {
+        left = size > 500 ? size : 500;
+        next = room(left);
+    }
+    p = next;
+    next += size;
+    left -= size;
     return p;
 }
 
@@ -158,7 +181,7 @@ static void publish(int k, int number, char *s)
         if (files[k].islib && !files[(*n)->file].islib) return;         /* the program has its own */
         fail("defined twice:", s);
     }
-    *n = (struct name *)room(sizeof(struct name) + (unsigned)strlen(s));
+    *n = (struct name *)keep(sizeof(struct name) + (unsigned)strlen(s));
     (*n)->number = number;
     (*n)->file = k;
     strcpy((*n)->s, s);
@@ -229,6 +252,12 @@ static void readindex(int k)
         i = base + get2();
         t = things + i;
         for (i = 0; (s[i] = getc(in)) != 0; i++) ;
+        if (c == 'F') {
+            if (files[k].islib || nsrc == SRCS) continue;
+            if (t == things + base) files[k].src = nsrc;
+            srcs[nsrc++] = strcpy(keep(i + 1), s);
+            continue;
+        }
         i = t - things;
         if (c == 'P') { publish(k, i, s); continue; }
         t->kind = LOST;
@@ -387,7 +416,7 @@ static void readlist(char *name)
         s[k] = 0;
         if (k && strcmp(s, "page") == 0) page++;
         else if (k && nwants < max) {
-            wants[nwants].s = strcpy(room(k + 1), s);
+            wants[nwants].s = strcpy(keep(k + 1), s);
             wants[nwants++].page = page;
         }
         k = 0;
@@ -481,14 +510,13 @@ int main(int argc, char *argv[])
     struct name *n;
     unsigned addr, data, mainat, mem;
     uchar mainpage;
-    int k, m, p, lines = 1;
+    int k, m, p, lines = 0, src = 0, f;
+    unsigned v, w;
     long codelen;
 
     if (argc > 3 && strcmp(argv[1], "-l") == 0) { library(argv[2], argv + 3, argc - 3); return 0; }
     if (argc > 4 && strcmp(argv[1], "-p") == 0) { readlist(argv[2]); argv += 2; argc -= 2; }
     if (argc < 3) { fprintf(stderr, "Usage: c3 [-p list] prog.o ... library prog, or c3 -l library file.o ...\n"); return 1; }
-    reloff = (int *)room(MAXR * sizeof(int));
-    relto = (int *)room(MAXR * sizeof(int));
     for (k = 1; k < argc - 1; k++) openfile(argv[k]);
     tables();
     for (k = 0; k < nfiles; k++) readindex(k);
@@ -499,6 +527,10 @@ int main(int argc, char *argv[])
     n = *find("_start");
     if (!n) fail("not defined:", "_start");
     use(n->number);
+    free(needs);                /* their room for these */
+    free(wanted);
+    reloff = (int *)room(MAXR * sizeof(int));
+    relto = (int *)room(MAXR * sizeof(int));
 
     /* where all goes */
     order = (int *)room((nthings + 1) * sizeof(int));
@@ -507,8 +539,6 @@ int main(int argc, char *argv[])
     for (t = things; t < end; t++) {
         if (!(t->flag & 1) || (t->kind != FUNC && t->kind != NATIVE)) continue;
         if (!(t->flag & 4)) placefunc(t - things, -1);
-        if (t->kind == NATIVE || files[t->file].islib) t->nlin = 1;
-        lines += t->nlin;
     }
     mainat = place(7, &mainpage, -1);
     addr = DATA0;
@@ -540,7 +570,7 @@ int main(int argc, char *argv[])
     put2(DATA0); put2(data); put2(addr);
     putc(npages | (floats ? 128 : 0), out); putc(mainpage, out); put2(mainat);
     put4(HEADER + data + codelen);
-    put2(lines);
+    put2(0);                    /* later: the lines */
     put2(addr + 3072);
     for (t = things; t < end; t++) if ((t->flag & 1) && t->kind == DATA) copy(t);
     for (t = things; t < end; t++) if (t->flag & 2) putfar(t);
@@ -559,14 +589,26 @@ int main(int argc, char *argv[])
         for (m = 0; m < norder; m++) {
             t = things + order[m];
             if (t->page != p) continue;
-            if (t->kind == NATIVE || files[t->file].islib) { putc(p, out); put2(t->addr + 2); put2(0); continue; }
+            if (t->kind == NATIVE || files[t->file].islib) { putc(p, out); put2(t->addr + 2); put2(0); lines++; continue; }
             in = files[t->file].f;
             fseek(in, t->where + t->size + 4L * t->nref, SEEK_SET);
-            for (k = 0; k < t->nlin; k++) { putc(p, out); put2(t->addr + get2()); put2(get2()); }
+            f = files[t->file].src;
+            for (k = 0; k < t->nlin; k++) {
+                v = get2(); w = get2();
+                if (k == 0) {
+                    if (w & 0x8000u) { if (f) f += w & 127; if (f >= nsrc) f = 0; }
+                    if (f != src) { putc(p, out); put2(t->addr); put2(0x8000u | f); lines++; src = f; }
+                    if (w & 0x8000u) continue;
+                }
+                putc(p, out); put2(t->addr + v); put2(w); lines++;
+            }
         }
-        if (mainpage == p) { putc(p, out); put2(mainat + 2); put2(0); }
+        if (mainpage == p) { putc(p, out); put2(mainat + 2); put2(0); lines++; }
     }
     for (k = 0; messages[k]; k++) putc(messages[k] == '\n' ? 13 : messages[k], out);
+    for (k = 1; k < nsrc; k++) { fprintf(out, "%.80s ", srcs[k]); putc(0, out); putc(13, out); }
+    fseek(out, 18L, SEEK_SET);
+    put2(lines);
     if (fclose(out)) fail("cannot write", argv[argc - 1]);
     return 0;
 }

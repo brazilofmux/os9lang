@@ -1,2 +1,2 @@
 exit 2
-crun: line 4: division by zero
+crun: fzero.c line 4: division by zero

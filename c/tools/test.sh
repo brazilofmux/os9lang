@@ -5,6 +5,7 @@
 # A NAME.err is what the compiler must say instead, NAME.inp the input, NAME.arg the
 # parameters, and the folder NAME.d has the other files of the program. EXTRA=folder has more tests.
 # NATIVE=1: the programs in native code, by c2n; NATIVE=2: the library, too.
+# CHECK=1: all with -g, the checks of pointers; NAME.opt has c1's options for one program.
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
@@ -14,17 +15,18 @@ run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c
 for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     n=$(basename "$f" .c); e=${f%.c}
     [ $# -gt 0 ] && { case " $* " in *" $n "*) ;; *) continue;; esac; }
-    build/c1 -S -Iinclude "$f" "$W/$n.p" > "$W/$n.msg" 2>&1; st=$?
+    opt=${CHECK:+-g}; [ -f "$e.opt" ] && opt=$(cat "$e.opt")
+    build/c1 -S $opt -Iinclude "$f" "$W/$n.p" > "$W/$n.msg" 2>&1; st=$?
     if [ -f "$e.err" ]; then
         [ $st = 0 ] && { python3 ../pascal/tools/pasm.py -C "$W/$n.p" build/c.lib "$W/no" > "$W/$n.msg" 2>&1; st=$?
-            build/c1 -Iinclude "$f" "$W/$n.p" && build/c2 "$W/$n.p" "$W/$n.o" && build/c3 "$W/$n.o" build/clib "$W/no" > /dev/null 2>&1 && st=0; }
+            build/c1 $opt -Iinclude "$f" "$W/$n.p" && build/c2 "$W/$n.p" "$W/$n.o" && build/c3 "$W/$n.o" build/clib "$W/no" > /dev/null 2>&1 && st=0; }
         if [ $st = 1 ] && grep -qF -- "$(cat "$e.err")" "$W/$n.msg"; then good=$((good+1)); else echo "FAIL  $n: $(head -1 "$W/$n.msg")"; bad=$((bad+1)); fi; continue
     fi
     mkdir -p "$W/2"; two=        # c2 and c3 must make the same of it as pasm.py
-    for g in "$f" "$e.d"/*.c; do [ -f "$g" ] && { m="$W/2/$(basename "$g" .c)"; build/c1 -Iinclude "$g" "$m.p" > /dev/null 2>&1 && $c2 "$m.p" "$m.o" >> "$W/$n.msg2" 2>&1; two="$two $m.o"; }; done
+    for g in "$f" "$e.d"/*.c; do [ -f "$g" ] && { m="$W/2/$(basename "$g" .c)"; build/c1 $opt -Iinclude "$g" "$m.p" > /dev/null 2>&1 && $c2 "$m.p" "$m.o" >> "$W/$n.msg2" 2>&1; two="$two $m.o"; }; done
     build/c3 $two $lib "$W/2/prog" >> "$W/$n.msg2" 2>&1
     more=                       # the other files of a program are in a folder
-    for g in "$e.d"/*.c; do [ -f "$g" ] && { m="$W/$n.$(basename "$g" .c).p"; build/c1 -S -Iinclude "$g" "$m" >> "$W/$n.msg" 2>&1 || st=$?; more="$more $m"; }; done
+    for g in "$e.d"/*.c; do [ -f "$g" ] && { m="$W/$n.$(basename "$g" .c).p"; build/c1 -S $opt -Iinclude "$g" "$m" >> "$W/$n.msg" 2>&1 || st=$?; more="$more $m"; }; done
     if [ $st != 0 ] || ! python3 ../pascal/tools/pasm.py -C "$W/$n.p" $more build/c.lib "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
     if [ -n "$NATIVE" ]; then grep -q . "$W/$n.msg2" && { echo "FAIL  $n: $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }; cp "$W/2/prog" "$W/o/$n"; fi
@@ -50,7 +52,7 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f 
     os9 copy o/* d1.dsk, ; for f in i/*; do [ -f $f ] && os9 copy $f d1.dsk,$(basename $f); done; true' || exit 1
 p() { printf '~%.0s' $(seq "$1"); }
 VCC_INI="$W/run.ini" VCC_DISK1="$W/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$W/screen" timeout 300 \
-    "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-20000}" "DOS
+    "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-30000}" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/mfree

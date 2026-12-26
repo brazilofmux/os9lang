@@ -57,6 +57,7 @@ LEND    rmb     2               where an instruction of crunlib's ends,
 LERR    rmb     2               with run-time error B
 LRET    rmb     2               and a routine, with D
 LSP     rmb     2               S when a routine began; 0: it is an instruction
+LFILE   rmb     2               an error's file
 FBLK    rmb     1               see fastmap: the block with our process descriptor
 FOFF    rmb     2               and where in it the blocks we have are; 0: ask the system
 NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/native.c knows where, and

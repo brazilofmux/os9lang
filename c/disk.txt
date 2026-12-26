@@ -15,7 +15,7 @@ Your own program goes in a file that ends in .c; any editor will do, such as
 NitrOS-9's own: /dd/cmds/edit myprog.c
 Afterwards, "chx /dd/cmds" gives you the usual commands back.
 
-  cc [-c] [-n] [-Ifolder] [-Dname=text] file.c file.o ... [-o prog]
+  cc [-c] [-g] [-n] [-Ifolder] [-Dname=text] file.c file.o ... [-o prog]
 
 Several files make one program. With -c each file.c becomes a file.o, and
 nothing is linked. A finished program needs only crun,
@@ -25,6 +25,14 @@ With -n the program is native 6309 code instead of P-code: 2 to 4 times as
 fast where it has loops, less where it mostly calls functions, and about 1.3
 times as large. It runs with crun, too. "cc -f list prog.c" does that only for
 the functions whose names are in the file list.
+
+With -g each pointer is checked before it is used. One that is null, or points
+to no memory of the program, ends it with a message:
+
+  crun: prog.c line 12: null or wild pointer
+
+Such a program is larger and slower, so do it while you look for errors. An
+index that is too large is found only if it leads out of all that memory.
 
 Compiling takes a while: a quarter of a minute for a small program.
 

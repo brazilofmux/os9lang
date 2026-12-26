@@ -11,7 +11,9 @@ CC      equ     1
         include defs.asm
 MAGIC   equ     $6363           ccP3: the file's first bytes
 MAGIC2  equ     $5033
+E.PTR   equ     4
 E.MEM   equ     9
+MAXERR  equ     25              the last of errors.txt
 E.STACK equ     25
 
         mod     eom,name,$11,$81,start,MEMORY
@@ -44,9 +46,9 @@ bf1     equ     *
         SYS     I$WritLn
         ldb     #1
         bra     quit
-m_bad   fcc     "crun: not a program made by cc"
+m_bad   fcc     "crun: not a program"
         fcb     13
-m_lib   fcc     "crun: the file crunlib that belongs to it is missing"
+m_lib   fcc     "crun: crunlib is missing or old"
         fcb     13
 badmem  ldb     #$CF            E$MemFul
 oserr   equ     *

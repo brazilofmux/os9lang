@@ -1,0 +1,2 @@
+exit 2
+crun: ckcall.c line 6: null or wild pointer

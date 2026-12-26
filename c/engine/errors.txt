@@ -1,6 +1,7 @@
 # crun's errors, by number
 0 error
 3 division by zero
+4 null or wild pointer
 6 this number is too large
 9 out of memory
 25 stack overflow

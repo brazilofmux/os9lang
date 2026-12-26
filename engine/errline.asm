@@ -4,6 +4,9 @@
         pshs    b
         ldd     #0
         std     <LFOUND
+        ifdef   CC
+        std     <LFILE
+        endc
         ldd     <IPSAV
         subd    <WBASE
         std     <T0
@@ -45,8 +48,14 @@ re2     lda     ,x
         bhs     re8
         pshs    d
         ldd     3,x
+        ifdef   CC
+        bpl     re3
+        std     <LFILE          $8000 + a file's number: from here on
+        bra     re3a
+re3     equ     *
+        endc
         std     <LFOUND
-        puls    d
+re3a    puls    d
 re4     leax    5,x
         leau    -1,u
         cmpu    #0
@@ -56,12 +65,27 @@ re4     leax    5,x
         bra     re1
 re8     leax    m_err,pcr
         bsr    errmsg
+        ifdef   CC
+        ldb     <LFILE+1        its name, if there is one: after the messages
+        beq     re8a
+        ldx     <LFOUND         (the library has no lines)
+        beq     re8a
+        addb    #MAXERR
+        bsr     getmsg
+        bsr     errmsg
+re8a    leax    m_line,pcr
+        bsr     errmsg
+        endc
         ldd     <LFOUND
         lbsr    digits
         clr     NUMEND
         bsr    errmsg
         leax    m_colon,pcr
         bsr    errmsg
+        ifdef   CC
+        ldb     1,s
+        bsr     getmsg
+        else
         ldx     <T1             the messages, a line each, after the lines
         ldu     <T2
         lda     ,s
@@ -78,10 +102,26 @@ re10    lda     ,s
         SYS     I$ReadLn
         dec     1,s
         bpl     re10
+        endc
         lda     #2
         SYS     I$WritLn
 re9     ldb     #2
         lbra    oserr
+        ifdef   CC
+* the messages, a line each, are after the lines; then the files' names. Number B: at X = WORK
+getmsg  pshs    b
+        ldx     <T1
+        ldu     <T2
+        lda     3,s             the path
+        SYS     I$Seek
+gm1     lda     3,s
+        ldx     #WORK
+        ldy     #100
+        SYS     I$ReadLn
+        dec     ,s
+        bpl     gm1
+        puls    b,pc
+        endc
 * write X, up to a 0, as an error message
 errmsg  pshs    x
         ldy     #0
@@ -97,7 +137,9 @@ em2     puls    x
 m_err   fcc     "Error in line "
         else
         ifdef   CC
-m_err   fcc     "crun: line "
+m_err   fcc     "crun: "
+        fcb     0
+m_line  fcc     "line "
         else
 m_err   fcc     "p7: run-time error at line "
         endc

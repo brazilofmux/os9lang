@@ -443,7 +443,7 @@ def entries(ins, k, i, j):
 def cut(p, marked):
     ins, at = p["ins"], p["labels"]; LIMIT = PAGE - (11 if marked else 0)
     def part(i, j, last):
-        q = dict(name=p["name"], frame=p["frame"], head=0 if i else 2, via={}, place=at, ins=ins[i:j],
+        q = dict(name=p["name"], src=p.get("src", 0), frame=p["frame"], head=0 if i else 2, via={}, place=at, ins=ins[i:j],
                  labels={l: k - i for l, k in at.items() if i <= k < j or last and k == j})
         def far(l, line):
             x = Ins(); x.n, x.line, x.m, x.k, x.forms = 0, line, "far", 0, [("far", [l])]; q["ins"].append(x)
@@ -595,6 +595,7 @@ def chunks(dat):
     for c in out: c += b"\xff\xff\0\0"           # on at page, place; the last: no more
     return out, where
 
+SRCS = [""]                 # C: the names of the source files, from 1
 def link(files):
     """C: the files that c1 made, as the lines of one. A file that is a library has several, each
     ending with its "* cc"; what the program defines itself is not taken from there"""
@@ -606,6 +607,7 @@ def link(files):
             if l.startswith("* cc:"): mods.append((text[at:n + 1], k > 0 and f.endswith(".lib"), name)); at = n + 1
         if any(text[at:]): sys.exit(f"pasm: {f} is not complete")
     base, out, lost, all_, natv = 0, [], [], [], []
+    del SRCS[1:]
     for lines, lib, f in mods:
         top = 0
         move = lambda s: re.sub(r"(?<![\w])([PGL])(\d+)", lambda x: x[1] + str(int(x[2]) + base), s)
@@ -621,8 +623,8 @@ def link(files):
                 else: names[g] = nm; own_.add(g)  # the program has its own
         all_.append((lines, lib, base, names, own_))
         base += 1 + max((int(x) for l in lines for x in re.findall(r"(?<![\w])[PGL](\d+)", l if not l.startswith(" byte") else "")), default=0)
-    for lines, lib, base, names, own_ in all_:
-        new = {}
+    for (lines, lib, base, names, own_), (_, _, src) in zip(all_, mods):
+        new = {}; src = src.split("/")[-1]; first = len(SRCS); here = [src]
         for g, nm in names.items():
             if g[0] == "P" and nm in rts and g not in own_: natv.append((g, nm))
             elif nm in pubs:
@@ -633,12 +635,19 @@ def link(files):
         for l in lines:
             if l.startswith((" pub", " ext", "* cc")): continue
             if l.startswith(" line") and lib: l = " line 0"
+            if l.startswith(" file "):
+                x = l[6:].split("/")[-1]
+                if x not in here: here.append(x)
+                src = x; continue
+            if l.startswith(" proc"): out.append(f" file {0 if lib else first + here.index(src)}")
             if l.startswith(" proc"):
                 a, b_ = l.split(",", 1); g = re.sub(r"P(\d+)", lambda x: "P" + str(int(x[1]) + base), a)
                 l = g + "," + b_
             elif l.startswith(" bss") or l.startswith(" data"): l = re.sub(r"([G])(\d+)", lambda x: x[1] + str(int(x[2]) + base), l)
             elif not l.startswith(" byte"): l = re.sub(r"(?<![\w])([PGL])(\d+)", fix, l)
             out.append(l)
+        if not lib: SRCS.extend(here)
+    out.append(" file 0")
     for g, nm in natv:                          # one of the engine's; the routine is for a pointer to it
         k = RTSIZE[nm]
         out += [f" native {g},{nm}", f" proc {g},{nm}"] + [f" ldl {6 + a}" for a in range(k - 2, -1, -2)] + [f" rt {nm},{k}", " retf", " endp 0"]
@@ -671,6 +680,7 @@ def main(src, out, listing, calls):
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
     points = {}
+    srcno = lastsrc = 0
     done, own, outer, natives = False, set(), [], {}; dat, datat = [], {}; handlers = set()
     for n, l in enumerate(text, 1):
         l = l.rstrip()
@@ -682,11 +692,12 @@ def main(src, out, listing, calls):
         if not f: continue
         m, rest = f[0], f[1] if len(f) > 1 else ""
         if m == "line": line = int(rest); continue
+        if m == "file" and C: srcno = int(rest); continue
         if m == "flt" and C: cur["flt"] = True; continue        # it uses floats or doubles
         if m == "erl": cur["erl"] = int(rest); continue
         if m == "proc":
             p, nm = rest.split(",", 1)
-            outer.append(cur); cur = procs[p] = dict(name=nm, labels={}, ins=[], n=n); continue
+            outer.append(cur); cur = procs[p] = dict(name=nm, labels={}, ins=[], n=n, src=srcno); continue
         if m == "endp":
             cur["frame"] = int(rest); cur["own"] = own; own = set(); cur = outer.pop(); continue
         if m == "native":
@@ -879,6 +890,8 @@ def main(src, out, listing, calls):
             tab.append((p["base"] + i.off | 0x8000 * bool(on) | 0x4000 * (e != erl[0]) | 0x2000 * bool(frm)).to_bytes(2, "big")
                        + (b"\xff\0\0" if on == "none" else far3(on if isinstance(on, tuple) else where[on]) if on else b"") + (e.to_bytes(2, "big") if e != erl[0] else b"")
                        + (far3(where[frm]) if frm else b"")); erl[0] = e
+        if C and p["src"] not in (0, lastsrc):
+            lastsrc = p["src"]; lines.append((p["page"], p["base"], 0x8000 | lastsrc))
         for i in p["ins"]:
             if i.m == "stm": continue
             if i.line != last and i.m != "far": lines.append((p["page"], p["base"] + i.off, i.line)); last = i.line
@@ -923,7 +936,8 @@ def main(src, out, listing, calls):
     if BASIC: head = head[:21] + bytes([0xA0 - 0x20 * ((libs >> 1 & 1) + (libs >> 4 & 1))]) + head[22:]      # see bdefs.asm
     assert len(head) == HLEN
     open(out, "wb").write(head + data + body + b"".join(
-        bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines) + ERRORS)
+        bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines) + ERRORS
+        + b"".join(x[:80].encode() + b" \0\r" for x in SRCS[1:]))
     if listing:
         for p in procs.values():
             print(f"{p['page']}:{p['base']:04X} {sum(q['size'] for q in pieces if q['name'] is p['name']):5} bytes, frame {p['frame']:5}  {p['name']}")

@@ -1,0 +1,2 @@
+exit 2
+crun: ckinc.h line 4: null or wild pointer

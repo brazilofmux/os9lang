@@ -1,11 +1,12 @@
 #!/bin/sh
-# tools/cc.sh [-n] [-Ifolder] [-Dname=text] [-p list] prog.c ... [-o prog]: compile and link, on this side. -n: native code,
+# tools/cc.sh [-g] [-n] [-Ifolder] [-Dname=text] [-p list] prog.c ... [-o prog]: compile and link, on this side. -n: native code,
 # by c2n and c3; otherwise by pasm.py
 T="$(cd "$(dirname "$0")/.." && pwd)"; W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 opts=; list=; native=; objs=; o=; n=0
 while [ $# -gt 0 ]; do
     case $1 in
     -n) native=1;;
+    -g) opts="$opts -g";;     # check pointers
     -o) o=$2; shift;;
     -p) list=$2; shift;;      # which functions share a page
     -I*|-D*) opts="$opts $1";;

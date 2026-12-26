@@ -165,31 +165,27 @@ lm1     tst     4,s
         addd    ,s
 lm2     addd    <T0
         leas    4,s
-        stw     ,s
-        NEXTE
+        bra     lq9
 LB      equ     NUM             what it is divided by
 LA      equ     NUM+4           what is divided, then the result
 l_ldivu bsr     divide
 quot    ldq     <LA
-        stw     ,s
+lq9     stw     ,s
         NEXTE
 l_lmodu bsr     divide
-        stw     ,s
-        NEXTE
+        bra     lq9
 l_ldiv  bsr     signs
         lda     <NEG2
         eora    <NEG2+1
         bpl     quot
         ldq     <LA
         lbsr    negq
-        stw     ,s
-        NEXTE
+        bra     lq9
 l_lmod  bsr     signs
         tst     <NEG2           it has the sign of what is divided
         bpl     lr1
         lbsr    negq
-lr1     stw     ,s
-        NEXTE
+lr1     bra     lq9
 * a and b taken, a's low word left for the result; divided without signs: what is left in Q
 divide  puls    x
         stx     <T2

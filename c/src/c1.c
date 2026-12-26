@@ -1140,6 +1140,9 @@ static void outs(char *s)
     do putc(*s, out); while (*s++);
 }
 
+static int checks = 0;           /* -g: each pointer is checked before it is used */
+static char *procfile;          /* the file of the function before */
+
 static void op0(int op)
 {
 #ifndef OS9
@@ -1223,6 +1226,16 @@ static void label(int l)
     if (text) { fprintf(out, "L%d:\n", l); return; }
 #endif
     op1(O_label, l);
+}
+
+/* the functions from here on are in this file */
+static void outfile(char *s)
+{
+#ifndef OS9
+    if (text) { fprintf(out, " file %s\n", s); return; }
+#endif
+    putc(O_file, out);
+    outs(s);
 }
 
 static void codeline(void)
@@ -1799,6 +1812,23 @@ static struct sym *newfunc(struct name *n, struct type *t)
     return s;
 }
 
+/* With -g the library's functions are not checked, but what they are given: these take no null pointer */
+static char takers[] = " strcpy strncpy strcat strncat strcmp strncmp strcoll strchr strrchr strlen strspn strcspn strpbrk \
+strstr memcpy memmove memset memcmp memchr atoi atol atof printf fprintf sprintf puts fputs gets fgets \
+fopen fclose fread fwrite fgetc fputc ungetc fseek ftell rewind scanf fscanf sscanf remove rename getenv qsort ";
+
+static int ptaker(struct node *f)
+{
+    char *p, *s;
+    int k;
+
+    if (!checks || f->op != N_ADR || !f->s || f->s->kind != FUNCT) return 0;
+    s = f->s->name->s;
+    k = strlen(s);
+    for (p = takers; (p = strchr(p, ' ')) != 0 && p[1]; ) if (strncmp(++p, s, k) == 0 && p[k] == ' ') return 1;
+    return 0;
+}
+
 /* how much an argument takes */
 static unsigned argsize(struct type *t)
 {
@@ -1811,14 +1841,17 @@ static struct node *call(struct node *f)
     struct sym *p;
     struct node *n, *a, *list = 0, **r;
     unsigned size = 0;
+    int taker, given;
 
     f = value(f);
     if (!isptr(f->t) || f->t->to->kind != FUNC) fail("this is not a function", 0);
     t = f->t->to;
     p = t->list;
+    taker = ptaker(f);
     next();
     if (tok != ')') do {
         a = assign();
+        given = taker && p && p->type->kind == PTR;
         if (p) { a = convert(a, p->type); p = p->next; }
         else {
             if (t->known && !t->dots) fail("too many arguments", 0);
@@ -1828,6 +1861,7 @@ static struct node *call(struct node *f)
         }
         if (a->t->kind == VOID) fail("this has no value", 0);
         list = node(N_ARG, a->t, a, list);              /* the last one first */
+        list->val = given;
         size += argsize(a->t);
     } while (have(','));
     want(')');
@@ -2246,9 +2280,16 @@ static void drop(struct type *t)
     else op0(O_drop);
 }
 
+/* address a, where something is taken or put. Only the program's own $FF00 and up, the hardware, is not checked */
+static void genplace(struct node *a)
+{
+    gen(a, 1);
+    if (checks && a->op != N_ADR && !(a->op == N_CON && (a->val & 0xff00) == 0xff00)) op0(O_chk);
+}
+
 static void load(struct node *a, struct type *t)
 {
-    if (words(t) > 1) { gen(a, 1); op0(words(t) == 4 ? O_dld : O_lld); return; }
+    if (words(t) > 1) { genplace(a); op0(words(t) == 4 ? O_dld : O_lld); return; }
     if (a->op == N_ADR && a->s && a->s->kind != FUNCT) {
         opa(narrow(t) ? O_ldgc : O_ldg, a->s, (int)a->val, 0);
         if (t->kind == UCHAR) op0(O_zxt);
@@ -2256,7 +2297,7 @@ static void load(struct node *a, struct type *t)
         op1(narrow(t) ? O_ldlc : O_ldl, (int)a->val);
         if (t->kind == UCHAR) op0(O_zxt);
     } else {
-        gen(a, 1);
+        genplace(a);
         op0(t->kind == CHAR ? O_ldc : t->kind == UCHAR ? O_ldu : O_ldi);
     }
 }
@@ -2264,11 +2305,11 @@ static void load(struct node *a, struct type *t)
 /* what is on top goes to address a */
 static void store(struct node *a, struct type *t)
 {
-    if (words(t) > 1) { gen(a, 1); op0(words(t) == 4 ? O_dsa : O_lsa); return; }
+    if (words(t) > 1) { genplace(a); op0(words(t) == 4 ? O_dsa : O_lsa); return; }
     if (a->op == N_ADR && a->s) opa(narrow(t) ? O_stgc : O_stg, a->s, (int)a->val, 0);
     else if (near(a) || (a->op == N_ADR && !narrow(t))) op1(narrow(t) ? O_stlc : O_stl, (int)a->val);
     else {
-        gen(a, 1);
+        genplace(a);
         op0(narrow(t) ? O_sac : O_sai);
     }
 }
@@ -2286,9 +2327,9 @@ static void genasg(struct node *n, int used)
     struct type *t = n->t;
 
     if (t->kind == STRUCT) {
-        if (used) { gen(a, 1); op0(O_dup); }
-        else gen(a, 1);
-        gen(r->l, 1);
+        genplace(a);
+        if (used) op0(O_dup);
+        genplace(r->l);
         op1(O_mov, (int)t->size);
         return;
     }
@@ -2310,7 +2351,7 @@ static void genchange(struct node *n, int used)
         if (used && n->op == N_PRE) load(a, t);
         return;
     }
-    gen(a, 1);
+    genplace(a);
     if (n->op == N_POST && used) op1(c ? O_pincc : O_pinc, (int)n->val);
     else op1(c ? O_incmc : O_incm, (int)n->val);
     if (!used) op0(O_drop);
@@ -2325,6 +2366,7 @@ static void gencall(struct node *n, int used)
 
     for (a = n->r; a; a = a->r) {
         gen(a->l, 1);
+        if (a->val) op0(O_chk);
         if (a->t->kind == STRUCT) { op1(O_con, (int)argsize(a->t)); op0(O_push); }
     }
     if (n->t->kind != DOUBLE && n->t->kind != VOID) k += words(n->t) << 8;
@@ -2332,7 +2374,7 @@ static void gencall(struct node *n, int used)
     if (a->op == N_ADR && a->s && a->s->kind == FUNCT) {
         opf(O_call, a->s->val, k);
         a->s->given |= 2;
-    } else { gen(a, 1); op1(O_calli, k); }
+    } else { genplace(a); op1(O_calli, k); }
     if (n->t->kind == DOUBLE) { if (used) op0(O_dres); }
     else if (!used && n->t->kind != VOID) drop(n->t);
 }
@@ -2380,12 +2422,12 @@ static void gen(struct node *n, int used)
         return;
     case N_IND:
         if (!used) gen(n->l, 0);
-        else if (n->t->kind == STRUCT) gen(n->l, 1);
+        else if (n->t->kind == STRUCT) genplace(n->l);
         else load(n->l, n->t);
         return;
     case N_ASG: genasg(n, used); return;
     case N_OPASG:
-        gen(n->l->l, 1);
+        genplace(n->l->l);
         op0(O_dup);
         op0(n->t->kind == CHAR ? O_ldc : n->t->kind == UCHAR ? O_ldu : words(n->t) == 4 ? O_dld : words(n->t) == 2 ? O_lld : O_ldi);
         gen(n->r, 1);
@@ -3235,6 +3277,7 @@ static void function(struct sym *f, struct type *t)
     reals = 0;
     if (result->kind == STRUCT) at = 8;
     strings = 0;
+    if (fname != procfile) outfile(procfile = fname);
     opn(O_proc, 'P', f->val, f->name->s, 0);
     codeline();
     for (q = list; q; q = q->next) {
@@ -3372,17 +3415,18 @@ int main(int argc, char *argv[])
             if (q) *q++ = 0;
             setmacro(word(p), -1, q ? q : "1");
         } else if (argv[k][1] == 'E') e = 1;
+        else if (argv[k][1] == 'g') checks = 1;
 #ifndef OS9
         else if (argv[k][1] == 'S') text = 1;
 #endif
         else break;
     }
-    if (argc - k != 2) { fprintf(stderr, "Usage: c1 [-Ifolder] [-Dname=text] prog.c prog.p\n"); return 1; }
+    if (argc - k != 2) { fprintf(stderr, "Usage: c1 [-g] [-Ifolder] [-Dname=text] prog.c prog.p\n"); return 1; }
     src->f = fopen(argv[k], "r");
     if (!src->f) { fprintf(stderr, "c1: cannot open %s\n", argv[k]); return 1; }
     out = fopen(argv[k + 1], "wb");
     if (!out) { fprintf(stderr, "c1: cannot write %s\n", argv[k + 1]); return 1; }
-    fname = mainname = argv[k];
+    procfile = fname = mainname = argv[k];
     ch = '\n';                                  /* (as a # can be in the first line) */
     if (e) { tokens(); return 0; }
 #ifndef OS9

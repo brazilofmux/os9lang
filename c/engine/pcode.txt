@@ -149,6 +149,8 @@ zxc b w
 zx2 b w
 # what follows is native code, until it comes back by NVEC (see native code in code.asm)
 nat
+# cc -g: is D the address of data? (after nat, which keeps its number)
+chk
 
 # instructions that are seldom needed: lop and a byte, 3 times the number
 %lop

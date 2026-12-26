@@ -1,2 +1,2 @@
 exit 2
-crun: line 4: stack overflow
+crun: stack.c line 4: stack overflow

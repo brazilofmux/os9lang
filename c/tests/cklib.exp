@@ -1,0 +1,2 @@
+exit 2
+crun: cklib.c line 8: null or wild pointer

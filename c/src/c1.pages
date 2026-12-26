@@ -1,7 +1,7 @@
-page constop dataline initial inrange realcon
-page binary block chars cheap codeline element findfield function gotolabel inblock integer isint localdecl loopbody make noresult room simple statement switches undeclare
-page base declarator external getpool globalvar linkname main newfunc parameters realnumber shared specifier structure suffix typename
-page after assign binding call change charc condition conditional constant convert databyte expr isnull number operators place primary same string unary
-page arguments cond drop enumeration expanded gen genasg gencall genchange genreal inmemory jump label load near op1 opa opn out2 outs pushtext replace store
-page add adds adr argsize cast con copytoken declare field findtag fit get got have ind isbyte isnum isptr isstorage istype kept keyof lowbyte macroof mktype narrow newthing next node numeric op0 operand opf peek perm power ptrto push readword release scan setsym symof take temp two value want white wide word words
-page conversion define directive include newif realop restline setmacro skip tryopen values wantword zeros
+page cheap codeline cond drop gen genasg gencall genchange genplace isbyte jump label linkname load narrow near op0 op1 opa opf opn out2 outs simple store words
+page base change conversion define directive gotolabel include inrange newif number realnumber realop restline setmacro skip take tryopen
+page arguments chars enumeration expanded external findtag getpool globalvar macroof main replace shared specifier structure switches
+page argsize binary cast constop convert databyte element function initial integer isint make noresult same zeros
+page add adds block charc copytoken declarator declare findfield get got have isstorage istype kept keyof localdecl loopbody mktype newfunc newthing next peek perm ptaker push pushtext readword release room scan setsym statement suffix symof two typename undeclare values want wantword white word
+page adr after assign binding call con condition conditional constant dataline expr field fit genreal inblock ind inmemory isnull isnum isptr node numeric operand operators parameters place power primary ptrto realcon string temp unary value wide
+page lowbyte

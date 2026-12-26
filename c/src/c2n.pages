@@ -1,5 +1,5 @@
-page binary compare enter fixed full indexed jump jumpif later loadl looped op push raw raw2 times to translate
-page data define ends fit follow function fuse get2 index1 index2 instruction ischosen moved names prepare simplify tables writelists
+page data define flush follow fuse index1 index2 main names pairs prepare put2 shorten simplify source tables
+page access back_ changed compare constant ends fit full function get2 getname index_ instruction ischosen isfar jump jumpif labelat later leave morestrings moved native op pass pcode put1 raw raw2 reference room setlabel shift times to writelists xlocal
 page
-page access address back_ changed constant final flush from getname index_ isfar labelat leave load main morestrings native next operand pairs pass pcode pop put1 put2 quiet reference room setlabel shift shorten stored xlocal
+page address binary enter final firstline fixed from indexed load loadl looped next operand pop push quiet stored translate
 page

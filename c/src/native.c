@@ -216,8 +216,7 @@ static void pcode(struct ins *i)
         break;
     case E_div: case E_divu: case E_mod: case E_modu: case E_shl: case E_shr: case E_shru: after--; break;
     case E_mov: after -= 2; break;
-    case E_swp: break;
-    case E_retl: break;
+    case E_swp: case E_chk: case E_retl: break;
     case E_push:
         if (i == code || i[-1].op != E_con) wrong = 1;
         else after += (i[-1].a + 1) / 2 - 2;
@@ -621,7 +620,7 @@ static void translate(struct ins *i)
 static int isfar(struct ins *i)
 {
     switch (i->op) {
-    case E_call: case E_calli: case E_rt: case E_div: case E_mod: case E_mov: case E_swp: case E_retl: return 1;
+    case E_call: case E_calli: case E_rt: case E_div: case E_mod: case E_mov: case E_swp: case E_chk: case E_retl: return 1;
     case E_shl: case E_shr: case E_shru: case E_divu: case E_modu: return !opnd;
     case E_lld: case E_lsa: case E_lsti: case E_ldup: case E_ltst: case E_i2l: case E_ladd: return 0;
     }
@@ -635,10 +634,11 @@ static void pass(int frame)
     int l;
 
     for (l = 1; l <= labels; l++) want[l] = 0;
-    at = nlin = nrel = 0;
+    at = nrel = 0;
+    firstline();
     raw2(frame + 2);
     line = code->line;
-    linoff[0] = at; linline[nlin++] = line;
+    linoff[nlin] = at; linline[nlin++] = line;
     raw(2 * E_nat);
     if (DIRECT(frame)) {
         raw2(NEAR(-frame - 2) ? frame + 2 <= 16 ? 0x2012 : 0x2013 : 0x2014);    /* bra */

@@ -1,0 +1,2 @@
+exit 2
+crun: ckgone.c line 14: null or wild pointer

@@ -83,7 +83,7 @@ static void find(void)
 
 static void usage(void)
 {
-    fputs("Usage: cc [-c] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n", stderr);
+    fputs("Usage: cc [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n", stderr);
     exit(1);
 }
 
@@ -95,6 +95,7 @@ int main(int argc, char *argv[])
     for (k = 1; k < argc; k++) {
         a = argv[k];
         if (strcmp(a, "-c") == 0) only = 1;
+        else if (strcmp(a, "-g") == 0 && noptions < FILES) options[noptions++] = a;
         else if (strcmp(a, "-n") == 0) native = 1;
         else if (strcmp(a, "-f") == 0 && k + 1 < argc) { native = 1; names = argv[++k]; }
         else if (strcmp(a, "-o") == 0 && k + 1 < argc) prog = argv[++k];

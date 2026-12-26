@@ -1,4 +1,16 @@
 * C's instructions: whole numbers. Nothing is checked but a division by 0
+* a pointer that is used (cc -g): below $0200 is what is ours, from HTOP to S nothing
+o_chk   cmpa    #2
+        blo     ck1
+        cmpd    <HTOP
+        blo     ck2
+        cmpr    s,d
+        blo     ck1
+        cmpd    <STOP
+        blo     ck2
+ck1     ldb     #E.PTR
+        lbra    operr
+ck2     NEXT
 o_dup   pshs    d
         NEXT
 o_drop  puls    d

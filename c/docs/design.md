@@ -49,6 +49,27 @@ Seconds for the whole program, of which starting it is about 0.9:
 
 By hand, the sieve came to 8.4 with a variable in Y: that is not done.
 
+### Checking pointers
+
+With `-g`, `c1` writes `chk` after each address that a pointer or an index gave, before something is taken from there or put there, and before a call by a
+pointer. It is right from `$0200` (below are the engine's variables and its jump table) to the end of the heap, and from S to the top of memory. So these are
+found: a null pointer, also with an offset of up to 511; most that were never set; and one to a variable of a function that has ended, as long as no other call
+has taken the place. Not found: an index that is too large but still in the program's memory, and memory that was given back by `free`.
+
+The library is not compiled with `-g`. Instead `c1` checks the pointers that its functions are given, for those that take no null pointer (`takers` in
+`c1.c`): `fgetc(f)` after an `fopen` that failed is the most frequent mistake of all.
+
+Seconds, without and with `-g`:
+
+| | P-code | | native | |
+|---|---|---|---|---|
+| sieve | 29.3 | 41.4 | 9.6 | 22.8 |
+| counting words | 38.2 | 52.4 | 9.1 | 30.3 |
+| 8 queens | 11.4 | 14.6 | 4.0 | 9.1 |
+
+An error's line is found in a table at the end of the program's file: page, place, line. An entry whose line has bit 15 says which file the next ones are
+in; the files' names come after the messages. A program without such entries, from before, has no name in its message.
+
 ### Changing pages
 
 `F$ClrBlk` and `F$MapBlk` for one change of page cost some thousands of cycles: when `c1` compiled `c2.c`, NitrOS-9 had half of the time. So `crun` does it
@@ -78,8 +99,7 @@ as the MMU. If not, `crun` goes on asking the system, as Pascal's and BASIC's en
 - A pointer to a function is the address of three bytes in the data: its page and its place. Only functions whose
   address is taken have them.
 - Overflow is silent, as C programs expect. A full stack is always an error. Addresses below the program's data are the
-  engine's own, so a write through a null pointer would ruin it: the switch `-c` compiles checks for that, for each
-  pointer, with the line's number in the message.
+  engine's own, so a write through a null pointer would ruin it: `cc -g` compiles checks for that, see below.
 
 ## Calls
 
@@ -94,7 +114,7 @@ to a place that the caller gives.
 - What is stored is worked out first, then the address, so there is nothing to swap.
 - A loop's test is at its end, and before the loop once more if it is cheap. So `i++` and the test `i < n` or `i < 100` become one instruction.
 - A jump is a byte; 0 there says that a word follows, for one that is far.
-- 125 of the 128 are used. One of them, `lop`, takes a second byte, for what is seldom needed: all that is for `long`, whose high word is in D and the low one under it. `engine/pcode.txt` has them; `fusec` in `../pascal/tools/pasm.py` makes many of them from what `c1` writes.
+- 126 of the 128 are used. One of them, `lop`, takes a second byte, for what is seldom needed: all that is for `long`, whose high word is in D and the low one under it. `engine/pcode.txt` has them; `fusec` in `../pascal/tools/pasm.py` makes many of them from what `c1` writes.
 
 ## How it is built
 
@@ -130,7 +150,7 @@ to a place that the caller gives.
 | in VCC, seconds | source | `c1` | `c2` | or `c2n` | `c3` |
 |---|---|---|---|---|---|
 | `c2.c` | 28K | 69 | 24 | 57 | 14 |
-| `c1.c` | 107K | 168 | 83 | 184 | 41 |
+| `c1.c` | 107K | 157 | 84 | 174 | 41 |
 
 This is the compiler in native code. As P-code it took 329, 196 and 58 seconds for `c1.c`.
 
@@ -166,7 +186,8 @@ done with more bits than are kept.
 - `tools/randompp.py` compares the preprocessor with `clang`'s, for random macros; `tools/randomprintf.py` makes random formats.
 - `tools/randomreal.py` makes random programs with `float` and `double`: arithmetic and changes of type, compared bit by bit, also below the smallest normal number;
   numbers as text, both ways; `math.h`. 24, 10 and 10 programs after the last change of the arithmetic, all as from `clang` (2026-12-26).
-- Each test also with `-c`, once there is one.
+- Each test also with `-g` (`CHECK=1 tools/test.sh`), as P-code and as native code: what is allowed must go on working. So does the compiler compiled with
+  `-g`, which compiles itself.
 - `tools/randomc.py` writes a random program and works out what it must print. With step 2 they have `long`, values in declarations, and `struct` as argument and result:
   590 with one page of code and 9 with 2 to 4 are all right (2026-12-26).
 
@@ -181,5 +202,5 @@ Each ends with something that runs on the CoCo.
 3. **Done.** The preprocessor, several files, the library with `stdio`.
 4. **Done.** `c1` compiles itself, on the CoCo; so do `c2`, `c3` and `cc0`. The disk: `../tools/release-c.sh`.
 5. **Done.** `float`, `double`, `math.h`; bit fields.
-6. `-c`, and errors with the source's line.
+6. **Done.** Checks of pointers (`cc -g`), and errors with the source's file and line.
 7. Native functions: **done** but for variables in registers. Perhaps: BASIC's graphics and sound as a library.
