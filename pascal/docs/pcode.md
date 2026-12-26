@@ -1,0 +1,48 @@
+# p7's P-code for the 6309
+
+A stack machine, made for a 6309 in native mode and for OS-9's 64K of address
+space. `engine/pcode.txt` lists the instructions; the assembler
+(`tools/pasm.py`) and the engine's jump table are both made from it.
+
+## The machine
+
+- The evaluation stack holds 16-bit words. Its top is in D, the rest under S.
+- Y is the next instruction, U the frame, and E the page of the jump table,
+  so that going to the next instruction is `ldf ,y+` and `jmp [,w]`.
+  Instruction codes are even, which leaves room for 128.
+- Integers, booleans, characters and pointers are words. An element of a
+  packed array of characters, booleans or small enumerations is a byte. A set
+  is 32 bytes, element k at bit k mod 8 of byte k div 8.
+- Integer overflow, indexes, subranges, nil and case are always checked.
+
+## A frame, from U
+
+| offset | what |
+|---|---|
+| 7 up | the arguments, the last one lowest |
+| 5 | the static link: the frame of the routine around this one |
+| 3 | where to go on in the caller, from the start of its page |
+| 2 | the caller's page |
+| 0 | the caller's frame |
+| -8 | a function's result |
+| below | variables, then temporaries |
+
+A routine's code begins with the size of what is below U. Temporaries have
+fixed places there, so making one takes no time. The caller pushes the
+arguments, and `ret` takes them away.
+
+## Pages
+
+Code is in 8K pages, and no routine crosses from one into another. Each page
+is a block of memory outside the program's 64K. Up to three are mapped at a
+time (`MAXWIN` in the engine); a call or a return to a page that is not mapped
+puts it in place of another one. So code may be larger than 64K, and it takes
+at most 24K of the address space.
+
+Static storage, the heap and the stack share the program's own memory, from
+$0500 up.
+
+## Errors
+
+An error's source line is found in a table at the end of the program's file,
+read only when there is an error, so line numbers cost nothing otherwise.

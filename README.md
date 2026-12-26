@@ -83,6 +83,10 @@ On the disk from `tools/disk.sh`, in drive 1 and on an 80 column screen:
 editor the arrows move; with Shift, left and right delete, down opens a line
 and up removes one; Ctrl-down and Ctrl-up go to the next and the last block.
 
+## Pascal
+
+In `pascal/`: p7, an ISO 7185 Pascal, with a P-code of our own; see its README.
+
 ## Licence
 
 MIT; see `LICENSE`.

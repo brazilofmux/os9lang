@@ -1,0 +1,113 @@
+# The P-code. Each instruction: its name and its operands. The engine's jump
+# table and the assembler both come from this file, so the order is free.
+#   b a signed byte, u an unsigned one, w a word, r a signed byte and R a word
+#   from the operand's own address, p a place in the code: page and offset
+c0
+c1
+conb u
+conw w
+ldl b
+ldlw w
+stl b
+stlw w
+lal b
+lalw w
+ldi
+ldo u
+sti
+sto u
+ldib
+stib
+ldg w
+stg w
+ldx u w
+stx u w
+lax u w
+adi b
+adiw w
+adp u
+adpw w
+adu w
+addp
+idx1 w u
+idx2 w u
+idxn w u u
+idxw w w w
+chk w w
+chk2 w w
+nil
+mov w
+jmp r
+jmpw R
+jf r
+jfw R
+jfk r
+jfkw R
+jtk r
+jtkw R
+forup R
+fordn R
+caseq b r
+caseqw w R
+nxtul b b r
+nxtulw w w R
+nxtdl b b r
+nxtdlw w w R
+nxtug w w R
+nxtdg w w R
+call p
+callx u p
+calli
+ret u
+retw w
+retf u
+retfw w
+goto u p
+sets w
+rt u
+err u
+drop
+nip
+swp
+pick u
+add
+sub
+mul
+div
+mod
+neg
+abs
+sqr
+odd
+not
+and
+or
+eq
+ne
+lt
+le
+gt
+ge
+# The run-time routines, for rt
+%rt
+init
+done
+wri
+wrc
+wrb
+wrs
+wln
+page
+new
+disp
+szero
+sadd
+srng
+sunn
+sdif
+sint
+seq
+sle
+in
+scmp
+schk

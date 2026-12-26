@@ -1,0 +1,9 @@
+# Provenance
+
+`src/head.pas`, `types.pas`, `vars.pas`, `scan.pas` and `parse.pas` are p7's
+front end, unchanged, and `tests/` its tests, from the SLOW-32 tree
+(`pascal/`, published in slow32-public) at commit
+`12016cd5` on 2026-12-25. Fixes to them belong there first. The real
+constants' routines in `src/pcode/gen.pas` are p7's too; the rest of
+`src/pcode/`, `engine/` and `tools/` are new here, as are the tests'
+`.pas16` and `.exp16` files, for 16-bit integers.
