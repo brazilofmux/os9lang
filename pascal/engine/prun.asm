@@ -156,7 +156,6 @@ st0     sta     ,x+
         bne     st0
         cmpu    #0              only Level 2 puts the data at 0
         lbne    badmem
-        lds     <STOP
         ldx     <T2
         ldu     #PARMS          keep the command line
         ldb     #127
@@ -168,7 +167,9 @@ st1     lda     ,x+
         bne     st1
         lda     #13
         sta     ,u
-st2     lbsr    openpc
+st2     lds     <STOP           (not before: the line was up there, and an
+*                               interrupt uses the stack)
+        lbsr    openpc
         lbcs    oserr
         pshs    a
         ldx     #WORK
