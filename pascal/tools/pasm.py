@@ -26,7 +26,7 @@ from the same routine. The file:
   11  the program's page and offset (3 bytes)    14  the line table's place in
   the file (4 bytes)   18  its entries   20  the memory it needs   22  the data, the pages, the
   line table: page, offset, line (1, 2, 2 bytes); the run-time errors, a line each"""
-import math, os, re, struct, sys
+import itertools, math, os, re, struct, sys
 from fractions import Fraction
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASIC = sys.argv[1:2] == ["-B"]
@@ -307,7 +307,7 @@ def mathlib(out):
                     l = re.sub(r"\b[LG]\d+\b", lambda k: ren[k[0]], l)
                 o.write(re.sub("^ +", " ", l) + "\n")
 
-def target(q, l): return q["labels"].get(l, q["via"].get(l))
+def target(q, l): return q["labels"][l] if l in q["labels"] else q["via"][q["place"][l]]
 
 def layout(q):
     """all branches short, then those that must be long"""
@@ -332,20 +332,20 @@ def entries(ins, k, i, j):
     a = ins[k].a; last = not any(ins[q].m == "stm" for q in range(k + 1, j))
     return 2 + 3 * bool(a[0]) + 3 * bool(a[1] or last) + 2 * bool(a[2])
 
-def cut(p):
-    ins, at = p["ins"], p["labels"]; marked = any(x.m == "stm" for x in ins); LIMIT = PAGE - (9 if marked else 0)
+def cut(p, marked):
+    ins, at = p["ins"], p["labels"]; LIMIT = PAGE - (11 if marked else 0)
     def part(i, j, last):
-        q = dict(name=p["name"], frame=p["frame"], head=0 if i else 2, via={}, ins=ins[i:j],
+        q = dict(name=p["name"], frame=p["frame"], head=0 if i else 2, via={}, place=at, ins=ins[i:j],
                  labels={l: k - i for l, k in at.items() if i <= k < j or last and k == j})
         def far(l, line):
             x = Ins(); x.n, x.line, x.m, x.k, x.forms = 0, line, "far", 0, [("far", [l])]; q["ins"].append(x)
         if not last:
-            l = f"{p['name']}/{j}"; at[l] = j; far(l, ins[j - 1].line)
+            l = f"{p['name']}/{j}"; at[l] = j; q["via"][j] = len(q["ins"]); far(l, 0)
         for x in ins[i:j]:
             l = br(x)
-            if l and l not in q["labels"] and l not in q["via"]:
-                q["via"][l] = len(q["ins"]); far(l, x.line)
-        q["tab"] = 5 + sum(entries(ins, k, i, j) for k in range(i, j)) if marked else 0
+            if l and l not in q["labels"] and at[l] not in q["via"]:
+                q["via"][at[l]] = len(q["ins"]); far(l, 0)
+        q["tab"] = 7 + sum(entries(ins, k, i, j) for k in range(i, j)) if marked else 0
         if not last: q["on"] = f"{p['name']}/{j}"
         return layout(q)
     def br(x): return x.forms[-1][1][-1] if OP[x.forms[-1][0]][1][-1:] == ["R"] else None
@@ -366,7 +366,7 @@ def cut(p):
         size, outside, sizes = 2 + 4, set(), []       # as if all branches were long
         for j in range(i, len(ins)):
             x = ins[j]; size += isize(x.forms[-1]) + 10 * (x.m == "stm")
-            if br(x) and not i <= at[br(x)] <= j: outside.add(br(x))
+            if br(x) and not i <= at[br(x)] <= j: outside.add(at[br(x)])
             if size + 4 * len(outside) > LIMIT: break
             sizes.append(size)
         else: j = len(ins)
@@ -532,7 +532,7 @@ def main(src, out, listing, calls):
         if BASIC and m == "lits":
             i = Ins(); i.n, i.line, i.m, i.a = n, line, m, [bytes(int(x) for x in rest.split(",")) if rest else b""]; cur["ins"].append(i); continue
         if BASIC and m == "conf":                       # a SINGLE, as text: by way of a double, as QBasic
-            try: b4 = struct.pack(">f", float(number(rest)))
+            try: b4 = struct.pack(">f", float(number(rest)) or 0.0)
             except (ValueError, OverflowError): die(n, "bad number " + rest)
             m, rest = "cons", "%d,%d" % (b4[0] << 8 | b4[1], b4[2] << 8 | b4[3])
         if BASIC and m in ("conl", "cond", "conds"):    # a LONG or a DOUBLE; by way of a SINGLE
@@ -605,7 +605,7 @@ def main(src, out, listing, calls):
     top = DATA0 + len(data)
     for g, size in bss: syms[g] = top; top += int(size)
     if top > 0xE000: sys.exit(f"pasm: {top} bytes of storage do not fit")
-    pieces = [q for p in procs.values() for q in cut(p)]
+    pieces = [q for p in procs.values() for q in cut(p, marked)]
     pages, tabs = [], []                      # what is used: from the start, and at the end
     if calls: pieces = together(pieces, calls)
     for p in pieces:
@@ -652,7 +652,7 @@ def main(src, out, listing, calls):
                        + (far3(where[frm]) if frm else b"")); erl[0] = e
         for i in p["ins"]:
             if i.m == "stm": continue
-            if i.line != last: lines.append((p["page"], p["base"] + i.off, i.line)); last = i.line
+            if i.line != last and i.m != "far": lines.append((p["page"], p["base"] + i.off, i.line)); last = i.line
             nm, a = i.forms[i.k]; code_, t = OP[nm]
             if len(a) != len(t): die(i.n, f"{nm} takes {len(t)} operands")
             o.append(code_)
@@ -734,10 +734,50 @@ def pascal(out):
         f.write("\nend;\n\nprocedure errortexts;\nbegin\n")
         f.write(";\n".join(f"   txt := {q(e, 40)};\n   wtext" for e in ERRORS.decode().split("\r")[:-1]) + "\nend;\n\n")
 
+def bcasm(out):
+    """the same for bcasm, BASIC's assembler in Pascal, which has no names: only a number
+    made of each, and no two have the same"""
+    names = [n for n, _ in ops]; q = lambda t, n: "'" + t.ljust(n) + "'"
+    static = dict(STATIC, ldsg="g", stsg="g", nxti="ggR", nxtf="gggR", pastf="ggg")
+    code = {}
+    for n in names:
+        if n not in MADE and not (n[-1] == "w" and n[:-1] in WORDS): code[n] = "x" + (n + "w" if n in WORDS else "orr" if n == "or" else n)
+    for n in WORDS:
+        if n not in code and n + "w" in names: code[n] = f"x{n}w"
+    code["lag"] = "xlag"
+    words_ = "line proc endp bss dat restore stm erl onerr conf conl cond conds lits".split()
+    for n in words_: code[n] = "y" + n
+    keys = [(0, n) for n in code] + [(1, n) for n in rts + list(NATIVE)]
+    def key(k, n, mul, mod):
+        h = k
+        for c in n: h = h % mod * mul + ord(c)
+        return h
+    mul, mod = next((m, d) for m in range(29, 60) for d in range(32000 // m, 400, -1) if len({key(*k, m, d) for k in keys}) == len(keys))
+    part = lambda k: LIB1 + min(i for i, m in enumerate(NATIVE.values()) if PART[m] >= k)
+    with open(out + ".const", "w") as f:
+        f.write("   { made by pasm.py from pcode.txt }\n")
+        for i, n in enumerate(names): f.write(f"   x{n if n != 'or' else 'orr'} = {i};\n")
+        for i, n in enumerate(("jfkw", "jtkw", "not", "lax", "adx")): f.write(f"   x{n} = {200 + i};              {{ Pascal's }}\n")
+        for i, n in enumerate(words_): f.write(f"   y{n} = {128 + i};\n")
+        f.write(f"   rdone = {rts.index('done')};\n   rinit = {rts.index('init')};\n   natrest = {native('rest')};\n   natonerr = {native('onerr')};\n")
+        f.write(f"   indbls = {part(1)};\n   infiles = {part(2)};\n   inextra = {part(3)};\n")
+        f.write(f"   nops = {len(ops)};\n   mnemax = {len(keys)};\n   hashmul = {mul};\n   hashmod = {mod};\n")
+    with open(out, "w") as f:
+        f.write("{ made by pasm.py from pcode.txt }\nprocedure optable;\nbegin\n")
+        for i, (n, a) in enumerate(ops): f.write(f"   spec[{i}] := {q(static.get(n, ''.join(a)), 4)};\n")
+        f.write("end;\n\nprocedure mnemonics;\nbegin\n")
+        for n in code: f.write(f"   mnem({key(0, n, mul, mod)}, {code[n]});           {{ {n} }}\n")
+        f.write("end;\n\nprocedure routines;\nbegin\n")
+        for i, n in enumerate(rts): f.write(f"   mnem({key(1, n, mul, mod)}, {i});           {{ {n} }}\n")
+        for n in NATIVE: f.write(f"   mnem({key(1, n, mul, mod)}, {native(n) + 256});           {{ {n} }}\n")
+        f.write("end;\n\nprocedure errortexts;\nbegin\n")
+        for e, g in itertools.groupby(ERRORS.decode().split("\r")[:-1]): f.write(f"   txt := {q(e, 44)};\n   wtext({len(list(g))});\n")
+        f.write("end;\n\n")
+
 a = sys.argv[1:]
 if len(a) == 2 and a[0] == "--inc": tables(a[1])
 elif len(a) == 2 and a[0] == "--lib": (brunlib if BASIC else mathlib)(a[1])
-elif len(a) == 2 and a[0] == "--pas": pascal(a[1])
+elif len(a) == 2 and a[0] == "--pas": (bcasm if BASIC else pascal)(a[1])
 else:
     l, calls = a[:1] == ["-l"], None
     a = a[l:]

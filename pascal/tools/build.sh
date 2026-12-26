@@ -15,7 +15,7 @@ podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
 # p7 and the assembler for the CoCo, compiled by p7; and the assembler for here
 A=src/asm; python3 tools/pasm.py --pas build/optab.pas || exit 1
 awk '/^procedure errortexts/ {e = 1} {print > (e ? "build/errtab.pas" : "build/mnetab.pas")}' build/optab.pas
-cat $A/head.pas build/optab.pas.const $A/body.pas build/mnetab.pas $A/work.pas $A/out.pas build/errtab.pas $A/main.pas > build/pasm.pas
+cat $A/head.pas build/optab.pas.const $A/body.pas $A/arith.pas $A/mnem.pas build/mnetab.pas $A/work.pas $A/fuse.pas $A/out.pas build/errtab.pas $A/main.pas > build/pasm.pas
 (cd build && fpc -Miso -Sa -Cr -Co -O1 -gl -vew -opasm pasm.pas > fpc.log 2>&1) || { grep -i "error\|fatal" build/fpc.log; exit 1; }
 build/p7 build/pasm.pas build/pasm.p || exit 1
 python3 tools/pasm.py -c src/p7.calls build/p7c.p build/p7.pc && python3 tools/pasm.py -c src/asm/pasm.calls build/pasm.p build/pasm.pc

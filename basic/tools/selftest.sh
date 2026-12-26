@@ -1,18 +1,27 @@
 #!/bin/bash
-# The compiler on the (emulated) CoCo must write what it writes here, for every
-# program in tests, and those in EXTRA. JOBS=4 sessions run at once.
+# The compiler and the assembler on the (emulated) CoCo must write what they, or
+# pasm.py, write here, for every program in tests, or those in ONLY=folder, where
+# there can be P-code too (.p). JOBS=8 sessions run at once. A program that
+# bcasm has no room for must be refused there as here.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/p" "$W/r"
-VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; run=; JOBS=${JOBS:-4}; k=0
+VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; run=; JOBS=${JOBS:-8}; k=0
 for j in $(seq "$JOBS"); do rm -rf "$W/$j"; mkdir -p "$W/$j/s" "$W/$j/r"; done
-for f in tests/*/*.bas ${EXTRA:+"$EXTRA"/*.bas}; do
-    n=$(basename "$f" .bas); k=$((k+1)); cp "$f" "$W/$((k % JOBS + 1))/s/$n.bas"; build/bc "$f" "$W/p/$n.p" > "$W/p/$n.m"; run="$run $n"; done
+shopt -s nullglob; if [ -n "$ONLY" ]; then set -- "$ONLY"/*.bas "$ONLY"/*.p; else set -- tests/*/*.bas; fi
+for f in "$@"; do
+    n=$(basename "$f"); n=${n%.*}; k=$((k+1)); cp "$f" "$W/$((k % JOBS + 1))/s/"; run="$run $n"
+    case $f in *.bas) build/bc "$f" "$W/p/$n.p" > "$W/p/$n.m";; *) cp "$f" "$W/p/$n.p"; : > "$W/p/$n.m";; esac
+    if tail -1 "$W/p/$n.p" | grep -q '^\* bc: 0 '; then
+        build/bcasm "$W/p/$n.p" "$W/p/$n.x" "$W"/t1 "$W"/t2 "$W"/t3 "$W"/t4 "$W"/t5 > "$W/p/$n.a" 2>&1
+        rm -f "$W/p/$n.x"; [ -s "$W/p/$n.a" ] || python3 ../pascal/tools/pasm.py -B "$W/p/$n.p" "$W/p/$n.x"
+    fi; done
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 session() { # NUMBER
-    local d="$W/$1" names; names=$(cd "$d/s" && ls | sed 's/\.bas$//'); cp build/bc.pc "$d/bc"; cp ../pascal/build/prun "$d/"
-    { for n in $names; do echo "prun bc $n.bas $n.p >$n.m"; done; echo "echo all done >done.x"; } > "$d/go"
+    local d="$W/$1" names; names=$(cd "$d/s" && ls | sed 's/\.[a-z]*$//'); cp build/bc.pc "$d/bc"; cp build/bcasm.pc "$d/bcasm"; cp ../pascal/build/prun "$d/"
+    { for n in $names; do [ -f "$d/s/$n.bas" ] && echo "prun bc $n.bas $n.p >$n.m"
+        [ -f "$W/p/$n.a" ] && echo "prun bcasm $n.p $n.x >$n.a"; done; echo "echo all done >done.x"; } > "$d/go"
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
-        os9 copy prun d.dsk,CMDS/prun; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/prun; os9 copy bc d.dsk,bc; os9 copy -l go d.dsk,go
+        os9 copy prun d.dsk,CMDS/prun; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/prun; os9 copy bc d.dsk,bc; os9 copy bcasm d.dsk,bcasm; os9 copy -l go d.dsk,go
         for f in s/*; do os9 copy -l $f d.dsk,$(basename $f); done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
@@ -22,7 +31,7 @@ $(p 60)chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >>go.e
 " > "$d/log" 2>&1; rm -f "$d/hd.vhd"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; for n in $0; do os9 copy -l d.dsk,$n.p r/$n.p; os9 copy -l d.dsk,$n.m r/$n.m; done 2>/dev/null
+    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; for n in $0; do os9 copy -l d.dsk,$n.p r/$n.p; os9 copy -l d.dsk,$n.m r/$n.m; os9 copy d.dsk,$n.x r/$n.x; os9 copy -l d.dsk,$n.a r/$n.a; done 2>/dev/null
         os9 copy -l d.dsk,done.x r/done.x 2>/dev/null; os9 free d.dsk | sed -n "s/ Free sectors.*//p" > free' "$names"
 }
 for j in $(seq "$JOBS"); do session "$j" & done; wait
@@ -32,5 +41,7 @@ for j in $(seq "$JOBS"); do
     [ "$(tr -dc 0-9 < "$W/$j/free")" -ge 40 ] || { bad=$((bad+1)); echo "session $j: its disk is full"; }
     cp "$W/$j"/r/* "$W/r/"
 done
-for n in $run; do if cmp -s "$W/p/$n.p" "$W/r/$n.p" && cmp -s "$W/p/$n.m" "$W/r/$n.m"; then same=$((same+1)); else bad=$((bad+1)); echo "DIFFERS  $n"; fi; done
+for n in $run; do [ -f "$W/r/$n.m" ] || : > "$W/r/$n.m"; good=1
+    for x in p m x a; do [ ! -f "$W/p/$n.$x" ] || cmp -s "$W/p/$n.$x" "$W/r/$n.$x" || good=; done
+    if [ -n "$good" ]; then same=$((same+1)); else bad=$((bad+1)); echo "DIFFERS  $n"; fi; done
 echo "$same the same, $bad not"; [ $bad = 0 ]

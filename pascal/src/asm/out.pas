@@ -1,4 +1,44 @@
 
+{ string constants that the next instructions use up go in the code }
+procedure strings;
+var
+   k, j, op, g, i: integer;
+   go: boolean;
+begin
+   k := 0;
+   while k < top do begin
+      op := m.code[k];
+      if op = xlag then begin
+         g := m.code[k + 1];
+         if grtn[g] = serial then
+            if (gsize[g] < 256) and (gadr[g] > 0) then begin
+               j := k + 3;
+               go := true;
+               while go and (j < top) do begin
+                  op := m.code[j];
+                  if (op = xconw) or (op = xlag) or (op = xlap) or
+                     (op = xlalw) or (op = xldlw) or (op = xldg) then
+                     j := j + 1 + words[op]
+                  else go := false
+               end;
+               if j < top then begin
+                  go := op = xmov;
+                  if op = xrt then
+                     go := (m.code[j + 1] = rwrs) or (m.code[j + 1] = rscmp);
+                  if go then begin
+                     i := labelfrom(k + 1);
+                     if i <= nord then go := labpos[laborder[i]] > j
+                  end;
+                  if go then m.code[k] := xlac
+               end
+            end;
+         op := xlag
+      end;
+      k := k + 1 + words[op]
+   end
+end;
+
+
 { ------------------------------------------------------- its layout }
 
 { the shortest form of the instruction at k: its operation, and operands
@@ -125,17 +165,6 @@ begin
          k := k + 1 + words[op mod mark]
       end
    until not again
-end;
-
-{ the two bytes of v }
-procedure bytesof(v: integer; var hi, lo: integer);
-begin
-   if v < 0 then begin
-      v := v + word + 1;
-      hi := v div 256 + 128
-   end else
-      hi := v div 256;
-   lo := v mod 256
 end;
 
 { A fix: what goes where, and what is added.  kind is a variable's or a
