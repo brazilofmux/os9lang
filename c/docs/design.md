@@ -23,6 +23,24 @@ Small programs, in C with `cmoc` (native 6809 code), in our Pascal, and with our
 - Native code could be paged in the same way, by calls through the engine. So P-code first, for everything; later perhaps a function can be marked to become
   native code, as Microsoft's C could mix the two. The files and calls are to leave room for that.
 
+### Native functions: a measurement
+
+Four functions translated by hand from their P-code (2026-12-26), in a copy of `crun` with one more instruction, `nat`: what follows it is native code. Frames
+stay as they are, and what a native call comes back to is `nat` again, so native code and P-code call each other, and the calls and returns of P-code do not
+change. Seconds for the whole program; starting it is about 0.9 of them.
+
+| | P-code | simple | better | `cmoc` | bytes: P-code | simple | better |
+|---|---|---|---|---|---|---|---|
+| sieve, 10 times | 29.3 | 9.4 | 8.4 | 12.2 | 80 | 123 | 119 |
+| counting words, 200K | 38.2 | 10.2 | 7.7 | 12.9 | 51 | 66 | 60 |
+| 8 queens, 3 times | 11.4 | 4.2 | | 4.8 | 120 | 199 | |
+| `fib(23)` | 15.8 | 12.7 | 8.9 | 8.4 | 33 | 47 | 71 |
+
+- "Simple" is what a program can write that takes one P-code instruction after another and knows how deep the stack is. "Better" has one variable in Y, or for
+  `fib` a shorter call inside a page.
+- Loops become 3 to 4 times faster, for 1.3 to 1.7 times the bytes. Calls gain little until they have the shorter way.
+- Not measured: `long`, `float`, `switch`, calls from native code to another page, and a translator's own work.
+
 ## The language
 
 - ANSI C, that of 1989, with old-style function definitions, so that sources for OS-9's own C compile. Also `//`, and
