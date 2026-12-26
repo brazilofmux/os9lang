@@ -400,6 +400,53 @@ SWI2 of `F$Wait`, before the system masks them, is the same thing with one more 
 its line ends. Break stops the program with its line. `PEEK` and `POKE` are the
 program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 
+## Graphics and sound
+
+(The plan for step 7; measured with test programs in the emulator, not built yet.)
+
+**The screen.** `SCREEN` opens a window of NitrOS-9's (`/w`) and shows it; `SCREEN 0`, and the end of the
+program, go back to the text. Standard input and output become that window's, if they were a terminal, so
+`PRINT`, `INPUT`, `INKEY$` and `LOCATE` work there as they are. When a program ends with a picture it waits for a key first, as
+QBasic does; `basic` shows its text window whenever it asks for a line.
+
+| `SCREEN` | here | window type |
+|---|---|---|
+| 1 | 320 x 200, 4 colours | 6 |
+| 2 | 640 x 200, 2 | 5 |
+| 7 | 320 x 200, 16 | 8 |
+| 8 | 640 x 200, **4** of QBasic's 16 | 7 |
+| 13 | 320 x 200, **16** of QBasic's 256 | 8 |
+
+9, 11 and 12 have more lines than the CoCo: error 5. Windows of 25 rows have all 200 lines. A colour is one of 64;
+`PALETTE` takes QBasic's numbers. Text needs a font: if the system has none loaded we load `/dd/sys/stdfonts`.
+
+**Who draws.** The system can, by codes, but:
+
+| | by the system | by ourselves |
+|---|---|---|
+| a point | 3 ms | 0.1 ms |
+| a line of 320 points | 30 ms | not measured yet |
+| a circle, radius 50 | 80 ms | not measured yet |
+
+Its circles are ellipses in 320 x 200, it has no `POINT`, its fill stops at any other colour and not at the one that `PAINT` names,
+and its lines need not have QBasic's dots. So we draw. `I$GetStt` with code $8F tells the screen's first block, its
+offset there, and its size. For each point, or a short run of them, interrupts are masked, the block is put
+into one of our windows by its register of the GIME, and what was there is put back. The system never sees it. Nothing stays masked
+for longer than about 0.1 ms.
+
+**Where the code goes.** `brun` has 11 bytes left, so it is a fifth part of `brunlib`, with a window as LONG's and DOUBLE's
+has: a program with graphics has 8K less for its data. Others are as before.
+
+**What there will be**, in this order, each compared dot by dot with our interpreter's picture:
+
+1. `SCREEN`, `CLS`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE` with `B`, `BF` and a style, `STEP`.
+2. `CIRCLE` with arcs and aspect, `PAINT` with a border colour, `VIEW`, `WINDOW`, `PMAP`.
+3. `GET` and `PUT`, `DRAW`.
+4. `SOUND` and `PLAY`, by the system's tone call. The program waits while it sounds: no music in the background.
+5. Large arrays outside the 64K.
+
+Pages (`SCREEN , , a, v`, `PCOPY`) and `PAINT` with a pattern: perhaps later.
+
 ## Is it right
 
 1. Every program runs in our interpreter on the Mac and in VCC, and must print
@@ -442,7 +489,7 @@ Each ends with something that runs on the CoCo.
    3. **Done.** The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
    4. **Done.** Statements without a number, `STOP`, `CONT` and `CLEAR`. (`brun` has 11 bytes left.)
-7. Large arrays outside the 64K. Graphics and sound.
+7. Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
 
 ## Left out
 
