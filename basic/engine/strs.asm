@@ -14,6 +14,8 @@ OUTS    equ     WORK+100        as in fops.asm
         fdb     pstop
         fdb     r_graf
         fdb     r_music
+        fdb     aget            (for far.asm)
+        fdb     agive
 
 bad     ldb     #5
         lbra    rterr
@@ -1226,56 +1228,6 @@ r_sleep lbsr    flush
         SYS     $0A             F$Sleep
         stx     SLPT            what is left, if Break came
 sl9     lbra    rtend
-* DATE$ and TIME$
-now     ldx     #WORK
-        SYS     $15             F$Time
-        ldy     #OUTS
-        rts
-two     clra                    B as two digits at Y
-        tfr     d,w
-        clrd
-        divq    #10
-        tfr     f,a
-        addd    #$3030
-        std     ,y++
-        rts
-r_date  bsr     now
-        ldb     1,x
-        bsr     two
-        lda     #'-
-        sta     ,y+
-        ldb     2,x
-        bsr     two
-        lda     #'-
-        sta     ,y+
-        ldb     ,x
-        lda     #19
-        cmpb    #100
-        blo     dt1
-        subb    #100
-        inca
-dt1     pshs    b
-        tfr     a,b
-        bsr     two
-        puls    b
-        bsr     two
-        bra     dt2
-r_time  bsr     now
-        ldb     3,x
-        bsr     two
-        lda     #':
-        sta     ,y+
-        ldb     4,x
-        bsr     two
-        lda     #':
-        sta     ,y+
-        ldb     5,x
-        bsr     two
-dt2     ldd     #OUTS
-        pshs    d
-        subr    d,y
-        tfr     y,d
-        lbra    st2
 
 * ------------------------------------------------------------ arrays
 * sswap(p, q): two strings change places; nswap(p, q, n): n bytes do
@@ -1398,7 +1350,9 @@ adbad   ldb     #9
         lbra    rterr
 adbig   ldb     #7
         lbra    rterr
-* aixn(indexes, how many, at): the same for a parameter's
+* aixn(indexes, how many, at): the same for a parameter's. aixl and aixnl: what is there is only
+* read, at once
+r_aixnl equ     *
 r_aixn  puls    x
         ldd     ,x
         beq     adnone
@@ -1407,11 +1361,13 @@ r_aixn  puls    x
         bne     adbad
         pshs    x
 * aix(indexes, at): the element's address
+r_aixl  equ     *
 r_aix   puls    x
         ldd     ,x
         beq     adnone
         std     <T0
-        ldb     5,x
+        ldd     4,x
+        bmi     axfar
         stb     <SCNT
         lslb
         clra
@@ -1432,6 +1388,8 @@ ax1     ldd     ,--y
         ldd     <T0
         lbra    rtres
 adnone  bra     adbad
+axfar   ldy     <FARV           a large one: see far.asm
+        jmp     ,y
 * D: the bytes of the array of descriptor X
 asize   lda     5,x
         deca
@@ -1442,27 +1400,55 @@ asize   lda     5,x
         muld    10,y
         tfr     w,d
         rts
-* aoff(address, at): how far that is in the array; aref(how far, at): the address again
+* aoff(address, at): which element that is, a LONG; aref(which, at): the address again
 r_aoff  puls    x
+        tst     4,x
+        bmi     aofar
+        ldd     2,x
+        anda    #$7F            (a string's flag)
+        std     <T0
         puls    d
         subd    ,x
+        tfr     d,w
+        clrd
+        divq    <T0
+        pshsw
+        clrd
         lbra    rtres
+aofar   ldy     <FARV
+        jmp     3,y
+r_apin  equ     *               (and it stays there until aunp(address))
 r_aref  puls    x
         ldd     ,x
         beq     adnone
-        tst     2,x             (a string's flag is no matter)
+        tst     4,x
+        bmi     arfar
+        puls    d
+        tstd
+        bne     adnone
+        ldd     2,x
+        anda    #$7F
+        muld    ,s
+        stw     ,s
         bsr     asize
         cmpd    ,s
         bls     adnone
         puls    d
         addd    ,x
         lbra    rtres
+arfar   ldy     <FARV
+        jmp     6,y
+r_aunp  ldy     <FARV
+        beq     au1
+        jmp     30,y
+au1     leas    2,s
+        lbra    rtend
 * aeras(at): its memory is given back; and its strings'
 r_aeras ldy     ,s
         ldd     ,y
         beq     ae9
         tst     4,y             it has its place always: all 0
-        beq     ae0
+        ble     ae0
         tfr     y,x
         bsr     asize
         ldx     ,s
@@ -1481,7 +1467,11 @@ ae9     leas    2,s
         lbra    rtend
 * the memory of the array of descriptor X, and its strings, given back
 aer     pshs    x
-        ldb     2,x
+        tst     4,x
+        bpl     aer1
+        ldy     <FARV           (X stays)
+        jsr     9,y
+aer1    ldb     2,x
         ldx     ,x
         tstb
         bpl     ae1

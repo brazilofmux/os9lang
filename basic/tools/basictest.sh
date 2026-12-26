@@ -51,7 +51,7 @@ session() { # NUMBER TEST ...
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
     [ -n "$KEEP" ] && cp "$d/d.dsk" "$d/d0.dsk"      # (as it was, to run it again)
     keys="basic <script >out >>out.e"; last=/dd/cmds/mfree; [ "$1" = keys ] && keys=$(typed "$2") && last=
-    VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 170 "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-90000}" "DOS
+    VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 170 "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-130000}" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/merge /dd/sys/stdfonts

@@ -223,6 +223,12 @@ quit    pshs    b
         stb     <ERRNO          (a picture stays after 0 only)
         endc
         lbsr    closeall
+        ifdef   BASIC
+        ldx     <FARV           the blocks of large arrays
+        beq     qt0
+        jsr     FARX,x
+qt0     equ     *
+        endc
         ifndef  BASIC
         lda     <CHILD          not without us
         beq     qt0

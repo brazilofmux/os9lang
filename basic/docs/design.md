@@ -113,10 +113,36 @@ program's own data.
 - A literal stays in the code. `DATA` does too, and its pages are mapped as they
   are read.
 - An array whose bounds are constants has a fixed place, and an index costs one
-  instruction. Others, and those of `REDIM`, are reached through a descriptor. At first they are in the 40K. Later
-  a large one goes in blocks of its own outside the 64K, with a window to it,
-  and no program changes. That is how one program comes to use 512K, or 2MB.
+  instruction. Others, those of `REDIM`, and arrays with constant bounds when those before have taken
+  20K, are reached through a descriptor.
+- An array of numbers, records or `STRING * n` that would leave less than 4K free goes to blocks of its own outside the 64K:
+  see "Large arrays". Arrays of other strings stay in the 64K.
 - Code is in pages outside the 64K, as Pascal's is.
+
+### Large arrays
+
+They are QBasic's in all things but two: the elements of all indexes but the last are at most 65,535, and a `DIM` with
+constant bounds must have run before the array is used. An array takes whole blocks of 8K that lie side by side, up to 255.
+
+An element is never where the program could point to it, as a window for it would cost all programs with such arrays 8K. For an
+element, interrupts are masked, its block comes in place of `brunlib`'s first part by the MMU's register, a few bytes are copied, and that part is back.
+Measured, an INTEGER, with the time of the statement around it:
+
+| | constant bounds | descriptor | outside |
+|---|---|---|---|
+| `X = A(I)` | 0.1 ms | 0.17 ms | 0.4 ms |
+| `A(I) = X` | 0.07 ms | 0.2 ms | 0.5 ms |
+
+- What is only read goes to one buffer. What may be written goes to one of two, and is written back when the next needs its place; reading
+  looks there first. So the compiler sees to it that no more than two are waited for: a value is worked out before the place
+  that it goes to, and where something must come in between, as in `SWAP A(I), A(F(J))`, it is remembered which element it was, not where.
+- A record that is an argument stays in a buffer of its own until the call ends, and all who use that element
+  meanwhile use that. So it is the element itself, as in the 64K, and as in QBasic.
+- `GET`, `PUT` and `PALETTE USING` read and write such arrays by pieces.
+- The code is `engine/far.asm`, in the same part as `SOUND`. When the first large array is made, 1K of it is copied to the arrays'
+  memory, as it cannot be in the part that it puts aside. A program with a descriptor for an array of numbers loads that part.
+
+Tested with a build in which all arrays of numbers and records are outside: all tests, and some 280 random programs, give the same with it.
 
 ## SUB, FUNCTION, DEF FN
 
@@ -300,7 +326,7 @@ way): `brun *NNNN` has the number of a block, four digits of 4 bits + $40. In th
 | 26 | when `brun` ends or pauses: the error, 0 for none; its page; its place there, 2 bytes |
 | 30 | to `brun` when it wakes: 1 a statement, 2 one that goes into the program, 3 `CONT`, 4 the end; from it: is there a way on |
 | 31 | is it another program: its DATA from the start, no ON ERROR |
-| 32 | the blocks of the program's pages, 2 bytes each, at most 60 (32 with a prompt); then those of `brunlib`'s six |
+| 32 | the blocks of the program's pages, 2 bytes each, at most 60 (32 with a prompt); then those of `brunlib`'s seven |
 | 112 | the process to signal, 0 for none: then `brun` ends; 113: wake up; the rest to 119 is `brun`'s own |
 | 256 | the static data |
 
@@ -317,11 +343,11 @@ screen); the rest is an estimate:
 |---|---|
 | `basic`: 5 of data, 1 engine, about 11 of code | 17 |
 | the lines, their text and code | up to 8 |
-| `brunlib` | 6 |
+| `brunlib` | 7 |
 | `brun` and the program's variables | 6 |
 | the joined code | up to 6 |
 
-That is 43 at the most, also between runs, as `brun` just stays; a statement without a number takes one more while it runs. It fits, but
+That is 44 at the most, also between runs, as `brun` just stays; a statement without a number takes one more while it runs. It fits, but
 with little to spare, so memory is asked for as it is needed, and a second screen or a RAM disk may be
 too much for the largest programs.
 
@@ -402,7 +428,7 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 
 ## Graphics and sound
 
-(Step 7. Parts 1 to 4 are built, the others are planned. Times are measured in the emulator.)
+(Step 7. Times are measured in the emulator.)
 
 **The screen.** `SCREEN` opens a window of NitrOS-9's (`/w`) and shows it; `SCREEN 0`, and the end of the
 program, go back to the text. Standard input and output become that window's, if they were a terminal, so
@@ -489,7 +515,7 @@ pattern: the last two are error 5 of the compiler.
 2. **Done.** `CIRCLE` with arcs and aspect, `PAINT` with a border colour, `VIEW`, `WINDOW`, `PMAP`, `POINT` with one argument, `CLS` 0 to 2.
 3. **Done.** `GET` and `PUT` with all five ways to put, `DRAW`, `PALETTE USING`.
 4. **Done.** `SOUND` and `PLAY`: see below.
-5. Large arrays outside the 64K.
+5. **Done.** Large arrays outside the 64K: see there.
 
 Pages (`SCREEN , , a, v`, `PCOPY`) and `PAINT` with a pattern: perhaps later.
 
@@ -536,8 +562,8 @@ Each ends with something that runs on the CoCo.
       Checked against `bc` with random editing, on the Mac and on the CoCo. (`build/lines` is a test program for it.)
    3. **Done.** The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
-   4. **Done.** Statements without a number, `STOP`, `CONT` and `CLEAR`. (`brun` has 11 bytes left.)
-7. (Parts 1 to 4 of 5 done.) Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
+   4. **Done.** Statements without a number, `STOP`, `CONT` and `CLEAR`. (`brun` is full to the last byte.)
+7. **Done.** Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
 
 ## Left out
 

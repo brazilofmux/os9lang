@@ -210,8 +210,6 @@ inn
 inln
 inkey
 inch
-date
-time
 cls
 locat
 sleep
@@ -225,8 +223,12 @@ adim
 adst
 aix
 aixn
+aixl
+aixnl
 aoff
 aref
+apin
+aunp
 aeras
 aclr
 bound

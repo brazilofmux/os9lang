@@ -34,6 +34,7 @@ const
    symmax = 700;        { names, and numbers of lines }
 {sizes>}
    hashmax = 63;
+   nearmax = 20480;     { bytes of arrays with places of their own in the 64K }
    boundmax = 200;      { bounds of arrays, parameters of functions }
    dimmax = 8;          { indexes of an array }
    nestmax = 24;        { statements in statements }
@@ -183,6 +184,7 @@ var
    nlab, nglob: integer;        { the last L and G given out }
    base: integer;               { OPTION BASE }
    arrays: boolean;             { is there an array? Then it is too late for that }
+   nears: integer;              { bytes of arrays so far that have a place of their own }
    nest: integer;               { the statements that we are in }
    bkind: array [1..nestmax] of block;
    btop, bexit: array [1..nestmax] of integer;  { labels; 0: not needed yet }
@@ -214,7 +216,7 @@ var
    litout: boolean;             { a literal may be waiting on TEMPS }
    scall: integer;              { does the statement call a function? as swide }
    { arguments: a stack }
-   apl, aty, akd, ads, afx: array [1..actmax] of integer;
+   apl, aty, akd, ads, afx, aof: array [1..actmax] of integer;
    nact: integer;
    { variables for the values of arguments, used again in the next statement }
    tpl: array [1..tmpmax] of integer;
@@ -1560,8 +1562,7 @@ begin
          comma; valued(tystr); close; rt(rinstr); x.ty := tyint
       end;
       kinkeys: rt(rinkey);
-      kdates: rt(rdate);
-      ktimes: rt(rtime)
+      kdates, ktimes: begin op1(xconw, 4 + ord(t = ktimes)); rt(rmusic) end
    end
 end;
 
@@ -1583,7 +1584,7 @@ var i, n: integer;
 begin
    n := size(sty[k], sx[k]);
    for i := sb[k] + 1 to sb[k] + ord(sn[k]) do begin
-      if (low[i] < 0) and (high[i] >= intmax + low[i]) then error(40);
+      if (low[i] <= 0) and (high[i] >= intmax + low[i]) then error(40);
       n := times(n, high[i] - low[i] + 1)
    end;
    bytes := n
@@ -1602,6 +1603,30 @@ begin
    else op1(xconw, size(sty[k], sx[k]))
 end;
 
+{ Can it be outside the 64K? Then no more than two elements can be waited for: values come first }
+function far(k: integer): boolean;
+begin far := false; if k > 0 then far := (sline[k] > 0) and (sty[k] <> tystr) end;
+
+{ array k has a descriptor, and gets its memory. how: 2 now, 3 if it has none yet }
+procedure make(k, how: integer);
+begin
+   if far(k) then begin address(sval[k]); op1(xconw, how); rt(rmusic) end else rtg(radim, sval[k])
+end;
+
+{ with those that there are, has this one no place of its own? }
+function large(k: integer): boolean;
+var i, n, room: integer; yes: boolean;
+begin
+   n := size(sty[k], sx[k]); room := nearmax - nears; yes := false;
+   for i := sb[k] + 1 to sb[k] + ord(sn[k]) do begin
+      if (low[i] <= 0) and (high[i] >= intmax + low[i]) then error(40);
+      if not yes then
+         if n > room div (high[i] - low[i] + 1) then yes := true else n := n * (high[i] - low[i] + 1)
+   end;
+   if not yes then nears := nears + n;
+   large := yes and (sty[k] <> tystr)
+end;
+
 { the place of array k, new, with bounds for all time: in the frame there is only its
   descriptor, and it is made when the procedure starts }
 procedure room(k: integer; inframe: boolean);
@@ -1611,8 +1636,8 @@ begin
 end;
 
 { indexes, from the "(" on: the element's address. An array that was not in a DIM
-  has indexes to 10 }
-procedure element(k: integer);
+  has indexes to 10. reading: what is there is only read, at once }
+procedure element(k: integer; reading: boolean);
 var n, m, step: integer; more, fresh, fixed: boolean;
 begin
    fresh := sval[k] = 0; m := ord(sn[k]);
@@ -1642,8 +1667,9 @@ begin
 {fresh>}
    if fixed then opg(yadpg, sval[k])
    else if m + ord(fresh) = 0 then begin        { a parameter }
-      op1(xconw, n); rtg(raixn, sval[k])
+      op1(xconw, n); if reading then rtg(raixnl, sval[k]) else rtg(raixn, sval[k])
    end
+   else if reading then rtg(raixl, sval[k])
    else rtg(raix, sval[k])
 end;
 
@@ -1696,13 +1722,13 @@ end;
 
 { A variable, an element of an array, or a field of one of them: where it is. An
   element's address is on the stack, and off still to be added }
-procedure locate(var p: spot);
+procedure locate(var p: spot; reading: boolean);
 var k: integer;
 begin
    if tok <> tname then error(27);
    p.off := 0; p.k := 0; p.a := 0;
    if nextpar then begin
-      k := entry(sarray, typeof); next; element(k); p.onstack := true; p.g := 0; p.a := k;
+      k := entry(sarray, typeof); next; element(k, reading); p.onstack := true; p.g := 0; p.a := k;
       p.ty := sty[k]; p.x := sx[k];
       if tok = tdot then begin fields(p, 1); next end
    end
@@ -1735,7 +1761,7 @@ begin
    else if (p.ty = tyint) and (p.off >= 0) and (p.off <= 255) then op1(xldo, p.off)   { (one byte) }
    else begin pushed(p); load1(p.ty, p.x) end;
    if (p.ty = tyfix) or p.onstack and (p.ty = tystr) then
-      if calling then mine                { it may change }
+      if calling or far(p.a) then mine    { it may change }
 end;
 
 { to the address under it }
@@ -1785,28 +1811,33 @@ begin
    open; x.ty := tyint; p.ty := tystr;
    if plain then looktype(p);
    if p.ty <> tystr then begin
-      locate(p); if p.onstack then op0(xdrop);
+      locate(p, true); if p.onstack then op0(xdrop);
       x.con := true; x.v := size(p.ty, p.x); close
    end
    else begin valued(tystr); close; rt(rlen) end
 end;
 
+{ may the memory of array k move? }
+function moves(k: integer): boolean;
+begin moves := false; if k > 0 then moves := sline[k] > 0 end;
+
 procedure act(place, t, kind, desc, x: integer);
 begin
    if nact = actmax then error(12);
    nact := nact + 1; apl[nact] := place; aty[nact] := t; akd[nact] := kind;
-   ads[nact] := desc; afx[nact] := x
+   ads[nact] := desc; afx[nact] := x; aof[nact] := 0
 end;
 
 { An argument for a parameter of kind c, and x. A variable, a field of one, and any
-  record goes by its address. An element, a field of one, and a STRING * n go by way of a variable, and come
+  record goes by its address; one that can be far away stays in a buffer meanwhile. An element, a field of one, and a STRING * n go by way of a variable, and come
   back after the call: the address waits on the stack, or how far it is in an array that
   may move. Others are values, each in a variable }
 procedure actual(c, x: integer);
-var k, g: integer; t: typ; p: spot;
-begin
-   t := kind(c);
-   if c >= 16 then begin                        { a whole array }
+var g: integer; t: typ; p: spot;
+   procedure whole;
+   var k: integer;
+   begin
+
       if tok <> tname then error(27);
       seek := true; k := entry(sarray, typeof); seek := false;
       if k = 0 then error(42);
@@ -1814,22 +1845,33 @@ begin
       if (sty[k] <> t) or (sx[k] <> x) then error(44);
       next; if tok = tlpar then begin next; if tok = tint then next; close end;
       act(k, c, 3, 0, 0)
-   end
+   end;
+begin
+   t := kind(c);
+   if c >= 16 then whole
    else if plain then begin
-      locate(p);
+      locate(p, true);
       if p.ty <> t then begin if (p.ty <> tyfix) or (t <> tystr) then error(44) end
       else if p.x <> x then error(44);
       if (p.a = 0) and (p.ty <> tyfix) then act(p.g, c, 0, p.off, 0)
+      else if moves(p.a) and (t = tyrec) then begin
+         rtg(raoff, sval[p.a]); rtg(rapin, sval[p.a]);
+         op1(xpick, 0); if p.off <> 0 then op1(xadpw, p.off);
+         g := temp(tyint, 0); put(g, tyint); act(g, c, 5, 0, 0)
+      end
+      else if moves(p.a) then begin         { it may move: which element that is waits on the stack }
+         g := temp(t, x); op1(xpick, 0);
+         if p.off <> 0 then op1(xadpw, p.off);
+         load1(p.ty, p.x); put(g, t); if p.ty < tyfix then p.x := 0;
+         rtg(raoff, sval[p.a]); act(g, c, 2, sval[p.a], p.x); aof[nact] := p.off
+      end
       else if t = tyrec then begin
          pushed(p); g := temp(tyint, 0); put(g, tyint); act(g, c, 4, 0, 0)
       end
       else begin
          pushed(p); g := temp(t, x); op1(xpick, 0);
          load1(p.ty, p.x); put(g, t); if p.ty < tyfix then p.x := 0;
-         k := 1;
-         if p.a > 0 then if sline[p.a] > 0 then k := 2;
-         if k = 1 then act(g, c, 1, 0, p.x)
-         else begin rtg(raoff, sval[p.a]); act(g, c, 2, sval[p.a], p.x) end
+         act(g, c, 1, 0, p.x)
       end
    end
    else begin
@@ -1864,7 +1906,7 @@ begin
    if paren then close;
    for i := first + 1 to nact do
       if akd[i] = 0 then addrat(apl[i], ads[i])
-      else if akd[i] = 4 then fetch(apl[i], tyint)
+      else if akd[i] > 3 then fetch(apl[i], tyint)
       else if akd[i] < 3 then address(apl[i])
       else if sline[apl[i]] > 0 then address(sval[apl[i]])
       else begin
@@ -1876,15 +1918,18 @@ begin
    farcall(sval[k]);
    parked := false;
    for i := nact downto first + 1 do
-      if akd[i] in [1, 2] then begin
+      if akd[i] in [1, 2, 5] then begin
          if not parked and (sline[k] = 1) and (sty[k] in [tyint, tystr]) then begin
             if park = 0 then park := storage(2);
             opg(xstg, park); parked := true
          end;
-         if akd[i] = 2 then rtg(raref, ads[i]);
-         fetch(apl[i], kind(aty[i]));
-         if kind(aty[i]) = tystr then rt(rsmov);
-         if afx[i] > 0 then storeto(tyfix, afx[i]) else storeto(kind(aty[i]), 0)
+         if akd[i] = 2 then begin rtg(raref, ads[i]); if aof[i] <> 0 then op1(xadpw, aof[i]) end;
+         if akd[i] = 5 then rt(raunp)
+         else begin
+            fetch(apl[i], kind(aty[i]));
+            if kind(aty[i]) = tystr then rt(rsmov);
+            if afx[i] > 0 then storeto(tyfix, afx[i]) else storeto(kind(aty[i]), 0)
+         end
       end;
    if parked then opg(xldg, park);
    nact := first
@@ -2037,7 +2082,7 @@ begin
    end
    else if tok = tname then begin
       if consting and nextpar then error(31);
-      locate(p); k := p.k;
+      locate(p, true); k := p.k;
       if consting then
          if k = 0 then error(31) else if ssort[k] = svar then error(31);
       if k <> 0 then if ssort[k] <> sconst then k := 0;
@@ -2227,10 +2272,50 @@ procedure goal(var p: spot; always: boolean);
 begin
    if tok = tname then if isfn and not nextpar then
       if cres = 0 then error(41) else if entry(svar, typeof) <> cres then error(41);
-   locate(p);
+   locate(p, false);
    if p.k <> 0 then if ssort[p.k] <> svar then error(29);
    if always or p.onstack or (p.ty >= tystr) or (p.g >= parbase) then pushed(p)
 end;
+
+{ what a value is taken from, at once: its address }
+procedure source(var q: spot);
+begin locate(q, true); if q.k <> 0 then if ssort[q.k] <> svar then error(8); pushed(q) end;
+
+{ the same for a record, before the place that it goes to: that may need the buffer that it is in }
+procedure lifted(var q: spot);
+var n: integer;
+begin
+   source(q); if q.ty <> tyrec then error(8);
+   if far(q.a) then begin
+      n := temp(tyrec, q.x); address(n); op0(xswp); op1(xmov, size(tyrec, q.x)); address(n)
+   end
+end;
+
+{ Something else comes before p, on the stack, gets its value. If it can be far away, only which
+  element it is is kept, in g, and found again then }
+procedure hold(var p: spot; var g: integer);
+begin
+   g := 0;
+   if far(p.a) then begin
+      rtg(raoff, sval[p.a]); g := temp(tylng, 0); put(g, tylng)
+   end
+end;
+
+procedure regain(var p: spot; g: integer);
+begin fetch(g, tylng); rtg(raref, sval[p.a]); if p.off <> 0 then op1(xadpw, p.off) end;
+
+{ goal(p, true), but p can wait so; and when what came next is there, it is put under that }
+procedure waiting(var p: spot; var g: integer);
+begin
+   g := 0;
+   if nextpar then begin
+      locate(p, true); if far(p.a) then hold(p, g) else pushed(p)
+   end
+   else goal(p, true)
+end;
+
+procedure below(var p: spot; g: integer);
+begin if g <> 0 then begin regain(p, g); op0(xswp) end end;
 
 { of one TYPE? }
 procedure alike(var p, q: spot);
@@ -2242,11 +2327,17 @@ begin if t = tyfix then valued(tystr) else valued(t) end;
 
 procedure assign;
 var p, q: spot; at, n, back, d: integer; first, lc: boolean;
+   function distant: boolean;
+   var k: integer;
+   begin
+      seek := true; k := entry(sarray, typeof); seek := false;
+      distant := far(k) or auto and (k = 0)
+   end;
 begin
    first := false;
-   if tok = tname then if nextpar then if traps or calling then begin
+   if tok = tname then if nextpar then if traps or calling or distant then begin
       { an element, and a function that may change its subscripts, or that they change
-        something with, or both may be an error: the value comes first }
+        something with, or both may be an error, or it can be far away: the value comes first }
       at := tokat; n := nlit; d := 0; lc := false; looktype(p); next;
       repeat
          if tok = tlpar then d := d + 1 else if tok = trpar then d := d - 1
@@ -2259,7 +2350,7 @@ begin
       first := tok = teq;
       if first then begin
          nlit := n; next;
-         if p.ty = tyrec then goal(q, true)
+         if p.ty = tyrec then lifted(q)
          else begin
             valuefor(p.ty);
             if lc and (p.ty in [tystr, tyfix]) then begin
@@ -2281,7 +2372,7 @@ begin
    end;
    if not first then begin
       goal(p, false); equals;
-      if p.ty = tyrec then begin goal(q, true); alike(p, q) end else valuefor(p.ty);
+      if p.ty = tyrec then begin source(q); alike(p, q) end else valuefor(p.ty);
       if not p.onstack then putat(p.g, p.off, p.ty) else storeto(p.ty, p.x)
    end
 end;
@@ -2289,18 +2380,18 @@ end;
 { LSET a = b, RSET a = b: a string to the left or right in the room there is; or a
   record's bytes, whatever they mean }
 procedure justify(right: boolean);
-var p, q: spot; n: integer;
+var p, q: spot; n, g: integer;
 begin
-   next; goal(p, true); equals;
+   next; waiting(p, g); equals;
    if p.ty = tyrec then begin
       if right then error(8);
-      goal(q, true); if q.ty <> tyrec then error(8);
+      lifted(q);
       n := size(tyrec, p.x); if size(tyrec, q.x) < n then n := size(tyrec, q.x);
-      op1(xmov, n)
+      below(p, g); op1(xmov, n)
    end
    else begin
       if p.ty < tystr then error(8);
-      valued(tystr);
+      valued(tystr); below(p, g);
       if p.ty = tyfix then begin
          op1(xconw, p.x);
          if right then rt(rrfix) else rt(rsfix)
@@ -2993,15 +3084,21 @@ begin
          inframe := inframe and (sline[k] <> 3);
          if sval[k] <> 0 then begin
             if how <> 'R' then error(28);
-            if (sline[k] <= 0) or (sn[k] <> chr(0)) and (ord(sn[k]) <> m) then error(28)
+            if (sline[k] <= 0) or (sline[k] = 2) and (sval[k] >= 0) or (sn[k] <> chr(0)) and (ord(sn[k]) <> m) then error(28)
          end
          else begin
             if bare then sbare[k] := true;
             sn[k] := chr(m); sb[k] := nbound;
             if fixed then begin
                for i := 1 to m do newbound(lo[i], hi[i]);
-               if inframe then i := bytes(k);           { not too large? }
-               room(k, inframe)
+               if inframe then begin
+                  if t = tystr then i := bytes(k) else i := size(t, tx);     { not too large? }
+                  room(k, true)
+               end
+               else if large(k) then begin
+                  sline[k] := 2; sval[k] := storage(6 + 6 * m); shape(k); make(k, 3)
+               end
+               else room(k, false)
             end
             else begin
                sline[k] := 1;
@@ -3014,7 +3111,7 @@ begin
             op1(xconw, m);
             if t = tystr then op1(xconw, minint + 4)
             else op1(xconw, size(t, tx));
-            rtg(radim, sval[k])
+            make(k, 2)
          end
       end
    until tok <> tcomma
@@ -3055,7 +3152,8 @@ end;
 procedure swaps;
 var a, b: spot; g: integer;
 begin
-   next; goal(a, true); comma; goal(b, true);
+   next; g := 0; if calling then waiting(a, g) else goal(a, true);
+   comma; goal(b, true); below(a, g);
    if (a.ty >= tystr) and (b.ty >= tystr) and (a.ty < tyrec) and (b.ty < tyrec) and
       ((a.ty <> b.ty) or (a.x <> b.x)) then begin       { strings of two kinds }
       g := temp(tystr, 0);
@@ -3332,7 +3430,7 @@ begin
    k := entry(sarray, typeof); next; whole := tok <> tlpar;
    if whole and (sval[k] = 0) then error(42);
    if not (sty[k] in [tyint, tylng, tysng, tydbl]) then error(8);
-   if not whole then element(k);
+   if not whole then element(k, true);
    if sline[k] <= 0 then begin
       if whole then address(sval[k]);
       address(sval[k]); op1(xadiw, bytes(k))
@@ -3437,14 +3535,22 @@ end;
 
 { MID$(s, from, n) = t }
 procedure midset;
-var p: spot;
+var p: spot; g, h: integer;
 begin
-   next; open; goal(p, true); if not (p.ty in [tystr, tyfix]) then error(8);
+   next; open; g := 0;
+   if nextpar then locate(p, false) else goal(p, true);
+   if not (p.ty in [tystr, tyfix]) then error(8);
+   if far(p.a) then begin                { it is done in a copy }
+      h := temp(tyfix, p.x); address(h); op1(xpick, 1); if p.off <> 0 then op1(xadpw, p.off);
+      op1(xmov, p.x); hold(p, g); address(h)
+   end
+   else pushed(p);
    if p.ty = tyfix then load1(p.ty, p.x);
    comma; integral;
    if tok = tcomma then begin next; integral end
    else op1(xconw, intmax);
-   close; equals; valued(tystr); rt(rmids)
+   close; equals; valued(tystr); rt(rmids);
+   if g <> 0 then begin regain(p, g); address(h); op1(xmov, p.x) end
 end;
 
 procedure options;
@@ -3698,8 +3804,8 @@ begin
    lnsub := pfrom; op1(yline, pfrom); told := false; place(lpro);
    if traps then emit(ystmn);
    for k := msym + 1 to nsym do
-      if (svis[k] = -1) and (ssort[k] = sarray) and (sline[k] = 2) and (errors = 0) then begin
-         shape(k); rtg(radim, sval[k])
+      if (svis[k] = -1) and (ssort[k] = sarray) and (sline[k] = 2) and (sval[k] < 0) and (errors = 0) then begin
+         shape(k); make(k, 2)
       end;
    opl(xjmpw, lbody); op1(yendp, flow);
    if infn then begin sval[curk] := cur; mbound := nbound end;
@@ -4135,7 +4241,7 @@ procedure clear;
 var i: integer; c: char;
 begin
    npool := 0; nsym := 0; nlab := 0; nglob := 0; nest := 0; errors := 0;
-   base := 0; nbound := 0; arrays := false; lineno := 0;
+   base := 0; nbound := 0; arrays := false; nears := 0; lineno := 0;
    for i := 0 to hashmax do heads[i] := 0;
    for c := 'A' to 'Z' do deft[c] := tysng;
    pass := 1; traps := false; nproc := 0; cur := 0; curk := 0; pnest := 0; infn := false; auto := false; cres := 0;

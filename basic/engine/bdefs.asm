@@ -63,6 +63,7 @@ ERLV    rmb     2
 RDIP    rmb     2               IPSAV when an item of DATA was taken
 GRAFW   rmb     2               the window with graph.asm
 SCR     rmb     2               its hooks, while a screen is open: 0, a pause; 3, on; 6, the end; 9, CLS
+FARV    rmb     2               far.asm's code for large arrays, when there is one
 ENDDP   equ     .
 * and what startup does not clear
 SEED    rmb     3               RND's last number
@@ -137,6 +138,7 @@ C.NEW   equ     31
 C.BLKS  equ     32              the blocks of the pages, 2 bytes each: LIBPG of the program,
 C.DATA  equ     256             and brunlib's 7; the static data
 LIBPG   equ     56
+FARX    equ     12              its entry for the end
 GENTRY  equ     126             where graph.asm goes on to its routines
 BLKS    equ     PARMS           (where we keep them: 128 bytes)
 * A program has at most 32 pages there. So these are in the control block, too:

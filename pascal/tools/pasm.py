@@ -441,15 +441,15 @@ def brunlib(out):
     links = 3 * sum("jmp" in l for l in open(ENGINE + "links.asm"))
     part = {k: open(HERE + "/../../basic/build/" + k, "rb").read() for k in mods}
     part["funcs"] = part["funcs"][:-links]      # strs.asm's are behind it, and serve both
-    n = LIB1 + len(NATIVE) + 3; at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
+    n = LIB1 + len(NATIVE) + 5; at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
     table = [LIBVER, at["strs"], at["strs"]]
     place = lambda i: at["strs"] + int.from_bytes(part["strs"][links + 2 * (len(mods["strs"]) + i):][:2], "big")
     for k in mods:
         if k in ("graph", "graph2", "music"): table.append(place(3 + (k == "music")))          # (one, in strs.asm: it goes there)
         else:
             for i in range(len(mods[k])): table.append(at[k] + int.from_bytes(part[k][(k != "funcs") * links + 2 * i:][:2], "big"))
-    # not for programs: where an error's line is found, and the pauses for basic
-    for i in range(3): table.append(place(i))
+    # not for programs: where an error's line is found, the pauses for basic, and memory for far.asm
+    for i in (0, 1, 2, 5, 6): table.append(place(i))
     pages = [b"".join(t.to_bytes(2, "big") for t in table) + part["funcs"] + part["strs"], part["dbls"], part["files"], part["extra"], part["graph"], part["graph2"], part["music"]]
     pages[3] = pages[3].ljust(PAGE - 1536, b"\0") + ERRORS         # for basic, a line each
     for k, p in enumerate(pages):
@@ -729,6 +729,8 @@ def tables(out):
         if "setd" in OP: f.write("X.setd  equ     %d\n" % OP["setd"][0])
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))
+    if BASIC:                                  # what far.asm must know
+        with open(f"{os.path.dirname(out)}/numbers.inc", "w") as f: f.write("RLINE   equ     %d\n" % (2 * (LIB1 + len(NATIVE))) + "".join(f"N.{n:7} equ     {native(n)}\n" for n in ("adim", "adst", "aixl", "aixnl", "apin")))
     for k in mods if BASIC else ():            # and those of the native parts
         with open(f"{os.path.dirname(out)}/{k}.inc", "w") as f: f.write("MAXERR  equ     %d\n" % (ERRORS.count(b"\r") - 1) + "".join(f"        fdb     r_{n}\n" for n in mods[k]))
 

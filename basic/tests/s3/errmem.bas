@@ -1,2 +1,2 @@
 N = 20000: PRINT "x"
-DIM A(N)
+DIM A(N, N)

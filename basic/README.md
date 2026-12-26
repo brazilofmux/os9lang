@@ -7,6 +7,7 @@ numbers, strings and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF
 `FUNCTION`, `DEF FN`, `TYPE`, `STRING * n`, `ON ERROR`, files, `PRINT USING`. `basic` is for typing programs in and running them.
 Graphics and sound: `SCREEN`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE`,
 `CIRCLE`, `PAINT`, `VIEW`, `WINDOW`, `PMAP`, `GET` and `PUT`, `DRAW`, `PALETTE USING`; and `SOUND` and `PLAY`.
+Arrays can be larger than the 64K that a program has: they use the CoCo's other memory.
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
 On the CoCo:
@@ -23,7 +24,7 @@ or `basic`, and there `LOAD prog`, `RUN`, `LIST`, lines with numbers, or stateme
   in `../engine/`. The rest is in the file `brunlib`, of which a program loads what it
   uses: `engine/funcs.asm` is `SIN` and the like, `engine/strs.asm` the functions of
   strings, `INPUT` and `DATA`, `engine/dbls.asm` LONG and DOUBLE, `engine/files.asm`
-  files, `engine/extra.asm` `PRINT USING`, `engine/graph.asm` and `engine/graph2.asm` graphics, `engine/music.asm` sound.
+  files, `engine/extra.asm` `PRINT USING`, `engine/graph.asm` and `engine/graph2.asm` graphics, `engine/music.asm` sound, with `engine/far.asm` for large arrays.
 - The command `bc` is `../pascal/engine/pc.asm`, as Pascal's `pc` is.
 
 `../tools/release-basic.sh FOLDER` makes the disks. `tools/build.sh` builds it, after Pascal. `tools/test.sh` runs the tests under

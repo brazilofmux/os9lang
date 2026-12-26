@@ -43,7 +43,7 @@ K50     equ     TURN*1997/100
         org     0
         include links.asm
         rmb     GENTRY-*
-* music(what it needs, number): 0 SOUND, 1 PLAY
+* music(what it needs, number): 0 SOUND, 1 PLAY, and what is not sound: 2 and 3 ndim, see far.asm, 4 DATE$, 5 TIME$
         tst     fresh+1,pcr     the engine has just started: it filled that in
         bne     en1
         tst     fresh+2,pcr
@@ -52,9 +52,18 @@ en1     lbsr    mreset
         clr     fresh+1,pcr
         clr     fresh+2,pcr
 en2     puls    d
-        tstb
-        lbne    r_play
-        lbra    r_sound
+        lslb
+        leax    funcs,pcr
+        ldw     b,x
+        leax    w,x
+        lsrb
+        jmp     ,x
+funcs   fdb     r_sound-funcs
+        fdb     r_play-funcs
+        fdb     r_ndim-funcs
+        fdb     r_ndim-funcs
+        fdb     r_date-funcs
+        fdb     r_time-funcs
 fresh   equ     sayby           (a jump that this part does not use)
 MEK     fdb     0,0             cycles a second * 1024 / 5; 0: not known yet
 MST     fcb     120,4,4,7       tempo, length, octave, eighths that sound
@@ -702,4 +711,5 @@ mn8     puls    x
 mn9     leas    2,s
         orcc    #1
         rts
+        include far.asm
         end

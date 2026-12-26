@@ -1444,8 +1444,8 @@ cg7     ldu     V.REG,y
 * a block of memory: D; none is left: error 7
 newblk  ldb     #1
         SYS     F$AllRAM
-        bcc     nb9
-        bsr     noblks
+        bcc     <nb9
+        bsr     <noblks
         ldb     #7
         lbra    gerr
 nb9     rts
@@ -1470,16 +1470,16 @@ g_pus   puls    d
         ldx     #16             how many: as many as QBasic has
         lda     V.MODE,y
         cmpa    #7
-        beq     us3
+        beq     <us3
         cmpa    #8
-        beq     us3
+        beq     <us3
         ldx     #256
         cmpa    #13
-        bne     us2
+        bne     <us2
         lda     ISWP,pcr
         cmpa    #1
         lbeq    gbad            (it takes LONGs only)
-        bra     us3
+        bra     <us3
 us2     ldb     V.LAST,y
         clra
         incd
@@ -1490,30 +1490,30 @@ us3     stx     <PW
         lda     ISWP,pcr
         cmpa    #1
         tfr     x,d
-        beq     us4
+        beq     <us4
         lsld
 us4     lsld
         cmpd    ILEN,pcr
         lbhi    gbad
         clrd
 us5     std     <X0             first all are looked at
-        bsr     usval
+        bsr     <usval
         ldd     <X1
         andd    <Y1
         incd
-        beq     us7
+        beq     <us7
         ldw     <Y1
         ldd     <X1
         ldx     #0
         lde     V.MODE,y
         cmpe    #13
-        beq     us6
+        beq     <us6
         tstd
         lbne    gbad
         ldd     <Y1
         cmpd    #15
         lbhi    gbad
-        bra     us7
+        bra     <us7
 us6     cmpd    #63
         lbhi    gbad
         ldd     <Y1
@@ -1525,7 +1525,7 @@ us7     ldd     <X0
         blo     us5
         clrd
 us8     std     <X0
-        bsr     usval
+        bsr     <usval
         lbsr    pals
         ldd     <X0
         incd
@@ -1539,33 +1539,50 @@ usval   ldd     <X0
         ldw     #0
         lde     ISWP,pcr
         cmpe    #1
-        bne     uv1
-        ldd     d,x
+        bne     <uv1
+        bsr     <uvat
         std     <Y1
         tsta
-        bpl     uv0
+        bpl     <uv0
         ldd     #-1
-        bra     uv2
+        bra     <uv2
 uv0     clrd
-        bra     uv2
+        bra     <uv2
 uv1     lsld
-        leax    d,x
-        ldq     ,x
+        bsr     <uvat
         stw     <Y1
 uv2     std     <X1
         rts
+uvat    leax    d,x             Q at D
+        ldw     IMG,pcr
+        bne     <uv3
+        ldw     #4
+        bsr     <farin
+uv3     ldq     ,x
+        rts
+* W bytes, from the one that X says on, of a large array to SEEN: X. W and Y stay
+farin   tfr     x,d
+        leax    SEEN,pcr
+        pshs    x,y
+        pshsw
+        ldy     <FARV
+        jsr     21,y
+        pulsw
+        puls    x,y,pc
 * the array, popped: IMG, ILEN, ISWP
 array   puls    x
         stx     <RET3
         puls    x               its end, or descriptor
         puls    d
         tim     #8;<FLH
-        beq     ar2
+        beq     <ar2
         ldw     ,x
-        beq     ar9
+        beq     <ar9
+        tst     4,x
+        bmi     <arf
         pshsw
         tstd
-        bne     ar1
+        bne     <ar1
         tfr     w,d
 ar1     pshs    d
         lda     5,x             its last index: how many, how far they are from each other
@@ -1582,7 +1599,7 @@ ar2     std     IMG,pcr
         pshs    d
         tfr     x,d
         subd    ,s++
-        std     ILEN,pcr
+ar3     std     ILEN,pcr
         lda     <FLH
         lsra
         lsra
@@ -1594,6 +1611,13 @@ ar2     std     IMG,pcr
         jmp     [RET3]
 ar9     ldb     #9
         lbra    gerr
+arf     pshs    y               a large one, see far.asm: IMG is 0
+        ldy     <FARV
+        jsr     18,y
+        puls    y
+        clrw
+        stw     IMG,pcr
+        bra     ar3
 
 * get(point, point, from, to, flags), put(point, from, to, flags): FLH as above, 16 for get, and
 * for put how: 0 XOR, 1 PSET, 2 PRESET, 3 AND, 4 OR. An image is as QBasic's: bits across, rows, and
@@ -1609,7 +1633,7 @@ g_get   puls    d
         ldd     <X0
         ldw     <X1
         cmpr    w,d
-        ble     ge1
+        ble     <ge1
         exg     d,w
 ge1     std     <X0
         stw     <X1
@@ -1622,13 +1646,13 @@ ge1     std     <X0
         stw     <PW
         ldd     V.W,y           what is off the screen is 0
         cmpd    <X1
-        bge     ge1a
+        bge     <ge1a
         std     <X1
 ge1a    equ     *
         ldd     <Y0
         ldw     <Y1
         cmpr    w,d
-        ble     ge2
+        ble     <ge2
         exg     d,w
 ge2     std     <Y0
         tstd
@@ -1838,9 +1862,23 @@ after1  andb    V.PM,y          what of a byte is behind dot B
         rts
 * D bytes of the array, from GK on, to SEEN: whole elements, the first byte is at SEEN + GOFF. And back
 fetch   bsr     part
+        bne     swap
+        bsr     farin
         bra     swap
 store   bsr     part
         exg     x,u
+        bne     swap
+        pshs    y
+        pshs    u
+        pshsw
+        leau    ,x
+        bsr     swap
+        pulsw
+        puls    d
+        leax    SEEN,pcr
+        ldy     <FARV
+        jsr     24,y
+        puls    y,pc
 swap    lda     <GSWP
         beq     sw0
         deca
@@ -1881,6 +1919,7 @@ part    pshs    d
         addd    <GIMG
         tfr     d,x
         leau    SEEN,pcr
+        ldd     <GIMG           (Z: a large array)
         rts
 * GN bytes of row Y0, from X0 on: to U (A = 0), or from there
 screen  sta     <PDIR
