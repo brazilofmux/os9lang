@@ -61,6 +61,8 @@ var
    pooltop: integer;
    syms: array [1..symmax] of symrec;
    symtop: integer;
+   heads: array [0..hashmax] of integer;  { for each hash of a name,
+                             the last symbol declared with it, or 0 }
    { first symbol of each scope }
    scopesym: array [1..scopemax] of integer;
    { pool top when it opened }

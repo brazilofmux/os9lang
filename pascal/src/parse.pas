@@ -2935,11 +2935,27 @@ begin
    end
 end;
 
+{ Turbo's set constant s: its bits from the pool }
+procedure setconst(s: integer; var x: item);
+var
+   i, b, k: integer;
+   bits: setbits;
+begin
+   for i := 0 to 31 do begin
+      b := ord(parpool[syms[s].val + i]);
+      for k := 0 to 7 do begin
+         bits[i * 8 + k] := odd(b);
+         b := b div 2
+      end
+   end;
+   gconstset(bits, x);
+   x.typ := syms[s].typ
+end;
+
 procedure factor(var x: item);
 var
-   s, i, w, b, k: integer;
+   s, i, w: integer;
    neg: boolean;
-   bits: setbits;
 begin
    if turbo and ((sy = splus) or (sy = sminus)) then begin
       { Turbo: a sign may begin a factor, as in a * -b }
@@ -3022,18 +3038,9 @@ begin
                gstrlit(x);
                x.typ := syms[s].typ
             end else if (typs[syms[s].typ].form = fset) or
-                        (syms[s].typ = tempty) then begin
-               { Turbo's set constant: its bits from the pool }
-               for i := 0 to 31 do begin
-                  b := ord(parpool[syms[s].val + i]);
-                  for k := 0 to 7 do begin
-                     bits[i * 8 + k] := odd(b);
-                     b := b div 2
-                  end
-               end;
-               gconstset(bits, x);
-               x.typ := syms[s].typ
-            end else
+                        (syms[s].typ = tempty) then
+               setconst(s, x)
+            else
                mkconst(x, syms[s].typ, syms[s].val)
          end else if syms[s].cls = cvar then designator(s, x)
          else if syms[s].cls = cfunc then begin

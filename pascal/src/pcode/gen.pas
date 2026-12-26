@@ -18,14 +18,9 @@ procedure wname(o: opname);
 var
    i: integer;
 begin
-   i := 1;
-   while i <= 8 do
-      if o[i] = ' ' then
-         i := 9
-      else begin
-         write(obj, o[i]);
-         i := i + 1
-      end
+   i := 8;
+   while o[i] = ' ' do i := i - 1;
+   write(obj, o: i)      { its first i characters }
 end;
 
 { the source line, when it has changed: for run-time errors }

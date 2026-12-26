@@ -65,7 +65,13 @@ st2a    ldd     #MEMBIG
 st2c    cmpd    WORK+20
         bhs     st2b
         ldd     WORK+20
-st2b    cmpd    <STOP
+st2b    addd    #$1FFF          the rest of the last block is free
+        bcs     st2d
+        clrb
+        anda    #$E0
+        bra     st2e
+st2d    ldd     WORK+20
+st2e    cmpd    <STOP
         bls     st3
         SYS     F$Mem           more memory than we were given
         lbcs    oserr
@@ -189,17 +195,24 @@ sp1     cmpa    ,x
         leax    3,x
         decb
         bne     sp1
-* not there: in place of the window whose turn it is
+* not there: in place of the window whose turn it is, but not of the page that
+* we are in: a call soon returns to it
         ldb     <VICT
-        incb
+sp2a    incb
         cmpb    <NWIN
         blo     sp2
         clrb
-sp2     stb     <VICT
-        ldx     #WINS
+sp2     ldx     #WINS
         abx
         abx
         abx
+        ldf     <PAGE
+        cmpf    ,x
+        bne     sp2b
+        lde     <NWIN           (unless there is no other)
+        dece
+        bne     sp2a
+sp2b    stb     <VICT
         ldu     1,x
         pshs    a,x
         ldb     #1

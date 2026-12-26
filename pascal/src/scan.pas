@@ -297,12 +297,23 @@ begin
    srcpos := 1;
    srccont := cont;
    { what caretnext put back first: it may be the line's last }
-   while ((holdn > 0) or not ineof and not ineoln) and
-         (srclen < linemax) do begin
+   while (holdn > 0) and (srclen < linemax) do begin
       inread(c);
       srclen := srclen + 1;
       srcline[srclen] := c
    end;
+   if turbo and (curin <> 0) then
+      while not ineof and not ineoln and (srclen < linemax) do begin
+         inread(c);
+         srclen := srclen + 1;
+         srcline[srclen] := c
+      end
+   else      { the same, without a call for each character }
+      while not eof(src) and not eoln(src) and (srclen < linemax) do begin
+         read(src, c);
+         srclen := srclen + 1;
+         srcline[srclen] := c
+      end;
    srcmore := false;
    if not ineof then
       if ineoln then inreadln
@@ -321,6 +332,13 @@ begin
    end;
    if atend then
       ch := ' '
+   else if srcpos <= srclen then begin
+      ch := srcline[srcpos];
+      { a tab and the like are blanks, but in a string themselves }
+      if ch < ' ' then
+         if not instring then ch := ' ';
+      srcpos := srcpos + 1
+   end
    else begin
       repeat
          done := true;
@@ -332,8 +350,7 @@ begin
       until done;
       if srcpos <= srclen then begin
          ch := srcline[srcpos];
-         { a tab and the like are blanks, but in a string themselves }
-         if (ord(ch) < ord(' ')) and not instring then ch := ' ';
+         if (ch < ' ') and not instring then ch := ' ';
          srcpos := srcpos + 1
       end else begin
          { the line end.  A line is counted only if more follows:
@@ -859,7 +876,12 @@ begin
    end else begin
       repeat
          { blanks }
-         while (ch = ' ') and not atend do nextch;
+         while (ch = ' ') and not atend do
+            if srcpos <= srclen then begin      { nextch's usual case }
+               ch := srcline[srcpos];
+               if ch < ' ' then ch := ' ';
+               srcpos := srcpos + 1
+            end else nextch;
          symline := lineno;
          symfile := curfile;
          done := true;
@@ -867,17 +889,21 @@ begin
             sy := seof
          else if isletter[ch] or turbo and (ch = '_') then begin
             idlen := 0;
-            while idchar(ch) do begin
+            while isletter[ch] or isdigit[ch] or turbo and (ch = '_') do
+            begin
                if idlen = maxidlen then error(7);
                idlen := idlen + 1;
                idbuf[idlen] := lower[ch];
-               nextch
+               if srcpos <= srclen then begin
+                  ch := srcline[srcpos];
+                  if ch < ' ' then ch := ' ';
+                  srcpos := srcpos + 1
+               end else nextch
             end;
             sy := sident;
             if idlen <= 9 then begin
-               for i := 1 to 9 do
-                  if i <= idlen then key[i] := idbuf[i]
-                  else key[i] := ' ';
+               key := '         ';
+               for i := 1 to idlen do key[i] := idbuf[i];
                lo := 1;
                hi := nkw;
                while lo <= hi do begin
@@ -1132,6 +1158,13 @@ begin
    samename := same
 end;
 
+{ the hash of the identifier in idbuf }
+function namehash: integer;
+begin
+   namehash := (ord(idbuf[1]) * 5 + ord(idbuf[idlen]) * 3 + idlen)
+               mod (hashmax + 1)
+end;
+
 { the innermost declaration of the identifier in idbuf, or 0.  With
   Turbo's units: the text's own names, then those of the units it uses
   (not of the units they use), then their interfaces, the last used
@@ -1141,10 +1174,12 @@ var
    i, k, found: integer;
 begin
    found := 0;
-   i := symtop;
-   while (i > unitend) and (found = 0) do
-      if samename(i) then found := i else i := i - 1;
-   if (found = 0) and (unitend > 0) then begin
+   i := heads[namehash];     { from the last declared to the first }
+   while ((i > unitend) or not turbo and (i > 0)) and (found = 0) do
+      if syms[i].len <> idlen then i := syms[i].next
+      else if samename(i) then found := i
+      else i := syms[i].next;
+   if turbo and (found = 0) and (unitend > 0) then begin
       for k := 1 to vistop do
          if samename(ufirst[vis[k]] - 1) then
             found := ufirst[vis[k]] - 1;
@@ -1172,10 +1207,9 @@ function enter(c: idclass): integer;
 var
    i, k: integer;
 begin
-   for i := scopesym[scopetop] to symtop do
-      if samename(i) then error(10);
-   i := lookup;     { an outer one of the name, already used in this
-                      block? }
+   i := lookup;
+   if i >= scopesym[scopetop] then error(10);
+   { an outer one of the name, already used in this block? }
    if i > 0 then
       { Turbo has no such rule: char may be a type, then a variable }
       if (syms[i].usedid = scopeid[scopetop]) and not turbo then
@@ -1185,6 +1219,9 @@ begin
    symtop := symtop + 1;
    with syms[symtop] do begin
       name := pooltop + 1;
+      k := namehash;
+      next := heads[k];
+      heads[k] := symtop;
       len := idlen;
       for k := 1 to idlen do pool[pooltop + k] := idbuf[k];
       cls := c;
@@ -1225,8 +1262,12 @@ begin
 end;
 
 procedure closescope;
+var
+   h: integer;
 begin
    symtop := scopesym[scopetop] - 1;
+   for h := 0 to hashmax do
+      while heads[h] > symtop do heads[h] := syms[heads[h]].next;
    pooltop := scopepool[scopetop];
    labtop := scopelab[scopetop] - 1;
    scopetop := scopetop - 1
@@ -1425,6 +1466,7 @@ begin
    ch := ' ';
    pooltop := 0;
    symtop := 0;
+   for i := 0 to hashmax do heads[i] := 0;
    scopetop := 0;
    partop := 0;
    parpooltop := 0;

@@ -12,4 +12,4 @@ podman run --rm --user 0:0 -v "$PWD":/w localhost/cmoc:latest sh -c '
     cd /w/build && lwasm -3 -f raw -I ../engine -l -o reals ../engine/reals.asm > reals.lst &&
     lwasm -3 -f os9 -I . -I ../engine -l -o prun ../engine/prun.asm > prun.lst && os9 ident prun' | grep -a "size\|rror\|CRC"
 # p7 for the CoCo, compiled by itself
-python3 tools/pasm.py build/p7c.p build/p7.pc
+python3 tools/pasm.py -c src/p7.calls build/p7c.p build/p7.pc

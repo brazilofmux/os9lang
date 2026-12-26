@@ -10,12 +10,12 @@
    parmax = 140;      { formal parameters, all procedures }
    labmax = 20;      { labels in scope }
    scopemax = 16;      { nested scopes }
-   casemax = 260;     { constants of the case statements being
+   casemax = 600;     { constants of the case statements being
                          compiled }
    fldmax = 140;      { record fields, all records }
    fwdmax = 20;       { pointer types naming a type not yet declared }
    withmax = 10;       { nested with statements }
-   realmax = 40;     { real constants }
+   realmax = 70;     { real constants }
    pcmax = 1;       { PChar strings in one typed constant }
    incmax = 8;       { files included by one text }
    incpoolmax = 120;  { the characters of their names }
@@ -25,6 +25,6 @@
    pendmax = 30;     { gotos to labels not yet defined }
    formax = 16;        { nested for statements }
    unitmax = 1;       { Turbo units, one compilation's }
-   loopmax = 1;       { nested loops: BP 7's break and continue }
+   loopmax = 24;       { nested loops: BP 7's break and continue }
    defmax = 3;       { $DEFINEd names }
    tpmax = 1;        { Turbo's string[n] types }

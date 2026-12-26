@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""pasm.py [-l] IN OUT      assemble p7's P-code text into a program for prun
+"""pasm.py [-l] [-c CALLS] IN OUT    assemble p7's P-code text into a program for
+                            prun; -l lists the routines, CALLS (lines: how
+                            often, caller, called) says which to keep together
    pasm.py --inc FILE       write the engine's jump tables, for lwasm
 
 A function of lib/math.pas goes in when the program uses it (sin is rtsin
@@ -321,6 +323,29 @@ def cut(p):
     for q in out: assert q["size"] <= PAGE
     p["first"] = out[0]; return out
 
+def together(pieces, calls):
+    """the pieces in an order that puts routines that call each other often in
+    one page.  calls: a file of lines: how often, caller, called"""
+    parts = {}
+    for q in pieces: parts.setdefault(q["name"], []).append(q)
+    group = {n: [n] for n in parts}
+    size = lambda g: sum(q["size"] for n in g for q in parts[n])
+    for l in open(calls):
+        _, a, b_ = l.split(); a, b_ = group.get(a), group.get(b_)
+        if a is None or b_ is None or a is b_ or size(a) + size(b_) > PAGE: continue
+        a += b_
+        for n in b_: group[n] = a
+    groups = []
+    for g in group.values():
+        if not any(g is h for h in groups): groups.append(g)
+    groups.sort(key=size, reverse=True)
+    bins = []                       # whole groups to a page, the first with room
+    for g in groups:
+        for h in bins:
+            if size(h) + size(g) <= PAGE: h += g; break
+        else: bins.append(list(g))
+    return [q for h in bins for n in h for q in parts[n]]
+
 def depth(procs, top):
     """the stack that the longest chain of calls takes, a routine once in it"""
     done, busy = {}, set()
@@ -334,7 +359,7 @@ def depth(procs, top):
     sys.setrecursionlimit(10000)
     return go(top)
 
-def main(src, out, listing):
+def main(src, out, listing, calls):
     consts, d = {}, None
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
     text, lib = open(src).read().split("\n"), None
@@ -426,6 +451,7 @@ def main(src, out, listing):
     if top > 0xE000: sys.exit(f"pasm: {top} bytes of storage do not fit")
     pieces = [q for p in procs.values() for q in cut(p)]
     pages = []
+    if calls: pieces = together(pieces, calls)
     for p in pieces:
         for k, used in enumerate(pages):
             if used + p["size"] <= PAGE: break
@@ -484,6 +510,8 @@ def tables(out):
 a = sys.argv[1:]
 if len(a) == 2 and a[0] == "--inc": tables(a[1])
 else:
-    l = a[:1] == ["-l"]
-    if len(a) != 2 + l: sys.exit(__doc__)
-    main(a[l], a[l + 1], l)
+    l, calls = a[:1] == ["-l"], None
+    a = a[l:]
+    if a[:1] == ["-c"]: calls, a = a[1], a[2:]
+    if len(a) != 2: sys.exit(__doc__)
+    main(a[0], a[1], l, calls)

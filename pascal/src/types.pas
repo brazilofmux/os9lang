@@ -53,7 +53,7 @@ type
                mstk);    { an address kept in a stack slot made at depth
                            lev, plus adr: a with statement's record }
 
-   item = record
+   item = packed record
              mode: itemmode;
              typ: integer;
              val: integer;
@@ -68,6 +68,8 @@ type
 
    symrec = packed record
                name: integer;      { first character in pool }
+               next: integer;      { the one declared before it whose
+                                     name has the same hash, or 0 }
                len: octet;
                cls: idclass;
                typ: integer;       { the type; a function's result }

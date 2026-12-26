@@ -44,6 +44,7 @@ const
    setmax = 255;       { the largest set element }
    nkw = 35;           { reserved words }
    nerr = 133;          { error messages }
+   hashmax = 63;       { hashes of names: 0..hashmax }
    turbo = false;      { Turbo Pascal's dialect is not for this target:
                          what depends on it is never reached, and the
                          assembler leaves it out }
