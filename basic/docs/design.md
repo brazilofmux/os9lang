@@ -1,6 +1,6 @@
 # A BASIC for NitrOS-9: design
 
-Decided 2026-12-25. Built so far: steps 1 to 3, and step 4 but for `PRINT USING`. Cycles were measured in VCC; a figure
+Decided 2026-12-25. Built so far: steps 1 to 4. Cycles were measured in VCC; a figure
 marked "guess" was not.
 
 ## What it is for
@@ -201,6 +201,19 @@ The code is 6.5K in a page of its own, `engine/files.asm`, and only programs tha
 files have it. It is not in the 64K while the program runs: only a call brings it in. Each
 open file has its buffer in the heap: 256 bytes, or for records their length.
 
+In VCC, with a floppy disk's image, to the nearest 2 ms or so: `PRINT #` of a line of 40
+characters 6 ms, `LINE INPUT #` of it 4 ms, `PUT` of a record of 30 bytes 8 ms, `GET` 4 ms. A
+real drive takes longer.
+
+## PRINT USING
+
+To the screen, a file or the printer, with all of QBasic's fields. A number goes through
+`STR$`'s 16 digits, then `engine/using.asm` lays them out: about 12 ms, where a plain `PRINT` of
+it takes 4. It is in a second page without a window, `engine/extra.asm`, 1.7K so far. What
+the screen, graphics and sound need can go there too.
+
+Not as in QBasic: `USING "#"; 100000` prints `%1E+05`; QBasic's `%1E+00` is a bug.
+
 ## How it is built
 
 - **The engine, `brun`,** has the core of Pascal's `prun` (dispatch, calls, pages,
@@ -271,7 +284,7 @@ Each ends with something that runs on the CoCo.
    to 10; a `DEF FN` too comes before its use; at most 400 names and numbered lines; `INPUT ;` does not keep the cursor on
    the line, as OS-9 has shown the Enter already.
 4. `SUB`, `FUNCTION`, `SHARED`, `STATIC`, `DEF FN` of several lines, `TYPE`,
-   `STRING * n`, `LSET`, `RSET`, `ON ERROR`, files: **done**. `PRINT USING`: next. Not as in QBasic: `SHARED A()`
+   `STRING * n`, `LSET`, `RSET`, `ON ERROR`, files, `PRINT USING`: **done**. Not as in QBasic: `SHARED A()`
    needs the array's `DIM` before it, and so does passing `A()`.
 5. `bc` on the CoCo, a disk, a release.
 6. `basic`: type and run.

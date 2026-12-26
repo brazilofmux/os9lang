@@ -272,8 +272,12 @@ fileh   lda     <LIBF
         pshsw
         cmpr    e,a
         beq     fh1
+        ince                    if extra.asm prints, FPGE is the program's already
+        cmpe    <LIBX
+        beq     fh2
+        dece
         ste     <FPGE
-        lbsr    setpage
+fh2     lbsr    setpage
 fh1     ldx     <WBASE
         ldw     lfixe-lfixt+(lfixe-lfixt)/2,x
         jsr     w,x
@@ -451,10 +455,11 @@ r_lib   stu     <T1
         lda     <PAGE
         sta     <FPGE
         lda     3,s
-        tst     2,s             files.asm has no window of its own: it uses the program's
-        beq     lb0
+        ldb     2,s             1: files.asm, 2: extra.asm; they have no window of their
+        beq     lb0             own, but use the program's
+        ldx     #LIBF-1
         inca
-        sta     <LIBF
+        sta     b,x
         deca
         lbsr    setpage
         ldd     <WBASE
@@ -572,11 +577,15 @@ rtl2    sty     <IPSAV          in the second page
         bne     rtl3
         anda    #$7F
         jmp     d,x
-rtl3    anda    #$3F            in files.asm
+rtl3    lde     <LIBF           in files.asm
+        bita    #$20
+        beq     rtl4
+        lde     <LIBX           in extra.asm
+rtl4    anda    #$1F
         tfr     d,x
         lda     <PAGE
         sta     <FPGE
-        lda     <LIBF
+        tfr     e,a
         deca
         lbsr    setpage
         ldd     <WBASE

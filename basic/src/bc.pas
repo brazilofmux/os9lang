@@ -58,7 +58,7 @@ type
             krestore, kresume, kreturn, krights, krnd, krset, krtrims, kreset, krmdir, kselect, kseek, ksgn, kshared,
             ksin, ksingle, ksleep, kspaces, kspc, ksqr, kstatic, kstep, kstop, kstrs,
             kstring, kstrings, ksub, kswap, ksystem, ktab, ktan, kthen, ktimes,
-            ktimer, kto, ktype, kubound, kucases, kuntil, kunlock, kval, kwend, kwhile, kwidth, kwrite, kxor);
+            ktimer, kto, ktype, kubound, kucases, kuntil, kunlock, kusing, kval, kwend, kwhile, kwidth, kwrite, kxor);
    { tyfix: STRING * n, tyrec: a TYPE. Both need another number, sx: n, or the
      entry of the TYPE }
    typ = (tyint, tylng, tysng, tydbl, tystr, tyfix, tyrec);
@@ -263,7 +263,8 @@ begin
    52: write(output, 'STRING * n expected');
    53: write(output, 'TYPE without END TYPE');
    54: write(output, 'RESUME is for the main program');
-   55: write(output, 'AS expected')
+   55: write(output, 'AS expected');
+   56: write(output, '";" expected')
    end
 end;
 
@@ -2214,9 +2215,12 @@ procedure chan;
 begin if chg = 0 then op1('con      ', chv) else fetch(chg, tyint) end;
 
 { PRINT, LPRINT, and PRINT #. If the statement calls a procedure, that may print too: then
-  the output goes to the file only for each item, once it is known }
+  the output goes to the file only for each item, once it is known. After USING two hidden
+  variables have the format, and how far it is used; an item is a string, or a number as
+  STR$ writes it }
 procedure printed;
 var x: item; more, tab, each: boolean; how: integer;       { how: 0 no file, 1 #n, 2 LPRINT }
+    fmt, at, items, g: integer;                            { fmt: 0 without USING }
 
    procedure towards;
    begin
@@ -2229,8 +2233,32 @@ var x: item; more, tab, each: boolean; how: integer;       { how: 0 no file, 1 #
       if each then towards; rt(m); if each then rt('fend     ')
    end;
 
+   { the item on the stack, of kind k, by the format }
+   procedure byformat(k: integer);
+   begin
+      op1('con      ', k); address(fmt); address(at); out('use      ')
+   end;
+
+   procedure formatted;
+   var k: integer;
+   begin
+      expr(x); if exact(x) then x.ty := tysng;
+      narrow(x); k := ord('E');
+      case x.ty of
+         tyint: rt('stri     ');
+         tylng: rt('strl     ');
+         tysng: begin                      { as memory has it, 24 bits }
+               g := temp(tysng, 0); put(g, tysng); fetch(g, tysng);
+               x.wide := false; convert(x, tydbl); rt('strd     ')
+            end;
+         tydbl: begin k := ord('D'); rt('strd     ') end;
+         tystr: k := 0
+      end;
+      byformat(k); more := (tok = tcomma) or (tok = tsemi); if more then next
+   end;
+
 begin
-   how := 2 * ord(tok = klprint); next; more := false;
+   how := 2 * ord(tok = klprint); next; more := false; fmt := 0; items := 0;
    if tok = thash then begin
       how := 1; channel; if tok = tcomma then next else if not ending then error(43)
    end;
@@ -2238,7 +2266,18 @@ begin
    if how > 0 then towards;                { the file is looked at before the items are }
    if each then rt('fend     ');
    while not ending do begin
-      if tok = tcomma then begin out('prz      '); more := true; next end
+      if (tok = kusing) and (fmt = 0) then begin
+         next; valued(tystr); if tok <> tsemi then error(56); next;
+         fmt := temp(tystr, 0); put(fmt, tystr);
+         op1('con      ', 0); at := temp(tyint, 0); put(at, tyint);
+         if ending then
+            if items = 0 then begin op1('con      ', 0); byformat(-1) end
+            else more := true
+      end
+      else items := 1;
+      if ending then
+      else if (fmt <> 0) and (tok <> ktab) and (tok <> kspc) then formatted
+      else if tok = tcomma then begin out('prz      '); more := true; next end
       else if tok = tsemi then begin more := true; next end
       else begin
          more := false;
@@ -2246,7 +2285,8 @@ begin
             if (tok = ktab) or (tok = kspc) then begin
                tab := tok = ktab; next; argument(x); toint(x);
                if tab then out('tab      ') else out('spc      ');
-               more := true
+               more := true;
+               if fmt <> 0 then if (tok = tcomma) or (tok = tsemi) then next
             end
             else begin
                expr(x); if exact(x) then x.ty := tysng;
@@ -3781,7 +3821,7 @@ begin
    kword(kreset, 'RESET    ');
    kword(krmdir, 'RMDIR    ');
    kword(kseek, 'SEEK     ');
-   kword(kunlock, 'UNLOCK   ');
+   kword(kunlock, 'UNLOCK   ');   kword(kusing, 'USING    ');
    kword(kwidth, 'WIDTH    ');
    kword(kwrite, 'WRITE    ');
    for c := 'A' to 'Z' do begin first[c] := tother; deft[c] := tysng end;

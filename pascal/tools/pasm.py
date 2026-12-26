@@ -32,6 +32,7 @@ ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../engine/")
 DATA0, PAGE = 0x580 if BASIC else 0x500, 7680      # a page must fit at $E000, below $FE00
 
 ops, rts, rrs, cur = [], [], [], None
+ALONE = {"files": (1, 49152), "extra": (2, 57344)}      # parts whose pages have no window
 mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
@@ -564,7 +565,7 @@ def main(src, out, listing, calls):
         for l in procs["P0"]["labels"]: procs["P0"]["labels"][l] += 1
     first = []
     lib = [k for k in mods if any(i.m == "rtl" and i.a[0][0] == "~m:" + k for p in procs.values() for i in p["ins"])]
-    for k in lib: first += [("conw", ["~q:files"]), ("conw", [0]), ("rt", [rts.index("lib")])] if k == "files" else [("conw", ["~q:" + k]), ("conw", ["~p:" + k]), ("rt", [rts.index("lib")])]
+    for k in lib: first += [("conw", ["~q:" + k]), ("conw", [0]), ("rt", [rts.index("lib")])] if k in ALONE else [("conw", ["~q:" + k]), ("conw", ["~p:" + k]), ("rt", [rts.index("lib")])]
     if dat and "strs" in lib:
         at = LINKS + 2 * mods["strs"].index("rest")
         first += [("conw", ["~dp:"]), ("conw", ["~do:"]), ("rtl", [("~m:strs", int.from_bytes(native("strs")[at:at + 2], "big"))])]
@@ -613,11 +614,12 @@ def main(src, out, listing, calls):
         pages[k] += n; return k, pages[k] - n
     blobs = []
     # all parts in one page, or LONG's and DOUBLE's in another, which bit 15 tells; bit 14:
-    # the files', in a page of its own, which lib is told by a 1 before its number
-    if "files" in lib:
-        k = len(pages); lib = [m for m in lib if m != "files"]; b2 = native("files")
-        pages.append(len(b2)); tabs.append(4 if handlers else 0)
-        syms["~q:files"], syms["~m:files"] = 256 + k, 49152; blobs.append((k, 0, b2))
+    # the files', in a page of its own, which lib is told by a 1 before its number; bit 13
+    # too: extra.asm's, for which that is a 2
+    for m in [m for m in lib if m in ALONE]:
+        k = len(pages); b2 = native(m); pages.append(len(b2)); tabs.append(4 if handlers else 0)
+        syms["~q:" + m], syms["~m:" + m] = 256 * ALONE[m][0] + k, ALONE[m][1]; blobs.append((k, 0, b2))
+    lib = [m for m in lib if m not in ALONE]
     two = sum(len(native(m)) for m in lib) > PAGE
     for part in ([m for m in lib if m != "dbls"], ["dbls"]) if two else (lib,):
         if not part: continue

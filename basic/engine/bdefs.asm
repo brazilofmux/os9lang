@@ -7,7 +7,8 @@ TTY     rmb     1               standard output is a terminal
 * the last four are a file's while PRINT # goes to it, and so are these
 OUTA    rmb     2               the buffer
 OUTP    rmb     1               the path; 1: standard output, $80: a record in memory
-LIBF    rmb     1               the page with files.asm + 1, or 0
+LIBF    rmb     1               the page with files.asm + 1, or 0; that with extra.asm
+LIBX    rmb     1
 FPGE    rmb     1               the program's page, while that one is current
 * SINGLE's
 SRET    rmb     2               where a routine goes back to

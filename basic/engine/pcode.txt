@@ -343,3 +343,7 @@ mkdir
 rmdir
 chdir
 files
+
+# those of extra.asm, whose page is no more in a window of its own than that of files.asm
+%rr extra
+use

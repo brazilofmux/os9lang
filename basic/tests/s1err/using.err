@@ -1,0 +1,4 @@
+bc: line 1: ";" expected
+bc: line 2: expression expected
+bc: line 3: type mismatch
+bc: 3 error(s)

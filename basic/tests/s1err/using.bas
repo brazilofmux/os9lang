@@ -1,0 +1,3 @@
+PRINT USING "##", 5
+PRINT USING "##"; 1;; 2
+PRINT USING 5; 5
