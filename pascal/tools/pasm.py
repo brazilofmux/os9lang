@@ -9,6 +9,9 @@ With -B before all that, it is for BASIC: its instructions and errors are in
 basic/engine, its files begin with bcP2, and it has none of the libraries. After
 offset 21 comes: 22 the parts of brunlib that it needs (bit 0: always; 1: dbls.asm,
 2: files.asm, 3: extra.asm)  23 DATA's page and offset (page 255: none).
+   pasm.py -B P Q OUT       P and Q are what bc writes: the program, and its SUBs
+   pasm.py -B --text P Q    print them as text
+   pasm.py -B --codes FILE  write the numbers of BASIC's instructions, for bc
    pasm.py -B --lib FILE    write brunlib: its parts, 7.5K each, from basic/build
 
 src/asm/pasm.pas does the same on the CoCo, and must make the same file.
@@ -382,12 +385,20 @@ def cut(p, marked):
 
 def together(pieces, calls):
     """the pieces in an order that puts routines that call each other often in
-    one page.  calls: a file of lines: how often, caller, called"""
+    one page.  calls: a file of lines: how often, caller, called; or "page"
+    and the routines of one, which basic/tools/pages.sh finds"""
     parts = {}
     for q in pieces: parts.setdefault(q["name"], []).append(q)
+    text = open(calls).read().split("\n")
+    if text[0].startswith("page "):
+        out = []
+        for k, l in enumerate(l for l in text if l):
+            for n in l.split()[1:]:
+                for q in parts.pop(n, []): q["want"] = k; out.append(q)
+        return out + [q for g in parts.values() for q in g]
     group = {n: [n] for n in parts}
     size = lambda g: sum(q["size"] for n in g for q in parts[n])
-    for l in open(calls):
+    for l in text[:-1]:
         _, a, b_ = l.split(); a, b_ = group.get(a), group.get(b_)
         if a is None or b_ is None or a is b_ or size(a) + size(b_) > PAGE: continue
         a += b_
@@ -474,7 +485,7 @@ def chunks(dat):
 def main(src, out, listing, calls):
     consts, d = {}, None
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
-    text = open(src).read().split("\n"); need = set()
+    text = decode(*src) if BASIC else open(src).read().split("\n"); need = set()
     for k in range(len(text)):
         m = not BASIC and re.match(r"\s+rt (%s)$" % "|".join(MATH), text[k])
         if m: p = f"P{LIB0 + 1 + MATH.index(m[1])}"; need.add(p); text[k] = " call " + p
@@ -496,7 +507,8 @@ def main(src, out, listing, calls):
     for n, l in enumerate(text, 1):
         l = l.rstrip()
         if l.startswith("*"): done |= l == ("* bc: 0 errors" if BASIC else "* p7: 0 errors"); continue
-        if l.endswith(":"): datat[l[:-1]] = len(dat)
+        if l.endswith(":"): datat["L" + l[1:-1]] = len(dat)
+        if l.startswith("M"): continue               # a SUB's label, in the order of DATA
         if l.endswith(":"): cur["labels"][l[:-1]] = len(cur["ins"]); continue
         f = l.split(None, 1)
         if not f: continue
@@ -609,8 +621,10 @@ def main(src, out, listing, calls):
     pages, tabs = [], []                      # what is used: from the start, and at the end
     if calls: pieces = together(pieces, calls)
     for p in pieces:
-        for k, used in enumerate(pages):
-            if used + tabs[k] + p["size"] + p.get("tab", 0) <= PAGE: break
+        while p.get("want", 0) > len(pages): pages.append(0); tabs.append(4 if marked else 0)
+        order = sorted(range(len(pages)), key=lambda k: k != p.get("want")) if p.get("want") != len(pages) else []
+        for k in order:
+            if pages[k] + tabs[k] + p["size"] + p.get("tab", 0) <= PAGE: break
         else: k = len(pages); pages.append(0); tabs.append(4 if marked else 0)
         tabs[k] += p.get("tab", 0)
         p["page"], p["base"] = k, pages[k]; pages[k] += p["size"]
@@ -734,42 +748,88 @@ def pascal(out):
         f.write("\nend;\n\nprocedure errortexts;\nbegin\n")
         f.write(";\n".join(f"   txt := {q(e, 40)};\n   wtext" for e in ERRORS.decode().split("\r")[:-1]) + "\nend;\n\n")
 
+# BASIC's P-code between bc and bcasm: a byte for each instruction, the engine's number or
+# one of these, then its operands, 2 bytes each (rt's: 1), in the order of pcode.txt.
+YCODES = dict(line="w", next="", label="L", proc="wt", endp="w", bss="Gw", dat="t", rest0="", rest="L", mark="L",
+              stm="", stml="LL", stmn="", erl="u", onerr="L", conf="t", conl="t", cond="t", conds="t", confi="w", condi="w",
+              lits="t", con8="1", lag="G", adpg="G", off="w", rt="1", rtl="1", end="")
+Y0 = 128
+BSTATIC = dict(STATIC, ldsg="g", stsg="g", nxti="ggR", nxtf="gggR", pastf="ggg")
+def tablesum():
+    """bc's first byte: is that the bcasm with the same table?"""
+    h = 0
+    for n in [n + "".join(a) for n, a in ops] + rts + list(NATIVE) + list(YCODES): 
+        for c in n: h = (h * 31 + ord(c)) % 251
+    return h
+
+def codetable():
+    """the constants for bc and bcasm"""
+    t = "   { made by pasm.py from pcode.txt }\n   codes = %d;\n" % tablesum()
+    t += "".join(f"   x{n if n != 'or' else 'orr'} = {i};\n" for i, (n, _) in enumerate(ops))
+    t += "".join(f"   y{n} = {Y0 + i};\n" for i, n in enumerate(YCODES))
+    t += "".join(f"   r{n} = {i};\n" for i, n in enumerate(rts))
+    return t + "".join(f"   r{n} = {256 + native(n)};\n" for n in NATIVE if n not in rts)
+
+def decode(p, q):
+    """what bc wrote, as text: the lines that main() reads"""
+    out = [" proc P0,program"]; ynames = list(YCODES); natives = {native(n): n for n in NATIVE}
+    for f in (q, p):
+        b = open(f, "rb").read(); at = 0; line = 0; off = 0
+        if f == p:
+            if not b: return out
+            if b[0] != tablesum(): sys.exit("pasm: another version of bc wrote this")
+            at = 1
+        def u16(): nonlocal at; at += 2; return b[at - 2] << 8 | b[at - 1]
+        def word(): v = u16(); return v - 65536 if v > 32767 else v
+        def text(): nonlocal at; n = b[at]; at += n + 1; return b[at - n:at]
+        def G(): nonlocal off; k, off = off, 0; g = u16(); return f"G{g}+{k}" if k else f"G{g}"
+        while at < len(b):
+            c = b[at]; at += 1
+            if c < Y0:
+                n, _ = ops[c]; m = n[:-1] if n[-1] == "w" and n[:-1] in WORDS else n; a = []
+                spec = "w" if m == "adp" else BSTATIC.get(n, "".join(ops[c][1]))
+                for k in spec: a.append(G() if k == "g" else f"L{u16()}" if k in "rR" else f"P{u16()}" if k == "p" else str(word()))
+                out.append(f" {m} " + ",".join(a) if a else f" {m}"); continue
+            m = ynames[c - Y0]; nums = lambda t: ",".join(str(x) for x in t)
+            if m == "line": line = u16(); out.append(f" line {line}")
+            elif m == "next": line += 1; out.append(f" line {line}")
+            elif m in ("label", "mark"): out.append(("L%d:" if m == "label" else "M%d:") % u16())
+            elif m == "proc":
+                n = u16(); t = text().decode("latin1")
+                if n: out.append(f" proc P{n},{t}.{n}")
+            elif m == "endp": out.append(f" endp {u16()}")
+            elif m == "bss": g = u16(); out.append(f" bss G{g},{u16()}")
+            elif m in ("dat", "lits"): out.append(f" {m} {nums(text())}")
+            elif m == "rest0": out.append(" restore")
+            elif m == "rest": out.append(f" restore L{u16()}")
+            elif m == "stml": a = u16(); out.append(f" stm L{a},L{u16()}")
+            elif m == "stmn": out.append(" stm none")
+            elif m == "erl": out.append(f" erl {u16()}")
+            elif m == "onerr": out.append(f" onerr L{u16()}")
+            elif m in ("conf", "conl", "cond", "conds"): out.append(f" {m} {text().decode()}")
+            elif m in ("confi", "condi"): out.append(f" {m[:-1]} {word()}")
+            elif m == "con8": out.append(f" con {b[at]}"); at += 1
+            elif m == "lag": out.append(f" lag {G()}")
+            elif m == "adpg": out.append(f" adp {G()}")
+            elif m == "off": off = word()
+            elif m == "rt": out.append(f" rt {rts[b[at]]}"); at += 1
+            elif m == "rtl": out.append(f" rt {natives[b[at]]}"); at += 1
+            elif m == "end": out += ["* bc: 0 errors"] * (f == p)
+            else: out.append(f" {m}")
+    return out
+
 def bcasm(out):
-    """the same for bcasm, BASIC's assembler in Pascal, which has no names: only a number
-    made of each, and no two have the same"""
-    names = [n for n, _ in ops]; q = lambda t, n: "'" + t.ljust(n) + "'"
-    static = dict(STATIC, ldsg="g", stsg="g", nxti="ggR", nxtf="gggR", pastf="ggg")
-    code = {}
-    for n in names:
-        if n not in MADE and not (n[-1] == "w" and n[:-1] in WORDS): code[n] = "x" + (n + "w" if n in WORDS else "orr" if n == "or" else n)
-    for n in WORDS:
-        if n not in code and n + "w" in names: code[n] = f"x{n}w"
-    code["lag"] = "xlag"
-    words_ = "line proc endp bss dat restore stm erl onerr conf conl cond conds lits".split()
-    for n in words_: code[n] = "y" + n
-    keys = [(0, n) for n in code] + [(1, n) for n in rts + list(NATIVE)]
-    def key(k, n, mul, mod):
-        h = k
-        for c in n: h = h % mod * mul + ord(c)
-        return h
-    mul, mod = next((m, d) for m in range(29, 60) for d in range(32000 // m, 400, -1) if len({key(*k, m, d) for k in keys}) == len(keys))
+    """the tables for bcasm, BASIC's assembler in Pascal"""
+    q = lambda t, n: "'" + t.ljust(n) + "'"
     part = lambda k: LIB1 + min(i for i, m in enumerate(NATIVE.values()) if PART[m] >= k)
     with open(out + ".const", "w") as f:
-        f.write("   { made by pasm.py from pcode.txt }\n")
-        for i, n in enumerate(names): f.write(f"   x{n if n != 'or' else 'orr'} = {i};\n")
+        f.write(codetable())
         for i, n in enumerate(("jfkw", "jtkw", "not", "lax", "adx")): f.write(f"   x{n} = {200 + i};              {{ Pascal's }}\n")
-        for i, n in enumerate(words_): f.write(f"   y{n} = {128 + i};\n")
-        f.write(f"   rdone = {rts.index('done')};\n   rinit = {rts.index('init')};\n   natrest = {native('rest')};\n   natonerr = {native('onerr')};\n")
-        f.write(f"   indbls = {part(1)};\n   infiles = {part(2)};\n   inextra = {part(3)};\n")
-        f.write(f"   nops = {len(ops)};\n   mnemax = {len(keys)};\n   hashmul = {mul};\n   hashmod = {mod};\n")
+        f.write(f"   natrest = {native('rest')};\n   natonerr = {native('onerr')};\n")
+        f.write(f"   indbls = {part(1)};\n   infiles = {part(2)};\n   inextra = {part(3)};\n   nops = {len(ops)};\n")
     with open(out, "w") as f:
         f.write("{ made by pasm.py from pcode.txt }\nprocedure optable;\nbegin\n")
-        for i, (n, a) in enumerate(ops): f.write(f"   spec[{i}] := {q(static.get(n, ''.join(a)), 4)};\n")
-        f.write("end;\n\nprocedure mnemonics;\nbegin\n")
-        for n in code: f.write(f"   mnem({key(0, n, mul, mod)}, {code[n]});           {{ {n} }}\n")
-        f.write("end;\n\nprocedure routines;\nbegin\n")
-        for i, n in enumerate(rts): f.write(f"   mnem({key(1, n, mul, mod)}, {i});           {{ {n} }}\n")
-        for n in NATIVE: f.write(f"   mnem({key(1, n, mul, mod)}, {native(n) + 256});           {{ {n} }}\n")
+        for i, (n, a) in enumerate(ops): f.write(f"   spec[{i}] := {q(BSTATIC.get(n, ''.join(a)), 4)};\n")
         f.write("end;\n\nprocedure errortexts;\nbegin\n")
         for e, g in itertools.groupby(ERRORS.decode().split("\r")[:-1]): f.write(f"   txt := {q(e, 44)};\n   wtext({len(list(g))});\n")
         f.write("end;\n\n")
@@ -777,10 +837,12 @@ def bcasm(out):
 a = sys.argv[1:]
 if len(a) == 2 and a[0] == "--inc": tables(a[1])
 elif len(a) == 2 and a[0] == "--lib": (brunlib if BASIC else mathlib)(a[1])
+elif len(a) == 2 and a[0] == "--codes": open(a[1], "w").write(codetable())
+elif len(a) == 3 and a[0] == "--text": print("\n".join(decode(a[1], a[2])))
 elif len(a) == 2 and a[0] == "--pas": (bcasm if BASIC else pascal)(a[1])
 else:
     l, calls = a[:1] == ["-l"], None
     a = a[l:]
     if a[:1] == ["-c"]: calls, a = a[1], a[2:]
-    if len(a) != 2: sys.exit(__doc__)
-    main(a[0], a[1], l, calls)
+    if len(a) != 2 + BASIC: sys.exit(__doc__)
+    main(a[:2] if BASIC else a[0], a[-1], l, calls)

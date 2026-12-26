@@ -35,6 +35,7 @@
 
 type
    octet = 0..255;
+   codefile = file of char;
    text44 = packed array [1..44] of char;
    operlist = array [1..4] of integer;
    operands = packed array [1..4] of char;
@@ -44,8 +45,9 @@ type
                end;
 
 var
-   src: text;
+   main, sub: codefile;
    obj: file of char;
+   digs: text;                            { a number, to be read }
    bytes, lits, dats: file of char;
    fixes, lines: file of integer;
 
@@ -60,10 +62,6 @@ var
    words, opsize: packed array [0..127] of octet;
    isjump, isend: packed array [0..127] of boolean;
    varies: packed array [0..127] of boolean;      { its size: see room }
-
-   nmnem: integer;                        { mnemonics and routines: }
-   mnkey, mnnext, mncode: array [1..mnemax] of integer;
-   mnhead: array [0..hashmax] of integer;
 
    nlab, nord: integer;                   { labels: }
    labid: array [1..labmax] of integer;   { its number, while reading; then
@@ -123,7 +121,6 @@ procedure fail(e, n: integer);
 begin
    write('bcasm: ');
    case e of
-      1: write('too many instructions in the tables');
       2: write('too many SUBs and FUNCTIONs');
       3: write('too many variables');
       4: write('too many lines and jumps in a routine');
@@ -131,20 +128,13 @@ begin
       6: write('operand too large');
       7: write('bcasm is wrong about a size');
       8: write('too many calls');
-      9: write('endp without proc');
       10: write('a label is missing');
       11: write('the main program, or a routine, is too large');
-      13: write('a number was expected');
-      14: write('no such instruction');
-      15: write('an instruction outside a routine');
+      14: write('another version of bc wrote this');
       16: write('too many lines in a routine');
-      17: write('no such routine in the engine');
-      18: write('an operand is missing');
       19: write('too many labels in ON ERROR');
       20: write('too many labels in RESTORE');
-      21: write('an operand too many');
       22: write('too much DATA');
-      23: write('a routine without its end');
       24: write('too many pages');
       25: write('the variables need too much memory');
       26: write('number too large');

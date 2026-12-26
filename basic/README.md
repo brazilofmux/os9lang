@@ -25,11 +25,12 @@ On the CoCo:
 
 `../tools/release-basic.sh FOLDER` makes the disks. `tools/build.sh` builds it, after Pascal. `tools/test.sh` runs the tests under
 NitrOS-9 in the VCC emulator; `tools/selftest.sh` checks that the compiler and the
-assembler write the same on the CoCo as here; `tools/bctest.sh` tries the command `bc`; `tools/single.sh` checks the arithmetic of SINGLE.
+assembler write the same on the CoCo as here; `tools/bctest.sh` tries the command `bc`; `tools/single.sh` checks the arithmetic of SINGLE;
+`tools/pages.sh` finds which routines of the two should share a page of code.
 `tests/sng.py`, `strs.py`, `mix.py` (all kinds of numbers), `procs.py` (SUBs and FUNCTIONs), `recs.py` (records), `errs.py` (errors), `files.py` (files), `using.py` (`PRINT USING`) and `dbl.py` make random programs, `tests/fn.py` measures the functions' errors.
 
 Elsewhere:
 
-    build/bc prog.bas prog.p
-    python3 ../pascal/tools/pasm.py -B prog.p prog
+    build/bc prog.bas prog.p prog.q
+    python3 ../pascal/tools/pasm.py -B prog.p prog.q prog
     brun prog                      (on the CoCo)

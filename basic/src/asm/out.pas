@@ -573,13 +573,14 @@ begin
    for i := 0 to hashmax do labhead[i] := 0
 end;
 
-{ the program's text.  In pass 1 what counts is the routines in it, and
-  DATA and the storage; in pass 2 the program itself }
-procedure readtext(pass: integer);
+{ what bc wrote: the SUBs, or the program itself, which has all that has an
+  order of its own, too: DATA and the storage }
+procedure readcode(var f: codefile; ismain: boolean);
 var
-   n, k, op, i, g, h, erl: integer;
+   n, k, i, g, erl, off, len: integer;
+   op: integer;
    c: char;
-   inner, active, fresh: boolean;
+   fresh, newline, ending, silentop: boolean;
    hi, lo: integer;
    x: doublerec;
    t: array [0..7] of integer;            { a number's mantissa }
@@ -600,25 +601,25 @@ begin
    emit(v)
 end;
 
-procedure number;
+{ the next word, into n }
+procedure getw;
 var
-   c: char;
+   a, b: char;
 begin
-   c := src^;
-   if (c < '0') and (c <> '-') or (c > '9') then full(13);
-   read(src, n)
+   read(f, a, b);
+   n := ord(a);
+   if n >= 128 then n := n - 256;
+   n := n * 256 + ord(b)
 end;
 
-{ the number made of the word that comes next, as mnem has it }
-procedure readkey(kind: integer);
+{ a number of bytes, and those: into len and item }
+procedure getitem;
+var
+   i: integer;
 begin
-   h := kind;
-   c := src^;
-   while c > ' ' do begin
-      h := h mod hashmod * hashmul + ord(c);
-      get(src);
-      c := src^
-   end
+   read(f, c);
+   len := ord(c);
+   for i := 1 to len do read(f, item[i])
 end;
 
 { hi and lo, times n and d more, in 32 bits }
@@ -637,49 +638,37 @@ begin
    end
 end;
 
-{ digits, up to 32 bits: into hi and lo }
-procedure digits(base: integer);
+{ digits, up to 32 bits, from item[k] on: into hi and lo }
+procedure digits(from, base: integer);
 var
-   d: integer;
+   d, k: integer;
 begin
    hi := 0;
    lo := 0;
-   while src^ > ' ' do begin
-      c := src^;
-      if (c >= '0') and (c <= '9') then d := ord(c) - ord('0')
-      else if (c >= 'A') and (c <= 'F') then d := ord(c) - ord('A') + 10
-      else d := base;
-      if d >= base then full(13);
+   for k := from to len do begin
+      if item[k] <= '9' then d := ord(item[k]) - ord('0')
+      else d := ord(item[k]) - ord('A') + 10;
+      if (d < 0) or (d >= base) then full(26);
       if base = 10 then
          if (hi < 0) or (hi > 3276) then full(26);
-      further(base, d);
-      get(src)
+      further(base, d)
    end
 end;
 
-{ &H and &O }
-procedure based;
+procedure negate;
 begin
-   get(src);
-   if src^ = 'H' then begin
-      get(src);
-      digits(16)
-   end else begin
-      if src^ = 'O' then get(src);
-      digits(8)
-   end;
-   if minus then begin
-      hi := -1 - hi;
-      lo := wadd(-1 - lo, 1);
-      if lo = 0 then hi := wadd(hi, 1)
-   end
+   hi := -1 - hi;
+   lo := wadd(-1 - lo, 1);
+   if lo = 0 then hi := wadd(hi, 1)
 end;
 
-{ up to 16 bits of a line's number }
-procedure lineno;
+{ &H and &O; k: where the & is }
+procedure based(k: integer);
 begin
-   digits(10);
-   if hi <> 0 then full(26)
+   if item[k + 1] = 'H' then digits(k + 2, 16)
+   else if item[k + 1] = 'O' then digits(k + 2, 8)
+   else digits(k + 1, 8);
+   if minus then negate
 end;
 
 { t and exp: the first bit of t[0] set }
@@ -701,21 +690,24 @@ end;
 { a number, by way of a DOUBLE: t, exp and minus.  Is it 0? }
 function zero: boolean;
 var
-   i: integer;
+   i, k: integer;
    b: array [0..7] of integer;
    some: boolean;
 begin
-   get(src);
-   minus := src^ = '-';
-   if minus then get(src);
-   if src^ = '&' then begin
-      based;
+   getitem;
+   minus := item[1] = '-';
+   k := 1 + ord(minus);
+   if item[k] = '&' then begin
+      based(k);
       x.r := lo;
       if lo < 0 then x.r := x.r + 65536.0;
       x.r := x.r + hi * 65536.0
    end else begin
-      if (src^ < '0') or (src^ > '9') then full(13);
-      read(src, x.r);
+      rewrite(digs);                      { it stays in memory }
+      for i := k to len do write(digs, item[i]);
+      writeln(digs);
+      reset(digs);
+      read(digs, x.r);
       if minus then x.r := -x.r
    end;
    some := false;
@@ -734,6 +726,30 @@ begin
    t[6] := b[7] mod 32 * 8;
    t[7] := 0;
    if some then normal
+end;
+
+{ the same for the INTEGER that comes }
+function izero: boolean;
+var
+   i: integer;
+begin
+   getw;
+   izero := n = 0;
+   minus := n < 0;
+   for i := 1 to 7 do t[i] := 0;
+   if n = -word - 1 then begin
+      exp := 1038;
+      t[0] := 128
+   end else if n <> 0 then begin
+      n := abs(n);
+      exp := 1037;
+      while n < 16384 do begin
+         n := n * 2;
+         exp := exp - 1
+      end;
+      t[0] := n div 128;
+      t[1] := n mod 128 * 2
+   end
 end;
 
 { that as a SINGLE, rounded as always, to the even one if it is just half
@@ -791,21 +807,21 @@ begin
    for i := 1 to 5 do con(0)
 end;
 
+{ a SINGLE for the code }
+procedure cons;
+begin
+   if minus then hi := hi - word - 1;
+   emit(xcons);
+   emit(hi);
+   emit(lo)
+end;
+
 { DATA's item }
 procedure data;
 var
-   i, len: integer;
+   i: integer;
 begin
-   len := 0;
-   while not eoln(src) do begin
-      get(src);
-      if not eoln(src) then begin
-         number;
-         if len = 255 then full(22);
-         len := len + 1;
-         item[len] := chr(n)
-      end
-   end;
+   getitem;
    i := 1;
    if nchunk > 0 then if chlen[nchunk] + len <= 1500 then i := 0;
    if i > 0 then begin
@@ -820,127 +836,205 @@ begin
    chlen[nchunk] := chlen[nchunk] + len + 1
 end;
 
-{ what is no instruction of the engine's }
+{ a statement: where RESUME and RESUME NEXT go }
+procedure statement;
+var
+   i: integer;
+begin
+   marked := true;
+   emit(xstm);
+   if op = ystml then
+      for i := 1 to 2 do begin
+         getw;
+         if n = 0 then emit(0) else emit(lab(n))
+      end
+   else begin
+      emit(0);
+      emit(-ord(op = ystmn))
+   end;
+   emit(erl)
+end;
+
+{ a word that is known at the end }
+procedure ref(kind, what: integer);
+begin
+   emit(xref);
+   emit(kind);
+   emit(what)
+end;
+
+{ RESTORE, to label n if that is not 0 }
+procedure restore;
+var
+   i: integer;
+begin
+   i := 0;
+   if n > 0 then begin
+      if nrest = restmax then full(20);
+      rlab[nrest + 1] := n;
+      i := 1;
+      while rlab[i] <> n do i := i + 1;
+      if i > nrest then nrest := i
+   end;
+   ref(refdp, i);
+   ref(refdo, i);
+   emit(xrtl);
+   emit(natrest)
+end;
+
+{ what has no code, or none of its own: is it that }
+function silent: boolean;
+var
+   i: integer;
+begin
+   silent := true;
+   case op of
+      ynext: begin
+         line := line + 1;
+         newline := true
+      end;
+      yline: begin
+         getw;
+         line := n;
+         newline := true
+      end;
+      ylabel: begin
+         getw;
+         if ismain then begin
+            write(lines, n);              { for RESTORE }
+            fresh := true
+         end;
+         i := lab(n);
+         labpos[i] := top;
+         nord := nord + 1;
+         laborder[nord] := i
+      end;
+      ymark: begin                        { the same for one in a SUB }
+         getw;
+         write(lines, n);
+         fresh := true
+      end;
+      yoff: begin
+         getw;
+         off := n
+      end;
+      ybss: begin
+         getw;
+         g := stat(n, 0);
+         getw;
+         gsize[g] := n;
+         if vfirst = 0 then vfirst := g else glist[vlast] := g;
+         vlast := g
+      end;
+      ydat: data;
+      yproc: begin
+         getw;
+         cur := rtn(n);
+         erl := 0;
+         getitem
+      end;
+      yendp: begin
+         getw;
+         pframe[cur] := n;
+         endroutine;
+         newline := true
+      end;
+      yerl: begin
+         getw;
+         erl := n
+      end;
+      yend: begin
+         done := ismain;
+         ending := true
+      end;
+      yrest0, yrest, ystm, ystml, ystmn, yonerr, yconf, yconl, ycond, yconds,
+      yconfi, ycondi, ylits, ycon8, ylag, yadpg, yrt, yrtl: silent := false
+   end
+end;
+
+{ the other instructions that are not the engine's }
 procedure special;
 var
    i: integer;
 begin
    case op of
-      yproc: begin
-         get(src);
-         get(src);
-         number;
-         inner := n <> 0;
-         active := inner = (pass = 1);
-         if active then begin
-            cur := rtn(n);
-            erl := 0
-         end
+      ycon8: begin
+         read(f, c);
+         con(ord(c))
       end;
-      yendp: begin
-         get(src);
-         number;
-         if active then begin
-            if cur = 0 then full(9);
-            pframe[cur] := n;
-            endroutine
-         end;
-         inner := false;
-         active := pass = 2
+      yrt: begin
+         read(f, c);
+         if ord(c) = rinit then ref(refstk, 0);
+         emit(xrt);
+         emit(ord(c))
       end;
-      ystm: begin
-         marked := true;
-         emit(xstm);
-         if eoln(src) then begin
-            emit(0);
-            emit(0)
-         end else begin
-            get(src);
-            if src^ = 'L' then
-               for i := 1 to 2 do begin
-                  if src^ = ',' then get(src);
-                  get(src);
-                  number;
-                  if n = 0 then emit(0) else emit(lab(n))
-               end
-            else begin
-               for i := 1 to 4 do get(src);
-               emit(0);
-               emit(-1)
-            end
-         end;
-         emit(erl)
+      yrtl: begin
+         read(f, c);
+         emit(xrtl);
+         emit(ord(c))
       end;
-      yerl: begin
-         get(src);
-         lineno;
-         erl := lo
+      ylag, yadpg: begin
+         getw;
+         if op = ylag then emit(xlag) else emit(xadpw);
+         emit(stat(n, 0));
+         emit(off);
+         off := 0
       end;
+      ystm, ystml, ystmn: statement;
       yonerr: begin
-         get(src);
-         get(src);
-         number;
+         getw;
          i := hand(n);
-         emit(xref);
-         emit(refhp);
-         emit(i);
-         emit(xref);
-         emit(refho);
-         emit(i);
+         ref(refhp, i);
+         ref(refho, i);
          emit(xrtl);
          emit(natonerr)
       end;
-      yrestore: begin
-         i := 0;
-         if not eoln(src) then begin
-            get(src);
-            get(src);
-            number;
-            if nrest = restmax then full(20);
-            rlab[nrest + 1] := n;
-            i := 1;
-            while rlab[i] <> n do i := i + 1;
-            if i > nrest then nrest := i
-         end;
-         emit(xref);
-         emit(refdp);
-         emit(i);
-         emit(xref);
-         emit(refdo);
-         emit(i);
-         emit(xrtl);
-         emit(natrest)
+      yrest0: begin
+         n := 0;
+         restore
+      end;
+      yrest: begin
+         getw;
+         restore
       end;
       yconl: begin
-         get(src);
-         minus := src^ = '-';
-         if minus then get(src);
-         if src^ = '&' then based
+         getitem;
+         minus := item[1] = '-';
+         i := 1 + ord(minus);
+         if item[i] = '&' then based(i)
          else begin
-            digits(10);
+            digits(i, 10);
             if hi < 0 then
                if not minus or (hi <> -word - 1) or (lo <> 0) then full(26);
-            if minus then begin
-               hi := -1 - hi;
-               lo := wadd(-1 - lo, 1);
-               if lo = 0 then hi := wadd(hi, 1)
-            end
+            if minus then negate
          end;
          con(lo);
          con(hi)
       end;
-      yconf: begin
-         if zero then begin
+      yconfi: begin
+         if izero then begin
             hi := 0;
             lo := 0
          end else begin
-            single;
-            if minus then hi := hi - word - 1
+            hi := (exp - 897) * 128 + t[0];
+            lo := (t[1] - 256 * ord(t[1] >= 128)) * 256
          end;
-         emit(xcons);
-         emit(hi);
-         emit(lo)
+         cons
       end;
+      yconf: begin
+         if zero then begin
+            minus := false;
+            hi := 0;
+            lo := 0
+         end else single;
+         cons
+      end;
+      ycondi:
+         if izero then nothing
+         else begin
+            exp := exp + 15360;
+            wide
+         end;
       ycond:
          if zero then nothing
          else begin
@@ -964,170 +1058,71 @@ begin
             end
          end;
       ylits: begin
+         getitem;
          emit(xlits);
-         i := top;
-         emit(0);
+         emit(len);
          emit(litlen);
          if litlen = 0 then rewrite(lits);
-         while not eoln(src) do begin
-            get(src);
-            if not eoln(src) then begin
-               number;
-               write(lits, chr(n));
-               m.code[i] := m.code[i] + 1
-            end
-         end;
+         for i := 1 to len do write(lits, item[i]);
          if litlen > word - 512 then full(11);
-         litlen := litlen + m.code[i];
-         if m.code[i] > 255 then full(6)
+         litlen := litlen + len
       end
    end
 end;
 
+{ one of the engine's }
 procedure instruction;
 var
-   have, want, off, i: integer;
+   i: integer;
+   s: char;
 begin
-   if op = xrt then begin
-      get(src);
-      readkey(1);
-      n := findmnem(h);
-      if n < 0 then full(17);
-      if n >= 256 then begin
-         emit(xrtl);
-         emit(n - 256)
-      end else begin
-         if n = rinit then begin
-            emit(xref);
-            emit(refstk);
-            emit(0)
-         end;
-         emit(xrt);
-         emit(n)
-      end
-   end else begin
-      emit(op);
-      want := words[op];
-      if (op = xlag) or (op = xadpw) then want := 1;
-      have := 0;
-      while have < want do begin
-         if eoln(src) then full(18);
-         get(src);                        { the blank or the comma }
-         c := src^;
-         if c = 'G' then begin
-            get(src);
-            number;
-            i := n;
-            off := 0;
-            if src^ = '+' then begin
-               get(src);
-               number;
-               off := n
-            end;
-            if want < words[op] then begin
-               emit(stat(i, 0));
-               emit(off)
-            end else emit(stat(i, off))
-         end else if c = 'L' then begin
-            get(src);
-            number;
-            emit(lab(n))
-         end else if c = 'P' then begin
-            get(src);
-            number;
-            emit(rtn(n))
-         end else begin
-            number;
-            if want < words[op] then emit(0);
-            emit(n)
-         end;
-         have := have + 1
-      end
+   emit(op);
+   if op = xadpw then emit(0);            { ylag, yadpg: with a variable }
+   for i := 1 to words[op] - ord(op = xadpw) do begin
+      getw;
+      s := spec[op][i];
+      if s = 'g' then begin
+         emit(stat(n, off));
+         off := 0
+      end else if s = 'R' then emit(lab(n))
+      else if s = 'p' then emit(rtn(n))
+      else emit(n)
    end
 end;
 
 begin
-   inner := false;
-   active := pass = 2;
    erl := 0;
+   off := 0;
    fresh := true;
-   while not eof(src) do begin
-      if eoln(src) then c := ' ' else c := src^;
-      if c = 'L' then begin
-         if active or (pass = 1) then begin
-            get(src);
-            number;
-            if pass = 1 then begin
-               write(lines, n);           { for RESTORE }
-               fresh := true
-            end;
-            if active then begin
-               i := lab(n);
-               labpos[i] := top;
-               nord := nord + 1;
-               laborder[nord] := i
-            end
-         end
-      end else if c = '*' then begin
-         for i := 1 to 6 do if not eoln(src) then get(src);
-         if src^ in ['0'..'9'] then begin
-            number;
-            done := n = 0
-         end
-      end else if c = ' ' then
-         if not eoln(src) then begin
-            get(src);
-            c := src^;
-            h := 0;
-            if not active then
-               if c = 'l' then begin      { line, but not ldg and the like }
-                  get(src);
-                  h := ord(c);
-                  if src^ <> 'i' then h := -1
-               end else if not (c in ['b', 'd', 'e', 'p']) then h := -1;
-            if h >= 0 then begin
-               readkey(h);
-               op := findmnem(h)
-            end else op := yerl;          { nothing to do }
-            if op < 0 then full(14);
-            if op = yline then read(src, line)
-            else if op = ybss then begin
-               if pass = 1 then begin
-                  get(src);
-                  get(src);
-                  number;
-                  g := stat(n, 0);
-                  get(src);
-                  number;
-                  gsize[g] := n;
-                  if vfirst = 0 then vfirst := g else glist[vlast] := g;
-                  vlast := g
-               end
-            end else if op = ydat then begin
-               if pass = 1 then data
-            end else if (op = yproc) or (op = yendp) then special
-            else if active then begin
-               if cur = 0 then full(15);
-               if op <> yerl then begin
-                  k := 0;
-                  if nline > 0 then k := lnval[nline];
-                  if (nline = 0) or (k <> line) then begin
-                     if nline = linemax then full(16);
-                     nline := nline + 1;
-                     lnpos[nline] := top;
-                     lnval[nline] := line
-                  end
-               end;
-               if op >= yline then special else instruction;
-               if not eoln(src) then full(21)
+   newline := true;
+   ending := false;
+   if ismain then begin
+      if eof(f) then fail(28, 0);
+      read(f, c);
+      if ord(c) <> codes then fail(14, 0)
+   end;
+   while not ending and not eof(f) do begin
+      read(f, c);
+      op := ord(c);
+      if op < 128 then silentop := false else silentop := silent;
+      if not silentop then begin
+         if newline then begin
+            newline := false;
+            k := 0;
+            if nline > 0 then k := lnval[nline];
+            if (nline = 0) or (k <> line) then begin
+               if nline = linemax then full(16);
+               nline := nline + 1;
+               lnpos[nline] := top;
+               lnval[nline] := line
             end
          end;
-      readln(src)
-   end;
-   if (cur <> 0) or inner then full(23)
+         if op < 128 then instruction else special
+      end
+   end
 end;
 
-{ where DATA goes on after RESTORE's labels, as pass 1 found them: labels,
+{ where DATA goes on after RESTORE's labels, as readcode found them: labels,
   then -1 and the next item's chunk and place }
 procedure restores;
 var

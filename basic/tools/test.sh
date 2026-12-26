@@ -15,11 +15,11 @@ run=; vals=; bad=0; good=0; fail() { echo "FAIL  $1"; bad=$((bad+1)); }
 for f in tests/*/*.bas ${EXTRA:+"$EXTRA"/*.bas}; do
     n=$(basename "$f" .bas); e=${f%.bas}
     [ $# -gt 0 ] && { case " $* " in *" $n "*) ;; *) continue;; esac; }
-    build/bc "$f" "$W/$n.p" > "$W/$n.msg" 2>&1
+    build/bc "$f" "$W/$n.p" "$W/$n.q" > "$W/$n.msg" 2>&1
     if [ -f "$e.err" ]; then
         if cmp -s "$e.err" "$W/$n.msg"; then good=$((good+1)); else fail "$n: $(head -1 "$W/$n.msg")"; fi; continue; fi
     if [ -n "$ORACLE" ] && ! $ORACLE "$f" 2>/dev/null | cmp -s - "$e.exp"; then fail "$n.exp is not what the other BASIC prints"; fi
-    python3 ../pascal/tools/pasm.py -B "$W/$n.p" "$W/o/$n" > "$W/$n.pasm" 2>&1 || { fail "$n: $(cat "$W/$n.msg" "$W/$n.pasm" | head -1)"; continue; }
+    python3 ../pascal/tools/pasm.py -B "$W/$n.p" "$W/$n.q" "$W/o/$n" > "$W/$n.pasm" 2>&1 || { fail "$n: $(cat "$W/$n.msg" "$W/$n.pasm" | head -1)"; continue; }
     cp "$e.exp" "$W/x/"; rm -f "$W/x/$n.in"; [ -f "$e.in" ] && cp "$e.in" "$W/x/"; [ -f "$e.val" ] && cp "$e.val" "$W/x/"; run="$run $n"
 done
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }

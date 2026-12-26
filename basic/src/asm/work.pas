@@ -5,15 +5,11 @@ var
    x: doublerec;
 begin
    for i := 0 to hashmax do begin
-      mnhead[i] := 0;
       labhead[i] := 0;
       phead[i] := 0;
       ghead[i] := 0
    end;
-   nmnem := 0;
    optable;
-   mnemonics;
-   routines;
    for i := 0 to nops - 1 do begin
       w := 0;
       s := 1;

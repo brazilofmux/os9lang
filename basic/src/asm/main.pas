@@ -161,10 +161,10 @@ begin
    rewrite(dats);
    rewrite(fixes);
    rewrite(lines);
-   reset(src);
-   readtext(1);
-   reset(src);
-   readtext(2);
+   reset(sub);
+   readcode(sub, false);
+   reset(main);
+   readcode(main, true);
    if not done then fail(28, 0);
    restores;
    writeall

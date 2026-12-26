@@ -230,15 +230,33 @@ Not as in QBasic: `USING "#"; 100000` prints `%1E+05`; QBasic's `%1E+00` is a bu
   keep the old numbers.
 - **The compiler** is written in our Pascal, so it runs on the Mac and on the
   CoCo from the start, as p7 does. It reads the program twice: for the names of
-  procedures, labels, types and constants, then to compile. So far the first reading looks only for SUBs and FUNCTIONs; a `TYPE` comes before its use. It writes the same
-  P-code text, so the assembler we have does the rest, with another table.
+  procedures, labels, types and constants, then to compile. So far the first reading looks only for SUBs and FUNCTIONs; a `TYPE` comes before its use. It writes
+  P-code for the assembler, in bytes, as below.
 - **The assembler**, `bcasm`, does on the CoCo what `pasm.py -B` does elsewhere, byte
   for byte. It shares with Pascal's what simplifies and fuses instructions. A routine at a
   time is in memory: up to 5,600 words of instructions, 560 labels, 440 lines, which all of the
   92 games below keep to. A larger one is refused, with a message.
 - **`bc prog`** compiles and assembles `prog.bas`, and `brun prog` runs it. Times on the
-  CoCo, from the emulator: 27 lines take 9 seconds to compile and 12 to assemble, a game
-  of 210 dense lines 99 and 130.
+  CoCo, from the emulator: 27 lines take 6 seconds to compile and 9 to assemble, a game
+  of 210 dense lines 62 and 95.
+- **Pages.** The compiler has 7 pages of code, of which 2 are mapped at a time, and a change
+  takes about 2,600 cycles. So `src/bc.pages` and `src/asm/bcasm.pages` say which
+  routines share a page. `tools/pages.sh` finds that out: it counts the changes on the
+  way through some programs, and looks for the layout with the fewest. For that game it
+  was 14,095 changes before and 774 after. When a routine that is called often is new, do it again.
+
+## Between the compiler and the assembler
+
+`bc` writes two files: `prog.q` has the code of SUBs, FUNCTIONs and DEF FNs, `prog.p` the
+program's own, and all that has an order of its own: `DATA` and the storage. `bcasm` reads
+`prog.q` first, each once. `pasm.py -B --text prog.p prog.q` prints them as text.
+
+A byte below 128 is an instruction of the engine, its number in `engine/pcode.txt`, in the long
+form if there are two. Its operands follow, 2 bytes each, the high one first. From 128 on are the
+assembler's own, in the order of `YCODES` in `pasm.py`: lines, labels, routines, storage,
+`DATA`, statements, and constants that are still digits. A routine of the engine is `rt` or `rtl`
+and a byte. The first byte of `prog.p` is a sum of the tables that both programs were built
+with (`pasm.py --codes` makes them), so a `bcasm` of another version refuses the file.
 
 ## Typing programs in
 

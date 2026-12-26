@@ -21,8 +21,8 @@ such as NitrOS-9's own: /dd/cmds/edit myprog.bas
 Then "bc myprog" and "brun myprog". Afterwards, "chx /dd/cmds" gives you
 the usual commands back.
 
-Compiling takes a while: a quarter of a minute for a small program, four
-minutes for one of 200 long lines.
+Compiling takes a while: a quarter of a minute for a small program, not
+quite three minutes for one of 200 long lines.
 
 The language is that of QuickBASIC and QBasic 1.1, with or without line
 numbers: INTEGER, LONG, SINGLE and DOUBLE as there, strings, TYPE, SUB,

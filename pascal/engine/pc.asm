@@ -5,7 +5,8 @@
 * and p7reals are in the execution directory, with prun.
 *
 * With BASIC defined it is bc prog: prog.bas into prog, for brun. The compiler is
-* bc1 there, the assembler bcasm; prun runs both.
+* bc1 there, the assembler bcasm; prun runs both. Between them are two files,
+* prog.p and prog.q.
         ifdef   BASIC
         nam     bc
         ttl     BASIC: compile and assemble
@@ -53,12 +54,19 @@ c1      fcc     "@bc1 "
         fcb     1
         fcc     ".bas "
         fcb     1
-        fcc     ".p"
+        fcc     ".p "
+        fcb     1
+        fcc     ".q"
         fcb     13
 c2      fcc     "@bcasm "
         fcb     1
         fcc     ".p "
         fcb     1
+        fcc     ".q "
+        fcb     1
+        fcb     13
+c4      fcb     1
+        fcc     ".q"
         fcb     13
 c0      fcb     1
         fcc     ".bas"
@@ -141,6 +149,12 @@ s5      stb     nlen,u
         leax    c2,pcr
         bsr     run
 quit    stb     status,u
+        ifdef   BASIC
+        leax    c4,pcr
+        lbsr    fill
+        leax    line,u
+        SYS     I$Delete
+        endc
         leax    c3,pcr
         bsr     fill
         leax    line,u

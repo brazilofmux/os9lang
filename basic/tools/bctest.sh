@@ -25,7 +25,7 @@ part() { sed -n "/^==$1\$/,/^==/p" "$W/out" | grep -v '^=='; }; bad=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1: $3"; bad=1; fi; }
 check "bc s says nothing" "" "$(part 'bc s')"
 check "s runs" "$(cat tests/*/data.exp)" "$(part 'brun s')"
-check "an error is reported" "$(build/bc "$W/bad.bas" "$W/bad.p")" "$(part 'bc bad.bas')"
+check "an error is reported" "$(build/bc "$W/bad.bas" "$W/bad.p" "$W/bad.q")" "$(part 'bc bad.bas')"
 check "bc r.BAS says nothing" "" "$(part 'bc r.BAS')"
 check "r runs" "$(cat tests/*/strings.exp)" "$(part 'brun r')"
 check "the files" "CMDS bad.bas go out out.e r r.bas s s.bas" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
