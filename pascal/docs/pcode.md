@@ -55,8 +55,11 @@ the assembler puts at the start of the data of a program that uses them. They
 reach the engine through a few jumps that `rfix` fills in at the start.
 
 Static storage, the heap and the stack share the program's own memory, from
-$0500 up. A program gets 24K, or enough for 16K of heap and stack beside its
-static storage; more comes with the shell's `#nnK`, at the cost of windows.
+$0500 up. A program gets at least 24K. It gets 16K of heap and stack beside its
+static storage if that comes to no more than 40K in all, which leaves two
+windows. If its longest chain of calls needs more (the assembler works that out,
+counting a recursive routine once, and puts it in the file), it gets that. More
+comes with the shell's `#nnK`, at the cost of windows.
 
 ## Conformant arrays
 
