@@ -18,7 +18,7 @@ WORK    equ     $0400           the file's header, then lines for errors
 PARMS   equ     $0480           the command line
 HDR     equ     7               a frame's header
 
-MAXOPEN equ     14              files open at once: OS-9 allows 16 paths
+* (OS-9 allows a process 16 paths)
 
 F$Exit  equ     $06
 F$Mem   equ     $07
@@ -40,7 +40,7 @@ I$GetStt equ    $8D
 I$SetStt equ    $8E
 I$Close equ     $8F
 
-* a file variable: 20 bytes, then its element. All 0: never opened
+* a file variable: 22 bytes, then its element. All 0: never opened
 f.path  equ     0
 f.mode  equ     1               0 closed, 1 for reading, 2 for writing
 f.flag  equ     2
@@ -55,12 +55,14 @@ f.last  equ     13              the last one read was a line's end, or none
 f.arg   equ     14              the parameter naming it, $FF f.name, 0 none
 f.tmp   equ     15              a temporary file's number
 f.name  equ     16
-f.elt   equ     20
+f.next  equ     20              the next open file
+f.elt   equ     22
 * f.flag:
 FLINE   equ     1               not a disk file: a line at a time
 FSTD    equ     2               input or output
 FOPEN   equ     4
-FTEMP   equ     8               to be deleted
+FTEMP   equ     8               temporary. It is on the disk, and must be deleted,
+*                               once a buffer is full; its path is 0 until then
 FTEXT   equ     16
 FTTY    equ     32              a terminal
 FEND    equ     64              no more to read
@@ -97,7 +99,7 @@ WR      rmb     1               a file is being opened for writing
 ANY     rmb     1               a digit was read
 TMPNO   rmb     1               the last temporary file's number
 TNAME   rmb     8               its name
-OPENF   rmb     2*MAXOPEN       the open files
+OPENL   rmb     2               the open files, each with a link to the next
 * two reals at work: 53 bits, 16 more, the exponent and the sign
 XM      rmb     13
 YM      rmb     13
@@ -148,12 +150,7 @@ start   sty     <STOP
         stb     <RERR
         ldd     #0
         std     <OUTF
-        ldx     #OPENF
-        ldb     #MAXOPEN
-st0     sta     ,x+
-        sta     ,x+
-        decb
-        bne     st0
+        std     <OPENL
         cmpu    #0              only Level 2 puts the data at 0
         lbne    badmem
         ldx     <T2
@@ -252,7 +249,7 @@ st6     lda     <NWIN
         cmpa    #MAXWIN
         beq     st7
         pshs    x
-        lbsr    mapblk
+        bsr    mapblk
         puls    x
         bcs     st7
         lda     <NWIN
@@ -279,7 +276,7 @@ st8     ldd     ,x++
         lda     #$FF
         sta     <PAGE
         lda     WORK+11
-        lbsr    setpage
+        bsr    setpage
         ldy     <WBASE
         ldd     WORK+12
         leay    d,y
@@ -331,7 +328,7 @@ sp2     stb     <VICT
         ldb     #1
         SYS     F$ClrBlk
         lda     ,s
-        lbsr    mapblk
+        bsr    mapblk
         lbcs    oserr
         puls    a,x
         sta     ,x
@@ -418,12 +415,12 @@ o_stg   std     [,y++]
         puls    d
         NEXT
 o_ldx   pshs    d
-        lbsr    link
+        bsr    link
         ldd     ,y++
         ldd     d,x
         NEXT
 o_stx   pshs    d
-        lbsr    link
+        bsr    link
         ldd     ,y++
         leax    d,x
         puls    d
@@ -431,7 +428,7 @@ o_stx   pshs    d
         puls    d
         NEXT
 o_lax   pshs    d
-        lbsr    link
+        bsr    link
         ldd     ,y++
         leax    d,x
         tfr     x,d
@@ -802,16 +799,23 @@ unf1    ldy     <WBASE
         ldd     <T1
         leas    d,s
         jmp     [T0]
+* on to a place in another page: a routine of several pages
+gofar   lda     ,y+
+        ldx     ,y
+        lbsr    setpage
+        ldy     <WBASE
+        addr    x,y
+        rts
+o_far   std     <T1
+        bsr     gofar
+        ldd     <T1
+nexte   NEXTE
 * out of routines, to a label, which sets the stack
 o_goto  ldb     ,y+
 gt1     ldu     5,u
         decb
         bne     gt1
-        lda     ,y+
-        ldx     ,y
-        lbsr    setpage
-        ldy     <WBASE
-        addr    x,y
+        bsr     gofar
         sty     <IPSAV
         lda     ,y              there is a sets or setd: what is below its
         cmpa    #X.setd         place in the stack goes, with the files in it
@@ -826,7 +830,7 @@ gt3     equ     *
         std     <T2
         sts     <T1
         lbsr    closerng
-        NEXTE
+        bra     nexte
 o_sets  ldd     ,y++
         negd
         leas    d,u
@@ -858,7 +862,7 @@ o_conf  leas    2,s
         tfr     d,x
         tfm     y+,x+
         ldy     <IPSAV
-        NEXTE
+        lbra     nexte
 * i, lo, hi: i - lo
 o_cidx  cmpd    2,s
         lblt    badidx
@@ -1041,13 +1045,13 @@ re4     leax    5,x
         bne     re2
         bra     re1
 re8     leax    m_err,pcr
-        lbsr    errmsg
+        bsr    errmsg
         ldd     <LFOUND
         lbsr    digits
         clr     NUMEND
-        lbsr    errmsg
+        bsr    errmsg
         leax    m_colon,pcr
-        lbsr    errmsg
+        bsr    errmsg
         ldx     <T1             the messages, a line each, after the lines
         ldu     <T2
         lda     ,s
@@ -1061,7 +1065,7 @@ re10    lda     ,s
         lda     #2
         SYS     I$WritLn
 re9     ldb     #2
-        lbra    quit
+        bra    quit
 * write X, up to a 0, as an error message
 errmsg  pshs    x
         ldy     #0
@@ -1078,7 +1082,7 @@ m_err   fcc     "p7: run-time error at line "
 m_colon fcc     ": "
         fcb     0
 badfile leax    m_bad,pcr
-        lbsr    errmsg
+        bsr    errmsg
         ldb     #1
         bra     quit
 m_bad   fcc     "prun: not a P-code program"
@@ -1106,7 +1110,7 @@ qt2     ldx     <CODE
 qt9     puls    b
         SYS     F$Exit
 * a signal ends the program: Break and the like
-sig     lbsr    quit
+sig     bsr    quit
 
 * ---------------------------------------------------- the run-time routines
 * All their arguments are on the stack, the last one on top; one with a
@@ -1125,7 +1129,7 @@ r_movv  ldw     ,s
         ldy     2,s
         ldx     4,s
         tfm     y+,x+
-        lbra    drop6
+        bra    drop6
 drop10  leas    2,s
 drop8   leas    2,s
 drop6   leas    2,s
@@ -1162,7 +1166,7 @@ r_init  ldx     ,s
         lda     f.flag,x        never more than a line of input: the rest of
         ora     #FSTD+FTEXT+FLINE it may be for others
         sta     f.flag,x
-        lbra    drop4
+        bra    drop4
 r_done  clrb
         lbra    quit
 
@@ -1176,7 +1180,12 @@ flush   pshs    d,x,y
         clrd
         std     f.cnt,x
         lda     f.path,x
+        bne     fl0
         ldb     f.flag,x
+        bitb    #FTEMP
+        beq     fl0
+        lbsr    create          (Y stays)
+fl0     ldb     f.flag,x
         ldx     f.buf,x
         bitb    #FLINE
         beq     fl1
@@ -1632,7 +1641,7 @@ fi1     ldb     f.flag,x
         beq     fitype
         ldd     f.cnt,x
         bne     fi2
-        lbsr    refill
+        bsr    refill
         bcs     fiend
         ldd     f.cnt,x
 fi2     decd
@@ -1790,7 +1799,7 @@ peek    lbsr    fill
 pk0     clra
         rts
 * past blanks and line ends
-blanks  lbsr    there
+blanks  bsr    there
         lda     f.elt+1,x
         cmpa    #32
         bne     bl9
@@ -1892,7 +1901,7 @@ r_fbind ldd     ,s
 * fname(s, n, f): the string names it
 r_fname pshs    u
         ldx     2,s
-        lbsr    unname
+        bsr    unname
         ldd     4,s
         ldu     6,s
         leay    d,u             Y: the end, blanks dropped
@@ -2005,51 +2014,65 @@ empty   pshs    x,u
 * a temporary file: X
 temp    ldb     f.flag,x
         bitb    #FOPEN
-        beq     tm3
-        lda     f.path,x
+        bne     tm0
         tst     <WR
-        beq     tm1
-        clrd
-        std     f.cnt,x
+        bne     tm4
+        ldb     #24
+        lbra    rterr
+tm4     clr     f.path,x
+        clr     f.flag,x
+        ldb     #FTEMP+FOPEN
+        lbra     op5b
+tm0     andb    #255-FEND
+        stb     f.flag,x
         lda     f.path,x
+        bne     tm1
+        tst     <WR             still in its buffer
+        lbne     op7
+        orb     #FEND
+        stb     f.flag,x
+        ldd     f.cnt,x
+        ldw     f.buf,x
+        dec     f.mode,x
+        bne     tm5
+        addd    f.ptr,x         read before: what has been, too
+        subr    w,d
+tm5     stw     f.ptr,x
+        lbra     op7m
+tm1     tst     <WR
+        beq     tm2
         bsr     empty
-        bra     tm2
-tm1     lda     f.mode,x
+        lbra     op7
+tm2     lda     f.mode,x
         cmpa    #2
-        bne     tm1a
+        bne     tm3
         lbsr    flush
-tm1a    pshs    x
+tm3     pshs    x
         lda     f.path,x
         ldx     #0
         ldu     #0
         SYS     I$Seek
         lbcs    oserr
         puls    x
-tm2     ldb     f.flag,x
-        andb    #255-FEND
-        stb     f.flag,x
-        lbra    op7
-tm3     tst     <WR
-        bne     tm4
-        ldb     #24
-        lbra    rterr
-tm4     inc     <TMPNO
+        lbra     op7
+* temporary file X goes to the disk
+create  pshs    x
+cr0     inc     <TMPNO
         lda     <TMPNO
         bsr     tname
         lda     #3
         ldb     #3
         SYS     I$Create
-        bcc     tm5
+        bcc     cr3
         cmpb    #218
-        beq     tm4
+        beq     cr0
 cannot  ldb     #16
         lbra    rterr
-tm5     ldx     6,s
-        ldb     #FTEMP
-        stb     f.flag,x
+cr3     puls    x
+        sta     f.path,x
         ldb     <TMPNO
         stb     f.tmp,x
-        bra     op5a
+        rts
 * X: the name of temporary file A, p7t, the process and A in hex
 tname   pshs    a,y
         SYS     F$ID
@@ -2084,21 +2107,14 @@ hex2    sta     ,x+
 * it is open, on path A
 op5     ldx     6,s
         clr     f.flag,x
-op5a    sta     f.path,x
+        sta     f.path,x
         lbsr    kind
-        ldb     f.flag,x
-        orb     #FOPEN
+        ldb     #FOPEN
+op5b    orb     f.flag,x
         stb     f.flag,x
-        ldy     #OPENF          among the open ones
-        ldb     #MAXOPEN
-op6     ldu     ,y++
-        beq     op6a
-        decb
-        bne     op6
-        lda     f.path,x
-        SYS     I$Close
-        lbra    cannot
-op6a    stx     -2,y
+        ldd     <OPENL
+        std     f.next,x
+        stx     <OPENL
         ldd     f.buf,x
         bne     op7
         tfr     x,y
@@ -2108,7 +2124,8 @@ op6a    stx     -2,y
         tfr     y,x
 * and ready, as it is after every reset and rewrite
 op7     clrd
-        std     f.cnt,x
+op7m    std     f.cnt,x
+        clra
         sta     f.state,x
         sta     f.eoln,x
         ldd     4,s
@@ -2132,17 +2149,20 @@ op9     puls    u
 closef  lda     f.flag,x
         bita    #FOPEN
         beq     cl9
+        ldb     f.path,x
+        beq     cl2             a temporary one, never on the disk
         ldb     f.mode,x
         cmpb    #2
         bne     cl1
         lbsr    flush
-cl1     lda     f.flag,x
+cl1     lda     f.path,x
+        SYS     I$Close
+cl2     lda     f.flag,x
         anda    #255-FOPEN
         sta     f.flag,x
         clr     f.mode,x
-        lda     f.path,x
-        SYS     I$Close
-        lda     f.flag,x
+        tst     f.path,x
+        beq     cl9
         bita    #FTEMP
         beq     cl9
         pshs    x
@@ -2153,45 +2173,35 @@ cl1     lda     f.flag,x
 cl9     rts
 * X is not among the open files any more
 unlist  pshs    y
-        ldy     #OPENF
-        ldb     #MAXOPEN
-ul1     cmpx    ,y++
+        ldy     #OPENL-f.next
+ul1     cmpx    f.next,y
         beq     ul2
-        decb
+        ldy     f.next,y
         bne     ul1
         puls    y,pc
-ul2     clrd
-        std     -2,y
+ul2     ldd     f.next,x
+        std     f.next,y
         puls    y,pc
 * at the end: every file closed. An entry goes first, so an error in here
 * does not come back to it
-closeall ldy    #OPENF
-        lda     #MAXOPEN
-ca1     pshs    a
-        ldx     ,y++
-        beq     ca2
-        clrd
-        std     -2,y
-        lbsr    closef
-ca2     puls    a
-        deca
-        bne     ca1
-        lbra    flushout
+closeall ldx    <OPENL
+        lbeq    flushout
+        ldd     f.next,x
+        std     <OPENL
+        bsr     closef
+        bra     closeall
 * storage from T1 up to T2 is about to be something else: the files in it
 * are closed, and what they had is free
 closerng pshs   y,u
-        ldy     #OPENF
-        lda     #MAXOPEN
-cr1     pshs    a
-        ldx     ,y++
-        beq     cr2
+        ldy     #OPENL-f.next
+cr1     ldx     f.next,y
+        beq     cr9
         cmpx    <T1
         blo     cr2
         cmpx    <T2
         bhs     cr2
-        clrd
-        std     -2,y
-        ldd     <T1             (closing uses neither, but free does T0)
+        ldd     f.next,x
+        std     f.next,y
         lbsr    closef
         lbsr    unname
         pshs    x
@@ -2200,10 +2210,10 @@ cr1     pshs    a
         puls    x
         clrd
         std     f.buf,x
-cr2     puls    a
-        deca
-        bne     cr1
-        puls    y,u,pc
+        bra     cr1
+cr2     tfr     x,y
+        bra     cr1
+cr9     puls    y,u,pc
 
 * pack and unpack: (from, to, n, size there, size here)
 r_pack  pshs    u
@@ -3159,7 +3169,7 @@ df4     ldd     <XE
         lbsr    dmul
         lbsr    dtrim
         bra     df4
-df5     lbsr    twoto
+df5     bsr    twoto
         clra
         lbsr    dmul
         lbra    dtrim
@@ -3557,7 +3567,7 @@ dl5     clra
         subd    ,s++
         std     <XE
         tfr     w,d             (kept there)
-        lbsr    twoto2
+        bsr    twoto2
         bra     dl1
 dl6     clrd                    54 bits, 6 at a time
         clrw

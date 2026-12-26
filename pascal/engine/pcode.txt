@@ -63,6 +63,7 @@ retw w
 retf u
 retfw w
 goto u p
+far p
 sets w
 ldir w
 stor w

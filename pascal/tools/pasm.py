@@ -5,7 +5,9 @@
 A function of lib/math.pas goes in when the program uses it (sin is rtsin
 there), with those it calls; a call of its scale or expo is the engine's own.
 It picks each instruction's shortest form, packs the routines into 7.5K pages
-(none is split) and gives static storage its addresses. The file:
+and gives static storage its addresses. A routine too big for a page is cut
+into pieces, where the fewest branches cross; a "far" goes on in the next, and
+a branch to another piece goes by way of a far in its own. The file:
    0  "p7P1"            4  where the data goes    6  its length
    8  the end of the storage after it            10  pages
   11  the program's page and offset (3 bytes)    14  the line table's place in
@@ -116,6 +118,63 @@ class Lib:
             out.append(l)
         return out + more
 
+def target(q, l): return q["labels"].get(l, q["via"].get(l))
+
+def layout(q):
+    """all branches short, then those that must be long"""
+    while True:
+        off = q["head"]
+        for i in q["ins"]:
+            i.off = off
+            i.size = 1 + sum(SIZE[t] for t in OP[i.forms[i.k][0]][1])
+            off += i.size
+        q["size"], q["at"] = off, [i.off for i in q["ins"]] + [off]
+        again = False
+        for i in q["ins"]:
+            nm, a = i.forms[i.k]; t = OP[nm][1]
+            if t and t[-1] == "r":
+                if not b(q["at"][target(q, a[-1])] - (i.off + i.size - 1)): i.k += 1; again = True
+        if not again: return q
+
+def cut(p):
+    ins, at = p["ins"], p["labels"]
+    def part(i, j, last):
+        q = dict(name=p["name"], frame=p["frame"], head=0 if i else 2, via={}, ins=ins[i:j],
+                 labels={l: k - i for l, k in at.items() if i <= k < j or last and k == j})
+        def far(l, line):
+            x = Ins(); x.n, x.line, x.k, x.forms = 0, line, 0, [("far", [l])]; q["ins"].append(x)
+        if not last:
+            l = f"{p['name']}/{j}"; at[l] = j; far(l, ins[j - 1].line)
+        for x in ins[i:j]:
+            l = br(x)
+            if l and l not in q["labels"] and l not in q["via"]:
+                q["via"][l] = len(q["ins"]); far(l, x.line)
+        return layout(q)
+    def br(x): return x.forms[-1][1][-1] if OP[x.forms[-1][0]][1][-1:] == ["R"] else None
+    if sum(1 + sum(SIZE[t] for t in OP[i.forms[-1][0]][1]) for i in ins) + 2 <= PAGE:
+        p["first"] = part(0, len(ins), True); return [p["first"]]
+    cross = [0] * (len(ins) + 1)              # the branches over each place
+    for k, x in enumerate(ins):
+        if br(x):
+            t = at[br(x)]; cross[min(k, t) + 1] += 1; cross[max(k, t) + 1] -= 1
+    for k in range(len(ins)): cross[k + 1] += cross[k]
+    out, i = [], 0
+    while i < len(ins):
+        size, outside, sizes = 2 + 4, set(), []       # as if all branches were long
+        for j in range(i, len(ins)):
+            x = ins[j]; size += 1 + sum(SIZE[t] for t in OP[x.forms[-1][0]][1])
+            if br(x) and not i <= at[br(x)] <= j: outside.add(br(x))
+            if size + 4 * len(outside) > PAGE: break
+            sizes.append(size)
+        else: j = len(ins)
+        if j < len(ins):
+            ok = [k for k in range(i + 1, j + 1) if sizes[k - i - 1] > PAGE * 3 // 4]
+            if not ok: sys.exit(f"pasm: routine {p['name']} cannot be cut into pages")
+            j = min(ok, key=lambda k: (cross[k], -k))
+        out.append(part(i, j, j == len(ins))); i = j
+    for q in out: assert q["size"] <= PAGE
+    p["first"] = out[0]; return out
+
 def main(src, out, listing):
     procs, cur, syms, data, bss, line, descr = {}, None, {}, bytearray(), [], 0, {}
     text, lib = open(src).read().split("\n"), None
@@ -162,35 +221,20 @@ def main(src, out, listing):
     top = DATA0 + len(data)
     for g, size in bss: syms[g] = top; top += int(size)
     if top > 0xE000: sys.exit(f"pasm: {top} bytes of storage do not fit")
-    # lay out each routine: all branches short, then those that must be long
-    for p in procs.values():
-        while True:
-            off = 2
-            for i in p["ins"]:
-                i.off = off
-                i.size = 1 + sum(SIZE[t] for t in OP[i.forms[i.k][0]][1])
-                off += i.size
-            p["size"], p["at"] = off, [i.off for i in p["ins"]] + [off]
-            again = False
-            for i in p["ins"]:
-                nm, a = i.forms[i.k]; t = OP[nm][1]
-                if t and t[-1] == "r":
-                    d = p["at"][p["labels"][a[-1]]] - (i.off + i.size - 1) if a[-1] in p["labels"] else 0
-                    if not b(d): i.k += 1; again = True
-            if not again: break
-        if p["size"] > PAGE: sys.exit(f"pasm: routine {p['name']} is {p['size']} bytes; the most is {PAGE}")
+    pieces = [q for p in procs.values() for q in cut(p)]
     pages = []
-    for nm, p in procs.items():
+    for p in pieces:
         for k, used in enumerate(pages):
             if used + p["size"] <= PAGE: break
         else: k = len(pages); pages.append(0)
         p["page"], p["base"] = k, pages[k]; pages[k] += p["size"]
     if len(pages) > 255: sys.exit("pasm: too many pages")
     code, lines, where = [bytearray(PAGE) for _ in pages], [], {}
-    for p in procs.values():
+    for p in pieces:
         for l, k in p["labels"].items(): where[l] = (p["page"], p["base"] + p["at"][k])
-    for p in sorted(procs.values(), key=lambda p: (p["page"], p["base"])):
-        o = bytearray((p["frame"]).to_bytes(2, "big")); last = None
+    for nm, p in procs.items(): p["page"], p["base"] = p["first"]["page"], p["first"]["base"]
+    for p in sorted(pieces, key=lambda p: (p["page"], p["base"])):
+        o = bytearray((p["frame"]).to_bytes(2, "big")[:p["head"]]); last = None
         for i in p["ins"]:
             if i.line != last: lines.append((p["page"], p["base"] + i.off, i.line)); last = i.line
             nm, a = i.forms[i.k]; code_, t = OP[nm]
@@ -200,7 +244,7 @@ def main(src, out, listing):
                 if k == "p":
                     pg, of = (procs[v]["page"], procs[v]["base"]) if v[0] == "P" else where[v]
                     o += bytes([pg]) + of.to_bytes(2, "big"); continue
-                if k in "rR": v = p["at"][p["labels"][v]] - len(o)
+                if k in "rR": v = p["at"][target(p, v)] - len(o)
                 elif nm == "sets": v = p["frame"] + 2 * v
                 elif isinstance(v, str): v = syms[v]
                 if not -32768 <= v <= 65535: die(i.n, "operand too large")
@@ -220,7 +264,7 @@ def main(src, out, listing):
         bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines) + ERRORS)
     if listing:
         for p in procs.values():
-            print(f"{p['page']}:{p['base']:04X} {p['size']:5} bytes, frame {p['frame']:5}  {p['name']}")
+            print(f"{p['page']}:{p['base']:04X} {sum(q['size'] for q in pieces if q['name'] is p['name']):5} bytes, frame {p['frame']:5}  {p['name']}")
         print(f"{sum(pages)} bytes of P-code in {len(pages)} pages, {len(data)} of data, {top - DATA0 - len(data)} of storage")
 
 def tables(out):
