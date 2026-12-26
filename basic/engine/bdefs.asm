@@ -43,15 +43,15 @@ INV     rmb     1
 ADD4    rmb     1
 PSGN    rmb     1
 SBITS   rmb     1
-LIBB    rmb     2               the window with the native code of the program's
+LIBB    rmb     2               the window with brunlib's first part
 SPTR    rmb     2               the string space's end
 TDES    rmb     2               the descriptor of the string made last
 SLEN    rmb     2
 FP      rmb     2               INPUT's next field, and the end of its line
 FEND    rmb     2
 EKO     rmb     1               the keyboard's echo is off
-LIBP    rmb     1               the page at LIBB
-LIBC    rmb     2               the window with a second such page
+        rmb     1
+LIBC    rmb     2               and the one with its second
 TRAPV   rmb     2               where a run-time error goes (0: the program ends)
 BUSY    rmb     1               one is being handled
 ONPG    rmb     1               the handler: its page + 1 (0: none), its place
@@ -114,3 +114,4 @@ E.NIL   equ     51
 E.STACK equ     28
 E.MEM   equ     7
 TRUE    equ     -1
+LIBVER  equ     1               brunlib's first word; pasm.py puts it there

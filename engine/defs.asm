@@ -12,8 +12,10 @@ INBUF   equ     $0300
 WORK    equ     $0400           the file's header, then lines for errors
         ifdef   BASIC
 DATA0   equ     $0580           the program's data
+HLEN    equ     26              the file's header
         else
 DATA0   equ     $0500           the program's data
+HLEN    equ     22              the file's header
         endc
 PARMS   equ     $0480           the command line
 HDR     equ     7               a frame's header

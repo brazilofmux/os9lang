@@ -6,7 +6,10 @@
    pasm.py --lib FILE       write lib/math.pas's routines as the assemblers want them
    pasm.py --pas FILE       write the tables for src/asm/pasm.pas
 With -B before all that, it is for BASIC: its instructions and errors are in
-basic/engine, its files begin with bcP1, and it has none of the libraries.
+basic/engine, its files begin with bcP2, and it has none of the libraries. After
+offset 21 comes: 22 the parts of brunlib that it needs (bit 0: always; 1: dbls.asm,
+2: files.asm, 3: extra.asm)  23 DATA's page and offset (page 255: none).
+   pasm.py -B --lib FILE    write brunlib: its parts, 7.5K each, from basic/build
 
 src/asm/pasm.pas does the same on the CoCo, and must make the same file.
 
@@ -29,10 +32,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BASIC = sys.argv[1:2] == ["-B"]
 if BASIC: del sys.argv[1]
 ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../engine/")
-DATA0, PAGE = 0x580 if BASIC else 0x500, 7680      # a page must fit at $E000, below $FE00
+DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # a page must fit at $E000, below $FE00
 
 ops, rts, rrs, cur = [], [], [], None
-ALONE = {"files": (1, 49152), "extra": (2, 57344)}      # parts whose pages have no window
+PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3}      # where they are in brunlib
+LIBVER, LIB1 = 1, 3            # its first word, and the number of its first routine
 mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
@@ -96,6 +100,9 @@ def die(n, msg): sys.exit(f"pasm: line {n}: {msg}")
 
 def b(v): return -128 <= v <= 127
 def u(v): return 0 <= v <= 255
+
+NATIVE = {n: k for k in mods for n in mods[k]}
+native = lambda n: LIB1 + list(NATIVE).index(n)
 
 # mnemonic -> its forms, the shortest first: (instruction, may it be used, operands)
 def forms(m, a):
@@ -411,10 +418,23 @@ def depth(procs, top):
     d = go(top)
     return d, bool(around)
 
-LINKS = 3 * sum("jmp" in l for l in open(ENGINE + "links.asm")) if BASIC else 0
-def native(k):
-    """a part of BASIC's native code: jumps to the engine, its routines' places, the code"""
-    return open(HERE + "/../../basic/build/" + k, "rb").read()
+def brunlib(out):
+    """the native code. A part is jumps to the engine, its routines' places, the code. The
+    first page begins with a table: the version, where funcs.asm's and strs.asm's parts
+    are, and each routine: its place, + $8000 in dbls.asm, $C000 in files.asm, $E000 in
+    extra.asm. pcode.txt has them in order, and a program knows only a routine's number
+    there: a new one must be the last"""
+    links = 3 * sum("jmp" in l for l in open(ENGINE + "links.asm"))
+    part = {k: open(HERE + "/../../basic/build/" + k, "rb").read() for k in mods}
+    n = LIB1 + len(NATIVE); at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
+    table = [LIBVER, at["funcs"], at["strs"]]
+    for k in mods:
+        for i in range(len(mods[k])): table.append(at[k] + int.from_bytes(part[k][links + 2 * i:][:2], "big"))
+    pages = [b"".join(t.to_bytes(2, "big") for t in table) + part["funcs"] + part["strs"], part["dbls"], part["files"], part["extra"]]
+    for k, p in enumerate(pages):
+        if len(p) > PAGE: sys.exit(f"pasm: part {k} of brunlib is too large: {len(p)} bytes")
+    open(out, "wb").write(b"".join(p.ljust(PAGE, b"\0") for p in pages))
+    print("brunlib:", *(PAGE - len(p) for p in pages), "bytes free in its parts")
 
 def number(s):
     """BASIC's, exactly: also &H and &O, LONGs of 32 bits"""
@@ -498,15 +518,15 @@ def main(src, out, listing, calls):
         if cur is None: die(n, "outside a routine: " + l)
         if m == "dat" and BASIC: dat.append(bytes(int(x) for x in rest.split(",")) if rest else b""); continue
         if m == "restore" and BASIC:
-            for m, a in (("conw", ["~dp:" + rest]), ("conw", ["~do:" + rest]), ("rt", [rts.index("rest")] if "rest" in rts else [("~m:strs", int.from_bytes(native("strs")[LINKS + 2 * mods["strs"].index("rest"):][:2], "big"))])):
-                i = Ins(); i.n, i.line, i.m, i.a = n, line, "rtl" if isinstance(a[0], tuple) else m, a; cur["ins"].append(i)
+            for m, a in (("conw", ["~dp:" + rest]), ("conw", ["~do:" + rest]), ("rtl", [native("rest")])):
+                i = Ins(); i.n, i.line, i.m, i.a = n, line, m, a; cur["ins"].append(i)
             continue
         if BASIC and m == "stm":
             a = ["", "none"] if rest == "none" else [("" if x == "L0" else x) for x in rest.split(",")] if rest else ["", ""]
             i = Ins(); i.n, i.line, i.m, i.a = n, line, m, a + [cur.get("erl", 0)]; cur["ins"].append(i); continue
         if BASIC and m == "onerr":
-            strs = int.from_bytes(native("strs")[LINKS + 2 * mods["strs"].index("onerr"):][:2], "big"); handlers.add(rest)
-            for m, a in (("conw", ["~lp:" + rest]), ("conw", ["~lo:" + rest]), ("rtl", [("~m:strs", strs)])):
+            handlers.add(rest)
+            for m, a in (("conw", ["~lp:" + rest]), ("conw", ["~lo:" + rest]), ("rtl", [native("onerr")])):
                 i = Ins(); i.n, i.line, i.m, i.a = n, line, m, a; cur["ins"].append(i)
             continue
         if BASIC and m == "lits":
@@ -521,10 +541,7 @@ def main(src, out, listing, calls):
             continue
         a = [val(x, n) for x in rest.split(",")] if rest and m != "rt" else []
         if m == "rt":
-            k = next((k for k in mods if rest in mods[k]), None)
-            if k:
-                b2 = native(k); at = LINKS + 2 * mods[k].index(rest)
-                m, a = "rtl", [("~m:" + k, int.from_bytes(b2[at:at + 2], "big"))]
+            if rest in NATIVE: m, a = "rtl", [native(rest)]
             elif rest in rrs: m, a = "rtr", [("~real", rrs.index(rest))]
             elif rest in rts: a = [rts.index(rest)]
             else: die(n, f"the engine has no routine {rest} yet")
@@ -537,12 +554,9 @@ def main(src, out, listing, calls):
             if nm not in OP: die(n, "no such instruction: " + nm)
         cur["ins"].append(i)
     if not done: sys.exit("pasm: the compiler did not finish")
+    if BASIC: procs["P0"] = procs.pop("P0")   # the assembler on the CoCo reads it last
+    marked = any(i.m == "stm" for p in procs.values() for i in p["ins"])       # ON ERROR
     outside = {i.a[1] for p in procs.values() for i in p["ins"] if i.m == "goto"} | handlers
-    if not handlers:                          # then nobody asks for the statements
-        for p in procs.values():
-            new = [0]
-            for i in p["ins"]: new.append(new[-1] + (i.m != "stm"))
-            p["labels"] = {l: new[k] for l, k in p["labels"].items()}; p["ins"] = [i for i in p["ins"] if i.m != "stm"]
     for p in procs.values(): simplify(p, outside)
     live, todo = set(), ["P0"]                # the routines that are used
     while todo:
@@ -563,17 +577,10 @@ def main(src, out, listing, calls):
         i = Ins(); i.n, i.line, i.m, i.a = 0, procs["P0"]["ins"][0].line, "rt", [rts.index("rfix")]
         procs["P0"]["ins"].insert(0, i)
         for l in procs["P0"]["labels"]: procs["P0"]["labels"][l] += 1
-    first = []
-    lib = [k for k in mods if any(i.m == "rtl" and i.a[0][0] == "~m:" + k for p in procs.values() for i in p["ins"])]
-    for k in lib: first += [("conw", ["~q:" + k]), ("conw", [0]), ("rt", [rts.index("lib")])] if k in ALONE else [("conw", ["~q:" + k]), ("conw", ["~p:" + k]), ("rt", [rts.index("lib")])]
-    if dat and "strs" in lib:
-        at = LINKS + 2 * mods["strs"].index("rest")
-        first += [("conw", ["~dp:"]), ("conw", ["~do:"]), ("rtl", [("~m:strs", int.from_bytes(native("strs")[at:at + 2], "big"))])]
-    if first:
-        p = procs["P0"]; new = []
-        for m, a in first: i = Ins(); i.n, i.line, i.m, i.a = 0, p["ins"][0].line, m, a; new.append(i)
-        p["ins"][:0] = new
-        for l in p["labels"]: p["labels"][l] += len(new)
+    libs = 0                                  # the parts of brunlib
+    for p in procs.values():
+        for i in p["ins"]:
+            if i.m == "rtl": libs |= 1 | 1 << PART[list(NATIVE.values())[i.a[0] - LIB1]]
     deep, recursive = depth(procs, "P0")
     # BASIC's stack: 1K for expressions and GOSUBs, and more for calls; QBasic's has 2K
     syms["~stk"] = stack = (3072 if recursive else 1024) + deep & 0xFFFE
@@ -604,39 +611,26 @@ def main(src, out, listing, calls):
     for p in pieces:
         for k, used in enumerate(pages):
             if used + tabs[k] + p["size"] + p.get("tab", 0) <= PAGE: break
-        else: k = len(pages); pages.append(0); tabs.append(4 if handlers else 0)
+        else: k = len(pages); pages.append(0); tabs.append(4 if marked else 0)
         tabs[k] += p.get("tab", 0)
         p["page"], p["base"] = k, pages[k]; pages[k] += p["size"]
     def room(n):                               # n bytes in the first page that has them
         for k, used in enumerate(pages):
             if used + tabs[k] + n <= PAGE: break
-        else: k = len(pages); pages.append(0); tabs.append(4 if handlers else 0)
+        else: k = len(pages); pages.append(0); tabs.append(4 if marked else 0)
         pages[k] += n; return k, pages[k] - n
     blobs = []
-    # all parts in one page, or LONG's and DOUBLE's in another, which bit 15 tells; bit 14:
-    # the files', in a page of its own, which lib is told by a 1 before its number; bit 13
-    # too: extra.asm's, for which that is a 2
-    for m in [m for m in lib if m in ALONE]:
-        k = len(pages); b2 = native(m); pages.append(len(b2)); tabs.append(4 if handlers else 0)
-        syms["~q:" + m], syms["~m:" + m] = 256 * ALONE[m][0] + k, ALONE[m][1]; blobs.append((k, 0, b2))
-    lib = [m for m in lib if m not in ALONE]
-    two = sum(len(native(m)) for m in lib) > PAGE
-    for part in ([m for m in lib if m != "dbls"], ["dbls"]) if two else (lib,):
-        if not part: continue
-        k, at = room(sum(len(native(m)) for m in part))
-        for m in part:
-            syms["~q:" + m], syms["~p:" + m], syms["~m:" + m] = k, at, at | (32768 if two and m == "dbls" else 0)
-            blobs.append((k, at, native(m))); at += len(native(m))
     if dat:
         pieces_, where_ = chunks(dat); at = [room(len(c)) for c in pieces_]
+        first = at[0]
         for c, (k, o), nx in zip(pieces_, at, at[1:] + [None]):
             if nx: c[-3:] = bytes([nx[0]]) + nx[1].to_bytes(2, "big")
             blobs.append((k, o, c))
-        datat[""] = 0
+        datat[""] = 0                           # RESTORE alone
         for l, k in datat.items(): syms["~dp:" + l] = at[where_[k][0]][0]; syms["~do:" + l] = at[where_[k][0]][1] + where_[k][1]
     else:
         for l in list(datat): syms["~dp:" + l], syms["~do:" + l] = 255, 0
-        syms["~dp:"], syms["~do:"] = 255, 0
+        first = syms["~dp:"], syms["~do:"] = 255, 0
     if len(pages) > 255: sys.exit("pasm: too many pages")
     code, lines, where = [bytearray(PAGE) for _ in pages], [], {}
     for p in pieces:
@@ -648,7 +642,7 @@ def main(src, out, listing, calls):
         o = bytearray((p["frame"]).to_bytes(2, "big")[:p["head"]]); last = None
         stms = [i for i in p["ins"] if i.m == "stm"]; tab, erl = table[p["page"]]
         far3 = lambda w: bytes([w[0]]) + w[1].to_bytes(2, "big")
-        if handlers and not (stms and stms[0].off == 0):    # what comes before is no statement
+        if marked and not (stms and stms[0].off == 0):    # what comes before is no statement
             tab.append((p["base"] | 0x8000 | 0x4000 * bool(erl[0])).to_bytes(2, "big") + b"\xff\0\0" + bytes(2 * bool(erl[0]))); erl[0] = 0
         for k, i in enumerate(stms):
             frm, on, e = i.a; e = erl[0] if on == "none" else e
@@ -678,7 +672,7 @@ def main(src, out, listing, calls):
                 o += (v & (0xFFFF if SIZE[k] == 2 else 0xFF)).to_bytes(SIZE[k], "big")
         assert len(o) == p["size"]
         code[p["page"]][p["base"]:p["base"] + len(o)] = o
-    if handlers:
+    if marked:
         for k, (tab, _) in enumerate(table):
             tab = b"".join(tab) + b"\xff\xff"; at = PAGE - 2 - len(tab); assert pages[k] <= at
             code[k][at:] = tab + at.to_bytes(2, "big"); pages[k] = PAGE
@@ -687,10 +681,11 @@ def main(src, out, listing, calls):
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
-    head = (b"bcP1" if BASIC else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
+    head = (b"bcP2" if BASIC else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
-        (22 + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 2048 + deep), 65535), 2)))
-    assert len(head) == 22
+        (HLEN + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 2048 + deep), 65535), 2)))
+    if BASIC: head += bytes([libs, first[0]]) + first[1].to_bytes(2, "big")
+    assert len(head) == HLEN
     open(out, "wb").write(head + data + body + b"".join(
         bytes([a]) + b_.to_bytes(2, "big") + c.to_bytes(2, "big") for a, b_, c in lines) + ERRORS)
     if listing:
@@ -741,7 +736,7 @@ def pascal(out):
 
 a = sys.argv[1:]
 if len(a) == 2 and a[0] == "--inc": tables(a[1])
-elif len(a) == 2 and a[0] == "--lib": mathlib(a[1])
+elif len(a) == 2 and a[0] == "--lib": (brunlib if BASIC else mathlib)(a[1])
 elif len(a) == 2 and a[0] == "--pas": pascal(a[1])
 else:
     l, calls = a[:1] == ["-l"], None

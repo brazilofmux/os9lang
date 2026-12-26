@@ -116,7 +116,7 @@ fcmp
 ftst
 nxtf w w w R
 pastf w w w
-rtl w
+rtl u
 ldsi
 stsi
 ldsl b
@@ -147,7 +147,6 @@ fpst
 stst
 tab
 spc
-lib
 
 # those of funcs.asm, which only programs that use them have
 %rr funcs

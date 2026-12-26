@@ -8,8 +8,8 @@
 BASIC   equ     1
         include defs.asm
         include bdefs.asm
-MAGIC   equ     $6263           bcP1: the file's first bytes
-MAGIC2  equ     $5031
+MAGIC   equ     $6263           bcP2: the file's first bytes
+MAGIC2  equ     $5032
 ZONE    equ     14              a print zone
 
         mod     eom,name,$11,$81,start,MEMORY
@@ -130,8 +130,7 @@ rtres   ldy     <IPSAV
         NEXTE
 
 * first of all, before anything can fail: D, X and W are free
-startup clr     <DPAGE
-        ldx     #OCNT
+startup ldx     #OCNT
 sup1    clr     ,x+
         cmpx    #ENDDP
         blo     sup1
@@ -449,78 +448,94 @@ r_onck  puls    d
         include fops.asm
         include strings.asm
 
-* lib(page, place): the functions, which are in that page of the code; it gets a
-* window of its own, and learns where the engine is. There can be two such pages
-r_lib   stu     <T1
-        lda     <PAGE
-        sta     <FPGE
-        lda     3,s
-        ldb     2,s             1: files.asm, 2: extra.asm; they have no window of their
-        beq     lb0             own, but use the program's
-        ldx     #LIBF-1
+* The parts of brunlib, native code of which the header says what the program uses: they
+* are 8K blocks, after the program's own. The first, with a table of all routines, and the
+* second, LONG's and DOUBLE's, have windows; files.asm and extra.asm use the program's.
+* T2: the windows that the rest can use. T0: what is wanted, the part; T1: its page
+libs    lda     WORK+23
         inca
-        sta     b,x
-        deca
-        lbsr    setpage
-        ldd     <WBASE
-        bra     lb3a
-lb0     equ     *
-        ldb     <LIBB
-        beq     lb1
-        cmpa    <LIBP
-        bne     lb1
-        ldd     <LIBB
-        bra     lb3a            another part of the same page
-lb1     equ     *
-        lbsr    mapblk
-        bcc     lb3
-        lda     <NWIN           no room: a window less for P-code
-        deca
-        lbeq    badmem
-        sta     <NWIN
-        ldb     #3
+        sta     <DPAGE          where DATA is
+        ldd     WORK+24
+        std     <DOFF
+        lda     WORK+10
+        sta     <T1
+        sta     <T2
+        ldb     WORK+22
+        stb     <T0
+        lbeq    li9
+        clr     <T0+1
+        leax    libname,pcr
+        lda     #5              in the execution directory
+        SYS     I$Open
+        lbcs    oserr
+        pshs    a
+li1     lsr     <T0
+        bcc     li6
+        lda     <T0+1
+        ldb     #PGSIZE/256
         mul
-        ldx     #WINS
-        abx                     the last one goes
-        ldw     1,x
-        lda     ,x
-        cmpa    <PAGE
-        bne     lb2
-        sta     -3,x            but if it is current, the one before does
-        ldu     -2,x
-        stw     -2,x
-        bra     lb2a
-lb2     tfr     w,u
-lb2a    clr     <VICT
-        ldb     #1
-        SYS     F$ClrBlk
-        lda     3,s
+        tfr     b,a
+        clrb
+        tfr     d,u
+        ldx     #0
+        lda     ,s
+        SYS     I$Seek
+        lda     <T1
         lbsr    mapblk
         lbcs    badmem
-lb3     ldb     <LIBB
-        bne     lb3b
+        leax    ,u
+        ldy     #PGSIZE
+        lda     ,s
+        SYS     I$Read
+        lbcs    oserr
+        inc     <T1
+        ldb     <T0+1
+        bne     li2
         stu     <LIBB
-        lda     3,s
-        sta     <LIBP
-        bra     lb3c
-lb3b    stu     <LIBC
-lb3c    equ     *
-        tfr     u,d
-lb3a    addd    ,s
-        tfr     d,x
-        leay    lfixt,pcr
-        sty     <T0
+        ldd     ,u
+        cmpd    #LIBVER
+        lbne    badfile
+        ldd     2,u
+        bsr     link
+        ldd     4,u
+        bra     li4
+li2     decb
+        bne     li3
+        stu     <LIBC
+        bra     li4a
+li3     ldx     #LIBF-1
+        abx
+        lda     <T1             (its page + 1)
+        sta     ,x
+        inc     <T2
+        clrd
+        bsr     link
+        ldb     #1
+        SYS     F$ClrBlk
+        bra     li6
+li4a    clrd
+li4     bsr     link
+li6     inc     <T0+1
+        tst     <T0
+        bne     li1
+        puls    a
+        SYS     I$Close
+li9     rts
+libname fcc     /brunlib/
+        fcb     13
+* the part at U + D learns where the engine is
+link    leax    d,u
         leax    1,x
+        leay    lfixt,pcr
+        sty     <IPSAV
         lda     #(lfixe-lfixt)/2
-lb4     ldw     ,y++
-        addw    <T0
+lk1     ldw     ,y++
+        addw    <IPSAV
         stw     ,x
         leax    3,x
         deca
-        bne     lb4
-        ldu     <T1
-        bsr     fback
-        lbra    drop4
+        bne     lk1
+        rts
 fback   lda     <FPGE
         lbra    setpage
 * a routine of files.asm ends, with a result in D or without one
@@ -566,16 +581,19 @@ lfixt   equ     *               as in links.asm
 lfixe   equ     *
 * one of its routines
 o_rtl   pshs    d
-        ldx     <LIBB
-        ldd     ,y++
-        bmi     rtl2
+        ldb     ,y+             its number
         sty     <IPSAV
+        clra
+        lslb
+        rola
+        ldx     <LIBB
+        ldd     d,x
+        bmi     rtl2
         jmp     d,x
-rtl2    sty     <IPSAV          in the second page
-        ldx     <LIBC
-        bita    #$40
+rtl2    bita    #$40
         bne     rtl3
-        anda    #$7F
+        anda    #$7F            in dbls.asm
+        ldx     <LIBC
         jmp     d,x
 rtl3    lde     <LIBF           in files.asm
         bita    #$20

@@ -34,7 +34,7 @@ st2     lds     <STOP           (not before: the line was up there, and an
         lbcs    oserr
         pshs    a
         ldx     #WORK
-        ldy     #22
+        ldy     #HLEN
         SYS     I$Read
         lbcs    oserr
         ldd     WORK
@@ -90,6 +90,13 @@ st4     ldd     WORK+4          and the storage after it, cleared
         leas    1,s
 * the code
         ldb     WORK+10
+        ifdef   BASIC
+        lda     WORK+22         and blocks for the parts of brunlib
+st4a    lsra
+        adcb    #0
+        tsta
+        bne     st4a
+        endc
         stb     <PAGES
         SYS     F$AllRAM
         lbcs    oserr
@@ -111,16 +118,27 @@ st5     pshs    a
         SYS     F$ClrBlk
         puls    a
         inca
+        ifdef   BASIC
+        cmpa    WORK+10
+        else
         cmpa    <PAGES
+        endc
         bne     st5
         puls    a
         SYS     I$Close
 * as many windows as there are pages and room
+        ifdef   BASIC
+        lbsr    libs            (and T2: the most windows)
+        endc
         clr     <NWIN
         clr     <VICT
         ldx     #WINS
 st6     lda     <NWIN
+        ifdef   BASIC
+        cmpa    <T2
+        else
         cmpa    <PAGES
+        endc
         beq     st7
         cmpa    #MAXWIN
         beq     st7

@@ -23,10 +23,10 @@ FOR i = 1 TO 20: OPEN "app" FOR APPEND AS #i: PRINT #i, i; : CLOSE #i: NEXT
 show "app"
 OPEN "app" FOR INPUT AS #5: n = 0: s = 0
 WHILE NOT EOF(5): INPUT #5, k: n = n + 1: s = s + k: WEND: PRINT n; s: CLOSE
-FOR i = 1 TO 12: OPEN "m" + LTRIM$(STR$(i)) FOR OUTPUT AS #i: PRINT i; FREEFILE: NEXT
+FOR i = 1 TO 12: OPEN "qz" + LTRIM$(STR$(i)) FOR OUTPUT AS #i: PRINT i; FREEFILE: NEXT
 RESET
-KILL "m*"
-FILES "m*"
+KILL "qz*"
+FILES "qz*"
 END
 h: PRINT "<"; ERR; ">"; : RESUME NEXT
 FUNCTION f (x)
