@@ -65,6 +65,12 @@ windows. If its longest chain of calls needs more (the assembler works that out,
 counting a recursive routine once, and puts it in the file), it gets that. More
 comes with the shell's `#nnK`, at the cost of windows.
 
+A call to a page that is in no window costs about 2,600 cycles by way of the system's `F$ClrBlk` and `F$MapBlk`. So `prun`, as
+`crun`, changes the block itself, in the process descriptor and the MMU, if at the start it finds all where NitrOS-9 has it; else it asks
+the system. Measured in VCC (2026-12-26), compiling is 3 to 6% faster for small programs and 10 to 12% for large ones. `brun` still asks
+the system: of 24 BASIC programs 23 spent less than 3% of their time on it, 21 of them less than 1%. The one that suffers, 16%,
+draws with `DRAW` all the time.
+
 ## Conformant arrays
 
 The arguments are the array's address, then each dimension's low and high

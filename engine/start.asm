@@ -288,7 +288,7 @@ st5b    equ     *
         lbsr    libs            (and T2: the most windows)
         endc
         bsr     windows
-        ifdef   CC
+        ifdef   FASTMAP
         lbsr    fastmap
         endc
         bra     st9
@@ -333,7 +333,7 @@ st9     equ     *
         lda     #$FF
         sta     <PAGE
         lda     WORK+11
-        ifdef   CC
+        ifdef   FASTMAP
         lbsr    setpage
         else
         bsr     setpage
@@ -375,7 +375,7 @@ mb2     equ     *
         SYS     F$MapBlk
         rts
 
-        ifdef   CC
+        ifdef   FASTMAP
 * May setpage change the blocks itself? Only if all is where NitrOS-9 Level 2 has it: our process descriptor, seen
 * through the first window, must have our number and the blocks that the MMU has. If not, FOFF stays 0
 MMU     equ     $FFA8           a process's registers
@@ -457,7 +457,7 @@ sp0     rts
 
 * make page A the current one; X, Y, U and B stay
 setpage cmpa    <PAGE
-        ifdef   CC
+        ifdef   FASTMAP
         beq     sp0             (sp9 is too far away)
         else
         beq     sp9
@@ -490,7 +490,7 @@ sp2     ldx     #WINS
 sp2b    stb     <VICT
         ldu     1,x
         pshs    a,x
-        ifdef   CC
+        ifdef   FASTMAP
         ldw     <FOFF
         beq     sp4
 * what F$ClrBlk and F$MapBlk do, in a hundredth of the time: the block goes into the process descriptor, which is in the
@@ -521,7 +521,7 @@ sp4     equ     *
         ldb     #1
         SYS     F$ClrBlk
         lda     ,s
-        ifdef   CC
+        ifdef   FASTMAP
         lbsr    mapblk
         else
         bsr     mapblk

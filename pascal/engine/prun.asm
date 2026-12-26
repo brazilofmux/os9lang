@@ -6,6 +6,9 @@
 *   E  always 1, the page of the jump table; W is an instruction's address
 * The program's data is at 0, as Level 2 has it. The P-code is in blocks of
 * its own, up to MAXWIN of them mapped at a time.
+        ifndef  NOFAST
+FASTMAP equ     1               setpage changes the blocks itself
+        endc
         include defs.asm
 MAGIC   equ     $7037           p7P3: the file's first bytes
 MAGIC2  equ     $5033

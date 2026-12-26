@@ -63,6 +63,8 @@ DPT     rmb     2
 STICKY  rmb     1               some that are not 0 were dropped
 IX      rmb     2
 FD      rmb     2               fraction digits
+FBLK    rmb     1               see fastmap: the block with our process descriptor
+FOFF    rmb     2               and where in it the blocks we have are; 0: ask the system
         ifgt    .-$100
         error   the direct page is full
         endc

@@ -8,6 +8,7 @@
 * Below U the local variables. After a call instruction there is a byte: how much the arguments
 * take, which the return takes away
 CC      equ     1
+FASTMAP equ     1               setpage changes the blocks itself
         include defs.asm
 MAGIC   equ     $6363           ccP3: the file's first bytes
 MAGIC2  equ     $5033
