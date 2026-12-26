@@ -73,15 +73,15 @@ Pascal's 64-bit reals would have made them three times slower than BASIC09. So:
 - **DOUBLE** is IEEE's in memory. On the stack its 64 bits of mantissa are unpacked, so
   that adding two is not mostly packing. `+ - * /` and `SQR` are rounded exactly, after
   each operation. `SIN` and the others are now and then one unit off in the 53rd bit
-  (3 of 2,240 random ones, two of them powers).
+  (3 of 5,040 random ones).
   Numbers are read and printed exactly, with decimal digits as many as it takes; an exact
   tie in the 16th prints the even one.
 - **SINGLEs beside a DOUBLE or a LONG:** `D# = X / 3` wants more than 32 bits of the
   quotient, though it is a SINGLE by type: QBasic prints .3333333333333333. So in a statement
   with a LONG or DOUBLE in it, SINGLEs are worked out as DOUBLEs. The compiler looks
   through a statement for one, the first time that it matters.
-- By QBasic's rules `X * 100000` is a DOUBLE, as 100000 is a LONG. `X * 100000!` is
-  three times as fast.
+- By QBasic's rules `X * 100000` is a DOUBLE, as 100000 is a LONG. `X * 100000!` takes
+  half the time.
 - `VAL` is a DOUBLE, but in `X = VAL(A$)`, which stores a SINGLE, it is read as one.
 - **LONG** is 32 bits, with overflow checked, as INTEGER is.
 - A `FOR` with a DOUBLE compares the sum before it is rounded, as QBasic's 80 bits do:
@@ -93,7 +93,7 @@ Pascal's 64-bit reals would have made them three times slower than BASIC09. So:
 |---|---|---|
 | add | 290 | 2,390 |
 | multiply | 530 | 3,950 |
-| divide | 670 | 5,710 |
+| divide | 670 | 5,790 |
 | `SQR` | | 11,430 |
 | `SIN` | | 24,400 |
 | `ATN` | | 35,240 |
