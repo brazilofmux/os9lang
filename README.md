@@ -10,6 +10,7 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
 - `forth/save.f`: `SAVE name` writes the whole loaded Forth as an OS-9 command;
   `' word TURNKEY name` writes a program that starts with that word.
 - `forth/overlay.f`: words in 8K blocks outside the process's 64K; see below.
+- `forth/ovsave.f`: saving programs that have overlays.
 - `forth/stub.asm`: what starts a saved module.
 - `tools/build.sh`: assembles `build/forth63` (lwasm, in the cmoc container).
 - `tools/run.sh FRAMES FILE...`: runs Forth source under NitrOS-9 in VCC.
@@ -21,8 +22,8 @@ It needs a 6309 and Level 2, where a process's data starts at address 0.
 
 Of the Forth 2012 test suite, these sets run without an error: preliminary,
 core, core plus, core extensions, exception. Not there yet: double numbers,
-strings, files, search order, floating point; saving
-a program that has overlays; blocks and an editor. A saved program still carries the
+strings, files, search order, floating point; blocks
+and an editor. A saved program still carries the
 whole Forth with it.
 
 ## Overlays
@@ -44,5 +45,18 @@ stays in its window until another one needs it. Measured in VCC, in cycles:
 | the same, its block not there | 2,800 |
 
 Overlays that call each other often should have different windows. Give another
-overlay numbers or resident addresses, not an address in this one. The blocks go
-back to OS-9 at `BYE`; if the process is killed, they stay taken until a reset.
+overlay numbers or resident addresses, not an address in this one. `n IN-WINDOW` before
+`OVERLAY` chooses the window.
+
+With `ovsave.f` loaded, `SAVE name` and `TURNKEY name` write the overlays to
+`name.ovl` beside the program, which needs it there, in the execution
+directory, when it starts. Don't give such a program more memory with `#nnK`:
+the windows are at the addresses right above its data.
+
+The blocks go back to OS-9 at `BYE`, and after an error or the Break key in a
+saved program. If the process is killed outright, they stay taken until a reset.
+
+## The Break key
+
+Break stops any loop and returns to the prompt (`-28 THROW`, so a program can
+catch it). `BYE`, or the end of the input, leaves the Forth.

@@ -50,7 +50,6 @@ vLEAVE  equ     $26
 vMSG    equ     $28             ABORT"'s message: length, address (4 bytes)
 vOVF    equ     $36             newest overlay call's frame
 vATX    equ     $2C             a word for BYE to run first, or 0
-vOVLS   equ     $2E             the overlays, linked
 SYSGO   equ     $30             swi2, the call's number, rts
 vRLIM   equ     $34             the return stack is nearly full here
 NBUF    equ     $40             a counted, upper case name
@@ -70,6 +69,8 @@ RSIZE   equ     512             return stack
 iEND    fdb     IMGEND          HERE and LATEST to start with
 iLATST  fdb     LASTHD
 iMAIN   fdb     0               a saved program's word, or 0
+iINIT   fdb     0               what to run before it, or 0
+iOVLS   fdb     0               the overlays, linked
 
 * ---- inner interpreter ----
 DOCOL   pshu    y               jsr DOCOL: the thread's address is on S
@@ -108,7 +109,7 @@ EXECUT  tfr     d,x
         jmp     ,x
         HDR     6
         fcc     "BRANCH"
-BRAN    ldy     ,y
+BRAN    ldy     ,y              see SIGNAL
         NEXT
         HDR     7
         fcc     "0BRANCH"
@@ -141,7 +142,7 @@ XLOOP   ldx     ,u
         cmpx    2,u
         beq     loop1
         stx     ,u
-        ldy     ,y
+BRK2    ldy     ,y
         NEXT
 loop1   leau    4,u
         leay    2,y
@@ -158,7 +159,7 @@ XPLOOP  std     T0
         addd    T0
         std     ,u
         puls    d
-        ldy     ,y
+BRK3    ldy     ,y
         NEXT
 ploop1  puls    d
         bra     loop1
@@ -653,6 +654,9 @@ LEAVES  CON     vLEAVE
         HDR     3
         fcc     "HLD"
 HLD     CON     vHLD
+        HDR     2
+        fcc     "S0"
+S0V     CON     vS0
         HDR     3
         fcc     "TOP"
 TOPV    CON     vTOP
@@ -1267,7 +1271,7 @@ xwin1   pulu    y
 WINDS   CON     WINS
         HDR     8
         fcc     "OVERLAYS"
-OVLSV   CON     vOVLS
+OVLSV   CON     iOVLS
         HDR     5
         fcc     "DOOVL"
 XOVL    CON     DOOVL
@@ -1299,6 +1303,33 @@ ovf4    leay    6,y
         blo     ovf3
         puls    d,y
         NEXT
+
+* ---- the Break key and other signals ----
+* A signal turns the branch back of every kind of loop into a jump, so that
+* the next turn throws -28; until then nothing has to look for signals. The
+* instruction there has the three bytes of the jump.
+SIGNAL  cmpb    #1              S$Wake is nothing
+        beq     sig1
+        lda     #$7E            jmp
+        ldx     #SIGNLD
+        sta     BRAN
+        stx     BRAN+1
+        sta     BRK2
+        stx     BRK2+1
+        sta     BRK3
+        stx     BRK3+1
+sig1    rti
+SIGNLD  pshs    d
+        lda     #$10            ldy ,y again
+        ldx     #$AEA4
+        sta     BRAN
+        stx     BRAN+1
+        sta     BRK2
+        stx     BRK2+1
+        sta     BRK3
+        stx     BRK3+1
+        ldd     #-28
+        lbra    THROW
 
 * ---- exceptions ----
 * A frame, from U up: S, the older frame, IP, >IN, the source, the top item
@@ -1343,7 +1374,9 @@ THROW   tstd
         bne     thro1
         puls    d
         NEXT
-thro1   tfr     s,x
+thro1   ldx     vHND
+        beq     thro9
+        tfr     s,x
         ldu     vHND
         lds     ,u
         cmpx    ,u
@@ -1367,6 +1400,10 @@ thro2
         ldx     18,u
         leau    20,u
         jmp     OVFIX
+thro9   lds     vS0             nothing catches it
+        ldu     vR0
+        ldy     #QERR
+        NEXT
 
 * ---- high level ----
         HDR     2
@@ -1579,9 +1616,10 @@ QUIT    ldu     vR0
         NEXT
 QLOOP   fdb     REFILL,ZBRAN,qbye
 QENTRY  fdb     LIT,INTERP,CATCH,QDUP,ZBRAN,qok
-        fdb     DUPE,LIT,-1,EQUAL,ZBRAN,qer1,BRAN,qer3
+QERR    fdb     DUPE,LIT,-1,EQUAL,ZBRAN,qer1,BRAN,qer3
 qer1    fdb     DUPE,LIT,-2,EQUAL,ZBRAN,qer2,AMSG,DAT,TYPE,BRAN,qer3
-qer2    fdb     LIT,QMSG,LIT,QMSGL,TYPE,DUPE,DOT
+qer2    fdb     DUPE,LIT,-28,EQUAL,ZBRAN,qer4,LIT,BMSG,LIT,5,TYPE,BRAN,qer3
+qer4    fdb     LIT,QMSG,LIT,QMSGL,TYPE,DUPE,DOT
 qer3    fdb     CR,SPSTO,QUIT
 qok     fdb     STATE,AT,ZBRAN,qok1,BRAN,QLOOP
 qok1    fdb     LIT,QOKM,LIT,3,TYPE,CR,BRAN,QLOOP
@@ -1589,6 +1627,7 @@ qbye    fdb     BYE
 QMSG    fcc     "? error "
 QMSGL   equ     *-QMSG
 QOKM    fcc     " ok"
+BMSG    fcc     "Break"
 
 * From boot.asm: X the parameters, D their length, Y the end of the memory.
 * From the top: parameters, data stack, return stack, line buffers.
@@ -1621,21 +1660,24 @@ cold1   std     vSLEN
         std     vLEAVE
         std     vOVF
         std     vATX
-        std     vOVLS
         ldx     #WINS
 cold0   std     ,x++
         cmpx    #WINS+6*WINCNT
         blo     cold0
         ldd     #10
         std     vBASE
-        ldy     #QENTRY
-        ldd     iMAIN
-        beq     cold2
-        ldy     #MENTRY
-cold2   NEXT
+        leau    -2,u            an intercept routine is given U; it needs none
+        ldx     #SIGNAL
+        SYS     $09             F$Icpt
+        ldu     vR0
+        ldy     #START
+        NEXT
+START   fdb     LIT,iINIT,AT,QDUP,ZBRAN,start1,CATCH,QDUP,ZBRAN,start1
+        fdb     BRAN,main0
+start1  fdb     LIT,iMAIN,AT,QDUP,ZBRAN,QENTRY
 * A saved program: the rest of the command line is its source
-MENTRY  fdb     CATCH,QDUP,ZBRAN,main1
-        fdb     DUPE,LIT,-2,EQUAL,ZBRAN,main2,AMSG,DAT,TYPE,CR,BRAN,main1
+        fdb     CATCH,QDUP,ZBRAN,main1
+main0   fdb     DUPE,LIT,-2,EQUAL,ZBRAN,main2,AMSG,DAT,TYPE,CR,BRAN,main1
 main2   fdb     LIT,QMSG+2,LIT,QMSGL-2,TYPE,DOT,CR
 main1   fdb     BYE
 LASTHD  equ     LINK

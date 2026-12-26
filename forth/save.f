@@ -10,8 +10,10 @@ VARIABLE MFD
 : >CR ( a u -- pad ) DUP >R PAD SWAP MOVE 13 PAD R> + C! PAD ;
 : OUT ( a u -- ) 2DUP MCRC (CRC) MFD @ (WRITE) THROW ;
 : PARITY 0 8 0 DO MHEAD I + C@ XOR LOOP INVERT ;
-: MODULE ( a u main -- ) OVERLAYS @ ABORT" overlays cannot be saved yet"
-  IMAGE 7 + !
+DEFER SAVE-OVERLAYS ( a u -- )  \ ovsave.f does it
+:NONAME 2DROP OVERLAYS @ ABORT" INCLUDE ovsave.f to save overlays" ;
+IS SAVE-OVERLAYS
+: MODULE ( a u main -- ) IMAGE 7 + ! 2DUP SAVE-OVERLAYS
   HERE IMAGE 3 + ! LATEST @ IMAGE 5 + ! HERE IMAGE - STUB DROP !
   DUP 1 31 WITHIN 0= IF -19 THROW THEN
   2DUP >CR $062F (CREATE) THROW MFD !

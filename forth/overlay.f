@@ -12,27 +12,50 @@ CREATE OREGS 8 ALLOT
 : ALLRAM ( -- block ) 0 1 $39 OCALL OREGS @ ;
 : DELRAM ( block -- ) 1 $51 OCALL ;
 : CLRBLK ( addr -- ) OREGS 6 + ! 0 1 $50 OCALL ;
-2 VALUE #WINDOWS                \ up to 4, if so much address space is free
+2 VALUE #WINDOWS                \ up to 4; the first OVERLAY makes them
 VARIABLE OTURN
-CREATE OKEEP 0 , 0 , 0 , 0 ,            \ HERE, LATEST, TOP and the window meanwhile
+: IN-WINDOW ( n -- ) OTURN ! ;  \ for the next OVERLAY; else they take turns
+CREATE OKEEP 0 , 0 , 0 , 0 ,    \ HERE, LATEST, TOP and the window meanwhile
 : WINDOW ( n -- window ) 6 * WINDOWS + ;
+\ An overlay: link, block, window, the stubs of its words, its length
+: >BLOCK 2 + ; : >WINDOW 4 + ; : >STUBS 6 + ; : >LENGTH 8 + ;
+: MAPBLK ( block -- addr ) 1 $4F OCALL OREGS 6 + @ ;
+
+\ The windows are the 8K areas right above the data memory, window 0 the
+\ highest, so that the module, at the top, may grow. OS-9 maps a block at the
+\ highest free address; fillers take what is above the windows.
+S0 @ $1FFF + $E000 AND CONSTANT MEMTOP
+CREATE FILLS 0 , 12 ALLOT       \ count and addresses
+: WANTED ( n -- addr ) #WINDOWS 1- SWAP - $2000 * MEMTOP + ;
+: FILLER ( addr -- ) 1 FILLS +! FILLS DUP @ CELLS + ! ;
+: PLACE ( block n -- ) SWAP OVER WANTED >R BEGIN DUP MAPBLK DUP R@ <> WHILE
+  DUP FILLER R@ U< ABORT" no room for the windows" REPEAT
+  R> DROP ROT WINDOW TUCK 4 + ! 2 + ! ;
+: OPEN-WINDOWS ( block -- ) WINDOWS 4 + @ IF DROP EXIT THEN
+  #WINDOWS 0 DO DUP I PLACE LOOP DROP ;
 \ The blocks are not the process's own: OS-9 does not free them at its end
-: FREE-OVERLAYS 4 0 DO I WINDOW 0 OVER ! 2 + DUP @ IF DUP 2 + @ CLRBLK
-  0 SWAP ! ELSE DROP THEN LOOP
-  OVERLAYS @ BEGIN ?DUP WHILE DUP 2 + @ DELRAM @ REPEAT 0 OVERLAYS ! ;
+: FREE-OVERLAYS 4 0 DO I WINDOW 0 OVER ! DUP >BLOCK @ IF DUP 4 + @ CLRBLK
+  0 OVER >BLOCK ! 0 OVER 4 + ! THEN DROP LOOP
+  BEGIN FILLS @ WHILE FILLS DUP @ CELLS + @ CLRBLK -1 FILLS +! REPEAT
+  OVERLAYS @ BEGIN ?DUP WHILE DUP >BLOCK DUP @ ?DUP IF DELRAM THEN 0 SWAP !
+  @ REPEAT ;
 : SWITCH ( here latest top -- ) TOP ! LATEST ! DP ! ;
 : KEEP HERE OKEEP ! LATEST @ OKEEP 2 + ! TOP @ OKEEP 4 + ! ;
 : KEPT OKEEP @ OKEEP 2 + @ OKEEP 4 + @ ;
 : OWIN ( -- window ) OKEEP 6 + @ ;
 : OTOP ( -- addr ) OWIN 4 + @ $2000 + ;
 : OVERLAY OWIN ABORT" an overlay in an overlay" ['] FREE-OVERLAYS ATBYE !
-  CREATE HERE OVERLAYS @ , ALLRAM , OVERLAYS ! OTURN @ WINDOW ,
+  CREATE HERE OVERLAYS @ , OVERLAYS ! 0 , OTURN @ WINDOW , 0 , 0 ,
+  ALLRAM DUP OVERLAYS @ >BLOCK ! OPEN-WINDOWS
   OTURN @ 1+ #WINDOWS MOD OTURN ! KEEP
-  OVERLAYS @ 2 + 2@ SWAP DUP OKEEP 6 + ! (WINDOW)
+  OVERLAYS @ >WINDOW @ OKEEP 6 + ! OVERLAYS @ >BLOCK @ OWIN (WINDOW)
   OWIN 4 + @ LATEST @ OTOP SWITCH ;
 VARIABLE OXT 2VARIABLE OHERE
+\ A stub: jsr DOOVL, block, window, xt, the next stub
 : PUBLIC PARSE-NAME 2DUP FIND-NAME DUP 0= IF -13 THROW THEN NAME>INT OXT !
   HERE LATEST @ OHERE 2! KEPT SWITCH
-  HEADER $BD C, DOOVL , OVERLAYS @ 2 + @ , OWIN , OXT @ ,
+  HEADER $BD C, DOOVL , HERE OVERLAYS @ >BLOCK @ , OWIN , OXT @ ,
+  OVERLAYS @ >STUBS DUP @ , !
   KEEP OHERE 2@ OTOP SWITCH ;
-: END-OVERLAY KEPT SWITCH 0 OWIN (WINDOW) 0 OKEEP 6 + ! ;
+: END-OVERLAY HERE OWIN 4 + @ - OVERLAYS @ >LENGTH !
+  KEPT SWITCH 0 OWIN (WINDOW) 0 OKEEP 6 + ! ;
