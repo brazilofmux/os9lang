@@ -12,7 +12,7 @@
                          pointer }
    realsize = 8;       { real }
    setsize = 32;       { a set: 256 bits }
-   filehdr = 16;       { a file variable's run-time state, before its
+   filehdr = 20;       { a file variable's run-time state, before its
                          buffer }
    tprec = 256;        { Turbo's; not used here }
    cpusym = 'cpu6309         ';

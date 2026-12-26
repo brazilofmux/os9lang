@@ -231,7 +231,11 @@ begin
    swapped := false;
    if x.mode = mind then begin
       if y.mode = mind then begin
-         if x.adr <> 0 then e1('adu     ', x.adr);
+         if y.r < x.r then begin    { write to a file: y came first }
+            gmoveadr(x.adr);
+            e0('swp     ')
+         end else
+            if x.adr <> 0 then e1('adu     ', x.adr);
          gmoveadr(y.adr)
       end else begin
          gaddr(x);
@@ -323,6 +327,8 @@ procedure gstore(var x, y: item);
 begin
    if x.typ > 0 then
       if isreal(x) then gnotyet;
+   if (x.mode = mind) and (y.mode = mreg) then
+      if y.r < x.r then e0('swp     ');   { write to a file: y came first }
    gload(y);
    if x.mode = mind then begin
       { the address is below the value }
@@ -1216,10 +1222,11 @@ begin
    gcharof := chr(v)
 end;
 
-{ the storage n bytes of data take: a 6309 needs no alignment }
+{ the storage n bytes of data take: a 6309 needs no alignment, but a
+  text file's buffer, a character by itself, is a word }
 function galign(n: integer): integer;
 begin
-   galign := n
+   if n = 1 then galign := scalarsize else galign := n
 end;
 
 { --------------------------------------------------- structures, sets }
@@ -1494,6 +1501,16 @@ begin
    gconst(n);
    gconst(ord(text));
    grt(o, 3, 0)
+end;
+
+{ the reset or rewrite of f that follows opens the file named by the
+  string s (an extension) }
+procedure gfname(var f, s: item);
+begin
+   gaddr(s);
+   gconst(typs[s.typ].hi);
+   gaddrcopy(f);
+   grt('fname   ', 3, 0)
 end;
 
 { x := o(f), an integer }
@@ -2021,11 +2038,6 @@ begin
 end;
 
 procedure gwrreal(var x, w, d, f: item);
-begin
-   gnotyet
-end;
-
-procedure gfname(var f, s: item);
 begin
    gnotyet
 end;

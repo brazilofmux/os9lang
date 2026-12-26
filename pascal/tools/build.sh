@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the compiler (build/p7, with Free Pascal) and the engine (build/prun).
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
-S=src
+S=src; rm -f build/prun
 cat $S/head.pas $S/pcode/const.pas $S/types.pas $S/pcode/type.pas $S/vars.pas \
     $S/pcode/var.pas $S/scan.pas $S/pcode/gen.pas $S/parse.pas > build/p7.pas
 (cd build && fpc -Miso -Sa -Cr -Co -O1 -gl -vew -op7 p7.pas > fpc.log 2>&1) || { grep -i "error\|fatal" build/fpc.log; exit 1; }
