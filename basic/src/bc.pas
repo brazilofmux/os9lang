@@ -57,7 +57,7 @@ type
             { reserved words, in the order of kw }
             kabs, kand, kas, kasc, katn, kbeep, kcall, kcase, kcdbl, kchrs,
             kcint, kcircle, kclng, kcls, kcolor, kconst, kcos, kcsng, kchdir, kclose, kcvd, kcvi, kcvl, kcvs, kdata, kdates, kdeclare, kdef, kdefint, kdefsng,
-            kdefdbl, kdeflng, kdefstr, kdim, kdo, kdouble, kelse, kelseif,
+            kdefdbl, kdeflng, kdefstr, kdim, kdo, kdouble, kdraw, kelse, kelseif,
             kend, kendif, keqv, kerase, kerl, kerr, kerror, kexit, kexp, keof, kfix, kfor, kfunction, kfield, kfattr, kfiles, kfree, kgo, kgosub, kget, 
             kgoto, khexs, kif, kimp, kinkeys, kinput, kinputs, kinstr, kint,
             kinteger, kis, kkill, klbound, klcases, klefts, klen, klet, kline,
@@ -3320,10 +3320,55 @@ begin
 end;
 
 { GET #n, place, variable; PUT }
+{ an array of numbers, or from one of its elements on: where that is, and its end. hi has more: see
+  graph2.asm }
+procedure pixels(var hi: integer);
+var k: integer; whole: boolean;
+begin
+   if tok <> tname then error(27);
+   k := entry(sarray, typeof); next; whole := tok <> tlpar;
+   if whole and (sval[k] = 0) then error(42);
+   if not (sty[k] in [tyint, tylng, tysng, tydbl]) then error(8);
+   if not whole then element(k);
+   if sline[k] <= 0 then begin
+      if whole then address(sval[k]);
+      address(sval[k]); op1(xadiw, bytes(k))
+   end
+   else begin
+      if whole then op1(xconw, 0);
+      address(sval[k]); hi := hi + 8
+   end;
+   if sty[k] = tyint then hi := hi + 32
+   else if sty[k] = tylng then hi := hi + 96
+end;
+
+{ GET [STEP] (x, y)-[STEP] (x, y), array; PUT [STEP] (x, y), array [, how] }
+procedure picture(out: boolean);
+var hi: integer;
+begin
+   gflags := 0; hi := 0;
+   if not out then begin
+      hi := 16; spots(8); if tok <> tminus then error(6); next
+   end;
+   spots(1); comma; pixels(hi);
+   if out then
+      if more then begin
+         if tok = kpset then hi := hi + 1
+         else if tok = kpreset then hi := hi + 2
+         else if tok = kand then hi := hi + 3
+         else if tok = kor then hi := hi + 4
+         else if tok <> kxor then error(6);
+         next
+      end;
+   graph(12 + ord(out), hi)
+end;
+
 procedure getput(out: boolean);
 var how, len: integer; p: spot;
 begin
-   next; if tok = tlpar then error(5);
+   next;
+   if tok in [tlpar, kstep] then picture(out)
+   else begin
    filenum; how := 0; len := 0;
    p.ty := tyint;
    if tok = tcomma then begin
@@ -3335,6 +3380,7 @@ begin
    end
    else begin op1(xconw, 0); how := how + 16 end;
    op1(xconw, len); op1(xconw, how + ord(out)); rt(rfgp)
+   end
 end;
 
 procedure seeks;
@@ -3463,16 +3509,21 @@ end;
 
 { PALETTE [colour, value] }
 procedure palettes;
-var x: item;
+var x: item; hi: integer;
 begin
    next; gflags := 0;
+   if tok = kusing then begin
+      next; hi := 0; pixels(hi); if hi < 32 then error(8);
+      graph(15, hi)
+   end
+   else begin
    if ending then begin op1(xconw, 0); op1(xconw, 0) end
    else begin
-      if tok = kusing then error(5);
       integral; comma; gflags := 1; expr(x); settle(x);
       if form(x) = tyint then toint(x) else begin convert(x, tylng); gflags := 3 end
    end;
    graph(5, 0)
+   end
 end;
 
 { PSET, 64, or PRESET, 32: [STEP] (x, y) [, colour] }
@@ -3895,7 +3946,7 @@ begin
                       kerror, kresume, kopen, kclose, kreset, kget, kput, kseek, kfield, klock,
                       kunlock, kwidth, kname, kkill, kmkdir, krmdir, kchdir, kfiles, kwrite,
                       ksub, kfunction, kshared, kstatic, ktype, klset, krset, kread, kredim, krestore, ksleep,
-                      kscreen, kcolor, kpalette, kpset, kpreset, kcircle, kpaint, kview, kwindow] then
+                      kscreen, kcolor, kpalette, kpset, kpreset, kcircle, kpaint, kview, kwindow, kdraw] then
          case tok of
             kelseif: begin otherwise; free := true end;
             kend: ends;
@@ -3955,6 +4006,7 @@ begin
             kpalette: palettes;
             kcircle: circles;
             kpaint: paints;
+            kdraw: begin next; valued(tystr); mine; gflags := 0; graph(14, 0) end;
             kview: views(false);
             kwindow: views(true);
             kpset: plot(64);
@@ -4057,18 +4109,18 @@ begin
    words('ABS AND AS ASC ATN BEEP CALL CASE CDBL CHR$ CINT CIRCLE CLNG');
    words(' CLS COLOR CONST COS CSNG CHDIR CLOSE CVD CVI CVL CVS DATA D');
    words('ATE$ DECLARE DEF DEFINT DEFSNG DEFDBL DEFLNG DEFSTR DIM DO D');
-   words('OUBLE ELSE ELSEIF END ENDIF EQV ERASE ERL ERR ERROR EXIT EXP');
-   words(' EOF FIX FOR FUNCTION FIELD FILEATTR FILES FREEFILE GO GOSUB');
-   words(' GET GOTO HEX$ IF IMP INKEY$ INPUT INPUT$ INSTR INT INTEGER ');
-   words('IS KILL LBOUND LCASE$ LEFT$ LEN LET LINE LOCATE LOG LONG LOO');
-   words('P LSET LOC LOCK LOF LPRINT LTRIM$ MID$ MOD MKDIR MKD$ MKI$ M');
-   words('KL$ MKS$ NEXT NOT NAME OCT$ ON OPTION OPEN OR PAINT PALETTE ');
-   words('PMAP POINT PRESET PRINT PSET PUT RANDOMIZE READ REDIM REM RE');
-   words('STORE RESUME RETURN RIGHT$ RND RSET RTRIM$ RESET RMDIR SCREE');
-   words('N SELECT SEEK SGN SHARED SIN SINGLE SLEEP SPACE$ SPC SQR STA');
-   words('TIC STEP STOP STR$ STRING STRING$ SUB SWAP SYSTEM TAB TAN TH');
-   words('EN TIME$ TIMER TO TYPE UBOUND UCASE$ UNTIL UNLOCK USING VAL ');
-   words('VIEW WEND WHILE WIDTH WINDOW WRITE XOR                      ');
+   words('OUBLE DRAW ELSE ELSEIF END ENDIF EQV ERASE ERL ERR ERROR EXI');
+   words('T EXP EOF FIX FOR FUNCTION FIELD FILEATTR FILES FREEFILE GO ');
+   words('GOSUB GET GOTO HEX$ IF IMP INKEY$ INPUT INPUT$ INSTR INT INT');
+   words('EGER IS KILL LBOUND LCASE$ LEFT$ LEN LET LINE LOCATE LOG LON');
+   words('G LOOP LSET LOC LOCK LOF LPRINT LTRIM$ MID$ MOD MKDIR MKD$ M');
+   words('KI$ MKL$ MKS$ NEXT NOT NAME OCT$ ON OPTION OPEN OR PAINT PAL');
+   words('ETTE PMAP POINT PRESET PRINT PSET PUT RANDOMIZE READ REDIM R');
+   words('EM RESTORE RESUME RETURN RIGHT$ RND RSET RTRIM$ RESET RMDIR ');
+   words('SCREEN SELECT SEEK SGN SHARED SIN SINGLE SLEEP SPACE$ SPC SQ');
+   words('R STATIC STEP STOP STR$ STRING STRING$ SUB SWAP SYSTEM TAB T');
+   words('AN THEN TIME$ TIMER TO TYPE UBOUND UCASE$ UNTIL UNLOCK USING');
+   words(' VAL VIEW WEND WHILE WIDTH WINDOW WRITE XOR                 ');
    for c := 'A' to 'Z' do begin first[c] := tother; deft[c] := tysng end;
    for k := kxor downto kabs do first[kw[k][1]] := k
 end;

@@ -402,7 +402,7 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 
 ## Graphics and sound
 
-(Step 7. Parts 1 and 2 are built, the others are planned. Times are measured in the emulator.)
+(Step 7. Parts 1 to 3 are built, the others are planned. Times are measured in the emulator.)
 
 **The screen.** `SCREEN` opens a window of NitrOS-9's (`/w`) and shows it; `SCREEN 0`, and the end of the
 program, go back to the text. Standard input and output become that window's, if they were a terminal, so
@@ -430,6 +430,8 @@ emulator, whose video follows the chip): the last can be drawn on and read, not 
 | a line of 320 points | 30 ms | 20 ms |
 | a circle, radius 50 | 80 ms | 70 ms |
 | the whole screen filled by `PAINT` | not measured | 2 s |
+| `PUT` of 16 x 16 points, of 32 x 32, in `SCREEN` 7 | not measured | 20 ms, 60 ms |
+| `DRAW` of six lines of 10 to 20 points; turned by a new angle | it has none | 10 ms, 25 ms |
 
 Its circles are ellipses in 320 x 200, it has no `POINT`, its fill stops at any other colour and not at the one that `PAINT` names,
 and its lines need not have QBasic's dots. So we draw. `I$GetStt` with code $8F tells the screen's first block, its
@@ -442,7 +444,7 @@ has: a program with graphics has 8K less for its data. A program knows one routi
 How much memory a program may take beyond its need is now in its file (`engine/bdefs.asm`): before, one with 18K of
 arrays did not start if it also used LONG or DOUBLE. So the files are `bcP3`, and programs that 0.3 compiled must be compiled again.
 
-`CIRCLE`, `PAINT`, `VIEW`, `WINDOW` and `PMAP` are in a sixth part, `engine/graph2.asm`. It has no window of its own: as `files.asm`'s,
+`CIRCLE`, `PAINT`, `VIEW`, `WINDOW`, `PMAP`, `GET`, `PUT`, `DRAW` and `PALETTE USING` are in a sixth part, `engine/graph2.asm`. It has no window of its own: as `files.asm`'s,
 its page takes the place of a page of the program while it runs, so it costs a program none of its 64K. It calls `graph.asm` through a table
 that `SCREEN` fills in. A program that draws only points and lines does not load it.
 
@@ -454,19 +456,28 @@ SINGLE has; ours have 32.
 that changed something (or the colour is 0). It keeps a list of the pieces of rows to do, and a bit for each piece it has seen, in blocks of
 memory outside the 64K, two at least, that it gives back. If there are none: error 7.
 
+**`GET` and `PUT`.** An image is laid out as QBasic's, so its numbers in a program's `DATA` mean the same: the bits of a row, the rows, then each
+row, in 7 and 8 as four planes, in 13 a byte for a point. The CoCo's INTEGERs and LONGs have their high byte first, so the bytes of each
+are turned round; the engine is told the array's type. An image may lie in a SINGLE or DOUBLE array, but the numbers it makes there are
+not QBasic's, for ours are not in that format. What `GET` takes from beyond the right or lower edge is 0; an image wider or higher than the screen is error 5.
+
+**`DRAW`** keeps the pen in 16 bits with 32 behind the point, so a turned figure closes, also when it is drawn by several statements. The sines of
+0 to 89 degrees are a table. A turned line that ends exactly between two dots may end on the other one than QBasic's.
+
 **A string that is written in the program** is used where it stands, in the page of code. When a program has only one window for its code,
 which graphics and DOUBLE together bring about, `PRINT USING`'s part took the place of that page, and printed something else. Now the
 compiler has such a string copied first, as it did for the names of files.
 
 **Not as in QBasic.** `SCREEN`'s pages: there is only 0. `COLOR` in text takes the nearest of NitrOS-9's 8 colours. `SCREEN 0`
-goes back to the text as it was, and does not clear it. Not there yet: `PALETTE USING`, `VIEW PRINT`, and `PAINT` with a
+goes back to the text as it was, and does not clear it. `PUT` with `PRESET` in 8 and 13 inverts among the 4 and 16 colours that are here. `DRAW` has no `X` and no
+`=`, which need `VARPTR$`: error 5. After a turned `DRAW` a `STEP` counts from the dot, not from the fraction. Not there yet: `VIEW PRINT`, and `PAINT` with a
 pattern: the last two are error 5 of the compiler.
 
 **What there will be**, in this order, each compared dot by dot with our interpreter's picture:
 
 1. **Done.** `SCREEN`, `CLS`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE` with `B`, `BF` and a style, `STEP`.
 2. **Done.** `CIRCLE` with arcs and aspect, `PAINT` with a border colour, `VIEW`, `WINDOW`, `PMAP`, `POINT` with one argument, `CLS` 0 to 2.
-3. `GET` and `PUT`, `DRAW`.
+3. **Done.** `GET` and `PUT` with all five ways to put, `DRAW`, `PALETTE USING`.
 4. `SOUND` and `PLAY`, by the system's tone call. The program waits while it sounds: no music in the background.
 5. Large arrays outside the 64K.
 
@@ -516,7 +527,7 @@ Each ends with something that runs on the CoCo.
    3. **Done.** The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
    4. **Done.** Statements without a number, `STOP`, `CONT` and `CLEAR`. (`brun` has 11 bytes left.)
-7. (Parts 1 and 2 of 5 done.) Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
+7. (Parts 1 to 3 of 5 done.) Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
 
 ## Left out
 

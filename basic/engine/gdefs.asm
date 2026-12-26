@@ -87,6 +87,43 @@ PCH     rmb     1
 PX1     rmb     2
 PDST    rmb     2
 PRB     rmb     2               where the row is
+PDIR    rmb     1               0: a row comes from the screen; 1: it goes there
+* those of GET and PUT
+PW      rmb     2               dots across, rows
+PH      rmb     2
+GWB     rmb     2               bits across
+GROW    rmb     2               bytes of a row, in a plane, and in all of them
+GLEN    rmb     2
+GN0     rmb     2               bytes of a row as the screen has it, from the left; and where it goes
+GN      rmb     2
+GZ      rmb     1               what is not the image's in the last one of GN0
+GL      rmb     1               what stays there of the first byte, of the last
+GR      rmb     1
+GSH     rmb     1               how far it is to the right, in bits
+GMUL    rmb     1
+GIMG    rmb     2               the array, how far we are in it, that in an element
+GK      rmb     2
+GOFF    rmb     2
+GSWP    rmb     1               1, 3: an element's bytes are in the other order, 2 or 4 of them
+GP      rmb     4               a byte of each plane
+GT      rmb     1
+GCNT    rmb     2
+        ifgt    .-USAV
+        error   too much scratch
+        endc
+        org     PDIR+1          DRAW's
+DNOD    rmb     1               B, N
+DARO    rmb     1
+DVX     rmb     1               its direction
+DVY     rmb     1
+DDX     rmb     2               how far it goes
+DDY     rmb     2
+DVAL    rmb     2               a number: its value, a -, a sign, digits
+DNEG    rmb     1
+DSIG    rmb     1
+DANY    rmb     1
+DREL    rmb     1
+DT      rmb     1
 
 * ours, while a screen is open; Y points here. The masks must be first
         org     0
@@ -150,8 +187,23 @@ V.EL    rmb     1
 V.FULL  rmb     1               it ends at 2 pi
 V.SAV   rmb     3               the standard paths that were the text's, + 1
 V.WID   rmb     2
-V.J     rmb     2*32            where graph2.asm finds what it needs of graph.asm
+V.NOR   rmb     1               tovx and tovy leave a SINGLE
+* DRAW's: positions are 16 bits, 32 behind the point; and count as coordinates do
+V.FRA   rmb     1               the last point is V.DX, V.DY
+V.DX    rmb     6
+V.DY    rmb     6
+V.DN    rmb     12              the next one
+V.DC    rmb     2               its colour, scale and angle
+V.DS    rmb     2
+V.DA    rmb     2
+V.DKY   rmb     2               the angle that these are for: a sign, 16 bits and 32
+V.C1    rmb     7               cosine
+V.C2    rmb     7               sine / aspect
+V.C3    rmb     7               - sine * aspect
+V.DSG   rmb     1
+V.J     rmb     2*37            where graph2.asm finds what it needs of graph.asm
 VSIZE   equ     .
 MSIZE   equ     V.FG-V.MODE
 GENTRY2 equ     114
+PUSING  equ     15              PALETTE USING's number
 SECOND  equ     6               the first routine of graph2.asm

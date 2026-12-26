@@ -1,6 +1,6 @@
-* The second part of graph.asm, which had no place for it: VIEW, WINDOW, CIRCLE, PAINT. This one
-* is in a window of the program's code while it runs, as files.asm. What it takes from
-* graph.asm is in a table there, whose places SCREEN fills in. Y is graph.asm's vars
+* The second part of graph.asm, which had no place for it: VIEW, WINDOW, CIRCLE, PAINT,
+* GET, PUT, DRAW, PALETTE USING. It is in a window of the program's code while it runs, as files.asm.
+* What it takes from graph.asm is in a table there, whose places SCREEN fills in. Y is graph.asm's vars
         include gdefs.asm
         pragma  autobranchlength
         org     0
@@ -21,6 +21,10 @@ grafs   equ     *
         fdb     g_ptn-*
         fdb     g_circ-*
         fdb     g_paint-*
+        fdb     g_get-*
+        fdb     g_put-*
+        fdb     g_draw-*
+        fdb     g_pus-*
 gout    ldu     <USAV
         lbra    ftend
 gores   ldu     <USAV
@@ -61,6 +65,11 @@ towy    jmp     [V.J+56,y]
 vwide   jmp     [V.J+58,y]
 wc2     jmp     [V.J+60,y]
 wwide   jmp     [V.J+62,y]
+pals    jmp     [V.J+64,y]
+sine    jmp     [V.J+66,y]
+towsx   jmp     [V.J+68,y]
+towsy   jmp     [V.J+70,y]
+twopts  jmp     [V.J+72,y]
 
 * ----------------------------------------------------------------------- VIEW and WINDOW
 * view(x1, y1, x2, y2, colour, border, flags): 1 it has any, 2 SCREEN, 4 a colour, 8 a border
@@ -991,9 +1000,13 @@ g_paint puls    d
         lbsr    dotof
         ldq     <PTX
         stq     <X0
-        ldx     #X0
+        bsr     fill
+        lbra    gout
+* from X0, Y0 on
+pwn     rts
+fill    ldx     #X0
         lbsr    outside
-        lbne    gout
+        bne     pwn
         ldd     <CB
         pshs    d
         lbsr    gdraw
@@ -1049,7 +1062,7 @@ pb6     leas    1,s
         ldd     <X0
         lbsr    clear
         cmpd    <X0
-        lbne    gout            it is on the border
+        bne     pwn             it is on the border
         lbsr    newblk
         std     PBM,pcr
         lbsr    newblk
@@ -1125,8 +1138,7 @@ pw2     ldd     <Y0
         bgt     pw1
         bsr     beside
         bra     pw1
-pw9     lbsr    noblks
-        lbra    gout
+pw9     lbra    noblks
 * X = where span D is while its block, A, is in our window
 spanat  pshs    d
         lsra
@@ -1237,7 +1249,8 @@ to3     ldd     <PNUM
         std     <PNUM
 to8a    rts
 * the row D in RB
-rowin   ldx     #0
+rowin   clr     <PDIR
+        ldx     #0
         lbsr    loc
         clra
         ldb     V.BPR,y
@@ -1260,8 +1273,12 @@ ro2     pshsw
         lda     <BLK
         sta     ,u
         puls    a
+        tst     <PDIR
+        bne     ro3
         tfm     x+,d+
-        std     <PDST
+        bra     ro4
+ro3     tfm     d+,x+
+ro4     std     <PDST
         lda     <OWN
         sta     ,u
         puls    cc
@@ -1444,8 +1461,1301 @@ nb0     ldd     ,x
         clrd
         std     ,x++
         bra     nb0
+* ------------------------------------------------------------------- PALETTE USING, GET, PUT
+* pus(from, to, flags). FLH: 8 an array that is made as the program runs: to is its descriptor,
+* and from can be 0, its beginning; 32 it is of INTEGERs, 32 + 64 of LONGs
+g_pus   puls    d
+        sta     <FLH
+        bsr     array
+        ldx     #16             how many: as many as QBasic has
+        lda     V.MODE,y
+        cmpa    #7
+        beq     us3
+        cmpa    #8
+        beq     us3
+        ldx     #256
+        cmpa    #13
+        bne     us2
+        lda     ISWP,pcr
+        cmpa    #1
+        lbeq    gbad            (it takes LONGs only)
+        bra     us3
+us2     ldb     V.LAST,y
+        clra
+        incd
+        tfr     d,x
+us3     stx     <PW
+        tfr     x,d
+        lsld
+        lda     ISWP,pcr
+        cmpa    #1
+        tfr     x,d
+        beq     us4
+        lsld
+us4     lsld
+        cmpd    ILEN,pcr
+        lbhi    gbad
+        clrd
+us5     std     <X0             first all are looked at
+        bsr     usval
+        ldd     <X1
+        andd    <Y1
+        incd
+        beq     us7
+        ldw     <Y1
+        ldd     <X1
+        ldx     #0
+        lde     V.MODE,y
+        cmpe    #13
+        beq     us6
+        tstd
+        lbne    gbad
+        ldd     <Y1
+        cmpd    #15
+        lbhi    gbad
+        bra     us7
+us6     cmpd    #63
+        lbhi    gbad
+        ldd     <Y1
+        bitd    #$C0C0
+        lbne    gbad
+us7     ldd     <X0
+        incd
+        cmpd    <PW
+        blo     us5
+        clrd
+us8     std     <X0
+        bsr     usval
+        lbsr    pals
+        ldd     <X0
+        incd
+        cmpb    V.LAST,y
+        bls     us8
+        lbra    gout
+* X1, Y1 = value X0 of the array
+usval   ldd     <X0
+        lsld
+        ldx     IMG,pcr
+        ldw     #0
+        lde     ISWP,pcr
+        cmpe    #1
+        bne     uv1
+        ldd     d,x
+        std     <Y1
+        tsta
+        bpl     uv0
+        ldd     #-1
+        bra     uv2
+uv0     clrd
+        bra     uv2
+uv1     lsld
+        leax    d,x
+        ldq     ,x
+        stw     <Y1
+uv2     std     <X1
+        rts
+* the array, popped: IMG, ILEN, ISWP
+array   puls    x
+        stx     <RET3
+        puls    x               its end, or descriptor
+        puls    d
+        tim     #8;<FLH
+        beq     ar2
+        ldw     ,x
+        beq     ar9
+        pshsw
+        tstd
+        bne     ar1
+        tfr     w,d
+ar1     pshs    d
+        lda     5,x             its last index: how many, how far they are from each other
+        deca
+        ldb     #6
+        mul
+        leax    d,x
+        ldd     8,x
+        muld    10,x
+        puls    d
+        addw    ,s++
+        tfr     w,x
+ar2     std     IMG,pcr
+        pshs    d
+        tfr     x,d
+        subd    ,s++
+        std     ILEN,pcr
+        lda     <FLH
+        lsra
+        lsra
+        lsra
+        lsra
+        lsra
+        anda    #3
+        sta     ISWP,pcr
+        jmp     [RET3]
+ar9     ldb     #9
+        lbra    gerr
+
+* get(point, point, from, to, flags), put(point, from, to, flags): FLH as above, 16 for get, and
+* for put how: 0 XOR, 1 PSET, 2 PRESET, 3 AND, 4 OR. An image is as QBasic's: bits across, rows, and
+* the rows, each a whole number of bytes, in 7 and 8 four times: a plane each. The first byte is
+* the lower one of an INTEGER
+g_get   puls    d
+        std     <FLG
+        sta     <FLH
+        bsr     array
+        lbsr    twopts
+        lbsr    setlast
+        lbsr    gdraw           (for OWN and WEND)
+        ldd     <X0
+        ldw     <X1
+        cmpr    w,d
+        ble     ge1
+        exg     d,w
+ge1     std     <X0
+        stw     <X1
+        tstd
+        lbmi    gbad
+        subr    d,w
+        cmpw    V.W,y           (one that is wider than the screen no PUT could use)
+        lbgt    gbad
+        incw
+        stw     <PW
+        ldd     V.W,y           what is off the screen is 0
+        cmpd    <X1
+        bge     ge1a
+        std     <X1
+ge1a    equ     *
+        ldd     <Y0
+        ldw     <Y1
+        cmpr    w,d
+        ble     ge2
+        exg     d,w
+ge2     std     <Y0
+        tstd
+        lbmi    gbad
+        subr    d,w
+        cmpw    #LINES
+        lbge    gbad
+        incw
+        stw     <PH
+        lbsr    begin
+        lbsr    sizes
+        ldd     #4
+        lbsr    fetch
+        leax    SEEN,pcr
+        ldd     <GWB
+        exg     a,b
+        std     ,x
+        ldd     <PH
+        exg     a,b
+        std     2,x
+        ldd     #4
+        lbsr    store
+        ldd     #4
+        std     <GK
+ge3     leau    RB,pcr
+        leax    ,u
+        ldw     #RBSIZE
+        clr     ,-s
+        tfm     s,x+
+        leas    1,s
+        ldd     <Y0
+        cmpd    #LINES
+        bge     ge4
+        ldd     <X0
+        cmpd    V.W,y
+        bgt     ge4
+        clra
+        lbsr    screen
+        lbsr    left
+        lbsr    trim
+ge4     equ     *
+        ldd     <GLEN
+        lbsr    fetch
+        lbsr    pack
+        ldd     <GLEN
+        lbsr    store
+        bsr     nextrow
+        bne     ge3
+        lbra    gout
+nextrow ldd     <GK
+        addd    <GLEN
+        std     <GK
+        ldd     <Y0
+        incd
+        std     <Y0
+        ldd     <PH
+        decd
+        std     <PH
+        rts
+g_put   puls    d
+        std     <FLG
+        sta     <FLH
+        lbsr    array
+        lbsr    fromlast
+        lbsr    point
+        lbsr    setlast
+        lbsr    dotof
+        ldq     <PTX
+        stq     <X0
+        lbsr    gdraw
+        bsr     begin
+        ldd     ILEN,pcr
+        cmpd    #4
+        lblo    gbad
+        ldd     #4
+        lbsr    fetch
+        leax    SEEN,pcr
+        ldd     2,x
+        exg     a,b
+        std     <PH
+        lble    gbad
+        cmpd    #LINES
+        lbgt    gbad
+        ldd     ,x
+        exg     a,b
+        tstd
+        lble    gbad
+        ldw     V.MODE,y        (E)
+        cmpe    #1
+        beq     pp1
+        cmpe    #13
+        bne     pp2
+        lsrd
+        lsrd
+pp1     lsrd
+pp2     std     <PW
+        lbeq    gbad
+        cmpd    #640
+        lbgt    gbad
+        ldd     <X0             all of it must be in the VIEW
+        cmpd    V.VX1,y
+        lblt    gbad
+        cmpd    V.VX2,y
+        lbgt    gbad
+        addd    <PW
+        decd
+        std     <X1
+        cmpd    V.VX2,y
+        lbgt    gbad
+        ldd     <Y0
+        cmpd    V.VY1,y
+        lblt    gbad
+        cmpd    V.VY2,y
+        lbgt    gbad
+        addd    <PH
+        decd
+        cmpd    V.VY2,y
+        lbgt    gbad
+        bsr     sizes
+        ldd     #4
+        std     <GK
+pp3     ldd     <GLEN
+        lbsr    fetch
+        lbsr    unpack
+        lbsr    trim
+        lbsr    right
+        leau    SEEN,pcr
+        clra
+        lbsr    screen
+        lbsr    combine
+        leau    RB,pcr
+        lda     #1
+        lbsr    screen
+        lbsr    nextrow
+        bne     pp3
+        lbra    gout
+begin   ldd     IMG,pcr
+        std     <GIMG
+        lda     ISWP,pcr
+        sta     <GSWP
+        clrd
+        std     <GK
+        rts
+* what depends on PW, PH, X0 and X1; there must be room for the image
+sizes   ldd     <PW
+        lde     V.MODE,y
+        cmpe    #1
+        beq     sz1
+        cmpe    #13
+        bne     sz2
+        lsld
+        lsld
+sz1     lsld
+sz2     std     <GWB
+        addd    #7
+        lsrd
+        lsrd
+        lsrd
+        std     <GROW
+        cmpe    #7
+        beq     sz3
+        cmpe    #8
+        bne     sz4
+sz3     lsld
+        lsld
+sz4     std     <GLEN
+        muld    <PH
+        addw    #4
+        cmpw    ILEN,pcr
+        lbhi    gbad
+        ldd     <PW
+        decd
+        pshs    b
+        lbsr    bytes
+        incd
+        std     <GN0
+        puls    b
+        bsr     after1
+        stb     <GZ
+        ldb     <X1+1
+        bsr     after1
+        stb     <GR
+        ldd     <X0
+        lbsr    bytes
+        pshs    d
+        ldd     <X1
+        lbsr    bytes
+        subd    ,s++
+        incd
+        std     <GN
+        ldb     <X0+1
+        andb    V.PM,y
+        pshs    b
+        lda     V.BITS,y
+        mul
+        stb     <GSH
+        puls    b
+        leax    V.LM,y
+        abx
+        ldb     ,x
+        stb     <GL
+        rts
+after1  andb    V.PM,y          what of a byte is behind dot B
+        leax    V.RM,y
+        abx
+        ldb     ,x
+        rts
+* D bytes of the array, from GK on, to SEEN: whole elements, the first byte is at SEEN + GOFF. And back
+fetch   bsr     part
+        bra     swap
+store   bsr     part
+        exg     x,u
+swap    lda     <GSWP
+        beq     sw0
+        deca
+        bne     sw3
+sw1     ldd     ,x++
+        exg     a,b
+        std     ,u++
+        subw    #2
+        bne     sw1
+        rts
+sw3     pshsw
+        ldq     ,x
+        exg     a,f
+        exg     b,e
+        stq     ,u
+        leax    4,x
+        leau    4,u
+        pulsw
+        subw    #4
+        bne     sw3
+        rts
+sw0     tfm     x+,u+
+        rts
+part    pshs    d
+        ldb     <GK+1
+        andb    <GSWP
+        clra
+        std     <GOFF
+        addd    ,s++
+        addb    <GSWP
+        adca    #0
+        lde     <GSWP
+        come
+        andr    e,b
+        tfr     d,w
+        ldd     <GK
+        subd    <GOFF
+        addd    <GIMG
+        tfr     d,x
+        leau    SEEN,pcr
+        rts
+* GN bytes of row Y0, from X0 on: to U (A = 0), or from there
+screen  sta     <PDIR
+        stu     <PDST
+        ldx     <X0
+        ldb     <Y0+1
+        lbsr    loc
+        ldu     V.REG,y
+        ldd     <GN
+        std     <NDOT
+        lbra    ro1
+* what is behind the image in RB: 0
+trim    leax    RB,pcr
+        ldd     <GN0
+        leax    d,x
+        lda     <GZ
+        coma
+        anda    -1,x
+        sta     -1,x
+        clrd
+        std     ,x
+        std     2,x
+        rts
+* RB's bytes GSH bits to the right: GN of them; or to the left
+right   ldb     <GSH
+        beq     ri9
+        negb
+        addb    #8
+        bsr     power
+        clr     <GT
+ri1     lda     ,x
+        ldb     <GMUL
+        mul
+        ora     <GT
+        stb     <GT
+        sta     ,x+
+        decw
+        bne     ri1
+ri9     rts
+power   lda     #1
+po1     lsla
+        decb
+        bne     po1
+        sta     <GMUL
+        leax    RB,pcr
+        ldw     <GN
+        rts
+left    ldb     <GSH
+        beq     ri9
+        bsr     power
+        leau    ,x
+        lda     ,x+
+        ldb     <GMUL
+        mul
+        stb     <GT
+le1     decw
+        beq     le2
+        lda     ,x+
+        ldb     <GMUL
+        mul
+        ora     <GT
+        stb     <GT
+        sta     ,u+
+        bra     le1
+le2     lda     <GT
+        sta     ,u
+        rts
+* the row at SEEN + GOFF as the screen has it: RB; and the other way
+places  leax    SEEN,pcr
+        ldd     <GOFF
+        leax    d,x
+        leau    RB,pcr
+        ldd     <GROW
+        std     <GCNT
+        tfr     d,w
+        lda     V.MODE,y
+        rts
+unpack  bsr     places
+        cmpa    #7
+        beq     un7
+        cmpa    #8
+        beq     un8
+        cmpa    #13
+        beq     un13
+        tfm     x+,u+
+        rts
+un13    ldw     <GN0
+un1     lda     ,x+
+        ldb     #16
+        mul
+        stb     <GT
+        lda     ,x+
+        anda    #15
+        ora     <GT
+        sta     ,u+
+        decw
+        bne     un1
+        rts
+un7     bsr     planes
+        ldd     <GP
+        ord     <GP+2
+        beq     un7b
+        ldb     #4
+un7a    equ     *
+        lsl     <GP+3
+        rola
+        lsl     <GP+2
+        rola
+        lsl     <GP+1
+        rola
+        lsl     <GP
+        rola
+        lsl     <GP+3
+        rola
+        lsl     <GP+2
+        rola
+        lsl     <GP+1
+        rola
+        lsl     <GP
+        rola
+        sta     ,u+
+        decb
+        bne     un7a
+        bra     un7c
+un7b    std     ,u++
+        std     ,u++
+un7c    bsr     group
+        bne     un7
+        rts
+un8     bsr     planes
+        lda     <GP+2           (a colour above 3 is 3)
+        ora     <GP+3
+        tfr     a,b
+        ord     <GP
+        std     <GP
+        ldb     #2
+un8a    equ     *
+        lsl     <GP+1
+        rola
+        lsl     <GP
+        rola
+        lsl     <GP+1
+        rola
+        lsl     <GP
+        rola
+        lsl     <GP+1
+        rola
+        lsl     <GP
+        rola
+        lsl     <GP+1
+        rola
+        lsl     <GP
+        rola
+        sta     ,u+
+        decb
+        bne     un8a
+        bsr     group
+        bne     un8
+        rts
+group   ldw     <GCNT
+        decw
+        stw     <GCNT
+        rts
+planes  pshs    x
+        ldw     <GROW
+        lda     ,x
+        sta     <GP
+        addr    w,x
+        lda     ,x
+        sta     <GP+1
+        addr    w,x
+        lda     ,x
+        sta     <GP+2
+        addr    w,x
+        lda     ,x
+        sta     <GP+3
+        puls    x
+        leax    1,x
+        rts
+pack    bsr     places
+        exg     x,u
+        cmpa    #7
+        beq     pk7
+        cmpa    #8
+        beq     pk8
+        cmpa    #13
+        beq     pk13
+        tfm     x+,u+
+        rts
+pk13    ldw     <PW
+pk1     ldb     ,x+
+        tfr     b,a
+        lsra
+        lsra
+        lsra
+        lsra
+        sta     ,u+
+        decw
+        beq     pk2
+        andb    #15
+        stb     ,u+
+        decw
+        bne     pk1
+pk2     rts
+pk7     ldb     #4
+pk7a    lda     ,x+
+        lsla
+        rol     <GP+3
+        lsla
+        rol     <GP+2
+        lsla
+        rol     <GP+1
+        lsla
+        rol     <GP
+        lsla
+        rol     <GP+3
+        lsla
+        rol     <GP+2
+        lsla
+        rol     <GP+1
+        lsla
+        rol     <GP
+        decb
+        bne     pk7a
+        bsr     planeso
+        bne     pk7
+        rts
+pk8     clr     <GP+2
+        clr     <GP+3
+        ldb     #2
+pk8a    lda     ,x+
+        lsla
+        rol     <GP+1
+        lsla
+        rol     <GP
+        lsla
+        rol     <GP+1
+        lsla
+        rol     <GP
+        lsla
+        rol     <GP+1
+        lsla
+        rol     <GP
+        lsla
+        rol     <GP+1
+        lsla
+        rol     <GP
+        decb
+        bne     pk8a
+        bsr     planeso
+        bne     pk8
+        rts
+planeso pshs    u
+        ldw     <GROW
+        lda     <GP
+        sta     ,u
+        addr    w,u
+        lda     <GP+1
+        sta     ,u
+        addr    w,u
+        lda     <GP+2
+        sta     ,u
+        addr    w,u
+        lda     <GP+3
+        sta     ,u
+        puls    u
+        leau    1,u
+        bra     group
+* the new row, RB, put to the old one, SEEN, as FLH says. RB is 0 where the image is not
+combine leax    RB,pcr
+        leau    SEEN,pcr
+        ldw     <GN
+        incw
+        lsrw                    in words
+        lda     <FLH
+        anda    #7
+        beq     cxor
+        deca
+        beq     cpset
+        deca
+        beq     cpre
+        deca
+        beq     cand
+cor     ldd     ,x
+        ord     ,u++
+        std     ,x++
+        decw
+        bne     cor
+        rts
+cxor    ldd     ,x
+        eord    ,u++
+        std     ,x++
+        decw
+        bne     cxor
+        rts
+cand    bsr     clast
+        lda     ,x
+        ora     <GL
+        sta     ,x
+        lda     [CB]
+        ora     <GR
+        sta     [CB]
+can1    ldd     ,x
+        andd    ,u++
+        std     ,x++
+        decw
+        bne     can1
+        rts
+* CB = where the last byte is
+clast   pshs    x
+        ldd     <GN
+        decd
+        leax    d,x
+        stx     <CB
+        puls    x,pc
+cpre    bsr     clast
+        pshs    x
+cpr1    ldd     ,x
+        comd
+        std     ,x++
+        decw
+        bne     cpr1
+        puls    x
+        lda     <GL
+        coma
+        anda    ,x
+        sta     ,x
+        lda     <GR
+        coma
+        anda    [CB]
+        sta     [CB]
+cpset   bsr     clast
+        lda     ,u
+        anda    <GL
+        ora     ,x
+        sta     ,x
+        ldd     <GN
+        decd
+        lda     d,u
+        anda    <GR
+        ora     [CB]
+        sta     [CB]
+        rts
+
+* ------------------------------------------------------------------------------ DRAW
+* draw(string, flags). The rules are QBasic's: what comes before an error is drawn. Turns keep
+* fractions of a dot, also for the next DRAW
+g_draw  puls    d
+        ldx     ,s
+        ldq     ,x
+        std     DQ,pcr
+        addr    d,w
+        stw     DEND,pcr
+        lbsr    dstart
+dr1     clr     <DNOD
+        clr     <DARO
+        lbsr    dch
+        bcs     dr9
+dr2     cmpa    #'B
+        beq     dr3
+        cmpa    #'N
+        bne     dr4
+        inc     <DARO
+        bra     dr3a
+dr3     inc     <DNOD
+dr3a    lbsr    dch
+        bcc     dr2
+dr9     lbsr    dend
+        ldx     ,s
+        lbsr    spop
+        leas    2,s
+        lbra    gout
+derr    lbsr    dend
+        lbra    gbad
+dirs    fcc     /UDLREFGH/
+        fcb     0,0,-1,1,1,1,-1,-1
+        fcb     -1,1,0,0,-1,1,1,-1
+dr4     leax    dirs,pcr
+        ldb     #8
+dr5     cmpa    ,x+
+        beq     dr6
+        decb
+        bne     dr5
+        cmpa    #'M
+        lbeq    dm
+        cmpa    #'C
+        beq     dc
+        cmpa    #'S
+        beq     ds
+        cmpa    #'A
+        beq     da
+        cmpa    #'T
+        beq     dta
+        cmpa    #'P
+        beq     dp
+        bra     derr
+dr6     lda     7,x
+        ldb     15,x
+        std     <DVX
+        lbsr    dnum
+        bcs     derr
+        lbsr    dscale
+        pshs    d
+        ldb     <DVX
+        bsr     signed
+        std     <DDX
+        puls    d
+        pshs    d
+        ldb     <DVY
+        bsr     signed
+        std     <DDY
+        puls    d
+        lbra    move
+* the number behind the return address, times B, which is -1, 0 or 1
+signed  tstb
+        beq     sg0
+        bmi     sg1
+        ldd     2,s
+        rts
+sg1     ldd     2,s
+        negd
+        rts
+sg0     clrd
+        rts
+dc      lbsr    dnumg
+        bcs     derr
+        clra
+        std     V.DC,y
+        bra     dr1
+ds      lbsr    dnumg
+        bcs     derr
+        tstd
+        beq     derr
+        tsta
+        bne     derr
+        std     V.DS,y
+        bra     dr1
+da      lbsr    dnumg
+        bcs     derr
+        cmpd    #3
+        bhi     derr
+        lda     #90
+        mul
+dan     std     V.DA,y
+        bra     dr1
+dta     lbsr    dch
+        bcs     derr
+        cmpa    #'A
+        bne     derr
+        lbsr    dnumg
+        bcs     derr
+        cmpd    #360
+        bgt     derr
+        cmpd    #-360
+        blt     derr
+        bra     dan
+dp      bsr     dpair
+        bcs     derr
+        clra
+        std     <CB
+        ldd     <DDX
+        clra
+        std     <GC
+        lda     #24
+        sta     <FLH
+        bsr     here
+        stq     <X0
+        lbsr    fill
+        lbra    dr1
+* two numbers: DDX, and D and DDY
+dpair   lbsr    dnumg
+        bcs     dpa9
+        pshs    d
+        lbsr    dch
+        bcs     dpa8
+        cmpa    #',
+        bne     dpa8
+        lbsr    dnumg
+        bcs     dpa8
+        std     <DDY
+        puls    d
+        std     <DDX
+        ldd     <DDY
+        andcc   #$FE
+        rts
+dpa8    leas    2,s
+        orcc    #1
+dpa9    rts
+* Q = the dot of V.DX, of X
+here    leax    V.DX,y
+hereat  pshs    x
+        leax    6,x
+        lbsr    nearest
+        addd    V.OY,y
+        puls    x
+        pshs    d
+        lbsr    nearest
+        addd    V.OX,y
+        pulsw
+        rts
+dline   lda     #8
+        sta     <FLH
+        ldd     V.DC,y
+        std     <GC
+        lbsr    gdraw
+        ldd     #-1
+        std     <STY
+        lbra    line
+dm      lbsr    dch
+        lbcs    derr
+        clr     <DREL
+        cmpa    #'+
+        beq     dm1
+        cmpa    #'-
+        bne     dm2
+dm1     inc     <DREL
+dm2     lbsr    dback
+        bsr     dpair
+        lbcs    derr
+        tst     <DREL
+        beq     dm3
+        bsr     dscale
+        std     <DDY
+        ldd     <DDX
+        bsr     dscale
+        std     <DDX
+        bra     move
+dm3     tst     <DNOD           to a point of the screen
+        bne     dm4
+        bsr     here
+        stq     <AX
+        ldq     <DDX
+        stq     <BX
+        bsr     dline
+dm4     tst     <DARO
+        lbne    dr1
+        leax    V.DX,y
+        ldd     <DDX
+        subd    V.OX,y
+        bsr     whole
+        leax    6,x
+        ldd     <DDY
+        subd    V.OY,y
+        bsr     whole
+        lbra    dr1
+whole   std     ,x
+        clrd
+        std     2,x
+        std     4,x
+        rts
+* D times the scale / 4, a fraction goes
+dscale  pshs    a
+        tstd
+        bpl     dl1
+        negd
+dl1     muld    V.DS,y
+        lsrd
+        rorw
+        lsrd
+        rorw
+        tfr     w,d
+        tst     ,s+
+        bpl     dl2
+        negd
+dl2     rts
+* by DDX, DDY
+move    leax    V.DX,y
+        leau    V.DN,y
+        ldw     #12
+        tfm     x+,u+
+        ldd     V.DA,y
+        bne     mv1
+        ldd     <DDX
+        addd    V.DN,y
+        std     V.DN,y
+        ldd     <DDY
+        addd    V.DN+6,y
+        std     V.DN+6,y
+        bra     mv2
+mv1     lbsr    turned
+        ldd     <DDX
+        leax    V.C1,y
+        leau    V.DN,y
+        bsr     addin
+        ldd     <DDY
+        leax    V.C2,y
+        leau    V.DN,y
+        bsr     addin
+        ldd     <DDY
+        leax    V.C1,y
+        leau    V.DN+6,y
+        bsr     addin
+        ldd     <DDX
+        leax    V.C3,y
+        leau    V.DN+6,y
+        bsr     addin
+mv2     tst     <DNOD
+        bne     mv3
+        bsr     here
+        stq     <AX
+        leax    V.DN,y
+        lbsr    hereat
+        stq     <BX
+        lbsr    dline
+mv3     tst     <DARO
+        lbne    dr1
+        leau    V.DX,y
+        leax    V.DN,y
+        ldw     #12
+        tfm     x+,u+
+        lbra    dr1
+* the 6 bytes at U + D times the factor at X
+addin   pshs    d,x,u
+        tstd
+        bpl     ad1
+        negd
+ad1     std     <KX
+        leax    1,x
+        ldw     #XFX
+        lbsr    times
+        puls    d,x,u
+        eora    ,x
+        tfr     u,w
+        ldx     #XFX
+        tsta
+        lbpl    plus
+        lbra    less
+* the factors for the angle: DX = dx cos + dy sin / aspect, DY = dy cos - dx sin aspect
+turned  ldd     V.DA,y
+        cmpd    V.DKY,y
+        beq     tu9
+        std     V.DKY,y
+        tstd
+        bpl     tu1
+        addd    #360
+tu1     ldx     <DNOD           (the arithmetic has its scratch there)
+        pshs    x
+        ldx     <DDX
+        ldw     <DDY
+        pshsw
+        pshs    x
+        pshs    d
+        addd    #90
+        bsr     sine
+        leax    V.C1,y
+        bsr     factor
+        ldd     ,s
+        bsr     sine
+        bsr     aspect
+        lbsr    sdiv
+        leax    V.C2,y
+        bsr     factor
+        puls    d
+        bsr     sine
+        bsr     aspect
+        lbsr    smul
+        com     V.DSG,y
+        leax    V.C3,y
+        bsr     factor
+        puls    d
+        std     <DDX
+        puls    d
+        std     <DDY
+        puls    d
+        std     <DNOD
+tu9     rts
+aspect  leax    asp1,pcr
+        ldd     V.W,y
+        cmpd    #319
+        lbeq    push6
+        leax    asp2,pcr
+        lbra    push6
+* a SINGLE popped, with the sign V.DSG: 7 bytes at X
+factor  puls    d
+        std     <RET3
+        lda     V.DSG,y
+        anda    #$80
+        sta     ,x+
+        lbsr    fixed
+        jmp     [RET3]
+* where DRAW begins, and what it leaves
+dstart  tst     V.FRA,y
+        bne     dst9
+        tst     V.WIN,y
+        bne     dst1
+        ldd     V.LP,y
+        leax    V.DX,y
+        lbsr    whole
+        ldd     V.LP+2,y
+        leax    V.DY,y
+        lbra    whole
+dst1    inc     V.NOR,y
+        leax    V.LP,y
+        lbsr    sload
+        lbsr    tovx
+        leax    V.DX,y
+        bsr     tofix
+        leax    V.LP+4,y
+        lbsr    sload
+        lbsr    tovy
+        leax    V.DY,y
+        bsr     tofix
+        clr     V.NOR,y
+dst9    rts
+* a SINGLE popped: 6 bytes at X
+tofix   puls    d
+        std     <RET3
+        lda     ,s
+        sta     <DT
+        anda    #$7F
+        sta     ,s
+        lbsr    fixed
+        tst     <DT
+        bpl     tf9
+        bsr     minus6
+tf9     jmp     [RET3]
+minus6  clrd
+        subd    4,x
+        std     4,x
+        ldd     #0
+        sbcd    2,x
+        std     2,x
+        ldd     #0
+        sbcd    ,x
+        std     ,x
+        rts
+dend    lda     #1
+        sta     V.FRA,y
+        tst     V.WIN,y
+        bne     den1
+        leax    V.DX,y
+        lbsr    nearest
+        std     V.LP,y
+        leax    V.DY,y
+        lbsr    nearest
+        std     V.LP+2,y
+        rts
+den1    leax    V.DX,y
+        bsr     tosng
+        lbsr    towsx
+        leax    V.LP,y
+        lbsr    sstore
+        leax    V.DY,y
+        bsr     tosng
+        lbsr    towsy
+        leax    V.LP+4,y
+        lbsr    sstore
+        rts
+* the 6 bytes at X pushed as a SINGLE
+tosng   puls    d
+        std     <RET3
+        ldw     #6
+        ldu     #XFX
+        tfm     x+,u+
+        ldx     #XFX
+        lda     ,x
+        sta     <DT
+        bpl     ts1
+        bsr     minus6
+ts1     ldd     ,x
+        ord     2,x
+        ord     4,x
+        beq     ts4
+        ldw     #$207F+15
+ts2     tst     ,x
+        bmi     ts3
+        lsl     5,x
+        rol     4,x
+        rol     3,x
+        rol     2,x
+        rol     1,x
+        rol     ,x
+        decw
+        bra     ts2
+ts3     ldd     2,x
+        pshs    d
+        ldd     ,x
+        pshs    d
+        tfr     w,d
+        tst     <DT
+        bpl     ts5
+        ora     #$80
+ts5     pshs    d
+        ldu     <USAV
+        jmp     [RET3]
+ts4     pshs    d
+        pshs    d
+        bra     ts5
+* the string's next character that is no blank, a capital: A; carry: there is none
+dch     ldx     DQ,pcr
+dh1     cmpx    DEND,pcr
+        bhs     dh8
+        lda     ,x+
+        cmpa    #32
+        beq     dh1
+        cmpa    #9
+        beq     dh1
+        stx     DQ,pcr
+        cmpa    #'a
+        blo     dh2
+        cmpa    #'z
+        bhi     dh2
+        anda    #$DF
+dh2     andcc   #$FE
+        rts
+dh8     stx     DQ,pcr
+        orcc    #1
+        rts
+dback   ldx     DQ,pcr
+        leax    -1,x
+        stx     DQ,pcr
+        rts
+* a number: D, 1 if there is none. Carry: signs only; for dnumg also none. A ; behind it goes
+dnumg   bsr     dnum
+        bcs     dn9
+        tst     <DANY
+        bne     dn9
+        orcc    #1
+dn9     rts
+dnum    clrd
+        std     <DVAL
+        std     <DNEG
+        sta     <DANY
+dn1     bsr     dch
+        bcs     dn5
+        tst     <DANY
+        bne     dn2
+        cmpa    #'+
+        beq     dn1a
+        cmpa    #'-
+        bne     dn2
+        com     <DNEG
+dn1a    lda     #1
+        sta     <DSIG
+        bra     dn1
+dn2     suba    #'0
+        cmpa    #9
+        bhi     dn4
+        pshs    a
+        ldd     <DVAL
+        lsld
+        std     <DVAL
+        lsld
+        lsld
+        addd    <DVAL
+        addb    ,s+
+        adca    #0
+        std     <DVAL
+        lda     #1
+        sta     <DANY
+        bra     dn1
+dn4     cmpa    #';-'0
+        beq     dn5
+        bsr     dback
+dn5     ldd     <DVAL
+        tst     <DANY
+        beq     dn6
+        tst     <DNEG
+        beq     dn7
+        negd
+dn7     andcc   #$FE
+        rts
+dn6     ldd     #1
+        tst     <DSIG
+        beq     dn7
+        orcc    #1
+        rts
 PBM     fdb     0               the block of bits for spans that were seen, and
 SBK     rmb     2*33            those of the spans to do; 0 is behind them
-SEEN    rmb     256
-RB      rmb     160             a row of the picture
+IMG     rmb     2               GET's and PUT's array, its bytes, and as GSWP
+ILEN    rmb     2
+ISWP    rmb     1
+DQ      rmb     2               DRAW's string: where we are, its end
+DEND    rmb     2
+SEEN    rmb     328             PAINT's table; GET's and PUT's row
+RBSIZE  equ     168
+RB      rmb     RBSIZE             a row of the picture
         end

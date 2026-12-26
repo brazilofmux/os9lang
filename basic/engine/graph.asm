@@ -39,8 +39,12 @@ en2     leay    vars,pcr
         lslb
         stb     <STK
         ldx     <SCR
-        lbeq    gbad
-        clrd
+        bne     en3
+        cmpb    #2*(PUSING-SECOND)  PALETTE USING: nothing in text, as PALETTE
+        lbne    gbad
+        leas    6,s
+        lbra    gout
+en3     clrd
         std     V.SOFT,y
         lda     <PAGE
         sta     <FPGE
@@ -222,7 +226,8 @@ copy8   pshs    u
         ldq     4,x
         stq     4,u
         puls    u,pc
-setlast leax    V.PT,y
+setlast clr     V.FRA,y
+        leax    V.PT,y
         ldd     #V.LP
         bra     copy8
 fromlast leax   V.LP,y
@@ -264,7 +269,10 @@ tovx    puls    x
         lbsr    sdiv
         bsr     vleft
 tv1     lbsr    sadd
+        tst     V.NOR,y
+        bne     tv1a
         lbsr    cdint
+tv1a    equ     *
         jmp     [RET3]
 tovy    puls    x
         stx     <RET3
@@ -320,9 +328,13 @@ ww1     puls    d
         std     ,s
         jmp     [RET]
 * back: D, a column or row from V.OX on, becomes a place in the WINDOW, on the stack
+towsx   puls    x               (from a SINGLE)
+        stx     <RET3
+        bra     tox1
 towx    puls    x
         stx     <RET3
         lbsr    i2fs
+tox1    equ     *
         bsr     vleft
         lbsr    ssub
         bsr     wwide
@@ -333,9 +345,13 @@ towx    puls    x
 tz1     lbsr    sload
         lbsr    sadd
         jmp     [RET3]
+towsy   puls    x
+        stx     <RET3
+        bra     toy1
 towy    puls    x
         stx     <RET3
         lbsr    i2fs
+toy1    equ     *
         bsr     vtop
         lbsr    ssub
         bsr     whigh
@@ -349,7 +365,8 @@ towy    puls    x
         leax    V.WY2,y
         bra     tz1
 * the dot PTX, PTY is the last point
-lastat  ldd     <PTY
+lastat  clr     V.FRA,y
+        ldd     <PTY
         subd    V.OY,y
         ldw     <PTX
         subw    V.OX,y
@@ -575,36 +592,7 @@ gl0     std     <STY
         bne     gl1
         ldd     #-1
         std     <STY
-gl1     ldb     <FLG+1          the second: STEP is from the first, which comes next
-        stb     <CBIT
-        andb    #$FB
-        stb     <FLG+1
-        lbsr    point
-        leax    V.PT,y
-        ldd     #V.P2
-        lbsr    copy8
-        lbsr    fromlast
-        leax    V.LP,y
-        ldd     #V.PT
-        lbsr    copy8
-        tim     #16;<FLH
-        beq     gl3
-        lbsr    point
-gl3     lbsr    dotof
-        ldq     <PTX
-        stq     <X0
-        leax    V.PT,y          what the second's STEP is from
-        ldd     #V.BS
-        lbsr    copy8
-        leax    V.P2,y
-        ldd     #V.PT
-        lbsr    copy8
-        tim     #4;<CBIT
-        beq     gl4
-        lbsr    addbs
-gl4     lbsr    dotof
-        ldq     <PTX
-        stq     <X1
+gl1     lbsr    twopts
         lbsr    setlast
         lbsr    gdraw
         lda     <FLH
@@ -1239,6 +1227,14 @@ sc10    lbsr    allpal
         lbsr    nomask
         bsr     noview
         clr     V.WIN,y
+        clr     V.NOR,y
+        ldd     #-1             DRAW begins anew
+        std     V.DC,y
+        ldd     #4
+        std     V.DS,y
+        clrd
+        std     V.DA,y
+        std     V.DKY,y
         lda     V.LAST,y
         sta     V.FG,y
         lbsr    center
@@ -1668,6 +1664,40 @@ tone    tst     <TTY
         lbsr    send1
 to9     rts
 
+* the two points of LINE and GET: X0, Y0, X1 and Y1. FLH: 16 the first is there
+twopts  puls    x
+        stx     <CB
+        ldb     <FLG+1          the second: STEP is from the first, which comes next
+        stb     <CBIT
+        andb    #$FB
+        stb     <FLG+1
+        lbsr    point
+        leax    V.PT,y
+        ldd     #V.P2
+        lbsr    copy8
+        lbsr    fromlast
+        leax    V.LP,y
+        ldd     #V.PT
+        lbsr    copy8
+        tim     #16;<FLH
+        beq     gl3
+        lbsr    point
+gl3     lbsr    dotof
+        ldq     <PTX
+        stq     <X0
+        leax    V.PT,y          what the second's STEP is from
+        ldd     #V.BS
+        lbsr    copy8
+        leax    V.P2,y
+        ldd     #V.PT
+        lbsr    copy8
+        tim     #4;<CBIT
+        beq     gl4
+        lbsr    addbs
+gl4     lbsr    dotof
+        ldq     <PTX
+        stq     <X1
+        jmp     [CB]
 * pal(colour, value, flags): 1: PALETTE has any; 2: the value is a LONG
 g_pal   stu     <USAV
         leay    vars,pcr
@@ -1693,7 +1723,10 @@ pl2     puls    d
         bne     pl3
         lbsr    allpal
         lbra    gout
-pl3     tst     <X0             a colour that QBasic has there and we have not: no error
+pl3     bsr     pals
+        lbra    gout
+* colour X0 becomes X1, Y1, a LONG
+pals    tst     <X0             a colour that QBasic has there and we have not: no error
         lbne    gbad
         ldb     <X0+1
         lda     V.MODE,y
@@ -1708,7 +1741,7 @@ pl3b    lbhi    gbad
 pl4     ldd     <X1             -1: as it was
         andd    <Y1
         incd
-        lbeq    gout
+        lbeq    pals9
         lda     V.MODE,y
         cmpa    #13
         beq     pl5
@@ -1719,9 +1752,8 @@ pl4     ldd     <X1             -1: as it was
         lbhi    gbad
         lda     <X0+1
         cmpa    V.LAST,y
-        lbhi    gout
-        lbsr    pal
-        lbra    gout
+        lbhi    pals9
+        lbra    pal
 pl5     ldd     <X1             blue, green and red, 6 bits each: we have 2
         cmpd    #63
         lbhi    gbad
@@ -1743,9 +1775,9 @@ pl5     ldd     <X1             blue, green and red, 6 bits each: we have 2
         orb     <NM
         lda     <X0+1
         cmpa    V.LAST,y
-        lbhi    gout
-        lbsr    pal1
-        lbra    gout
+        lbhi    pals9
+        lbra    pal1
+pals9   rts
 * the upper two of six bits, A, as $20 and $04 in B
 two     clrb
         bita    #$20
@@ -1755,6 +1787,140 @@ tw1     bita    #$10
         beq     tw2
         orb     #$04
 tw2     rts
+
+* the sine of D, 0 to 450 degrees, on the stack, its sign in V.DSG
+sine    puls    x
+        stx     <RET3
+        clr     V.DSG,y
+        cmpd    #360
+        blo     si1
+        subd    #360
+si1     cmpd    #180
+        blo     si2
+        subd    #180
+        com     V.DSG,y
+si2     cmpd    #90
+        blo     si3
+        beq     si6
+        negd
+        addd    #180
+si3     lsld
+        lsld
+        leax    sines,pcr
+        leax    d,x
+        ldq     ,x
+        ldx     #$207E
+        tstd
+        bne     si4
+        tstw
+        beq     si7
+si4     bmi     si5
+        addr    w,w
+        rold
+        leax    -1,x
+        tstd
+        bra     si4
+si6     ldx     #$207F
+        ldd     #$8000
+        clrw
+si5     pshsw
+        pshs    d
+        pshs    x
+        jmp     [RET3]
+si7     ldx     #0
+        bra     si5
+* the sines of 0 to 89 degrees, times 2^32
+sines   equ     *
+        fdb     $0000,$0000
+        fdb     $0477,$C2CB
+        fdb     $08EF,$2C65
+        fdb     $0D65,$E3A4
+        fdb     $11DB,$8F6D
+        fdb     $164F,$D6B9
+        fdb     $1AC2,$609B
+        fdb     $1F32,$D44C
+        fdb     $23A0,$D92D
+        fdb     $280C,$16CF
+        fdb     $2C74,$34FC
+        fdb     $30D8,$DBBB
+        fdb     $3539,$B359
+        fdb     $3996,$646E
+        fdb     $3DEE,$97E6
+        fdb     $4241,$F706
+        fdb     $4690,$2B75
+        fdb     $4AD8,$DF3E
+        fdb     $4F1B,$BCDD
+        fdb     $5358,$6F40
+        fdb     $578E,$A1D2
+        fdb     $5BBE,$007F
+        fdb     $5FE6,$37BC
+        fdb     $6406,$F48A
+        fdb     $681F,$E484
+        fdb     $6C30,$B5DD
+        fdb     $7039,$176B
+        fdb     $7438,$B8AD
+        fdb     $782F,$49D1
+        fdb     $7C1C,$7BB8
+        fdb     $8000,$0000
+        fdb     $83D9,$8908
+        fdb     $87A8,$C9F5
+        fdb     $8B6D,$76BC
+        fdb     $8F27,$4421
+        fdb     $92D5,$E7C4
+        fdb     $9679,$1824
+        fdb     $9A10,$8CA3
+        fdb     $9D9B,$FD8E
+        fdb     $A11B,$2422
+        fdb     $A48D,$BA92
+        fdb     $A7F3,$7C0A
+        fdb     $AB4C,$24B7
+        fdb     $AE97,$71CC
+        fdb     $B1D5,$2187
+        fdb     $B504,$F334
+        fdb     $B826,$A735
+        fdb     $BB39,$FF06
+        fdb     $BE3E,$BD42
+        fdb     $C134,$A5A5
+        fdb     $C41B,$7D16
+        fdb     $C6F3,$09A9
+        fdb     $C9BB,$12A0
+        fdb     $CC73,$6075
+        fdb     $CF1B,$BCDD
+        fdb     $D1B3,$F2C9
+        fdb     $D43B,$CE6D
+        fdb     $D6B3,$1D45
+        fdb     $D919,$AE16
+        fdb     $DB6F,$50F4
+        fdb     $DDB3,$D743
+        fdb     $DFE7,$13BF
+        fdb     $E208,$DA7B
+        fdb     $E419,$00EA
+        fdb     $E617,$5DDB
+        fdb     $E803,$C981
+        fdb     $E9DE,$1D78
+        fdb     $EBA6,$34C1
+        fdb     $ED5B,$EBCD
+        fdb     $EEFF,$2078
+        fdb     $F08F,$B213
+        fdb     $F20D,$8160
+        fdb     $F378,$709A
+        fdb     $F4D0,$6374
+        fdb     $F615,$3F1B
+        fdb     $F746,$EA3A
+        fdb     $F865,$4CFC
+        fdb     $F970,$510A
+        fdb     $FA67,$E194
+        fdb     $FB4B,$EB4A
+        fdb     $FC1C,$5C64
+        fdb     $FCD9,$24A1
+        fdb     $FD82,$354A
+        fdb     $FE17,$812D
+        fdb     $FE98,$FCA8
+        fdb     $FF06,$9DA1
+        fdb     $FF60,$5B8C
+        fdb     $FFA6,$2F69
+        fdb     $FFD8,$13C6
+        fdb     $FFF6,$04C0
 
 BUFSIZE equ     256
 given   equ     *               in the order of graph2.asm
@@ -1790,6 +1956,11 @@ given   equ     *               in the order of graph2.asm
         fdb     vwide
         fdb     wc2
         fdb     wwide
+        fdb     pals
+        fdb     sine
+        fdb     towsx
+        fdb     towsy
+        fdb     twopts
 givene  equ     *
 vars    rmb     VSIZE
 BUF     rmb     BUFSIZE

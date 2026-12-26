@@ -1,0 +1,9 @@
+DIM S$(3), A(9): GET (0, 0)-(1, 1), S$
+PALETTE USING A
+GET (0, 0), A
+GET (0, 0)-(1, 1), Q
+PUT (0, 0), A, LINE
+PUT (0, 0), A(1, 2)
+DRAW 5
+DIM P%(20): PALETTE USING P%: PALETTE USING P%(2): DRAW "U" + "5"
+GET (0, 0)-STEP(1, 1), A(3): PUT STEP(1, 1), A, XOR

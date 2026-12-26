@@ -6,7 +6,7 @@ numbers, strings and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF
 `SELECT CASE`, `FOR`, `DO`, `WHILE`, `GOTO`, `GOSUB`, `ON`, `CONST`, `DIM`, `SUB`,
 `FUNCTION`, `DEF FN`, `TYPE`, `STRING * n`, `ON ERROR`, files, `PRINT USING`. `basic` is for typing programs in and running them.
 Graphics have begun: `SCREEN`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE`,
-`CIRCLE`, `PAINT`, `VIEW`, `WINDOW` and `PMAP`. `GET` and `PUT`, `DRAW` and sound come later.
+`CIRCLE`, `PAINT`, `VIEW`, `WINDOW`, `PMAP`, `GET` and `PUT`, `DRAW`, `PALETTE USING`. Sound comes later.
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
 On the CoCo:
