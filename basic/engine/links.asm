@@ -29,3 +29,7 @@ fmti    jmp     >0
 fmtf    jmp     >0
 echo    jmp     >0
 sround  jmp     >0
+fileh   jmp     >0
+ftend   jmp     >0
+ftres   jmp     >0
+ftasg   jmp     >0

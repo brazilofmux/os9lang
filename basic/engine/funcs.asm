@@ -18,9 +18,9 @@ SBIAS   equ     $207F           as in single.asm
         include funcs.inc
 
 rtovf   ldb     #E.OVF
-        bra     rterr
+        lbra    rterr
 fpush   ldx     #FTMP
-        bra     sload
+        lbra    sload
 dup6    puls    x
         ldq     2,s
         pshsw

@@ -59,6 +59,11 @@ sstore  puls    d
         ldd     ,s
         lbeq     ss0
         std     <SEXP
+        anda    #$7F
+        subd    #$2000          the exponent as memory has it
+        ble     ssz             too small: 0
+        cmpd    #255
+        lbge    ssv             (nothing is stored then)
         ldq     2,s
         cmpf    #$80
         blo     ss2             down
@@ -69,22 +74,20 @@ sstore  puls    d
 ss1     addw    #$100
         adcd    #0
         bcc     ss2
-        lda     #$80            all ones went over
-        inc     <SEXP+1
-        bne     ss2
-        inc     <SEXP
+        ldb     <SEXP+1         all ones went over
+        incb
+        stb     <SEXP+1
+        incb
+        beq     ssv
+        clrb
+        lda     #$80
 ss2     ste     3,x
         stb     2,x
         anda    #$7F
         sta     1,x
-        ldd     <SEXP
-        anda    #$7F
-        subd    #$2000          the exponent as memory has it
-        ble     ssz             too small: 0
-        cmpd    #255
-        bge     ssv
-        lda     <SEXP           B: e; its lowest bit goes on
+        lda     <SEXP           the exponent's lowest bit goes on
         asla                    the sign in carry
+        ldb     <SEXP+1
         rorb
         bcc     ss3
         stb     ,x

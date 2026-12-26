@@ -531,8 +531,6 @@ fpush   ldx     #FTMP
 r_tab   ldd     ,s
         ble     tb1
         decd
-        ldw     <WID
-        beq     tb2
         bsr     modw
         bra     tb2
 tb1     clrd
@@ -550,13 +548,14 @@ tb5     lda     #32
 tb9     lbra    drop2
 r_spc   ldd     ,s
         ble     tb9
-        ldw     <WID
-        beq     tb4
         bsr     modw
         bra     tb4
-* D mod W, neither with a sign
-modw    cmpr    w,d
+* D mod the line's length; a file's is 255
+modw    ldw     <WID
+        bne     mw2
+        ldw     #255
+mw2     cmpr    w,d
         blo     mw1
         subr    w,d
-        bra     modw
+        bra     mw2
 mw1     rts

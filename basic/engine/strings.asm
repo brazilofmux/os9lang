@@ -169,6 +169,8 @@ sa_3    ldy     2,s
         ldw     2,x
         ldx     ,y
         beq     sa_4
+        cmpx    <SPTR           (one of FIELD's has its characters in the record)
+        bhs     sa_4
         ldd     -4,x
         cmpr    w,d
         blo     sa_4
@@ -286,6 +288,8 @@ r_smov  puls    x
         stq     ,y
         tstd
         beq     smv1
+        cmpd    <SPTR
+        bhs     smv1
         pshs    y
         tfr     d,y
         puls    d

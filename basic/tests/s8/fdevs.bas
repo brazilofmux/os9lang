@@ -1,0 +1,16 @@
+OPEN "nul" FOR OUTPUT AS #3
+PRINT #3, "nowhere"; TAB(300); "x"
+PRINT "hi";
+PRINT #3, STRING$(400, 65)
+PRINT "ho"
+CLOSE
+OPEN "NUL" FOR INPUT AS #1: PRINT EOF(1); LOF(1): PRINT "z"
+CLOSE
+OPEN "/term" FOR OUTPUT AS #4
+PRINT #4, "to the terminal"
+CLOSE
+OPEN "SCRN:" FOR OUTPUT AS #4
+PRINT "abc"; : PRINT #4, "def"
+CLOSE
+OPEN "ab" FOR OUTPUT AS #1
+PRINT #1, "left open"

@@ -154,7 +154,10 @@ r_enter leax    2,s
 r_init  leax    -6,u
         stx     -2,u
         stx     -4,u
-        stu     <MAINU
+        stu     MAINU
+        ldx     #OUTBUF
+        stx     <OUTA
+        inc     <OUTP
         clrd
         std     <SEED+1
         lda     #5
@@ -200,7 +203,7 @@ goodbye clra
         beq     gb9
         ldd     <POS
         beq     gb9
-        bsr     newline
+        lbsr    newline
 gb9     rts
 * the keyboard's echo off (A = 1) or on (0)
 echo    cmpa    <EKO
@@ -218,15 +221,22 @@ echo    cmpa    <EKO
         SYS     I$SetStt
 ek9     puls    x,pc
 * the shared part calls this at the end, and before a run-time error's message
-closeall bsr    goodbye
+closeall clrb                   the files first
+        bsr     fileh
+        tstb
+        beq     ca1
+        clr     <LIBF           one could not be written
+        clrd
+        std     <TRAPV
+        lbra    rterr
+ca1     lbsr    goodbye
 * what waits goes out. X, Y, U and D stay
 flush   pshs    d,x,y
         ldy     <OCNT
         beq     fl9
         clrd
         std     <OCNT
-        ldx     #OUTBUF
-        inca
+        ldx     <OUTA
         tst     <TTY
         beq     fl1
         tfr     y,d             a terminal needs WritLn for a line's end
@@ -234,16 +244,47 @@ flush   pshs    d,x,y
         ldb     d,x
         cmpb    #13
         bne     fl1
-        lda     #1
+        lda     <OUTP
         SYS     I$WritLn
         bra     fl2
-fl1     lda     #1
+fl1     ldb     #1
+        lda     <OUTP
+        bmi     fl3
         SYS     I$Write
-fl2     lbcs    oserr
+fl2     bcc     fl9
+        lda     <OUTP
+        deca
+        lbeq    oserr
+        stb     <ERRNO
+        ldb     #3              what BASIC says for that
+        bsr     fileh
+        lbra    rterr
+fl3     bsr     fileh
 fl9     puls    d,x,y,pc
+* what files.asm does for the engine: B = 0 closes all files (B: an error, or 0), 1 puts
+* what waits, Y characters, in a record, 2 makes standard output the output again, 3
+* gives BASIC's number for ERRNO
+fileh   lda     <LIBF
+        beq     fh9
+        pshs    u
+        deca
+        lde     <PAGE
+        pshsw
+        cmpr    e,a
+        beq     fh1
+        ste     <FPGE
+        lbsr    setpage
+fh1     ldx     <WBASE
+        ldw     lfixe-lfixt+(lfixe-lfixt)/2,x
+        jsr     w,x
+        pulsw
+        tfr     e,a
+        lbsr    setpage
+        puls    u
+fh9     rts
 * character A to the output; all registers stay
 putc    pshs    d,x
-        ldx     #OUTBUF
+        ldx     <OUTA
         ldd     <OCNT
         leax    d,x
         lda     ,s
@@ -258,14 +299,18 @@ putc    pshs    d,x
         bne     pc2
         tst     <TTY
         beq     pc2
-pc1     bsr     flush
+pc1     lbsr    flush
 pc2     puls    d,x,pc
 newline pshs    d
         clrd
         std     <POS
         lda     #13
         bsr     putc
-        puls    d,pc
+        tst     <OUTP
+        bpl     nl9
+        lda     #10             a line in a record ends as in QBasic
+        bsr     putc
+nl9     puls    d,pc
 * A, not a control character, at the column
 putcol  pshs    d
         ldd     <WID
@@ -277,6 +322,10 @@ co1     lda     ,s
         bsr     putc
         ldd     <POS
         incd
+        ldw     <WID
+        bne     co2
+        clra                    in a file a column is a byte
+co2     equ     *
         std     <POS
         puls    d,pc
 * an item of D characters is not split if it can begin a line
@@ -300,7 +349,17 @@ ps1     lda     ,x+
         blo     ps2
         bsr     putcol
         bra     ps3
-ps2     cmpa    #13
+ps2     ldb     <OUTP
+        decb
+        beq     ps2d
+        cmpa    #10             to a file as it is
+        beq     ps2e
+        cmpa    #13
+        bne     ps2c
+ps2e    clrw
+        stw     <POS
+        bra     ps2c
+ps2d    cmpa    #13
         beq     ps2a
         tsta                    CHR$(0) shows as a blank
         beq     ps2z
@@ -389,7 +448,18 @@ r_onck  puls    d
 * lib(page, place): the functions, which are in that page of the code; it gets a
 * window of its own, and learns where the engine is. There can be two such pages
 r_lib   stu     <T1
+        lda     <PAGE
+        sta     <FPGE
         lda     3,s
+        tst     2,s             files.asm has no window of its own: it uses the program's
+        beq     lb0
+        inca
+        sta     <LIBF
+        deca
+        lbsr    setpage
+        ldd     <WBASE
+        bra     lb3a
+lb0     equ     *
         ldb     <LIBB
         beq     lb1
         cmpa    <LIBP
@@ -444,7 +514,16 @@ lb4     ldw     ,y++
         deca
         bne     lb4
         ldu     <T1
+        bsr     fback
         lbra    drop4
+fback   lda     <FPGE
+        lbra    setpage
+* a routine of files.asm ends, with a result in D or without one
+ftres   pshs    d
+ftend   bsr     fback
+        lbra    rtend
+ftasg   bsr     fback
+        lbra    r_sasg
 lfixt   equ     *               as in links.asm
         fdb     rterr-lfixt
         fdb     rtend-lfixt
@@ -475,6 +554,10 @@ lfixt   equ     *               as in links.asm
         fdb     fmtf-lfixt
         fdb     echo-lfixt
         fdb     sround-lfixt
+        fdb     fileh-lfixt
+        fdb     ftend-lfixt
+        fdb     ftres-lfixt
+        fdb     ftasg-lfixt
 lfixe   equ     *
 * one of its routines
 o_rtl   pshs    d
@@ -485,7 +568,18 @@ o_rtl   pshs    d
         jmp     d,x
 rtl2    sty     <IPSAV          in the second page
         ldx     <LIBC
+        bita    #$40
+        bne     rtl3
         anda    #$7F
+        jmp     d,x
+rtl3    anda    #$3F            in files.asm
+        tfr     d,x
+        lda     <PAGE
+        sta     <FPGE
+        lda     <LIBF
+        deca
+        lbsr    setpage
+        ldd     <WBASE
         jmp     d,x
 
         include inexec.asm

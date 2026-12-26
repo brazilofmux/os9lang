@@ -715,6 +715,57 @@ r_fixl  clrd
         std     ,x
         tfr     x,d
         lbra    rtres
+* sadr(s, n): where its characters are, at least n: CVI and the like
+r_sadr  ldx     2,s
+        puls    d
+        cmpd    2,x
+        lbhi    bad
+        ldd     ,x
+        std     ,s
+        lbsr    spop
+        lbra    rtend
+* WRITE's items: a string in quotes, a number (as STR$ has it) without its blank; and
+* the comma between them. They are not kept whole on a line
+r_wrs   bsr     wquote
+        ldx     ,s
+        ldw     2,x
+        ldx     ,x
+        bsr     wchars
+        bsr     wquote
+wr9     ldx     ,s
+        lbsr    spop
+        leas    2,s
+        lbra    rtend
+r_wrn   ldx     ,s
+        ldw     2,x
+        ldx     ,x
+        lda     ,x
+        cmpa    #32
+        bne     wn1
+        leax    1,x
+        decw
+wn1     bsr     wchars
+        bra     wr9
+r_wrc   leax    wcomma,pcr
+        ldw     #1
+        bsr     wchars
+        lbra    rtend
+wquote  leax    wcomma+1,pcr
+        ldw     #1
+wchars  tstw
+        beq     wc9
+        pshs    x
+        pshsw
+        ldd     #1
+        std     <WLEN
+        lbsr    putstr
+        pulsw
+        puls    x
+        leax    1,x
+        decw
+        bra     wchars
+wc9     rts
+wcomma  fcc     /,"/
 * sfix(address, s, n), rfix: s to the left or right in n bytes, blanks in the rest.
 * lset(t, s), rset: the same with the bytes of string t
 r_rfix  lda     #1
@@ -1215,12 +1266,31 @@ dt2     ldd     #OUTS
 * sswap(p, q): two strings change places; nswap(p, q, n): n bytes do
 r_sswap ldx     ,s
         ldy     2,s
-        ldd     ,x
-        beq     sp1
+        ldd     ,x              FIELD's are in the lists of their files
+        cmpd    <SPTR
+        bhs     sp0
+        ldd     ,y
+        cmpd    <SPTR
+        blo     sp0a
+sp0     stx     <T1
+        sty     <T2
+        ldb     #4
+        lbsr    fileh
+        ldx     ,s
+        ldy     2,s
+sp0a    equ     *
+        ldd     ,x              (their blocks know whose they are; FIELD's have none)
+        cmpd    <SBOT
+        bls     sp1
+        cmpd    <SPTR
+        bhs     sp1
         tfr     d,w
         sty     -2,w
 sp1     ldd     ,y
-        beq     sp2
+        cmpd    <SBOT
+        bls     sp2
+        cmpd    <SPTR
+        bhs     sp2
         tfr     d,w
         stx     -2,w
 sp2     ldd     #4
@@ -1313,64 +1383,6 @@ adbad   ldb     #9
         lbra    rterr
 adbig   ldb     #7
         lbra    rterr
-* a block of D bytes, all 0: X
-aget    addd    #4
-        bcs     adbig
-        std     <T0
-        ldx     <ARRB
-ag1     cmpx    <ATOP
-        bhs     ag4
-        ldd     2,x
-        bne     ag3
-        ldd     ,x              free: with those behind it that are free too
-ag2     leay    d,x
-        cmpy    <ATOP
-        bhs     ag2a
-        ldw     2,y
-        bne     ag2a
-        addd    ,y
-        std     ,x
-        bra     ag2
-ag2a    ldd     ,x
-        cmpd    <T0
-        blo     ag3
-        subd    <T0             what is over stays free
-        cmpd    #4
-        blo     ag2b
-        std     ,x
-        leax    d,x
-        ldd     <T0
-        std     ,x
-ag2b    ldd     <T0
-        bra     ag6
-ag3     ldd     ,x
-        leax    d,x
-        bra     ag1
-ag4     ldd     <ARRB           none: below them all
-        subd    <T0
-        blo     ag5
-        cmpd    <SPTR
-        bhi     ag5a
-ag5     lbsr    sgc
-        ldd     <ARRB
-        subd    <T0
-        blo     adbig
-        cmpd    <SPTR
-        bls     adbig
-ag5a    std     <ARRB
-        tfr     d,x
-        ldd     <T0
-        std     ,x
-ag6     ldd     #1
-        std     2,x
-        ldw     <T0
-        subw    #4
-        leax    4,x
-        pshs    x
-        clr     ,-s
-        tfm     s,x+
-        leas    1,s
-        puls    x,pc
 * aixn(indexes, how many, at): the same for a parameter's
 r_aixn  puls    x
         ldd     ,x
@@ -1447,7 +1459,7 @@ r_aeras ldy     ,s
         clra
         andb    #$80
         pshs    d
-        bra     r_aclr
+        lbra    r_aclr
 ae0     tfr     y,x
         bsr     aer
 ae9     leas    2,s
@@ -1460,22 +1472,13 @@ aer     pshs    x
         bpl     ae1
         ldd     -4,x
         subd    #4
-        bsr     sclear
+        lbsr    sclear
         ldx     [,s]
 ae1     clrd
-        std     -2,x
         std     [,s]
-        leax    -4,x            the lowest: the strings may have it
-        cmpx    <ARRB
-        bne     ae8
-ae2     ldd     ,x
-        leax    d,x
-        stx     <ARRB
-        cmpx    <ATOP
-        bhs     ae8
-        ldd     2,x
-        beq     ae2
-ae8     puls    x,pc
+        lbsr    agive
+        puls    x,pc
+        include arrmem.asm
 * the strings of the D bytes at X
 sclear  pshs    d,x
 sc1     ldx     2,s
@@ -1538,6 +1541,9 @@ STABP   equ     $1DFE
 * an error, by way of rterr: on in the handler, with the stack below what it needs
 trap    clrd
         std     <TRAPV
+        ldb     #2              PRINT # is over
+        lbsr    fileh
+        clra
         ldb     <ERRNO
         std     <ERRV
         ldd     <RDIP           in reading DATA?
@@ -1624,7 +1630,7 @@ tr9     sta     TRPG
         ldd     HIGH
         std     TRS
         tfr     d,s
-        ldx     <MAINU          the handler has a stack of its own
+        ldx     MAINU          the handler has a stack of its own
         ldq     -6,x
         stq     TM6
         ldd     -2,x
@@ -1739,7 +1745,7 @@ handled tst     <BUSY
 hd1     pshs    a,x
         clr     <BUSY
         bsr     arm
-        ldx     <MAINU
+        ldx     MAINU
         ldq     TM6
         stq     -6,x
         ldd     TM2

@@ -4,6 +4,11 @@ OCNT    rmb     2               what waits in OUTBUF
 POS     rmb     2               the column, from 0
 WID     rmb     2               columns; 0: no end
 TTY     rmb     1               standard output is a terminal
+* the last four are a file's while PRINT # goes to it, and so are these
+OUTA    rmb     2               the buffer
+OUTP    rmb     1               the path; 1: standard output, $80: a record in memory
+LIBF    rmb     1               the page with files.asm + 1, or 0
+FPGE    rmb     1               the program's page, while that one is current
 * SINGLE's
 SRET    rmb     2               where a routine goes back to
 KRET    rmb     2               and those that call others
@@ -52,7 +57,6 @@ ONPG    rmb     1               the handler: its page + 1 (0: none), its place
 ONPL    rmb     2
 ERRV    rmb     2               ERR, ERL
 ERLV    rmb     2
-MAINU   rmb     2               the main program's frame
 RDIP    rmb     2               IPSAV when an item of DATA was taken
 ENDDP   equ     .
 * and what startup does not clear
@@ -100,6 +104,7 @@ OLDOF   equ     TEND+17
 LOW     equ     TEND+19         a part of the stack
 HIGH    equ     TEND+21
 RDEND   equ     TEND+23         IPSAV when that item is in its variable's form
+MAINU   equ     TEND+25         the main program's frame
 E.OVF   equ     6               errors of the shared part, by QuickBASIC's
 E.ZERO  equ     11              numbers
 E.IDX   equ     9

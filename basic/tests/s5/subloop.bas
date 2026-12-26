@@ -1,11 +1,11 @@
 ' FOR with a local, a parameter, a STATIC, a shared variable, of each type
 DIM SHARED g%, g&, g!, g#
-loc
+lcl
 par 1, 2, 3, 4
 FOR i = 1 TO 2: stat: NEXT
 shr
 PRINT cnt%; cnt2&; cnt3!; cnt4#
-SUB loc
+SUB lcl
   FOR a% = 1 TO 3: PRINT a%; : NEXT
   FOR a% = 5 TO 1 STEP -2: PRINT a%; : NEXT
   FOR a% = 1 TO 6 STEP 2: PRINT a%; : NEXT: PRINT a%

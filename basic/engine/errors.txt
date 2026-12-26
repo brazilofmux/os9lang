@@ -18,12 +18,14 @@
 24 Device timeout
 25 Device fault
 28 Out of stack space
+40 Variable required
 50 FIELD overflow
 51 Internal error
 52 Bad file name or number
 53 File not found
 54 Bad file mode
 55 File already open
+56 FIELD statement active
 57 Device I/O error
 58 File already exists
 59 Bad record length
@@ -34,5 +36,7 @@
 67 Too many files
 68 Device unavailable
 70 Permission denied
+71 Disk not ready
+74 Rename across disks
 75 Path/File access error
 76 Path not found

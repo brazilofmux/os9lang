@@ -1,6 +1,6 @@
 # A BASIC for NitrOS-9: design
 
-Decided 2026-12-25. Built so far: steps 1 to 3, and of step 4 `SUB`, `FUNCTION`, `TYPE`, `STRING * n` and `ON ERROR`. Cycles were measured in VCC; a figure
+Decided 2026-12-25. Built so far: steps 1 to 3, and step 4 but for `PRINT USING`. Cycles were measured in VCC; a figure
 marked "guess" was not.
 
 ## What it is for
@@ -177,6 +177,30 @@ then the indexes, as QBasic does: `A(I) = F(X)`, where `F` changes `I`.
 - Not as in QBasic: a full stack (error 28) can be trapped too; the program may end in the
   handler without error 19. `ERDEV` is not there.
 
+## Files
+
+All of QBasic's: `OPEN` in both its forms, `CLOSE`, `RESET`, `PRINT #`, `WRITE`, `INPUT #`,
+`LINE INPUT #`, `INPUT$(n, #f)`, `GET` and `PUT` with a variable or with `FIELD`, `SEEK`,
+`EOF`, `LOF`, `LOC`, `FREEFILE`, `FILEATTR`, `KILL`, `NAME`, `MKDIR`, `RMDIR`, `CHDIR`,
+`FILES`, `MKI$` and its like, `LPRINT`. Where OS-9 is not DOS:
+
+- **Names** are OS-9's. `\` is taken for `/`. `NAME` can move a file to another folder of
+  the same disk; a folder only gets a new name. `KILL` and `FILES` know `*` and `?`.
+- **Lines** end in CR, as OS-9's do. `INPUT #` and `LINE INPUT #` take CR, LF or both, so
+  a text from DOS can be read. Control-Z ends a text.
+- **Numbers** in records and from `MKI$`, `MKL$`, `MKS$`, `MKD$` have the CoCo's order of
+  bytes, the high one first. A file of records from a PC has to be converted.
+- **Devices:** `SCRN:`, `CONS:`, `CON`, `KYBD:`, `NUL`, and `LPT1:` or `PRN` for `/p`. Any
+  other OS-9 device can be opened by its name. `COM1:` and its like are error 68.
+- **`LOCK` and `UNLOCK`** only look whether the file is open. OS-9 locks records by itself.
+- **`WIDTH #n, w`** starts a new line in the file once a line is full. We have not seen
+  what QBasic does there. `WIDTH` for the screen is not there yet.
+- A FUNCTION that prints while `PRINT #` works out its items prints to the screen.
+
+The code is 6.5K in a page of its own, `engine/files.asm`, and only programs that use
+files have it. It is not in the 64K while the program runs: only a call brings it in. Each
+open file has its buffer in the heap: 256 bytes, or for records their length.
+
 ## How it is built
 
 - **The engine, `brun`,** has the core of Pascal's `prun` (dispatch, calls, pages,
@@ -247,7 +271,7 @@ Each ends with something that runs on the CoCo.
    to 10; a `DEF FN` too comes before its use; at most 400 names and numbered lines; `INPUT ;` does not keep the cursor on
    the line, as OS-9 has shown the Enter already.
 4. `SUB`, `FUNCTION`, `SHARED`, `STATIC`, `DEF FN` of several lines, `TYPE`,
-   `STRING * n`, `LSET`, `RSET`, `ON ERROR`: **done**. Files, `PRINT USING`: next. Not as in QBasic: `SHARED A()`
+   `STRING * n`, `LSET`, `RSET`, `ON ERROR`, files: **done**. `PRINT USING`: next. Not as in QBasic: `SHARED A()`
    needs the array's `DIM` before it, and so does passing `A()`.
 5. `bc` on the CoCo, a disk, a release.
 6. `basic`: type and run.

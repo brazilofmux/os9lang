@@ -1,0 +1,7 @@
+bc: line 1: AS expected
+bc: line 2: "," expected
+bc: line 3: type mismatch
+bc: line 4: type mismatch
+bc: line 5: AS expected
+bc: line 6: syntax error
+bc: 6 error(s)

@@ -146,7 +146,12 @@ operr   sty     <IPSAV
 * P-code file
 rterr   stb     <ERRNO
         ifdef   BASIC
-        ldx     <TRAPV          ON ERROR
+        lda     <LIBF           in files.asm: back to the program's page
+        deca
+        cmpa    <PAGE
+        bne     rterr0
+        lbsr    fback
+rterr0  ldx     <TRAPV          ON ERROR
         beq     rterr1
         jmp     ,x
 rterr1  equ     *

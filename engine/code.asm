@@ -71,6 +71,7 @@ o_ldg   pshs    d
 o_stg   std     [,y++]
         puls    d
         NEXT
+        ifndef  BASIC
 o_ldx   pshs    d
         bsr    link
         ldd     ,y++
@@ -96,6 +97,7 @@ lk1     ldx     5,x
         decf
         bne     lk1
 lk9     rts
+        endc
 o_adiw  addd    ,y++
         lbvs    ovf
         NEXT
@@ -130,12 +132,14 @@ o_ixg2  subd    ,y++
         addd    ,y++
         NEXT
 * add the address of a variable further out, or here
+        ifndef  BASIC
 o_adx   bsr     link
         ldw     ,y++
         leax    w,x
         leax    d,x
         tfr     x,d
         NEXTE
+        endc
 o_adl   ldw     ,y++
         leax    w,u
         leax    d,x
@@ -210,6 +214,7 @@ o_idxw  subd    ,y++
         muld    ,y++
         tfr     w,d
         NEXTE
+        ifndef  BASIC
 o_chk   cmpd    ,y++
         lblt    badval
         cmpd    ,y++
@@ -230,6 +235,7 @@ o_chk2  cmpd    ,y
 o_nil   cmpd    #0
         lbeq    badnil
         NEXT
+        endc
 o_mov   tfr     d,x
         puls    d
         ldw     ,y++
@@ -338,6 +344,7 @@ jlong   ldd     ,y
         leay    d,y
         puls    d
         NEXT
+        ifndef  BASIC
 o_jfk   tstb
         lbeq     o_jmp
         leay    1,y
@@ -369,6 +376,7 @@ o_fordn cmpd    ,s
         NEXT
 fskip   leas    2,s
         bra     jlong
+        endc
 o_caseqw cmpd   ,y++
         lbeq     o_jmpw
         leay    2,y
@@ -384,6 +392,7 @@ o_lac   pshs    d
         NEXT
 * a for's end: x and its last value; unless they are equal, on by one and
 * round again
+        ifndef  BASIC
 o_nxtulw ldw    ,y++
         leax    w,u
         bra     nxup
@@ -412,11 +421,14 @@ nxdn    ldw     ,y++
         decw
         bra     nxlgo
 
+        endc
 * calls. A frame, from U up: the caller's U, its page, where to go on in
 * it, the static link; then the arguments
+        ifndef  BASIC
 o_callx pshs    d
         lbsr    link
         bra     call2
+        endc
 o_call  pshs    d
         tfr     u,x
 call2   pshs    x
@@ -444,6 +456,7 @@ callf   lda     -1,y
 callh   lbsr    setpage
         bra     callg
 * the procedure whose descriptor is under its static link
+        ifndef  BASIC
 o_calli puls    x
         pshs    d
         ldd     <RBASE
@@ -456,6 +469,7 @@ o_calli puls    x
         lda     ,x
         ldx     1,x
         bra     callh
+        endc
 stkovf  leay    1,y             in its first instruction
         sty     <IPSAV
 stkov2  ldb     #E.STACK             (there are 256 bytes under S)

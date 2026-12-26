@@ -1,0 +1,6 @@
+OPEN "a" FOR INPUT #1
+PRINT #1 "a"
+FIELD #1, 5 AS a%
+LINE INPUT #1, a%
+NAME "a", "b"
+OPEN "a" FOR WRITING AS #1

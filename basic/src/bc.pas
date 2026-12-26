@@ -48,17 +48,17 @@ type
             tge, thash, tdot, tother,
             { reserved words, in the order of kw }
             kabs, kand, kas, kasc, katn, kbeep, kcall, kcase, kcdbl, kchrs,
-            kcint, kclng, kcls, kconst, kcos, kcsng, kdata, kdates, kdeclare, kdef, kdefint, kdefsng,
+            kcint, kclng, kcls, kconst, kcos, kcsng, kchdir, kclose, kcvd, kcvi, kcvl, kcvs, kdata, kdates, kdeclare, kdef, kdefint, kdefsng,
             kdefdbl, kdeflng, kdefstr, kdim, kdo, kdouble, kelse, kelseif,
-            kend, kendif, keqv, kerase, kerl, kerr, kerror, kexit, kexp, kfix, kfor, kfunction, kgo, kgosub,
+            kend, kendif, keqv, kerase, kerl, kerr, kerror, kexit, kexp, keof, kfix, kfor, kfunction, kfield, kfattr, kfiles, kfree, kgo, kgosub, kget, 
             kgoto, khexs, kif, kimp, kinkeys, kinput, kinputs, kinstr, kint,
-            kinteger, kis, klbound, klcases, klefts, klen, klet, kline,
-            klocate, klog, klong, kloop, klset, kltrims, kmids, kmod, knext, knot,
-            kocts, kon, koption, kor, kprint, krandom, kread, kredim, krem,
-            krestore, kresume, kreturn, krights, krnd, krset, krtrims, kselect, ksgn, kshared,
+            kinteger, kis, kkill, klbound, klcases, klefts, klen, klet, kline,
+            klocate, klog, klong, kloop, klset, kloc, klock, klof, klprint, kltrims, kmids, kmod, kmkdir, kmkds, kmkis, kmkls, kmkss, knext, knot, kname, 
+            kocts, kon, koption, kopen, kor, kprint, kput, krandom, kread, kredim, krem,
+            krestore, kresume, kreturn, krights, krnd, krset, krtrims, kreset, krmdir, kselect, kseek, ksgn, kshared,
             ksin, ksingle, ksleep, kspaces, kspc, ksqr, kstatic, kstep, kstop, kstrs,
             kstring, kstrings, ksub, kswap, ksystem, ktab, ktan, kthen, ktimes,
-            ktimer, kto, ktype, kubound, kucases, kuntil, kval, kwend, kwhile, kxor);
+            ktimer, kto, ktype, kubound, kucases, kuntil, kunlock, kval, kwend, kwhile, kwidth, kwrite, kxor);
    { tyfix: STRING * n, tyrec: a TYPE. Both need another number, sx: n, or the
      entry of the TYPE }
    typ = (tyint, tylng, tysng, tydbl, tystr, tyfix, tyrec);
@@ -190,6 +190,7 @@ var
    resg: array [typ] of integer;        { where functions leave their values }
    park: integer;
    traps: boolean;              { there is ON ERROR: pasm is told of each statement }
+   chg, chv: integer;           { the #n of a statement: in chg, or chv }
    litout: boolean;             { a literal may be waiting on TEMPS }
    scall: integer;              { does the statement call a function? as swide }
    { arguments: a stack }
@@ -261,7 +262,8 @@ begin
    51: write(output, 'element not defined');
    52: write(output, 'STRING * n expected');
    53: write(output, 'TYPE without END TYPE');
-   54: write(output, 'RESUME is for the main program')
+   54: write(output, 'RESUME is for the main program');
+   55: write(output, 'AS expected')
    end
 end;
 
@@ -1389,10 +1391,19 @@ procedure sngarg(var x: item; m: word9);
 begin argument(x); convert(x, tysng); rt(m) end;
 
 procedure length(var x: item); forward;
+function temp(t: typ; x: integer): integer; forward;
+
+{ the string on the stack is one of its own: what it is made from may go }
+procedure mine;
+begin op0('lits     '); rt('scat     ') end;
+
+{ [#]n }
+procedure filenum;
+begin if tok = thash then next; integral end;
 
 { a function of strings, or that makes one: what follows its name }
 procedure strfunc(t: token; var x: item);
-var y: item;
+var y: item; g: integer;
    { from a string, by routine m }
    procedure onstr(m: word9; u: typ);
    begin open; valued(tystr); close; rt(m); x.ty := u end;
@@ -1410,7 +1421,17 @@ begin
       krtrims: onstr('rtrim    ', tystr);
       kchrs: begin open; integral; close; rt('chr      ') end;
       kspaces: begin open; integral; close; rt('space    ') end;
-      kinputs: begin open; integral; close; rt('inch     ') end;
+      kinputs: begin
+         open; integral;
+         if tok = tcomma then begin next; filenum; rt('finch    ') end else rt('inch     ');
+         close
+      end;
+      kmkis, kmkls, kmkss, kmkds: begin        { the bytes of a variable, copied }
+         open;
+         case t of kmkis: x.ty := tyint; kmkls: x.ty := tylng; kmkss: x.ty := tysng; kmkds: x.ty := tydbl end;
+         valued(x.ty); close; g := temp(x.ty, 0); put(g, x.ty); address(g);
+         op1('con      ', sizeof(x.ty)); rt('fixl     '); mine; x.ty := tystr
+      end;
       khexs, kocts: begin
          argument(y);
          if y.ty = tyint then begin
@@ -1573,7 +1594,7 @@ begin
 end;
 
 { a variable for an argument's value }
-function temp(t: typ; x: integer): integer;
+function temp;
 var i, k: integer;
 begin
    k := 0;
@@ -1629,7 +1650,7 @@ begin
    else if p.ty = tyint then op1('ldo      ', p.off)
    else begin pushed(p); load1(p.ty, p.x) end;
    if (p.ty = tyfix) or p.onstack and (p.ty = tystr) then
-      if calling then begin op0('lits     '); rt('scat     ') end   { it may change }
+      if calling then mine                { it may change }
 end;
 
 { to the address under it }
@@ -1866,7 +1887,27 @@ begin
          else begin x.con := false; x.ty := tysng; rt('rnd      ') end;
       ktimer: begin x.con := false; x.ty := tysng; rt('timer    ') end;
       kerl: begin x.con := false; x.ty := tysng; rt('erl      ') end;
-      kerr: begin x.con := false; x.ty := tyint; rt('err      ') end
+      kerr: begin x.con := false; x.ty := tyint; rt('err      ') end;
+      kfree: begin x.con := false; x.ty := tyint; rt('free     ') end;
+      keof, kloc, klof, kseek: begin
+         open; filenum; close; x.con := false; x.pend := teol; x.wide := false; x.ty := tylng;
+         case t of
+            keof: begin x.ty := tyint; rt('eof      ') end;
+            kloc: rt('loc      ');
+            klof: rt('lof      ');
+            kseek: rt('seek     ')
+         end
+      end;
+      kfattr: begin
+         open; filenum; comma; integral; close;
+         x.con := false; x.pend := teol; x.wide := false; x.ty := tyint; rt('fattr    ')
+      end;
+      kcvi, kcvl, kcvs, kcvd: begin
+         open; valued(tystr); close;
+         x.con := false; x.pend := teol; x.wide := false;
+         case t of kcvi: x.ty := tyint; kcvl: x.ty := tylng; kcvs: x.ty := tysng; kcvd: x.ty := tydbl end;
+         op1('con      ', sizeof(x.ty)); rt('sadr     '); load1(x.ty, 0)
+      end
    end
 end;
 
@@ -1908,10 +1949,11 @@ begin
       end
    end
    else if tok in [kabs, katn, kcdbl, kclng, kcint, kcos, kcsng, kexp, kfix, kint, klog, krnd,
-                   ksgn, ksin, ksqr, ktan, ktimer, kerr, kerl] then func(x)
+                   ksgn, ksin, ksqr, ktan, ktimer, kerr, kerl, kfree, keof, kloc, klof, kseek,
+                   kfattr, kcvi, kcvl, kcvs, kcvd] then func(x)
    else if tok in [kasc, kchrs, kdates, khexs, kinkeys, kinputs, kinstr, klcases,
                    klefts, klen, kltrims, kmids, kocts, krights, krtrims,
-                   kspaces, kstrs, kstrings, ktimes, kucases, kval] then begin
+                   kspaces, kstrs, kstrings, ktimes, kucases, kval, kmkis, kmkls, kmkss, kmkds] then begin
       if consting then error(31);
       t := tok; next; strfunc(t, x)
    end
@@ -2158,37 +2200,107 @@ begin
    end
 end;
 
-procedure printed;
-var x: item; more, tab: boolean;
+{ [#]n of a statement that needs it more than once: chan loads it }
+procedure channel;
+var x: item;
 begin
-   next; more := false;
-   if tok = thash then error(5);
+   if tok = thash then next;
+   expr(x); toint(x);
+   chg := 0; chv := x.v;
+   if not x.con then begin chg := temp(tyint, 0); put(chg, tyint) end
+end;
+
+procedure chan;
+begin if chg = 0 then op1('con      ', chv) else fetch(chg, tyint) end;
+
+{ PRINT, LPRINT, and PRINT #. If the statement calls a procedure, that may print too: then
+  the output goes to the file only for each item, once it is known }
+procedure printed;
+var x: item; more, tab, each: boolean; how: integer;       { how: 0 no file, 1 #n, 2 LPRINT }
+
+   procedure towards;
+   begin
+      if how = 1 then begin chan; rt('fout     ') end
+      else if how = 2 then rt('lpout    ')
+   end;
+
+   procedure out(m: word9);
+   begin
+      if each then towards; rt(m); if each then rt('fend     ')
+   end;
+
+begin
+   how := 2 * ord(tok = klprint); next; more := false;
+   if tok = thash then begin
+      how := 1; channel; if tok = tcomma then next else if not ending then error(43)
+   end;
+   each := how > 0; if each then each := calling;
+   if how > 0 then towards;                { the file is looked at before the items are }
+   if each then rt('fend     ');
    while not ending do begin
-      if tok = tcomma then begin rt('prz      '); more := true; next end
+      if tok = tcomma then begin out('prz      '); more := true; next end
       else if tok = tsemi then begin more := true; next end
       else begin
          more := false;
          begin
             if (tok = ktab) or (tok = kspc) then begin
                tab := tok = ktab; next; argument(x); toint(x);
-               if tab then rt('tab      ') else rt('spc      ');
+               if tab then out('tab      ') else out('spc      ');
                more := true
             end
             else begin
                expr(x); if exact(x) then x.ty := tysng;
                narrow(x);
                case x.ty of
-                  tyint: rt('pri      ');
-                  tylng: rt('prl      ');
-                  tysng: rt('prf      ');
-                  tydbl: rt('prd      ');
-                  tystr: rt('prs      ')
+                  tyint: out('pri      ');
+                  tylng: out('prl      ');
+                  tysng: out('prf      ');
+                  tydbl: out('prd      ');
+                  tystr: out('prs      ')
                end
             end
          end
       end
    end;
-   if more then rt('pre      ') else rt('prnl     ')
+   if more then out('pre      ') else out('prnl     ');
+   if (how > 0) and not each then rt('fend     ')
+end;
+
+{ WRITE, WRITE # }
+procedure written;
+var x: item; first, each, tofile: boolean;
+
+   procedure towards;
+   begin chan; rt('foutw    ') end;
+
+begin
+   next; tofile := tok = thash;
+   if tofile then begin channel; if tok = tcomma then next else if not ending then error(43) end;
+   each := tofile; if each then each := calling;
+   if tofile then towards;
+   if each then rt('fend     ');
+   first := true;
+   while not ending do begin
+      if not first then begin
+         if (tok <> tcomma) and (tok <> tsemi) then error(43); next
+      end;
+      expr(x); if exact(x) then x.ty := tysng;
+      narrow(x);
+      case x.ty of
+         tyint: rt('stri     ');
+         tylng: rt('strl     ');
+         tysng: rt('strf     ');
+         tydbl: rt('strd     ');
+         tystr:
+      end;
+      if each then towards;
+      if not first then rt('wrc      ');
+      if x.ty = tystr then rt('wrs      ') else rt('wrn      ');
+      if each then rt('fend     ');
+      first := false
+   end;
+   if each then towards;
+   if tofile then rt('fwend    ') else rt('prnl     ')
 end;
 
 procedure jump(m: word9);
@@ -2851,12 +2963,36 @@ begin
    end
 end;
 
+{ INPUT #n, a, b and LINE INPUT #n, a$ }
+procedure filein(whole: boolean);
+var p: spot; more: boolean;
+begin
+   channel; more := true;
+   while more do begin
+      comma; goal(p, true); chan;
+      if whole then begin
+         if not (p.ty in [tystr, tyfix]) then error(8);
+         rt('fline    ')
+      end
+      else begin op1('con      ', ord(p.ty in [tystr, tyfix])); rt('ffld     ') end;
+      case p.ty of                      { a number is what VAL says }
+         tyint: begin rt('val      '); change(tysng, tyint) end;
+         tysng: rt('val      ');
+         tylng, tydbl: begin rt('dval     '); change(tydbl, p.ty) end;
+         tystr, tyfix: ;
+         tyrec: error(8)
+      end;
+      storeto(p.ty, p.x);
+      more := (tok = tcomma) and not whole
+   end
+end;
+
 { INPUT ; "prompt" ; a, b }
 procedure inputs(whole: boolean);
 var mark: boolean; p: spot;
 begin
    next; mark := not whole;
-   if tok = thash then error(5);
+   if tok = thash then filein(whole) else begin
    if tok = tsemi then next;
    if tok = tstr then begin
       literal; next;
@@ -2873,6 +3009,7 @@ begin
    else begin
       kinds; literal;
       op1('con      ', ord(mark)); rt('input    '); values(true)
+   end
    end
 end;
 
@@ -2921,6 +3058,144 @@ begin
    end;
    next
 end;
+
+{ is the name just read this word? }
+function isword(w: word9): boolean;
+var i: integer; yes: boolean;
+begin
+   yes := (tok = tname) and (nlen < kwlen);
+   for i := 1 to kwlen do
+      if yes then
+         if i <= nlen then yes := name[i] = w[i] else yes := w[i] = ' ';
+   isword := yes
+end;
+
+{ READ, WRITE or READ WRITE: 1, 2, 3 }
+function access: integer;
+var k: integer;
+begin
+   k := 0; if tok = kread then begin k := 1; next end;
+   if tok = kwrite then begin k := k + 2; next end;
+   if k = 0 then error(6);
+   access := k
+end;
+
+{ a name of a file }
+procedure filename;
+begin valued(tystr); mine end;
+
+{ OPEN name FOR mode ACCESS a LOCK l AS #n LEN = l; or OPEN "O", #n, name, l }
+procedure opens;
+var mode, k: integer;
+begin
+   next; filename;
+   if tok = tcomma then begin
+      rt('fmode    '); next; filenum; comma; filename;
+      if tok = tcomma then begin next; integral end else op1('con      ', 128);
+      rt('opn2     ')
+   end
+   else begin
+      mode := 5;
+      if tok = kfor then begin
+         next;
+         if tok = kinput then mode := 1
+         else if isword('OUTPUT   ') then mode := 2
+         else if isword('APPEND   ') then mode := 3
+         else if isword('BINARY   ') then mode := 4
+         else if not isword('RANDOM   ') then error(6);
+         next
+      end;
+      if isword('ACCESS   ') then begin next; mode := mode + 16 * access end;
+      if tok = klock then begin next; k := access end
+      else if tok = kshared then next;
+      if tok <> kas then error(55);
+      next; filenum;
+      if tok = klen then begin next; equals; integral end
+      else op1('con      ', 128);
+      op1('con      ', mode); rt('open     ')
+   end
+end;
+
+procedure closes;
+begin
+   next;
+   if ending then rt('closa    ')
+   else begin
+      filenum; rt('close    ');
+      while tok = tcomma do begin next; filenum; rt('close    ') end
+   end
+end;
+
+{ a place in a file: its value, and what kind it is }
+function where: integer;
+var x: item;
+begin
+   expr(x); settle(x);
+   if x.ty = tyint then begin load(x); where := 1 end
+   else if (x.ty = tysng) and not x.con and not x.wide then where := 3
+   else begin convert(x, tylng); where := 2 end
+end;
+
+{ GET #n, place, variable; PUT }
+procedure getput(out: boolean);
+var how, len: integer; p: spot;
+begin
+   next; if tok = tlpar then error(5);
+   filenum; how := 0; len := 0;
+   p.ty := tyint;
+   if tok = tcomma then begin
+      next; if (tok <> tcomma) and not ending then how := 2 * where
+   end;
+   if tok = tcomma then begin
+      next; goal(p, true);
+      if p.ty = tystr then how := how + 8 else len := size(p.ty, p.x)
+   end
+   else begin op1('con      ', 0); how := how + 16 end;
+   op1('con      ', len); op1('con      ', how + ord(out)); rt('fgp      ')
+end;
+
+procedure seeks;
+var k: integer;
+begin next; filenum; comma; k := where; op1('con      ', k); rt('fseek    ') end;
+
+{ FIELD #n, width AS a$, ... }
+procedure fielded;
+var p: spot;
+begin
+   next; filenum; rt('field0   ');
+   repeat
+      comma; integral; if tok <> kas then error(55);
+      next; goal(p, true); if p.ty <> tystr then error(8);
+      rt('fielda   ')
+   until tok <> tcomma
+end;
+
+{ LOCK #n, from TO last: there is only the check that n is open }
+procedure locked;
+begin
+   next; filenum; rt('fchk     ');
+   if tok = tcomma then begin
+      next; if tok <> kto then begin valued(tylng); op0('drop     '); op0('drop     ') end;
+      if tok = kto then begin next; valued(tylng); op0('drop     '); op0('drop     ') end
+   end
+end;
+
+procedure widths;
+begin
+   next; if tok <> thash then error(5);
+   filenum; comma; integral; rt('fwid     ')
+end;
+
+{ NAME a AS b }
+procedure renames;
+begin
+   next; filename; if tok <> kas then error(55);
+   next; filename; rt('fname    ')
+end;
+
+{ KILL and those like it }
+procedure named(m: word9);
+begin next; filename; rt(m) end;
 
 procedure restores;
 begin
@@ -3267,10 +3542,10 @@ begin
          k := procof(true);
          if k = 0 then assign else begin next; invoke(k, false) end
       end
-      else if tok in [kprint, kif, kfor, knext, kgoto, kgosub, kreturn, klet,
+      else if tok in [kprint, klprint, kif, kfor, knext, kgoto, kgosub, kreturn, klet,
                       kdo, kloop, kwhile, kwend] then
          case tok of
-            kprint: printed;
+            kprint, klprint: printed;
             kif: ifs;
             kfor: fors;
             knext: nexts;
@@ -3287,7 +3562,8 @@ begin
                       kstop, ksystem, kdim, kconst, kswap, kdefint, kdefsng,
                       kdeflng, kdefdbl, kdefstr, krandom, kbeep, kcls,
                       kdata, kdef, kerase, kinput, kline, klocate, kmids, koption, kcall, kdeclare,
-                      kerror, kresume,
+                      kerror, kresume, kopen, kclose, kreset, kget, kput, kseek, kfield, klock,
+                      kunlock, kwidth, kname, kkill, kmkdir, krmdir, kchdir, kfiles, kwrite,
                       ksub, kfunction, kshared, kstatic, ktype, klset, krset, kread, kredim, krestore, ksleep] then
          case tok of
             kelseif: begin otherwise; free := true end;
@@ -3318,6 +3594,24 @@ begin
                next; if not ending then begin integral; op0('drop     ') end;
                rt('cls      ')
             end;
+            kopen: opens;
+            kclose: closes;
+            kreset: begin next; rt('closa    ') end;
+            kget: getput(false);
+            kput: getput(true);
+            kseek: seeks;
+            kfield: fielded;
+            klock, kunlock: locked;
+            kwidth: widths;
+            kname: renames;
+            kkill: named('kill     ');
+            kmkdir: named('mkdir    ');
+            krmdir: named('rmdir    ');
+            kchdir: named('chdir    ');
+            kfiles: begin
+               next; if ending then op0('lits     ') else filename; rt('files    ')
+            end;
+            kwrite: written;
             kdata: datas;
             kdef: deffn;
             kerase: erases;
@@ -3459,6 +3753,37 @@ begin
    kword(kucases, 'UCASE$   ');   kword(kuntil, 'UNTIL    ');
    kword(kval, 'VAL      ');   kword(kwend, 'WEND     ');
    kword(kwhile, 'WHILE    ');   kword(kxor, 'XOR      ');
+   kword(kchdir, 'CHDIR    ');
+   kword(kclose, 'CLOSE    ');
+   kword(kcvd, 'CVD      ');
+   kword(kcvi, 'CVI      ');
+   kword(kcvl, 'CVL      ');
+   kword(kcvs, 'CVS      ');
+   kword(keof, 'EOF      ');
+   kword(kfield, 'FIELD    ');
+   kword(kfattr, 'FILEATTR ');
+   kword(kfiles, 'FILES    ');
+   kword(kfree, 'FREEFILE ');
+   kword(kget, 'GET      ');
+   kword(kkill, 'KILL     ');
+   kword(kloc, 'LOC      ');
+   kword(klock, 'LOCK     ');
+   kword(klof, 'LOF      ');
+   kword(klprint, 'LPRINT   ');
+   kword(kmkdir, 'MKDIR    ');
+   kword(kmkds, 'MKD$     ');
+   kword(kmkis, 'MKI$     ');
+   kword(kmkls, 'MKL$     ');
+   kword(kmkss, 'MKS$     ');
+   kword(kname, 'NAME     ');
+   kword(kopen, 'OPEN     ');
+   kword(kput, 'PUT      ');
+   kword(kreset, 'RESET    ');
+   kword(krmdir, 'RMDIR    ');
+   kword(kseek, 'SEEK     ');
+   kword(kunlock, 'UNLOCK   ');
+   kword(kwidth, 'WIDTH    ');
+   kword(kwrite, 'WRITE    ');
    for c := 'A' to 'Z' do begin first[c] := tother; deft[c] := tysng end;
    for k := kxor downto kabs do first[kw[k][1]] := k
 end;
