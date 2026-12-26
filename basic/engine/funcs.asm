@@ -658,19 +658,41 @@ pw0     clr     <INV            the result's sign
         tfr     d,w
         ldd     #SBIAS+15
         subr    w,d
-        bmi     pw2             32768 or more
+        bmi     pwa             32768 or more
         cmpd    #16
-        bhs     pw2             less than 1
+        lbhs    pw2             less than 1
         tfr     s,y
         lbsr    sshiftj
         tstw
-        bne     pw2
+        lbne    pw2
         std     <EXPN           a whole number
         bitb    #1
         beq     pw3
         lda     6,s
         anda    #$80
         sta     <INV
+        bra     pw3
+pwa     negd                    odd? The bit for 1 goes to the top
+        addd    #15
+        cmpd    #31
+        bhi     pwb
+        stb     <SCNT
+        ldq     2,s
+pwc     addr    w,w
+        rold
+        dec     <SCNT
+        bne     pwc
+        tstw
+        bne     pw2
+        tstd
+        beq     pwb
+        cmpd    #$8000
+        bne     pw2
+        lda     6,s
+        anda    #$80
+        sta     <INV
+pwb     ldd     #1000           (more than 64)
+        std     <EXPN
 pw3     lda     6,s
         anda    #$7F
         sta     6,s

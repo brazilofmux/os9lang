@@ -1,0 +1,4 @@
+A(0) = 1
+OPTION BASE 1
+DATA "*"?"
+PRINT 1

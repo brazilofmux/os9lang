@@ -709,6 +709,13 @@ gf1     lbsr    getnum
 r_ins   bsr     nxfld
         bra     gs1
 r_rds   lbsr    nxdat
+        tstw
+        beq     gs1
+        lda     ,x              quoted: its quote is there still, so that it is no number
+        cmpa    #'"
+        bne     gs1
+        leax    1,x
+        decw
 gs1     pshs    x
         tfr     w,d
         lbsr    snew

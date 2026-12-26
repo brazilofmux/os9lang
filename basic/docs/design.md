@@ -140,6 +140,13 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 4. The compiler on the CoCo writes the same bytes as on the Mac.
 5. Speed against BASIC09, with the same programs.
 
+After the first part of step 3 (2026-12-25), 88 of the 99 programs of *BASIC Computer
+Games* compile. Two do not end by themselves and were not run. Of the other 86, 85 print
+what our interpreter does, from the same random numbers and the same typed answers: 36
+of them till those answers run out, and two but for the bell, which the interpreter
+leaves out. The last wants an array larger than INTEGER indexes reach. `P117` of the NBS tests shows that `READ` of a number
+like 1E-19 can be one place off in the last; DOUBLE's exact reading will mend that.
+
 ## Steps
 
 Each ends with something that runs on the CoCo.
@@ -153,7 +160,7 @@ Each ends with something that runs on the CoCo.
 3. Strings, `DATA`, `INPUT`, arrays, `DEF FN` on one line: **done**. LONG and DOUBLE:
    next. Till then `VAL` gives a SINGLE, and prints as one. The line-numbered games run.
    Not as in QBasic: an array must have its `DIM` before it is used, or it has indexes
-   to 10; a `DEF FN` too comes before its use; `INPUT ;` does not keep the cursor on
+   to 10; a `DEF FN` too comes before its use; at most 400 names and numbered lines; `INPUT ;` does not keep the cursor on
    the line, as OS-9 has shown the Enter already.
 4. `SUB`, `FUNCTION`, `TYPE`, `SELECT CASE`, `ON ERROR`, files, `PRINT USING`.
 5. `bc` on the CoCo, a disk, a release.

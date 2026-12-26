@@ -1,0 +1,3 @@
+PRINT "x"
+READ A, B
+DATA 5, "7"

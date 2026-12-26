@@ -129,6 +129,7 @@ var
 
    nlab, nglob: integer;        { the last L and G given out }
    base: integer;               { OPTION BASE }
+   arrays: boolean;             { is there an array? Then it is too late for that }
    nest: integer;               { the statements that we are in }
    bkind: array [1..nestmax] of block;
    btop, bexit: array [1..nestmax] of integer;  { labels; 0: not needed yet }
@@ -463,6 +464,7 @@ begin
       for i := 1 to nlen do pool[npool + i] := name[i];
       npool := npool + nlen;
       sty[k] := t; sbare[k] := false; slink[k] := heads[h]; heads[h] := k;
+      if like = sarray then arrays := true;
       ssort[k] := like; sval[k] := 0; sline[k] := 0; sn[k] := chr(0);
       if like = slabel then begin
          nlab := nlab + 1; sval[k] := nlab; sline[k] := lineno
@@ -1894,14 +1896,16 @@ begin
       while (lp <= llen) and (c <> ',') and (c <> ':') do begin
          c := line[lp];
          if c <> ':' then lp := lp + 1;
+         if quoted and not (c in [' ', ',', ':']) then error(6);
          if (c <> ',') and (c <> ':') and not quoted then begin
             slen := slen + 1; str[slen] := c; if c <> ' ' then n := slen
          end
       end;
       more := c = ',';
       write(obj, ' dat');
+      if quoted then write(obj, ' 34');     { the quote: READ takes it for no number }
       for i := 1 to n do begin
-         if i = 1 then write(obj, ' ') else write(obj, ',');
+         if (i = 1) and not quoted then write(obj, ' ') else write(obj, ',');
          write(obj, ord(str[i]): 1)
       end;
       writeln(obj)
@@ -1976,6 +1980,7 @@ begin
    next; if tok <> tname then error(6);
    if (name[1] <> 'B') or (nlen <> 4) then error(6);
    next; if tok <> tint then error(6);
+   if arrays then error(28);
    if tval > 1 then error(6);
    base := tval; next
 end;
@@ -2010,9 +2015,17 @@ begin
 end;
 
 procedure randomize;
+var g: integer;
 begin
-   next; if ending then error(5);
-   valued(tysng); rt('seed     ')
+   next;
+   if ending then begin                 { it asks }
+      writeln(obj, ' lits 82,97,110,100,111,109,45,110,117,109,98,101,114,32,115,101,',
+              '101,100,32,40,45,51,50,55,54,56,32,116,111,32,51,50,55,54,55,41,63,32');
+      g := newvar(tystr); opg('lag      ', g); rt('inln     ');
+      opg('lag      ', g); rt('val      ')
+   end
+   else valued(tysng);
+   rt('seed     ')
 end;
 
 { a line with its number not told yet }
@@ -2196,7 +2209,7 @@ end;
 begin
    tables; big := '214748364';
    npool := 0; nsym := 0; nlab := 0; nglob := 0; nest := 0; errors := 0;
-   base := 0; nbound := 0;
+   base := 0; nbound := 0; arrays := false;
    lineno := 0; ended := false; minint := -intmax - 1;
    for i := 0 to hashmax do heads[i] := 0;
    reset(src); rewrite(obj);
