@@ -1,8 +1,7 @@
 X = 1
-X$ = "a"
 X& = 1
 PRINT 1000000000
 PRINT 7.5 MOD 2
-DIM A%(5)
-INPUT A%
+DIM A#(5)
+PRINT #1, A
 PRINT 1#

@@ -1,0 +1,30 @@
+* the engine, for native code in a program: r_lib fills these jumps in. brun.asm has the
+* same ones in the same order
+rterr   jmp     >0
+rtend   jmp     >0
+rtres   jmp     >0
+sload   jmp     >0
+sstore  jmp     >0
+sadd    jmp     >0
+ssub    jmp     >0
+smul    jmp     >0
+sdiv    jmp     >0
+snorm   jmp     >0
+sshiftj jmp     >0
+i2fs    jmp     >0
+f2int   jmp     >0
+snew    jmp     >0
+sgc     jmp     >0
+sfree   jmp     >0
+spop    jmp     >0
+sresult jmp     >0
+sasg    jmp     >0
+setpage jmp     >0
+oserr   jmp     >0
+flush   jmp     >0
+putc    jmp     >0
+newline jmp     >0
+putstr  jmp     >0
+fmti    jmp     >0
+fmtf    jmp     >0
+echo    jmp     >0

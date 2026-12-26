@@ -1,0 +1,2 @@
+PRINT CHR$(255) = "x"
+PRINT CHR$(256)

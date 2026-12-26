@@ -106,7 +106,8 @@ rtres   ldy     <IPSAV
         NEXTE
 
 * first of all, before anything can fail: D, X and W are free
-startup ldx     #OCNT
+startup clr     <DPAGE
+        ldx     #OCNT
 sup1    clr     ,x+
         cmpx    #ENDDP
         blo     sup1
@@ -132,17 +133,46 @@ r_init  clrd
         bhi     in9
 in8     ldx     #80
 in9     stx     <WID
+        ldd     #TEMPS
+        std     <TSP
+        ldd     <HTOP
+        std     <SBOT
+        std     <SPTR
+        ldd     <STOP           the stack has 1K, what is between is for strings
+        subd    #1024           and, from the top, arrays
+        std     <HLIM
+        std     <ARRB
+        std     <ATOP
+        cmpd    <SBOT
+        lblo    nospace
         bra     rtend
 r_done  bsr     goodbye
         clrb
         lbra    quit
 * a line that was begun is ended, on a terminal
-goodbye tst     <TTY
+goodbye clra
+        bsr     echo
+        tst     <TTY
         beq     gb9
         ldd     <POS
         beq     gb9
         bsr     newline
 gb9     rts
+* the keyboard's echo off (A = 1) or on (0)
+echo    cmpa    <EKO
+        beq     gb9
+        sta     <EKO
+        pshs    x
+        ldx     #WORK
+        clrd                    SS.Opt
+        SYS     I$GetStt
+        bcs     ek9
+        lda     <EKO
+        eora    #1
+        sta     4,x             PD.EKO
+        clrd
+        SYS     I$SetStt
+ek9     puls    x,pc
 * the shared part calls this at the end, and before a run-time error's message
 closeall bsr    goodbye
 * what waits goes out. X, Y, U and D stay
@@ -222,20 +252,37 @@ putstr  ldd     <WLEN
         ldw     <WLEN
 ps1     lda     ,x+
         pshsw
+        cmpa    #32             other control characters take no room
+        blo     ps2
         bsr     putcol
-        pulsw
+        bra     ps3
+ps2     cmpa    #13
+        beq     ps2a
+        cmpa    #10
+        beq     ps2a
+        cmpa    #9
+        bne     ps2c
+ps2b    lda     #32             to the next stop of 8
+        bsr     putcol
+        lda     <POS+1
+        anda    #7
+        bne     ps2b
+        bra     ps3
+ps2c    equ     *
+        lbsr    putc
+        bra     ps3
+ps2a    lbsr    newline
+ps3     pulsw
         decw
         bne     ps1
 ps9     rts
-* prs(s, n): a string's characters
-r_prs   ldd     ,s
-        std     <WLEN
-        ldx     2,s
-        bsr     putstr
-        lbra     drop4
 * pri(n): an integer, a blank or the sign before, a blank after
-r_pri   ldd     ,s
-        sta     <NEG
+r_pri   puls    d
+        bsr     fmti
+        bsr     putstr
+        lbra    rtend
+* D as text: WLEN characters at X
+fmti    sta     <NEG
         bpl     pi1
         negd
 pi1     lbsr     digits
@@ -250,8 +297,7 @@ pi2     sta     ,-x
         ldd     #NUMEND+1
         subr    w,d
         std     <WLEN
-        bsr     putstr
-        lbra    drop2
+        rts
 r_prnl  lbsr     newline
         lbra    rtend
 * a comma: on to the next zone, or the next line if that is not whole
@@ -289,10 +335,13 @@ r_onck  puls    d
 
         include single.asm
         include fops.asm
+        include strings.asm
 
 * lib(page, place): the functions, which are in that page of the code; it gets a
-* window of its own, and learns where the engine is
+* window of its own, and learns where the engine is. All parts are in one page
 r_lib   stu     <T1
+        ldd     <LIBB
+        bne     lb3a            another part of the same page
         lda     3,s
         lbsr    mapblk
         bcc     lb3
@@ -319,10 +368,10 @@ lb2a    clr     <VICT
         lda     3,s
         lbsr    mapblk
         lbcs    badmem
-lb3     tfr     u,x
-        ldd     ,s
-        leax    d,x
-        stx     <LIBB
+lb3     stu     <LIBB
+        tfr     u,d
+lb3a    addd    ,s
+        tfr     d,x
         leay    lfixt,pcr
         sty     <T0
         leax    1,x
@@ -335,7 +384,7 @@ lb4     ldw     ,y++
         bne     lb4
         ldu     <T1
         lbra    drop4
-lfixt   equ     *               as at the start of funcs.asm
+lfixt   equ     *               as in links.asm
         fdb     rterr-lfixt
         fdb     rtend-lfixt
         fdb     rtres-lfixt
@@ -348,6 +397,22 @@ lfixt   equ     *               as at the start of funcs.asm
         fdb     snorm-lfixt
         fdb     sshiftj-lfixt
         fdb     i2fs-lfixt
+        fdb     f2int-lfixt
+        fdb     snew-lfixt
+        fdb     sgc-lfixt
+        fdb     sfree-lfixt
+        fdb     spop-lfixt
+        fdb     sresult-lfixt
+        fdb     r_sasg-lfixt
+        fdb     setpage-lfixt
+        fdb     oserr-lfixt
+        fdb     flush-lfixt
+        fdb     putc-lfixt
+        fdb     newline-lfixt
+        fdb     putstr-lfixt
+        fdb     fmti-lfixt
+        fdb     fmtf-lfixt
+        fdb     echo-lfixt
 lfixe   equ     *
 * one of its routines
 o_rtl   pshs    d

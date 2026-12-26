@@ -28,13 +28,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BASIC = sys.argv[1:2] == ["-B"]
 if BASIC: del sys.argv[1]
 ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../engine/")
-DATA0, PAGE = 0x500, 7680      # a page must fit at $E000, below $FE00
+DATA0, PAGE = 0x580 if BASIC else 0x500, 7680      # a page must fit at $E000, below $FE00
 
 ops, rts, rrs, cur = [], [], [], None
+mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
     if not f: continue
-    if f[0][0] == "%": cur = dict(rt=rts, rr=rrs)[f[0][1:]]
+    if f[0][0] == "%": cur = mods.setdefault(f[1], []) if len(f) > 1 else dict(rt=rts, rr=rrs)[f[0][1:]]
     elif cur is not None: cur.append(f[0])
     else: ops.append((f[0], f[1:]))
 OP = {n: (2 * i, a) for i, (n, a) in enumerate(ops)}
@@ -342,6 +343,8 @@ def cut(p):
         if j < len(ins):
             ok = [k for k in range(i + 1, j + 1) if sizes[k - i - 1] > PAGE * 3 // 4]
             if not ok: sys.exit(f"pasm: routine {p['name']} cannot be cut into pages")
+            if BASIC: ok = [k for k in ok if ins[k].line != ins[k - 1].line]     # where nothing waits on the stack
+            if not ok: sys.exit(f"pasm: a line is too long for a page")
             j = min(ok, key=lambda k: (cross[k], -k))
         out.append(part(i, j, j == len(ins))); i = j
     for q in out: assert q["size"] <= PAGE
@@ -383,9 +386,20 @@ def depth(procs, top):
     sys.setrecursionlimit(10000)
     return go(top)
 
-def library():
-    """BASIC's functions: 12 jumps, their places, the code"""
-    return open(HERE + "/../../basic/build/funcs", "rb").read()
+LINKS = 3 * sum("jmp" in l for l in open(ENGINE + "links.asm")) if BASIC else 0
+def native(k):
+    """a part of BASIC's native code: jumps to the engine, its routines' places, the code"""
+    return open(HERE + "/../../basic/build/" + k, "rb").read()
+
+def chunks(dat):
+    """DATA's items in pieces of up to 1.5K, and where each is: piece, place"""
+    out, where = [bytearray()], []
+    for d in dat:
+        if len(out[-1]) + len(d) > 1500: out.append(bytearray())
+        where.append((len(out) - 1, len(out[-1]))); out[-1] += bytes([len(d)]) + d
+    where.append((len(out) - 1, len(out[-1])))
+    for c in out: c += b"\xff\xff\0\0"           # on at page, place; the last: no more
+    return out, where
 
 def main(src, out, listing, calls):
     consts, d = {}, None
@@ -407,10 +421,11 @@ def main(src, out, listing, calls):
         if s[0] in "LGP" and s[1:].isdigit(): return s
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
-    done, own = False, set()
+    done, own = False, set(); dat, datat = [], {}
     for n, l in enumerate(text, 1):
         l = l.rstrip()
         if l.startswith("*"): done |= l == ("* bc: 0 errors" if BASIC else "* p7: 0 errors"); continue
+        if l.endswith(":"): datat[l[:-1]] = len(dat)
         if l.endswith(":"): cur["labels"][l[:-1]] = len(cur["ins"]); continue
         f = l.split(None, 1)
         if not f: continue
@@ -429,13 +444,23 @@ def main(src, out, listing, calls):
             d += struct.pack(">d", v); continue
         if m == "byte": d += bytes(int(x) for x in rest.split(",")); continue
         if cur is None: die(n, "outside a routine: " + l)
+        if m == "dat" and BASIC: dat.append(bytes(int(x) for x in rest.split(",")) if rest else b""); continue
+        if m == "restore" and BASIC:
+            for m, a in (("conw", ["~dp:" + rest]), ("conw", ["~do:" + rest]), ("rt", [rts.index("rest")] if "rest" in rts else [("~m:strs", int.from_bytes(native("strs")[LINKS + 2 * mods["strs"].index("rest"):][:2], "big"))])):
+                i = Ins(); i.n, i.line, i.m, i.a = n, line, "rtl" if isinstance(a[0], tuple) else m, a; cur["ins"].append(i)
+            continue
+        if BASIC and m == "lits":
+            i = Ins(); i.n, i.line, i.m, i.a = n, line, m, [bytes(int(x) for x in rest.split(",")) if rest else b""]; cur["ins"].append(i); continue
         if BASIC and m == "conf":                       # a SINGLE, as text: by way of a double, as QBasic
             try: b4 = struct.pack(">f", float(rest))
             except (ValueError, OverflowError): die(n, "bad number " + rest)
             m, rest = "cons", "%d,%d" % (b4[0] << 8 | b4[1], b4[2] << 8 | b4[3])
         a = [val(x, n) for x in rest.split(",")] if rest and m != "rt" else []
         if m == "rt":
-            if rest in rrs and BASIC: m, a = "rtl", [int.from_bytes(library()[36 + 2 * rrs.index(rest):][:2], "big")]
+            k = next((k for k in mods if rest in mods[k]), None)
+            if k:
+                b2 = native(k); at = LINKS + 2 * mods[k].index(rest)
+                m, a = "rtl", [("~m:" + k, int.from_bytes(b2[at:at + 2], "big"))]
             elif rest in rrs: m, a = "rtr", [("~real", rrs.index(rest))]
             elif rest in rts: a = [rts.index(rest)]
             else: die(n, f"the engine has no routine {rest} yet")
@@ -467,12 +492,17 @@ def main(src, out, listing, calls):
         i = Ins(); i.n, i.line, i.m, i.a = 0, procs["P0"]["ins"][0].line, "rt", [rts.index("rfix")]
         procs["P0"]["ins"].insert(0, i)
         for l in procs["P0"]["labels"]: procs["P0"]["labels"][l] += 1
-    lib = library() if any(i.m == "rtl" for p in procs.values() for i in p["ins"]) else b""
-    if lib:                                   # that has a place in the code
-        p = procs["P0"]
-        for m, a in (("rt", [rts.index("lib")]), ("conw", ["~libat"]), ("conw", ["~libpage"])):
-            i = Ins(); i.n, i.line, i.m, i.a = 0, p["ins"][0].line, m, a; p["ins"].insert(0, i)
-        for l in p["labels"]: p["labels"][l] += 3
+    first = []
+    lib = [k for k in mods if any(i.m == "rtl" and i.a[0][0] == "~m:" + k for p in procs.values() for i in p["ins"])]
+    for k in lib: first += [("conw", ["~libpage"]), ("conw", ["~m:" + k]), ("rt", [rts.index("lib")])]
+    if dat and "strs" in lib:
+        at = LINKS + 2 * mods["strs"].index("rest")
+        first += [("conw", ["~dp:"]), ("conw", ["~do:"]), ("rtl", [("~m:strs", int.from_bytes(native("strs")[at:at + 2], "big"))])]
+    if first:
+        p = procs["P0"]; new = []
+        for m, a in first: i = Ins(); i.n, i.line, i.m, i.a = 0, p["ins"][0].line, m, a; new.append(i)
+        p["ins"][:0] = new
+        for l in p["labels"]: p["labels"][l] += len(new)
     used = set()
     for p in procs.values(): shorten(p)
     for p in procs.values():
@@ -502,11 +532,25 @@ def main(src, out, listing, calls):
             if used + p["size"] <= PAGE: break
         else: k = len(pages); pages.append(0)
         p["page"], p["base"] = k, pages[k]; pages[k] += p["size"]
-    if lib:
+    def room(n):                               # n bytes in the first page that has them
         for k, used in enumerate(pages):
-            if used + len(lib) <= PAGE: break
+            if used + n <= PAGE: break
         else: k = len(pages); pages.append(0)
-        syms["~libpage"], syms["~libat"] = k, pages[k]; pages[k] += len(lib)
+        pages[k] += n; return k, pages[k] - n
+    blobs = []
+    if lib:                                   # all parts in one page
+        k, at = room(sum(len(native(m)) for m in lib)); syms["~libpage"] = k
+        for m in lib: syms["~m:" + m] = at; blobs.append((k, at, native(m))); at += len(native(m))
+    if dat:
+        pieces_, where_ = chunks(dat); at = [room(len(c)) for c in pieces_]
+        for c, (k, o), nx in zip(pieces_, at, at[1:] + [None]):
+            if nx: c[-3:] = bytes([nx[0]]) + nx[1].to_bytes(2, "big")
+            blobs.append((k, o, c))
+        datat[""] = 0
+        for l, k in datat.items(): syms["~dp:" + l] = at[where_[k][0]][0]; syms["~do:" + l] = at[where_[k][0]][1] + where_[k][1]
+    else:
+        for l in list(datat): syms["~dp:" + l], syms["~do:" + l] = 255, 0
+        syms["~dp:"], syms["~do:"] = 255, 0
     if len(pages) > 255: sys.exit("pasm: too many pages")
     code, lines, where = [bytearray(PAGE) for _ in pages], [], {}
     for p in pieces:
@@ -535,7 +579,7 @@ def main(src, out, listing, calls):
                 o += (v & (0xFFFF if SIZE[k] == 2 else 0xFF)).to_bytes(SIZE[k], "big")
         assert len(o) == p["size"]
         code[p["page"]][p["base"]:p["base"] + len(o)] = o
-    if lib: k = syms["~libat"]; code[syms["~libpage"]][k:k + len(lib)] = lib
+    for k, at, b2 in blobs: code[k][at:at + len(b2)] = b2
     for q, at in descr.items():
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])

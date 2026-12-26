@@ -1,5 +1,6 @@
 # QuickBASIC's run-time errors, by its numbers
 0 error
+2 Syntax error
 3 RETURN without GOSUB
 4 Out of DATA
 5 Illegal function call

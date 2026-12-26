@@ -10,7 +10,11 @@ TAB     equ     $0100           the jump table
 OUTBUF  equ     $0200           what standard output has waiting
 INBUF   equ     $0300
 WORK    equ     $0400           the file's header, then lines for errors
+        ifdef   BASIC
+DATA0   equ     $0580           the program's data
+        else
 DATA0   equ     $0500           the program's data
+        endc
 PARMS   equ     $0480           the command line
 HDR     equ     7               a frame's header
 

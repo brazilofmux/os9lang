@@ -1,6 +1,6 @@
 # A BASIC for NitrOS-9: design
 
-Decided 2026-12-25. Built so far: steps 1 and 2. Cycles were measured in VCC; a figure
+Decided 2026-12-25. Built so far: steps 1 and 2, and of step 3 all but LONG and DOUBLE. Cycles were measured in VCC; a figure
 marked "guess" was not.
 
 ## What it is for
@@ -79,10 +79,14 @@ Pascal's 64-bit reals would have made them three times slower than BASIC09. So:
 A process has 64K: the engine 8K, two windows of 8K for code, and 40K for the
 program's own data.
 
-- A string is a length and an address, 4 bytes, and its characters in a string
-  space. When that is full it is packed. A string can have 32,767 characters, if
-  there is room.
-- Arrays are reached through a descriptor. At first they are in the 40K. Later
+- A string is an address and a length, 4 bytes, and its characters in a string
+  space. When that is full it is packed: each block there has its size and whose it
+  is. A string can have 32,767 characters, if there is room. An expression has room for
+  24 strings that wait; more is `String formula too complex`, which QBasic does not say.
+- A literal stays in the code. `DATA` does too, and its pages are mapped as they
+  are read.
+- An array whose bounds are constants has a fixed place, and an index costs one
+  instruction. Others, and those of `REDIM`, are reached through a descriptor. At first they are in the 40K. Later
   a large one goes in blocks of its own outside the 64K, with a window to it,
   and no program changes. That is how one program comes to use 512K, or 2MB.
 - Code is in pages outside the 64K, as Pascal's is.
@@ -146,8 +150,11 @@ Each ends with something that runs on the CoCo.
 2. **Done.** SINGLE: arithmetic, `PRINT`, `TAB`, `SPC`, the functions, `^`, `RND`,
    `RANDOMIZE` n, `TIMER`. A SINGLE with a LONG or DOUBLE in one expression is a DOUBLE
    in QBasic, so that is refused till step 3, `X + 100000` too; `X + 100000!` is not.
-3. Strings, `DATA`, `INPUT`, arrays, functions, LONG and DOUBLE. The line-numbered
-   games run.
+3. Strings, `DATA`, `INPUT`, arrays, `DEF FN` on one line: **done**. LONG and DOUBLE:
+   next. Till then `VAL` gives a SINGLE, and prints as one. The line-numbered games run.
+   Not as in QBasic: an array must have its `DIM` before it is used, or it has indexes
+   to 10; a `DEF FN` too comes before its use; `INPUT ;` does not keep the cursor on
+   the line, as OS-9 has shown the Enter already.
 4. `SUB`, `FUNCTION`, `TYPE`, `SELECT CASE`, `ON ERROR`, files, `PRINT USING`.
 5. `bc` on the CoCo, a disk, a release.
 6. `basic`: type and run.

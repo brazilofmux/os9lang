@@ -62,6 +62,17 @@ o_f2i   pshs    d
 o_fcmp  pshs    d
         lbsr     fcmp
         NEXTE
+o_ldsi  tfr     d,x             a SINGLE by its address
+        lbsr    sload
+        puls    d
+        NEXTE
+o_stsi  pshs    d
+        ldx     6,s
+        lbsr    sstore
+        lbcs    ovf
+        leas    2,s
+        puls    d
+        NEXTE
 o_ftst  leas    4,s             not 0 unless the number is
         NEXT
 * integer D pushed as a SINGLE
@@ -223,14 +234,22 @@ DEND    equ     WORK+84         its digits: whole ones end here, others follow
 OUTS    equ     WORK+100        the characters
 rtovf   ldb     #E.OVF
         lbra    rterr
-r_prf   ldx     #FTMP
+r_prf   bsr     fmtf
+        lbsr    putstr
+        lbra    rtend
+* the SINGLE on the stack as text: WLEN characters at X
+fmtf    puls    d
+        std     <KRET
+        ldx     #FTMP
         lbsr    sstore
         bcs     rtovf
         lbsr    fpush
         ldd     ,s
         bne     pf0
-        leas    4,s
-        lbra    r_pri
+        leas    6,s
+        ldx     <KRET
+        pshs    x
+        lbra    fmti
 pf0     stu     <USAV
         sta     <NEG
         ldx     #BIG
@@ -468,8 +487,7 @@ pf29    lda     #32
         subr    x,d
         std     <WLEN
         ldu     <USAV
-        lbsr    putstr
-        lbra    rtend
+        jmp     [KRET]
 fpush   ldx     #FTMP
         lbra    sload
 * TAB(n): to column n, on the next line if that is behind us

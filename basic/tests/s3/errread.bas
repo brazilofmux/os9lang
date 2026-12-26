@@ -1,0 +1,3 @@
+READ A
+PRINT A
+DATA abc

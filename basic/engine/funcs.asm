@@ -7,25 +7,14 @@
 *
 * They are not in the engine, which would be too large: pasm.py puts this, in a page
 * of the code, in each program that uses one of them. They find the engine through
-* these jumps, which r_lib fills in: the same ones in the same order as there.
+* the jumps of links.asm.
 BASIC   equ     1
         include defs.asm
         include bdefs.asm
 SBIAS   equ     $207F           as in single.asm
         org     0
-rterr   jmp     >0
-rtend   jmp     >0
-rtres   jmp     >0
-sload   jmp     >0
-sstore  jmp     >0
-sadd    jmp     >0
-ssub    jmp     >0
-smul    jmp     >0
-sdiv    jmp     >0
-snorm   jmp     >0
-sshiftj jmp     >0
-i2fs    jmp     >0
-* the functions, as in pcode.txt after %rr
+        include links.asm
+* the functions, as in pcode.txt after %rr funcs
         fdb     r_sin
         fdb     r_cos
         fdb     r_tan

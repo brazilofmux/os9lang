@@ -1,0 +1,8 @@
+N = 3
+DIM A(N)
+A(1) = 5
+PRINT A(1)
+FOR I = 1 TO 2
+DIM B(N)
+PRINT I
+NEXT

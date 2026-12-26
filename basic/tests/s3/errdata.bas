@@ -1,0 +1,4 @@
+READ A, B$
+PRINT A; B$
+READ C
+DATA 1, two

@@ -116,12 +116,20 @@ ftst
 nxtf w w w R
 pastf w w w
 rtl w
+ldsi
+stsi
+# strings, in strings.asm
+lits s
 
 # The run-time routines, for rt
 %rt
 init
 done
 prs
+sasg
+scat
+scmp
+fixs
 pri
 prnl
 prz
@@ -133,7 +141,7 @@ spc
 lib
 
 # those of funcs.asm, which only programs that use them have
-%rr
+%rr funcs
 sin
 cos
 tan
@@ -151,3 +159,50 @@ rndx
 rnd
 seed
 timer
+
+# those of strs.asm, the same
+%rr strs
+len
+asc
+chr
+left
+right
+mid
+mid2
+instr
+space
+strng
+strna
+ucase
+lcase
+ltrim
+rtrim
+stri
+strf
+hex
+oct
+val
+mids
+rest
+rdi
+rdf
+rds
+input
+ini
+inf
+ins
+inln
+inkey
+inch
+date
+time
+cls
+locat
+sleep
+sswap
+nswap
+adim
+aix
+aeras
+aclr
+bound

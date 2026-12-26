@@ -1,0 +1,2 @@
+PRINT ASC("A")
+PRINT ASC("")

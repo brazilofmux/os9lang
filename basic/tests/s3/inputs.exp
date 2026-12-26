@@ -1,0 +1,30 @@
+? 42
+ 42 
+Two?  7 , hello there 
+ 7 hello there|
+No mark "quoted, comma"
+quoted, comma|
+? 1
+
+Redo from start
+? 1,2,3
+
+Redo from start
+? x,2
+
+Redo from start
+? 3.5,-1e2
+ 3.5 -100 
+? 
+ 0 
+? 4,2.5,  "in quotes"  
+ 4  2.5 in quotes|
+Line:   all of, this "line" 
+  all of, this "line" | 22 
+
+|
+  spaces  
+spaces|
+semi? 9
+ 9 
+abc|

@@ -37,9 +37,24 @@ INV     rmb     1
 ADD4    rmb     1
 PSGN    rmb     1
 SBITS   rmb     1
-LIBB    rmb     2               where the functions are
+LIBB    rmb     2               the window with the native code of the program's
+SPTR    rmb     2               the string space's end
+TDES    rmb     2               the descriptor of the string made last
+SLEN    rmb     2
+FP      rmb     2               INPUT's next field, and the end of its line
+FEND    rmb     2
+EKO     rmb     1               the keyboard's echo is off
 ENDDP   equ     .
+* and what startup does not clear
 SEED    rmb     3               RND's last number
+SBOT    rmb     2               the string space's start
+TSP     rmb     2               the next of TEMPS
+ARRB    rmb     2               where the arrays' memory begins, and ends
+ATOP    rmb     2
+DPAGE   rmb     1               the next DATA: its page + 1 (0: none), its place
+DOFF    rmb     2
+TEMPS   equ     $0500           descriptors of strings in an expression
+TEND    equ     TEMPS+24*4
 E.OVF   equ     6               errors of the shared part, by QuickBASIC's
 E.ZERO  equ     11              numbers
 E.IDX   equ     9
