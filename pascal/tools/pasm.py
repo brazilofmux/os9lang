@@ -231,7 +231,7 @@ def fusec(t):
         v, near = m[2], m == "stg" or b(a[0])
         if p == "adi" and q == "ld" + v and qa == a and near: return 3, [("inc" + v, a + pa)]
         if p == "con" and near: return 2, [("si" + v, a + pa)]
-        if p == "addl" and v == "l" and q == "ldl" and near and a in (pa, qa): return 3, [("avl", (qa if a == pa else pa) + a)]
+        if p == "addl" and v == "l" and q == "ldl" and near and b(qa[0]) and a in (pa, qa): return 3, [("avl", (qa if a == pa else pa) + a)]
         if p == "ldl" and v == "l" and near and b(pa[0]): return 2, [("mvl", pa + a)]
     if m in ("ldl", "ldg") and p == "st" + m[2] and pa == a and (m == "ldg" or b(a[0])): return 2, [("te" + m[2], a)]
     if m == "adp" and p == "lsl1": return 2, [("ixg2", a)]
@@ -604,11 +604,11 @@ def link(files):
             if l.startswith("* file "): name = l[7:]
             if l.startswith("* cc:"): mods.append((text[at:n + 1], k > 0 and f.endswith(".lib"), name)); at = n + 1
         if any(text[at:]): sys.exit(f"pasm: {f} is not complete")
-    base, out, lost, all_ = 0, [], [], []
+    base, out, lost, all_, natv = 0, [], [], [], []
     for lines, lib, f in mods:
         top = 0
         move = lambda s: re.sub(r"(?<![\w])([PGL])(\d+)", lambda x: x[1] + str(int(x[2]) + base), s)
-        names = {}
+        names, own_ = {}, set()
         for l in lines:
             m = l.split(None, 1)
             if m and m[0] in ("pub", "ext"):
@@ -617,18 +617,16 @@ def link(files):
                 if nm in pubs and not (lib and not pubs[nm][1]):
                     sys.exit(f"pasm: {nm} is defined twice: in {pubs[nm][2]} and {f}")
                 if nm not in pubs: pubs[nm] = (g, lib, f)
-                else: names[g] = nm             # the program has its own
-        all_.append((lines, lib, base, names))
+                else: names[g] = nm; own_.add(g)  # the program has its own
+        all_.append((lines, lib, base, names, own_))
         base += 1 + max((int(x) for l in lines for x in re.findall(r"(?<![\w])[PGL](\d+)", l if not l.startswith(" byte") else "")), default=0)
-    for lines, lib, base, names in all_:
+    for lines, lib, base, names, own_ in all_:
         new = {}
         for g, nm in names.items():
-            if nm in pubs:
+            if g[0] == "P" and nm in rts and g not in own_: natv.append((g, nm))
+            elif nm in pubs:
                 if pubs[nm][0][0] != g[0]: sys.exit(f"pasm: {nm} is a function in one file and a variable in another")
                 new[g] = pubs[nm][0]
-            elif g[0] == "P" and nm in rts:     # one of the engine's; the routine is for a pointer to it
-                k = RTSIZE[nm]
-                out += [f" native {g},{nm}", f" proc {g},{nm}"] + [f" ldl {6 + a}" for a in range(k - 2, -1, -2)] + [f" rt {nm},{k}", " retf", " endp 0"]
             else: lost.append((g, nm))
         fix = lambda x: new.get(x[1] + str(int(x[2]) + base), x[1] + str(int(x[2]) + base))
         for l in lines:
@@ -640,6 +638,9 @@ def link(files):
             elif l.startswith(" bss") or l.startswith(" data"): l = re.sub(r"([G])(\d+)", lambda x: x[1] + str(int(x[2]) + base), l)
             elif not l.startswith(" byte"): l = re.sub(r"(?<![\w])([PGL])(\d+)", fix, l)
             out.append(l)
+    for g, nm in natv:                          # one of the engine's; the routine is for a pointer to it
+        k = RTSIZE[nm]
+        out += [f" native {g},{nm}", f" proc {g},{nm}"] + [f" ldl {6 + a}" for a in range(k - 2, -1, -2)] + [f" rt {nm},{k}", " retf", " endp 0"]
     for nm in ("main", "_start"):
         if nm not in pubs: sys.exit(f"pasm: not defined: {nm}")
     return out + [" proc P0,program", f" call {pubs['_start'][0]},0", " endp 0", "* cc: 0 errors"], dict(lost)
@@ -746,6 +747,7 @@ def main(src, out, listing, calls):
         for i in p["ins"]:
             if i.m == "call" and i.a[0] in natives: i.m, i.a = "rt", [natives[i.a[0]], i.a[1]]
     if BASIC: procs["P0"] = procs.pop("P0")   # the assembler on the CoCo reads it last
+    if C: procs = dict(sorted(procs.items(), key=lambda x: int(x[0][1:]) or 1 << 30))      # by number, and that at the end
     marked = any(i.m == "stm" for p in procs.values() for i in p["ins"])       # ON ERROR
     outside = {i.a[1] for p in procs.values() for i in p["ins"] if i.m == "goto"} | handlers
     for p in procs.values(): simplify(p, outside)
@@ -768,7 +770,7 @@ def main(src, out, listing, calls):
                         more += ds; todo += [w[1:] for w in ds if w[0] == "~"]
     for q in list(procs):
         if q not in live: del procs[q]
-    descr = {q: 0 for q in descr if q in procs}
+    descr = {q: 0 for q in (procs if C else descr) if q in descr and q in procs}
     pointed = {w[0] if isinstance(w, tuple) else w for g in seen for _, w in points[g]}
     named = pointed | {v[0] if isinstance(v, tuple) else v for p in procs.values() for i in p["ins"] for v in i.a if isinstance(v, (str, tuple))}
     for g in named & set(lost): sys.exit(f"pasm: not defined: {lost[g]}")
@@ -802,6 +804,8 @@ def main(src, out, listing, calls):
                         x.forms = [("lac", [bytes(consts[v])])]
                     else: used.add(v)
     merged = {}
+    if C:
+        consts = dict(sorted(consts.items(), key=lambda x: int(x[0][1:]))); bss.sort(key=lambda x: int(x[0][1:]))
     for g in consts:
         if g not in used: continue
         k = bytes(consts[g])
@@ -897,7 +901,7 @@ def main(src, out, listing, calls):
     m = procs["P0"]
     head = (b"bcP3" if BASIC else b"ccP3" if C else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
-        (HLEN + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 2048 + deep), 65535), 2)))
+        (HLEN + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 3072 if C else 2048 + deep), 65535), 2)))
     if BASIC: head += bytes([libs, first[0]]) + first[1].to_bytes(2, "big")
     if BASIC: head = head[:21] + bytes([0xA0 - 0x20 * ((libs >> 1 & 1) + (libs >> 4 & 1))]) + head[22:]      # see bdefs.asm
     assert len(head) == HLEN
@@ -916,6 +920,10 @@ def tables(out):
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))
     if C:
+        with open(f"{os.path.dirname(out)}/codes.h", "w") as f:      # for c2 and c3
+            f.write("/* made by pasm.py from engine/pcode.txt and errors.txt. E: the instructions, L: those of the\n * second table, R: the engine's routines and their arguments' size, X: the errors */\n")
+            f.write("".join(f'E({n}, "{"".join(a)}")\n' for n, a in ops) + "".join(f"L({n})\n" for n in lops) + "".join(f'R("{n}", {RTSIZE[n]})\n' for n in rts))
+            f.write("".join(f'X({n}, "{t}")\n' for n, t in enumerate(ERRORS.decode().split("\r")[:-1])))
         with open(f"{os.path.dirname(out)}/lops.inc", "w") as f: f.write("".join(f"        lbra    l_{n}\n" for n in lops))
         assert 3 * len(lops) <= 126
     if BASIC:                                  # what far.asm must know

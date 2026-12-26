@@ -13,15 +13,20 @@ run=; bad=0; good=0
 for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     n=$(basename "$f" .c); e=${f%.c}
     [ $# -gt 0 ] && { case " $* " in *" $n "*) ;; *) continue;; esac; }
-    build/c1 -Iinclude "$f" "$W/$n.p" > "$W/$n.msg" 2>&1; st=$?
+    build/c1 -S -Iinclude "$f" "$W/$n.p" > "$W/$n.msg" 2>&1; st=$?
     if [ -f "$e.err" ]; then
-        [ $st = 0 ] && { python3 ../pascal/tools/pasm.py -C "$W/$n.p" build/c.lib "$W/no" > "$W/$n.msg" 2>&1; st=$?; }
+        [ $st = 0 ] && { python3 ../pascal/tools/pasm.py -C "$W/$n.p" build/c.lib "$W/no" > "$W/$n.msg" 2>&1; st=$?
+            build/c1 -Iinclude "$f" "$W/$n.p" && build/c2 "$W/$n.p" "$W/$n.o" && build/c3 "$W/$n.o" build/clib "$W/no" > /dev/null 2>&1 && st=0; }
         if [ $st = 1 ] && grep -qF -- "$(cat "$e.err")" "$W/$n.msg"; then good=$((good+1)); else echo "FAIL  $n: $(head -1 "$W/$n.msg")"; bad=$((bad+1)); fi; continue
     fi
+    mkdir -p "$W/2"; two=        # c2 and c3 must make the same of it as pasm.py
+    for g in "$f" "$e.d"/*.c; do [ -f "$g" ] && { m="$W/2/$(basename "$g" .c)"; build/c1 -Iinclude "$g" "$m.p" > /dev/null 2>&1 && build/c2 "$m.p" "$m.o" >> "$W/$n.msg2" 2>&1; two="$two $m.o"; }; done
+    build/c3 $two build/clib "$W/2/prog" >> "$W/$n.msg2" 2>&1
     more=                       # the other files of a program are in a folder
-    for g in "$e.d"/*.c; do [ -f "$g" ] && { m="$W/$n.$(basename "$g" .c).p"; build/c1 -Iinclude "$g" "$m" >> "$W/$n.msg" 2>&1 || st=$?; more="$more $m"; }; done
+    for g in "$e.d"/*.c; do [ -f "$g" ] && { m="$W/$n.$(basename "$g" .c).p"; build/c1 -S -Iinclude "$g" "$m" >> "$W/$n.msg" 2>&1 || st=$?; more="$more $m"; }; done
     if [ $st != 0 ] || ! python3 ../pascal/tools/pasm.py -C "$W/$n.p" $more build/c.lib "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
+    cmp -s "$W/o/$n" "$W/2/prog" || { echo "FAIL  $n: c2 and c3 make something else. $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }
     run="$run $n"; [ -f "$e.arg" ] && cp "$e.arg" "$W/"; cp "$e.exp" "$W/$n.exp"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
 done
 [ -n "$run" ] && {

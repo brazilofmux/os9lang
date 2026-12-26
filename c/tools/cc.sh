@@ -7,7 +7,7 @@ while [ $# -gt 0 ]; do
     -o) o=$2; shift;;
     -I*|-D*) opts="$opts $1";;
     *.c) n=$((n+1)); [ "$o" ] || o=${1%.c}
-        "$T/build/c1" $opts "-I$T/include" "$1" "$W/$n.p" || { echo "in $1"; exit 1; }; objs="$objs $W/$n.p";;
+        "$T/build/c1" -S $opts "-I$T/include" "$1" "$W/$n.p" || { echo "in $1"; exit 1; }; objs="$objs $W/$n.p";;
     *) echo "cc: what is $1?"; exit 1;;
     esac; shift
 done

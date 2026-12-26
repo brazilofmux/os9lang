@@ -937,40 +937,122 @@ static int labels = 0;          /* the last label's number */
 static int things = 0;          /* the last function's or variable's */
 static int outline = 0;         /* the last line's */
 
-static void op0(char *op)
+/* c2 reads bytes; pasm.py reads text, which is only written where this was not compiled by itself */
+#define O(name, what) O_##name,
+enum { O_none,
+#include "ops.h"
+    O_count };
+#undef O
+#ifdef OS9
+#define text 0
+#else
+#define O(name, what) #name,
+static char *optext[] = { 0,
+#include "ops.h"
+    0 };
+#undef O
+static int text = 0;
+#endif
+
+static void out2(int v)
 {
-    fprintf(out, " %s\n", op);
+    putc(v >> 8 & 255, out);
+    putc(v & 255, out);
 }
 
-static void op1(char *op, int v)
+static void outs(char *s)
 {
-    fprintf(out, " %s %d\n", op, v);
+    do putc(*s, out); while (*s++);
+}
+
+static void op0(int op)
+{
+#ifndef OS9
+    if (text) { fprintf(out, " %s\n", optext[op]); return; }
+#endif
+    putc(op, out);
+}
+
+static void op1(int op, int v)
+{
+#ifndef OS9
+    if (text) { fprintf(out, " %s %d\n", optext[op], v); return; }
+#endif
+    putc(op, out);
+    out2(v);
 }
 
 /* with an address of variable s, or without one on the frame; then a number if k is not 0 */
-static void opa(char *op, struct sym *s, int off, int k)
+static void opa(int op, struct sym *s, int off, int k)
 {
-    fprintf(out, " %s ", op);
-    if (!s) fprintf(out, "%d", off);
-    else if (off) fprintf(out, "G%d+%d", s->val, off);
-    else fprintf(out, "G%d", s->val);
-    if (k) fprintf(out, ",%d", k);
-    fprintf(out, "\n");
+#ifndef OS9
+    if (text) {
+        fprintf(out, " %s ", optext[op]);
+        if (!s) fprintf(out, "%d", off);
+        else if (off) fprintf(out, "G%d+%d", s->val, off);
+        else fprintf(out, "G%d", s->val);
+        if (k) fprintf(out, ",%d", k);
+        fprintf(out, "\n");
+        return;
+    }
+#endif
+    putc(op, out);
+    if (s) out2(s->val);
+    out2(off);
+    if (k) out2(k);
 }
 
-static void jump(char *op, int l)
+/* with function f, and a number */
+static void opf(int op, int f, int k)
 {
-    fprintf(out, " %s L%d\n", op, l);
+#ifndef OS9
+    if (text) {
+        if (op == O_call) fprintf(out, " call P%d,%d\n", f, k);
+        else fprintf(out, op == O_lap ? " lap P%d\n" : " word P%d\n", f);
+        return;
+    }
+#endif
+    putc(op, out);
+    out2(f);
+    if (op == O_call) out2(k);
+}
+
+/* with a name: what thing is that is numbered v; or how large, if there is none */
+static void opn(int op, int kind, int v, char *name, unsigned size)
+{
+#ifndef OS9
+    if (text) {
+        fprintf(out, " %s %c%d", optext[op], kind, v);
+        if (name) fprintf(out, ",%s\n", name);
+        else fprintf(out, ",%u\n", size);
+        return;
+    }
+#endif
+    putc(op, out);
+    if (op != O_proc && op != O_bss) putc(kind, out);
+    out2(v);
+    if (name) outs(name); else out2((int)size);
+}
+
+static void jump(int op, int l)
+{
+#ifndef OS9
+    if (text) { fprintf(out, " %s L%d\n", optext[op], l); return; }
+#endif
+    op1(op, l);
 }
 
 static void label(int l)
 {
-    fprintf(out, "L%d:\n", l);
+#ifndef OS9
+    if (text) { fprintf(out, "L%d:\n", l); return; }
+#endif
+    op1(O_label, l);
 }
 
 static void codeline(void)
 {
-    if (line != outline) op1("line", outline = line);
+    if (line != outline) op1(O_line, outline = line);
 }
 
 /* ------------------------------------------------------------------- types */
@@ -1405,39 +1487,69 @@ static struct node *call(struct node *f)
 }
 
 static int indata;              /* the variable whose data is being written, 0 for none */
-static int column;
-
-/* another byte of it */
-static void databyte(int c)
-{
-    fprintf(out, column ? ",%d" : " byte %d", c & 255);
-    if (++column == 20) { column = 0; fprintf(out, "\n"); }
-}
+static char bytes[64];          /* its next bytes */
+static int nbytes;
 
 static void dataline(void)
 {
-    if (column) fprintf(out, "\n");
-    column = 0;
+    int k;
+
+    if (!nbytes) return;
+#ifndef OS9
+    if (text) {
+        for (k = 0; k < nbytes; k++) fprintf(out, k ? ",%d" : " byte %d", bytes[k] & 255);
+        fprintf(out, "\n");
+        nbytes = 0;
+        return;
+    }
+#endif
+    putc(O_byte, out);
+    putc(nbytes, out);
+    for (k = 0; k < nbytes; k++) putc(bytes[k], out);
+    nbytes = 0;
+}
+
+static void databyte(int c)
+{
+    bytes[nbytes++] = c;
+    if (nbytes == sizeof bytes) dataline();
 }
 
 static void zeros(unsigned n)
 {
-    if (n) { dataline(); fprintf(out, " zero %u\n", n); }
+    if (n) { dataline(); op1(O_zero, (int)n); }
 }
 
-/* the string just read as a variable of its own */
-static struct sym *string(void)
+/* The string just read, as an address. The strings of a function are one variable, so that c3 has less to remember */
+static struct sym *strings;
+static unsigned strsize;
+
+static struct node *string(void)
 {
-    struct sym *s = (struct sym *)perm(sizeof(struct sym));
+    struct node *n;
     int k;
 
-    s->val = newthing();
-    dataline();
-    fprintf(out, " data G%d\n", s->val);
-    for (k = 0; k <= slen; k++) databyte(str[k]);
-    dataline();
-    if (indata) fprintf(out, " data G%d\n", indata);
-    return s;
+    if (!strings || (strsize + slen > 1500 && !indata)) {
+        strings = (struct sym *)perm(sizeof(struct sym));
+        strings->val = newthing();
+        strsize = 0;
+    }
+#ifndef OS9
+    if (text) {
+        fprintf(out, " data G%d\n byte %d", strings->val, str[0] & 255);
+        for (k = 1; k <= slen; k++) fprintf(out, ",%d", str[k] & 255);
+        fprintf(out, "\n");
+        if (indata) fprintf(out, " data G%d\n", indata);
+    } else
+#endif
+    {
+        op1(O_str, strings->val);
+        out2(slen + 1);
+        for (k = 0; k <= slen; k++) putc(str[k], out);
+    }
+    n = ind(adr(ptrto(mktype(ARRAY, &tchar, slen + 1)), strings, (int)strsize));
+    strsize += slen + 1;
+    return n;
 }
 
 static struct node *after(struct node *n)
@@ -1475,8 +1587,8 @@ static struct node *primary(void)
         next();
         break;
     case T_STR:
-        s = string();
-        n = ind(adr(ptrto(mktype(ARRAY, &tchar, slen + 1)), s, 0));
+        dataline();
+        n = string();
         next();
         break;
     case T_ID:
@@ -1715,12 +1827,12 @@ static int ifvalue(void)
 }
 
 /* ----------------------------------------------------------- expressions: code */
-static char *opnames[] = { 0, 0, 0, 0,
-    "addp", "sub", "mul", "div", "divu", "mod", "modu", "and", "or", "xor", "shl", "shr", "shru",
-    "eq", "ne", "lt", "le", "gt", "ge", "ltu", "leu", "gtu", "geu", "neg", "com", "not" };
+static uchar opnames[] = { 0, 0, 0, 0,
+    O_addp, O_sub, O_mul, O_div, O_divu, O_mod, O_modu, O_and, O_or, O_xor, O_shl, O_shr, O_shru,
+    O_eq, O_ne, O_lt, O_le, O_gt, O_ge, O_ltu, O_leu, O_gtu, O_geu, O_neg, O_com, O_not };
 
-static char *longnames[] = { 0, 0, 0, 0,
-    "ladd", "lsub", "lmul", "ldiv", "ldivu", "lmod", "lmodu", "land", "lor", "lxor", "lshl", "lshr", "lshru" };
+static uchar longnames[] = { 0, 0, 0, 0,
+    O_ladd, O_lsub, O_lmul, O_ldiv, O_ldivu, O_lmod, O_lmodu, O_land, O_lor, O_lxor, O_lshl, O_lshr, O_lshru };
 
 static void gen(struct node *n, int used);
 static void cond(struct node *n, int l, int sense);
@@ -1734,28 +1846,28 @@ static int narrow(struct type *t) { return t->kind == CHAR || t->kind == UCHAR; 
 
 static void load(struct node *a, struct type *t)
 {
-    if (wide(t)) { gen(a, 1); op0("lld"); return; }
+    if (wide(t)) { gen(a, 1); op0(O_lld); return; }
     if (a->op == N_ADR && a->s && a->s->kind != FUNCT) {
-        opa(narrow(t) ? "ldgc" : "ldg", a->s, (int)a->val, 0);
-        if (t->kind == UCHAR) op0("zxt");
+        opa(narrow(t) ? O_ldgc : O_ldg, a->s, (int)a->val, 0);
+        if (t->kind == UCHAR) op0(O_zxt);
     } else if (near(a) || (a->op == N_ADR && !a->s && !narrow(t))) {
-        op1(narrow(t) ? "ldlc" : "ldl", (int)a->val);
-        if (t->kind == UCHAR) op0("zxt");
+        op1(narrow(t) ? O_ldlc : O_ldl, (int)a->val);
+        if (t->kind == UCHAR) op0(O_zxt);
     } else {
         gen(a, 1);
-        op0(t->kind == CHAR ? "ldc" : t->kind == UCHAR ? "ldu" : "ldi");
+        op0(t->kind == CHAR ? O_ldc : t->kind == UCHAR ? O_ldu : O_ldi);
     }
 }
 
 /* what is on top goes to address a */
 static void store(struct node *a, struct type *t)
 {
-    if (wide(t)) { gen(a, 1); op0("lsa"); return; }
-    if (a->op == N_ADR && a->s) opa(narrow(t) ? "stgc" : "stg", a->s, (int)a->val, 0);
-    else if (near(a) || (a->op == N_ADR && !narrow(t))) op1(narrow(t) ? "stlc" : "stl", (int)a->val);
+    if (wide(t)) { gen(a, 1); op0(O_lsa); return; }
+    if (a->op == N_ADR && a->s) opa(narrow(t) ? O_stgc : O_stg, a->s, (int)a->val, 0);
+    else if (near(a) || (a->op == N_ADR && !narrow(t))) op1(narrow(t) ? O_stlc : O_stl, (int)a->val);
     else {
         gen(a, 1);
-        op0(narrow(t) ? "sac" : "sai");
+        op0(narrow(t) ? O_sac : O_sai);
     }
 }
 
@@ -1772,15 +1884,15 @@ static void genasg(struct node *n, int used)
     struct type *t = n->t;
 
     if (t->kind == STRUCT) {
-        if (used) { gen(a, 1); op0("dup"); }
+        if (used) { gen(a, 1); op0(O_dup); }
         else gen(a, 1);
         gen(r->l, 1);
-        op1("mov", (int)t->size);
+        op1(O_mov, (int)t->size);
         return;
     }
     if (narrow(t) && !used) r = lowbyte(r);
     gen(r, 1);
-    if (used) op0(wide(t) ? "ldup" : "dup");
+    if (used) op0(wide(t) ? O_ldup : O_dup);
     store(a, t);
 }
 
@@ -1792,15 +1904,15 @@ static void genchange(struct node *n, int used)
 
     if (local || (a->op == N_ADR && a->s && !c)) {
         if (used && n->op == N_POST) load(a, t);
-        opa(local ? "incl" : "incg", a->s, (int)a->val, (int)n->val);
+        opa(local ? O_incl : O_incg, a->s, (int)a->val, (int)n->val);
         if (used && n->op == N_PRE) load(a, t);
         return;
     }
     gen(a, 1);
-    if (n->op == N_POST && used) op1(c ? "pincc" : "pinc", (int)n->val);
-    else op1(c ? "incmc" : "incm", (int)n->val);
-    if (!used) op0("drop");
-    else if (t->kind == UCHAR) op0("zxt");
+    if (n->op == N_POST && used) op1(c ? O_pincc : O_pinc, (int)n->val);
+    else op1(c ? O_incmc : O_incm, (int)n->val);
+    if (!used) op0(O_drop);
+    else if (t->kind == UCHAR) op0(O_zxt);
 }
 
 static void gencall(struct node *n, int used)
@@ -1809,16 +1921,16 @@ static void gencall(struct node *n, int used)
 
     for (a = n->r; a; a = a->r) {
         gen(a->l, 1);
-        if (a->t->kind == STRUCT) { op1("con", (int)argsize(a->t)); op0("push"); }
+        if (a->t->kind == STRUCT) { op1(O_con, (int)argsize(a->t)); op0(O_push); }
     }
     a = n->l;
     if (a->op == N_ADR && a->s && a->s->kind == FUNCT) {
-        fprintf(out, " call P%d,%d\n", a->s->val, (int)n->val);
+        opf(O_call, a->s->val, (int)n->val);
         a->s->given |= 2;
-    } else { gen(a, 1); op1("calli", (int)n->val); }
+    } else { gen(a, 1); op1(O_calli, (int)n->val); }
     if (!used && n->t->kind != VOID) {
-        op0("drop");
-        if (wide(n->t)) op0("drop");
+        op0(O_drop);
+        if (wide(n->t)) op0(O_drop);
     }
 }
 
@@ -1829,17 +1941,17 @@ static void gen(struct node *n, int used)
 
     switch (n->op) {
     case N_HOLE:                        /* it is on the stack already */
-        if (!used) { op0("drop"); if (wide(n->t)) op0("drop"); }
+        if (!used) { op0(O_drop); if (wide(n->t)) op0(O_drop); }
         return;
     case N_CON:
         if (!used) return;
-        op1("con", (int)fit(&tint, n->val));
-        if (wide(n->t)) op1("con", (int)(n->val >> 16));
+        op1(O_con, (int)fit(&tint, n->val));
+        if (wide(n->t)) op1(O_con, (int)(n->val >> 16));
         return;
     case N_ADR:
         if (!used) return;
-        if (n->s && n->s->kind == FUNCT) { fprintf(out, " lap P%d\n", n->s->val); n->s->given |= 2; }
-        else opa(n->s ? "lag" : "lal", n->s, (int)n->val, 0);
+        if (n->s && n->s->kind == FUNCT) { opf(O_lap, n->s->val, 0); n->s->given |= 2; }
+        else opa(n->s ? O_lag : O_lal, n->s, (int)n->val, 0);
         return;
     case N_IND:
         if (!used) gen(n->l, 0);
@@ -1849,11 +1961,11 @@ static void gen(struct node *n, int used)
     case N_ASG: genasg(n, used); return;
     case N_OPASG:
         gen(n->l->l, 1);
-        op0("dup");
-        op0(n->t->kind == CHAR ? "ldc" : n->t->kind == UCHAR ? "ldu" : wide(n->t) ? "lld" : "ldi");
+        op0(O_dup);
+        op0(n->t->kind == CHAR ? O_ldc : n->t->kind == UCHAR ? O_ldu : wide(n->t) ? O_lld : O_ldi);
         gen(n->r, 1);
-        if (wide(n->t)) op0(used ? "ltei" : "lsti");
-        else op0(narrow(n->t) ? used ? "tec" : "stc" : used ? "tei" : "sti");
+        if (wide(n->t)) op0(used ? O_ltei : O_lsti);
+        else op0(narrow(n->t) ? used ? O_tec : O_stc : used ? O_tei : O_sti);
         return;
     case N_PRE: case N_POST: genchange(n, used); return;
     case N_CALL: gencall(n, used); return;
@@ -1862,21 +1974,22 @@ static void gen(struct node *n, int used)
         gen(n->r, used);
         return;
     case N_CAST:
-        if (used && n->t->kind == CHAR) { gen(lowbyte(n), 1); op0("sxt"); }
-        else if (used && n->t->kind == UCHAR) { gen(lowbyte(n), 1); op0("zxt"); }
+        if (used && n->t->kind == CHAR) { gen(lowbyte(n), 1); op0(O_sxt); }
+        else if (used && n->t->kind == UCHAR) { gen(lowbyte(n), 1); op0(O_zxt); }
         else if (used && wide(n->t) && !wide(n->l->t)) {
             gen(n->l, 1);
-            op0(n->l->t->kind == INT || n->l->t->kind == CHAR ? "i2l" : "c0");
+            if (n->l->t->kind == INT || n->l->t->kind == CHAR) op0(O_i2l);
+            else op1(O_con, 0);
         } else {
             gen(n->l, used);
-            if (used && !wide(n->t) && wide(n->l->t)) op0("drop");
+            if (used && !wide(n->t) && wide(n->l->t)) op0(O_drop);
         }
         return;
     case N_COND:
         l = ++labels; m = ++labels;
         cond(n->l, l, 0);
         gen(n->r->l, used);
-        jump("jmp", m);
+        jump(O_jmp, m);
         label(l);
         gen(n->r->r, used);
         label(m);
@@ -1884,17 +1997,17 @@ static void gen(struct node *n, int used)
     case N_NEG: case N_COM: case N_NOT:
         gen(n->l, used);
         if (!used) return;
-        if (wide(n->l->t)) op0(n->op == N_NEG ? "lneg" : n->op == N_COM ? "lcom" : "ltst");
+        if (wide(n->l->t)) op0(n->op == N_NEG ? O_lneg : n->op == N_COM ? O_lcom : O_ltst);
         if (!wide(n->l->t) || n->op == N_NOT) op0(opnames[n->op]);
         return;
     }
     if (n->op == N_ANDAND || n->op == N_OROR || (used && n->op >= N_EQ && n->op <= N_GEU)) {
         l = ++labels; m = ++labels;             /* 1 or 0 */
         cond(n, l, 0);
-        if (used) op0("c1");
-        jump("jmp", m);
+        if (used) op1(O_con, 1);
+        jump(O_jmp, m);
         label(l);
-        if (used) op0("c0");
+        if (used) op1(O_con, 0);
         label(m);
         return;
     }
@@ -1906,11 +2019,11 @@ static void gen(struct node *n, int used)
         return;
     }
     if (n->op == N_ADD) {
-        if (n->r->op == N_CON) { op1("adi", (int)n->r->val); return; }
-        if (n->r->op == N_ADR && n->r->s && n->r->s->kind != FUNCT) { opa("adp", n->r->s, (int)n->r->val, 0); return; }
-        if (n->r->op == N_ADR && !n->r->s) { op1("adl", (int)n->r->val); return; }
+        if (n->r->op == N_CON) { op1(O_adi, (int)n->r->val); return; }
+        if (n->r->op == N_ADR && n->r->s && n->r->s->kind != FUNCT) { opa(O_adp, n->r->s, (int)n->r->val, 0); return; }
+        if (n->r->op == N_ADR && !n->r->s) { op1(O_adl, (int)n->r->val); return; }
     }
-    if (n->op == N_SHL && n->r->op == N_CON && n->r->val == 1) { op0("lsl1"); return; }
+    if (n->op == N_SHL && n->r->op == N_CON && n->r->val == 1) { op0(O_lsl1); return; }
     gen(n->r, 1);
     op0(opnames[n->op]);
 }
@@ -1922,7 +2035,7 @@ static void cond(struct node *n, int l, int sense)
 
     switch (n->op) {
     case N_CON:
-        if ((n->val != 0) == sense) jump("jmp", l);
+        if ((n->val != 0) == sense) jump(O_jmp, l);
         return;
     case N_NOT:
         cond(n->l, l, !sense);
@@ -1943,15 +2056,15 @@ static void cond(struct node *n, int l, int sense)
         gen(n->l, 1);
         gen(n->r, 1);
         if (wide(n->l->t)) {                            /* that says how they are, compared with 0 */
-            op0(n->op >= N_LTU ? "lcmpu" : "lcmp");
-            op0("c0");
+            op0(n->op >= N_LTU ? O_lcmpu : O_lcmp);
+            op1(O_con, 0);
             op0(opnames[n->op >= N_LTU ? n->op - N_LTU + N_LT : n->op]);
         } else op0(opnames[n->op]);
     } else {
         gen(n, 1);
-        if (wide(n->t)) op0("ltst");
+        if (wide(n->t)) op0(O_ltst);
     }
-    jump(sense ? "jt" : "jf", l);
+    jump(sense ? O_jt : O_jf, l);
 }
 
 /* ------------------------------------------------------------- declarations */
@@ -2273,8 +2386,8 @@ static struct type *initial(struct type *t)
         databyte((int)(v->val & 255));
     } else if (v->op == N_ADR && v->s && t->size == 2) {
         dataline();
-        if (v->s->kind == FUNCT) { fprintf(out, " word P%d\n", v->s->val); v->s->given |= 2; }
-        else opa("word", v->s, (int)v->val, 0);
+        if (v->s->kind == FUNCT) { opf(O_wordp, v->s->val, 0); v->s->given |= 2; }
+        else opa(O_word, v->s, (int)v->val, 0);
     } else fail("a constant is needed", 0);
     if (open) { have(','); want('}'); }
     return t;
@@ -2286,9 +2399,14 @@ static struct type *values(int g, struct type *t)
     char *m = tempp;
 
     indata = g;
-    fprintf(out, " data G%d\n", g);
+    if (!level) strings = 0;
+#ifndef OS9
+    if (text) fprintf(out, " data G%d\n", g); else
+#endif
+    op1(O_data, g);
     t = initial(t);
     dataline();
+    if (!text) op0(O_end);
     indata = 0;
     tempp = m;
     return t;
@@ -2318,7 +2436,7 @@ static void localdecl(struct sym *start)
             s = declare(n, GLOBAL, t);
             s->val = newthing();
             if (have('=')) s->type = values(s->val, t);
-            else fprintf(out, " bss G%d,%u\n", s->val, t->size);
+            else opn(O_bss, 'G', s->val, 0, t->size);
             continue;
         }
         s = declare(n, LOCAL, t);
@@ -2333,9 +2451,9 @@ static void localdecl(struct sym *start)
                 g->val = newthing();
                 s->type = t = values(g->val, t);
                 if (!s->val) s->val = room(t->size);
-                op1("lal", s->val);
-                opa("lag", g, 0, 0);
-                op1("mov", (int)t->size);
+                op1(O_lal, s->val);
+                opa(O_lag, g, 0, 0);
+                op1(O_mov, (int)t->size);
                 continue;
             }
             l = ind(adr(ptrto(t), 0, s->val));
@@ -2392,15 +2510,21 @@ static void switches(void)
     numeric(n);
     if (wide(n->t)) fail("a long is not supported here yet", 0);
     gen(n, 1);
-    jump("jmp", l);
+    jump(O_jmp, l);
     inswitch = first; defl = 0;
     breakl = ++labels;
     statement();
-    jump("jmp", breakl);
+    jump(O_jmp, breakl);
     label(l);
-    for (k = first; k < ncases; k++) fprintf(out, " caseq %d,L%d\n", cases[k].val, cases[k].l);
-    op0("drop");
-    jump("jmp", defl ? defl : breakl);
+    for (k = first; k < ncases; k++) {
+#ifndef OS9
+        if (text) { fprintf(out, " caseq %d,L%d\n", cases[k].val, cases[k].l); continue; }
+#endif
+        op1(O_caseq, cases[k].val);
+        out2(cases[k].l);
+    }
+    op0(O_drop);
+    jump(O_jmp, defl ? defl : breakl);
     label(breakl);
     ncases = first; defl = oldd; inswitch = olds; breakl = oldb;
 }
@@ -2408,10 +2532,10 @@ static void switches(void)
 /* the end of a function, or return alone */
 static void noresult(void)
 {
-    if (result->kind == VOID) { op0("ret"); return; }
-    if (wide(result)) op0("c0");
-    op0("c0");
-    op0(wide(result) ? "retl" : "retf");
+    if (result->kind == VOID) { op0(O_ret); return; }
+    if (wide(result)) op1(O_con, 0);
+    op1(O_con, 0);
+    op0(wide(result) ? O_retl : O_retf);
 }
 
 static void simple(void)
@@ -2432,7 +2556,7 @@ static void simple(void)
         statement();
         if (have(K_ELSE)) {
             m = ++labels;
-            jump("jmp", m);
+            jump(O_jmp, m);
             label(l);
             statement();
             l = m;
@@ -2444,7 +2568,7 @@ static void simple(void)
         c = condition();
         l = ++labels; m = ++labels; k = ++labels;
         if (cheap(c)) cond(c, k, 0);
-        else jump("jmp", m);
+        else jump(O_jmp, m);
         label(l);
         loopbody(k, m);
         label(m);
@@ -2474,14 +2598,14 @@ static void simple(void)
         want(')');
         l = ++labels; m = ++labels; k = ++labels; at = ++labels;
         if (c && cheap(c)) { cond(c, k, 0); at = 0; }
-        else if (c) jump("jmp", at);
+        else if (c) jump(O_jmp, at);
         label(l);
         loopbody(k, m);
         label(m);
         if (i) gen(i, 0);
         if (at) label(at);
         if (c) cond(c, l, 1);
-        else jump("jmp", l);
+        else jump(O_jmp, l);
         label(k);
         return;
     case K_SWITCH: next(); switches(); return;
@@ -2507,19 +2631,19 @@ static void simple(void)
     case K_BREAK:
         next();
         if (!breakl) fail("break without a loop", 0);
-        jump("jmp", breakl);
+        jump(O_jmp, breakl);
         want(';');
         return;
     case K_CONTINUE:
         next();
         if (!contl) fail("continue without a loop", 0);
-        jump("jmp", contl);
+        jump(O_jmp, contl);
         want(';');
         return;
     case K_GOTO:
         next();
         if (tok != T_ID) fail("a label is missing", 0);
-        jump("jmp", gotolabel(id)->val);
+        jump(O_jmp, gotolabel(id)->val);
         next();
         want(';');
         return;
@@ -2529,12 +2653,12 @@ static void simple(void)
             if (result->kind == VOID) fail("this function has no result", 0);
             n = convert(expr(), result);
             if (result->kind == STRUCT) {       /* to the place that the caller gave, and that is the result */
-                op1("ldl", 6);
+                op1(O_ldl, 6);
                 gen(n->l, 1);
-                op1("mov", (int)result->size);
-                op1("ldl", 6);
+                op1(O_mov, (int)result->size);
+                op1(O_ldl, 6);
             } else gen(n, 1);
-            op0(wide(result) ? "retl" : "retf");
+            op0(wide(result) ? O_retl : O_retf);
         } else noresult();
         want(';');
         return;
@@ -2609,7 +2733,8 @@ static void function(struct sym *f, struct type *t)
     breakl = contl = 0; inswitch = -1; ncases = 0; gotos = 0;
     result = f->type->to;
     if (result->kind == STRUCT) at = 8;
-    fprintf(out, " proc P%d,%s\n", f->val, f->name->s);
+    strings = 0;
+    opn(O_proc, 'P', f->val, f->name->s, 0);
     codeline();
     for (q = list; q; q = q->next) {
         if (!q->name) fail("a parameter's name is missing", 0);
@@ -2620,7 +2745,8 @@ static void function(struct sym *f, struct type *t)
     block();
     undeclare(old);
     noresult();
-    fprintf(out, " endp %d\n", framemax);
+    op1(O_endp, framemax);
+    strings = 0;
     for (p = gotos; p; p = p->next) if (!p->given) fail("this label is not there:", p->name->s);
     level = 0;
 }
@@ -2711,9 +2837,9 @@ static void tokens(void)
 static void linkname(struct sym *s, int kind)
 {
     if (s->given & 1) {
-        if (!(s->given & 8)) fprintf(out, " pub %c%d,%s\n", kind, s->val, s->name->s);
+        if (!(s->given & 8)) opn(O_pub, kind, s->val, s->name->s, 0);
     } else if (s->given & 8) { line = 0; fail("not defined:", s->name->s); }
-    else if (kind == 'G' || s->given & 2) fprintf(out, " ext %c%d,%s\n", kind, s->val, s->name->s);
+    else if (kind == 'G' || s->given & 2) opn(O_ext, kind, s->val, s->name->s, 0);
 }
 
 int main(int argc, char *argv[])
@@ -2721,6 +2847,7 @@ int main(int argc, char *argv[])
     struct sym *s;
     char *p, *q;
     int k, e = 0;
+    long at;
 
     base(&tvoid, VOID, 0); base(&tchar, CHAR, 1); base(&tuchar, UCHAR, 1);
     base(&tint, INT, 2); base(&tuint, UINT, 2);
@@ -2739,27 +2866,44 @@ int main(int argc, char *argv[])
             if (q) *q++ = 0;
             setmacro(word(p), -1, q ? q : "1");
         } else if (argv[k][1] == 'E') e = 1;
+#ifndef OS9
+        else if (argv[k][1] == 'S') text = 1;
+#endif
         else break;
     }
     if (argc - k != 2) { fprintf(stderr, "Usage: c1 [-Ifolder] [-Dname=text] prog.c prog.p\n"); return 1; }
     src->f = fopen(argv[k], "r");
     if (!src->f) { fprintf(stderr, "c1: cannot open %s\n", argv[k]); return 1; }
-    out = fopen(argv[k + 1], "w");
+    out = fopen(argv[k + 1], "wb");
     if (!out) { fprintf(stderr, "c1: cannot write %s\n", argv[k + 1]); return 1; }
     fname = mainname = argv[k];
     ch = '\n';                                  /* (as a # can be in the first line) */
     if (e) { tokens(); return 0; }
-    fprintf(out, "* file %s\n", fname);
+#ifndef OS9
+    if (text) fprintf(out, "* file %s\n", fname); else
+#endif
+    fwrite("ccP1\0\0\0", 1, 8, out);           /* where the names begin, later */
     next();
     while (tok != T_END) external();
+    if (!text) op0(O_end);
+    at = ftell(out);
+    if (!text) { out2(things); outs(fname); }
     for (s = funcs; s; s = s->next) linkname(s, 'P');
     for (s = globals; s; s = s->next) {
         linkname(s, 'G');
         if (!(s->given & 1)) continue;
         if (!s->type->size) { line = 0; fail("the size is not known:", s->name->s); }
-        if (!(s->given & 4)) fprintf(out, " bss G%d,%u\n", s->val, s->type->size);
+        if (!(s->given & 4)) opn(O_bss, 'G', s->val, 0, s->type->size);
     }
-    fprintf(out, "* cc: 0 errors\n");
+#ifndef OS9
+    if (text) fprintf(out, "* cc: 0 errors\n"); else
+#endif
+    {
+        op0(O_end);
+        fseek(out, 4L, SEEK_SET);
+        out2((int)(at >> 16));
+        out2((int)at);
+    }
     if (fclose(out)) { fprintf(stderr, "c1: cannot write %s\n", argv[k + 1]); return 1; }
     return 0;
 }

@@ -1,10 +1,16 @@
 #!/bin/sh
-# Build the compiler (build/c1, with clang), the engine (build/crun) and the library (build/c.lib).
+# Build the compiler (build/c1, c2 and c3, with clang), the engine (build/crun) and the library: build/clib
+# for c3, build/c.lib for pasm.py, which does what c2 and c3 do.
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
-rm -f build/c1 build/crun build/c.lib
-clang -std=c89 -pedantic -Wall -Wextra -Wno-comment -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -o build/c1 src/c1.c || exit 1
+rm -f build/c1 build/c2 build/c3 build/crun build/c.lib build/clib
 python3 ../pascal/tools/pasm.py -C --inc build/tables.inc || exit 1
+for p in c1 c2 c3; do
+    clang -std=c89 -pedantic -Wall -Wextra -Wno-comment -Wno-sign-compare -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -o build/$p -Isrc -Ibuild src/$p.c || exit 1
+done
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     cd /w/c/build && timeout 60 lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o crun ../engine/crun.asm > crun.lst && os9 ident crun' | grep -a "size\|rror"
 [ -s build/crun ] && [ "$(wc -c < build/crun)" -le 7680 ] || { echo "crun is too large, or missing"; exit 1; }
-for f in lib/*.c; do build/c1 -Iinclude "$f" build/lib.p && cat build/lib.p >> build/c.lib || { echo "$f failed"; rm -f build/c.lib; exit 1; }; done
+for f in lib/*.c; do build/c1 -S -Iinclude "$f" build/lib.p && cat build/lib.p >> build/c.lib || { echo "$f failed"; rm -f build/c.lib; exit 1; }; done
+o=
+for f in lib/*.c; do n=build/l_$(basename "$f" .c); build/c1 -Iinclude "$f" build/lib.p && build/c2 build/lib.p $n.o || { echo "$f failed"; exit 1; }; o="$o $n.o"; done
+build/c3 -l build/clib $o
