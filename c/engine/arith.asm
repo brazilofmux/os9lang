@@ -32,13 +32,13 @@ o_sub   subd    ,s++
 o_mul   muld    ,s++
         tfr     w,d
         NEXTE
-o_div   bsr     sdiv
+o_div   bsr     sgdiv
         tfr     w,d
         NEXTE
-o_mod   bsr     sdiv
+o_mod   bsr     sgdiv
         NEXTE
 * (-32768 / -1 is -32768, what is left 0)
-sdiv    puls    x
+sgdiv    puls    x
         std     <T0
         beq     zero
         ldw     ,s++
@@ -83,26 +83,26 @@ o_lsl1  lsld
 o_shl   tfr     b,f
         puls    d
         tstf
-        beq     sh9
-sh1     lsld
+        beq     sf9
+sf1     lsld
         decf
-        bne     sh1
-sh9     NEXT
+        bne     sf1
+sf9     NEXT
 o_shr   tfr     b,f
         puls    d
         tstf
-        beq     sh9
-sh2     asrd
+        beq     sf9
+sf2     asrd
         decf
-        bne     sh2
+        bne     sf2
         NEXT
 o_shru  tfr     b,f
         puls    d
         tstf
-        beq     sh9
-sh3     lsrd
+        beq     sf9
+sf3     lsrd
         decf
-        bne     sh3
+        bne     sf3
         NEXT
 o_sxt   sex
         NEXT

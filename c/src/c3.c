@@ -48,7 +48,7 @@ enum { NONE, FUNC, DATA, ROOM, FAR, NATIVE, LOST };
 
 struct thing {
     uchar kind;
-    uchar flag;                 /* 1: used, 2: there is a pointer to it */
+    uchar flag;                 /* 1: used, 2: there is a pointer to it, 16: it uses floats */
     uchar page;
     uchar file;
     unsigned size;
@@ -202,6 +202,8 @@ static void readindex(int k)
         t = things + base + c;
         t->file = k;
         t->kind = getc(in);
+        t->flag = t->kind & 16;
+        t->kind &= 15;
         t->size = get2();
         if (t->kind == ROOM) continue;
         t->nref = get2();
@@ -297,24 +299,48 @@ static void resolve(void)
     }
 }
 
+static int number(char *s)
+{
+    struct name *n = *find(s);
+
+    return n ? n->number : 0;
+}
+
+static int floats = 0;          /* the program uses them: it needs crunlib */
+
 static void use(int n)
 {
-    int *list, count = 0, k;
+    int *list, count = 0, k, wait = 0;
+    int print = number("_fltout"), scan = number("_fltin"), none = number("_noflt");
     struct thing *t;
 
     list = (int *)room((nthings + 1) * sizeof(int));
     list[count++] = n;
-    things[n].flag = 1;
+    things[n].flag |= 1;
     while (count) {
         t = things + list[--count];
+        if (t->flag & 16) floats = 1;
         for (k = 0; k < t->nneeds; k++) {
             n = final(needs[t->refs + k]);
             needs[t->refs + k] = n;
-            if (things[n].flag) continue;
+            if (things[n].flag & 1) continue;
             if (things[n].kind == LOST) fail("not defined:", wanted + things[n].refs);
-            things[n].flag = 1;
+            if (n == print) { wait |= 1; continue; }            /* only if there are floats */
+            if (n == scan) { wait |= 2; continue; }
+            things[n].flag |= 1;
             list[count++] = n;
         }
+        if (count || !wait) continue;
+        for (k = 1; k < 3; k++) {
+            if (!(wait & k)) continue;
+            n = k == 1 ? print : scan;
+            if (!floats) { things[n].kind = FAR; things[n].refs = none; n = none; }
+            if (things[n].flag & 1) continue;
+            things[n].flag |= 1;
+            list[count++] = n;
+        }
+        wait = 0;
+        if (floats) print = scan = 0;
     }
     free(list);
 }
@@ -469,19 +495,19 @@ int main(int argc, char *argv[])
     /* where all goes */
     order = (int *)room((nthings + 1) * sizeof(int));
     for (k = 0; k < nwants; k++)
-        for (p = wants[k].first; p; p = things[p].pointer) if (things[p].flag) { placefunc(p, wants[k].page); things[p].flag = 4 | 1; }
+        for (p = wants[k].first; p; p = things[p].pointer) if (things[p].flag & 1) { placefunc(p, wants[k].page); things[p].flag = 4 | 1; }
     for (t = things; t < end; t++) {
-        if (!t->flag || (t->kind != FUNC && t->kind != NATIVE)) continue;
+        if (!(t->flag & 1) || (t->kind != FUNC && t->kind != NATIVE)) continue;
         if (!(t->flag & 4)) placefunc(t - things, -1);
         if (t->kind == NATIVE || files[t->file].islib) t->nlin = 1;
         lines += t->nlin;
     }
     mainat = place(7, &mainpage, -1);
     addr = DATA0;
-    for (t = things; t < end; t++) if (t->flag && t->kind == DATA) { t->addr = addr; addr += t->size; if (addr > 0xe000u) fail("the variables are too large", 0); }
+    for (t = things; t < end; t++) if ((t->flag & 1) && t->kind == DATA) { t->addr = addr; addr += t->size; if (addr > 0xe000u) fail("the variables are too large", 0); }
     /* pointers to functions: only c2 knows which there are, in the references */
     for (t = things; t < end; t++) {
-        if (!t->flag || (t->kind != FUNC && t->kind != DATA) || !t->nref) continue;
+        if (!(t->flag & 1) || (t->kind != FUNC && t->kind != DATA) || !t->nref) continue;
         in = files[t->file].f;
         fseek(in, t->where + t->size, SEEK_SET);
         for (k = 0; k < t->nref; k++) {
@@ -493,7 +519,7 @@ int main(int argc, char *argv[])
     for (t = things; t < end; t++) if (t->flag & 2) { t->pointer = addr; addr += 3; }
     data = addr - DATA0;
     for (t = things; t < end; t++)
-        if (t->flag && t->kind == ROOM) {
+        if ((t->flag & 1) && t->kind == ROOM) {
             t->addr = addr;
             if (t->size > 0xe000u - addr) fail("the variables are too large", 0);
             addr += t->size;
@@ -504,11 +530,11 @@ int main(int argc, char *argv[])
     codelen = (long)(npages - 1) * PAGE + pages[npages - 1];
     fwrite("ccP3", 1, 4, out);
     put2(DATA0); put2(data); put2(addr);
-    putc(npages, out); putc(mainpage, out); put2(mainat);
+    putc(npages | (floats ? 128 : 0), out); putc(mainpage, out); put2(mainat);
     put4(HEADER + data + codelen);
     put2(lines);
     put2(addr + 3072);
-    for (t = things; t < end; t++) if (t->flag && t->kind == DATA) copy(t);
+    for (t = things; t < end; t++) if ((t->flag & 1) && t->kind == DATA) copy(t);
     for (t = things; t < end; t++) if (t->flag & 2) putfar(t);
     for (p = 0; p < npages; p++) {
         for (k = 0; k < norder; k++) {

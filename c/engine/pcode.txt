@@ -116,7 +116,7 @@ retf
 # with a long
 retl
 # another table: those of %lop below
-lop b
+lop u
 rt u u
 # made by the assembler from several
 inl b
@@ -179,6 +179,43 @@ ltst
 i2l
 # a struct at an address, and its size on top: pushed, as an argument
 push
+# floats: 4 bytes as in memory, so that a long's instructions load and store them. fcmp: -1, 0 or 1;
+# ftst: not 0 unless it is
+fadd
+fsub
+fmul
+fdiv
+fneg
+fcmp
+ftst
+l2f
+ul2f
+f2l
+f2ul
+# doubles: 8 bytes as in memory, the first word in D; loaded and stored as longs are
+dld
+dsa
+dsti
+dtei
+ddup
+ddrop
+dneg
+dcmp
+dtst
+# a function's result: put aside, and pushed
+dst
+dres
+# in crunlib (its table must have the same order, up to the last)
+dadd
+dsub
+dmul
+ddiv
+l2d
+ul2d
+d2l
+d2ul
+f2d
+d2f
 
 # native routines, for rt: the library's fast parts, and the bytes of their arguments. All but
 # _exit have a result
@@ -208,3 +245,5 @@ strcat 4
 strcmp 4
 strncmp 6
 strchr 4
+# numbers: what, two pointers, two ints; see crunlib.asm
+_num 10

@@ -388,18 +388,18 @@ sc1     lda     ,y+
         bne     sc1
         bra     rts1
 r_strcmp clrw                   (65,536 at most)
-        bra     sm0
+        bra     sx0
 r_strncmp ldw   4,s
         beq     cmeq
-sm0     ldx     ,s
+sx0     ldx     ,s
         ldy     2,s
-sm1     lda     ,x+
+sx1     lda     ,x+
         cmpa    ,y+
         bne     cmne
         tsta
         beq     cmeq
         decw
-        bne     sm1
+        bne     sx1
 cmeq    clrd
         lbra    rtres
 cmne    bhi     cm1             (as unsigned characters)

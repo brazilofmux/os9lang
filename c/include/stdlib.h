@@ -16,6 +16,8 @@ void abort(void);
 int atexit(void (*f)(void));
 int system(const char *command);
 char *getenv(const char *name);
+double strtod(const char *s, char **end);
+double atof(const char *s);
 int atoi(const char *s);
 long atol(const char *s);
 long strtol(const char *s, char **end, int base);

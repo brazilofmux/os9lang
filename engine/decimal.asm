@@ -126,7 +126,7 @@ dr8     tfr     u,d
 
 * the digits of the work number x, not 0
 dfrom   equ     *               times 2 to the XE
-        ifndef  BASIC
+        ifndef  DEC64
         ldd     <XE
         subd    #1075
         std     <XE
@@ -215,7 +215,7 @@ dround  tsta
         rts
 do1     cmpd    <DN
         bhs     df9
-        ifdef   BASIC
+        ifdef   DEC64
         ldw     <DN
         subr    d,w             how many go
         endc
@@ -225,12 +225,16 @@ do1     cmpd    <DN
         lda     ,x
         cmpa    #5
         lblo    dtrim
-        ifdef   BASIC
+        ifdef   DEC64
         bne     do2
         decw                    just half: to even
         bne     do2
         cmpx    <DB
+        ifdef   CC
+        lbeq    dtrim           (nothing is left: even)
+        else
         beq     do2
+        endc
         lda     -1,x
         lsra
         lbcc    dtrim

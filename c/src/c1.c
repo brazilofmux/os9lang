@@ -12,7 +12,7 @@
 typedef unsigned char uchar;
 
 /* ---------------------------------------------------------------- types */
-enum { VOID, CHAR, UCHAR, INT, UINT, LONG, ULONG, PTR, ARRAY, FUNC, STRUCT };        /* in this order */
+enum { VOID, CHAR, UCHAR, INT, UINT, LONG, ULONG, FLOAT, DOUBLE, PTR, ARRAY, FUNC, STRUCT };        /* in this order */
 
 struct type {
     uchar kind;
@@ -33,7 +33,8 @@ struct sym {
     struct type *type;
     struct name *name;
     uchar kind;
-    uchar given;                /* bits. 1: defined, 2: a pointer to it, 4: its values, 8: static, 16: "real" counts */
+    uchar given;                /* bits. 1: defined, 2: a pointer to it, 4: its values, 8: static, 16: "real" counts.
+                                 * A bit field: its lowest bit * 16 + how many it has; 0: a whole field */
     int val;                    /* a place in the frame or struct, a number, a constant */
     /* the rest is there only in functions and for tags: SMALL is without it */
     struct sym *outer;          /* what the name was outside; a tag's: the tag before it */
@@ -45,24 +46,28 @@ struct sym {
 struct name {                   /* every word in the source, once */
     struct name *next;
     struct sym *sym;            /* if it is a macro, that is here, and the symbol there */
-    uchar key;                  /* a keyword's token, and MACRO */
+    uchar key;                  /* a keyword's token, and MACRO; VALUE: a constant of an enum outside of functions, and
+                                 * sym is just its value: there may be hundreds */
     char s[1];
 };
 
 /* ------------------------------------------------------------ expressions */
-enum { N_CON, N_ADR, N_IND, N_HOLE,
+enum { N_CON, N_REAL, N_ADR, N_IND, N_HOLE,
     N_ADD, N_SUB, N_MUL, N_DIV, N_DIVU, N_MOD, N_MODU, N_AND, N_OR, N_XOR, N_SHL, N_SHR, N_SHRU,
     N_EQ, N_NE, N_LT, N_LE, N_GT, N_GE, N_LTU, N_LEU, N_GTU, N_GEU,
     N_NEG, N_COM, N_NOT, N_CAST,
-    N_ANDAND, N_OROR, N_COND, N_COMMA, N_ASG, N_OPASG, N_PRE, N_POST, N_CALL, N_ARG };
+    N_ANDAND, N_OROR, N_COND, N_COMMA, N_FIRST, N_ASG, N_OPASG, N_PRE, N_POST, N_CALL, N_ARG };
 
 struct node {
     uchar op;
     struct type *t;
     struct node *l, *r;
     struct sym *s;              /* an address: the variable's, 0 for one on the frame */
-    long val;
+    long val;                   /* N_IND: of a bit field, "given" */
 };
+
+/* N_REAL, a constant: l points to its value. N_FIRST: l, whose value it is, and then r */
+#define real(n) (*(double *)(n)->l)
 
 /* --------------------------------------------------------------- tokens */
 enum { T_END = 128, T_NUM, T_STR, T_ID,
@@ -97,7 +102,8 @@ static int ch;                  /* the next character */
 static int line = 1;
 static int tok;
 static unsigned long numval;
-static struct type *numtype;     /* and its type */
+static double numreal;          /* or this, */
+static struct type *numtype;    /* and its type */
 static struct name *id;
 static char str[STRMAX + 1];    /* a string or a word */
 static int slen;
@@ -182,6 +188,7 @@ static struct name *word(char *s)
  */
 enum { PAINT = 1, PARAM, RAW, SHOW, SEP };
 
+#define VALUE 1
 #define MACRO 64                /* (no keyword's token has this bit) */
 
 struct macro {
@@ -196,8 +203,15 @@ static struct macro *macroof(struct name *n)
     return n->key & MACRO ? (struct macro *)n->sym : 0;
 }
 
+/* (what it returns for a VALUE is good until the next one) */
 static struct sym *symof(struct name *n)
 {
+    static struct sym constant;
+
+    if (n->key == VALUE) {
+        constant.kind = ENUMC; constant.name = n; constant.val = (int)(size_t)n->sym;
+        return &constant;
+    }
     return n->key & MACRO ? ((struct macro *)n->sym)->sym : n->sym;
 }
 
@@ -207,9 +221,19 @@ static void setsym(struct name *n, struct sym *s)
     else n->sym = s;
 }
 
+/* the same, to be kept */
+static struct sym *kept(struct name *n)
+{
+    struct sym *s = symof(n);
+
+    if (n->key != VALUE) return s;
+    n->key = 0;
+    return n->sym = (struct sym *)memcpy(perm(SMALL), s, SMALL);
+}
+
 static int keyof(struct name *n)
 {
-    return n->key & ~MACRO;
+    return n->key & 128 ? n->key & ~MACRO : 0;
 }
 
 struct source {
@@ -620,7 +644,7 @@ static void setmacro(struct name *n, int params, char *text)
 
     m->params = params;
     strcpy(m->text, text);
-    m->sym = symof(n);
+    m->sym = kept(n);
     n->sym = (struct sym *)m;
     n->key |= MACRO;
 }
@@ -881,16 +905,65 @@ static int charc(void)
     return v & 255;
 }
 
-static struct type tvoid, tchar, tuchar, tint, tuint, tlong, tulong;
+static struct type tvoid, tchar, tuchar, tint, tuint, tlong, tulong, tfloat, tdouble;
+
+/* (float.h would take more memory than these two) */
+#define FMAX 3.4028234663852886e+38
+#define DMAX 1.7976931348623157e+308
+
+/* v, if a double, or a float, can have it */
+static double inrange(struct type *t, double v)
+{
+    if (t == &tfloat) {
+        if (v > FMAX || v < -FMAX) {
+            if (v > 3.4028235677973366e38 || v < -3.4028235677973366e38) fail("this number is too large", 0);
+            v = v > 0 ? FMAX : -FMAX;             /* it is, once it is rounded */
+        }
+        v = (float)v;
+    } else if (!(v <= DMAX && v >= -DMAX)) fail("this number is too large", 0);
+    return v == 0 ? 0 : v;                              /* (there is no -0) */
+}
+
+static char digits[80];         /* a number, if it is a double */
+static int ndigits;
+
+static void take(void)
+{
+    if (ndigits == sizeof digits - 1) fail("this number is too long", 0);
+    digits[ndigits++] = ch;
+    get();
+}
+
+/* the rest of a number with a point or an exponent */
+static void realnumber(void)
+{
+    if (ch == '.') take();
+    while (digit(ch)) take();
+    if (ch == 'e' || ch == 'E') {
+        take();
+        if (ch == '+' || ch == '-') take();
+        if (!digit(ch)) fail("a number's exponent is missing", 0);
+        while (digit(ch)) take();
+    }
+    digits[ndigits] = 0;
+    numreal = strtod(digits, (char **)0);
+    numtype = &tdouble;
+    if (ch == 'f' || ch == 'F') { numtype = &tfloat; get(); }
+    else if (ch == 'l' || ch == 'L') get();
+    if (letter(ch) || digit(ch)) fail("a bad digit in a number", 0);
+    numreal = inrange(numtype, numreal);
+}
 
 static void number(void)
 {
     int base = 10, d, u = 0, l = 0;
+    char *bad = 0;
 
     numval = 0;
+    ndigits = 0;
     if (ch == '0') {
         base = 8;
-        get();
+        take();
         if (ch == 'x' || ch == 'X') { base = 16; get(); }
     }
     for (;;) {
@@ -898,18 +971,20 @@ static void number(void)
         else if (base == 16 && ch >= 'a' && ch <= 'f') d = ch - 'a' + 10;
         else if (base == 16 && ch >= 'A' && ch <= 'F') d = ch - 'A' + 10;
         else break;
-        if (d >= base) fail("a bad digit in a number", 0);
-        if (numval > (0xffffffff - d) / base) fail("this number is too large", 0);
+        if (d >= base) bad = "a bad digit in a number";
+        if (numval > (0xffffffff - d) / base) bad = "this number is too large";
         numval = numval * base + d;
-        get();
+        take();
     }
+    if (base != 16 && (ch == '.' || ch == 'e' || ch == 'E')) { realnumber(); return; }
+    if (bad) fail(bad, 0);
     for (;;) {
         if (ch == 'u' || ch == 'U') u = 1;
         else if (ch == 'l' || ch == 'L') l = 1;
         else break;
         get();
     }
-    if (ch == '.' || letter(ch)) fail("this number is not supported yet", 0);
+    if (ch == '.' || letter(ch) || digit(ch)) fail("a bad digit in a number", 0);
     if (numval > 0x7fffffff || (u && (l || numval > 65535))) numtype = &tulong;
     else if (l || numval > 65535 || (numval > 32767 && !u && base == 10)) numtype = &tlong;
     else numtype = u || numval > 32767 ? &tuint : &tint;
@@ -989,6 +1064,7 @@ again:
         if (ch == '>') { get(); return two(T_SHR, '=', T_SHRA); }
         return two(c, '=', T_GE);
     case '.':
+        if (digit(ch)) { digits[0] = c; ndigits = 1; while (digit(ch)) take(); realnumber(); return T_NUM; }
         if (ch != '.') return c;
         get();
         if (ch != '.') fail("this cannot be:", "..");
@@ -1181,7 +1257,11 @@ static struct type *ptrto(struct type *t)
 }
 
 static int isint(struct type *t) { return t->kind >= CHAR && t->kind <= ULONG; }
+static int isnum(struct type *t) { return t->kind >= CHAR && t->kind <= DOUBLE; }
+#define isreal(t) ((t)->kind == FLOAT || (t)->kind == DOUBLE)
 static int wide(struct type *t) { return t->kind == LONG || t->kind == ULONG; }
+/* how many words it takes on the stack, if it is no struct */
+static int words(struct type *t) { return t->kind == DOUBLE ? 4 : t->kind >= LONG && t->kind <= FLOAT ? 2 : 1; }
 static int isptr(struct type *t) { return t->kind == PTR; }
 
 static int same(struct type *a, struct type *b)
@@ -1241,7 +1321,7 @@ static struct sym *declare(struct name *n, int kind, struct type *t)
     s->next = scope; scope = s;
     if (kind == TAG) { s->outer = tags; tags = s; }
     else {
-        if (level) s->outer = symof(n);
+        if (level) s->outer = kept(n);
         setsym(n, s);
     }
     return s;
@@ -1271,14 +1351,19 @@ static struct sym *inblock(struct name *n, struct sym *start)
 static struct node *expr(void);
 static struct node *assign(void);
 static struct node *unary(void);
+static struct node *make(int op, struct type *t, struct node *l, struct node *r);
 static struct type *typename(void);
 static int istype(void);
+
+static int reals;               /* this function has to do with floats */
 
 static struct node *node(int op, struct type *t, struct node *l, struct node *r)
 {
     struct node *n = (struct node *)temp(sizeof(struct node));
 
     n->op = op; n->t = t; n->l = l; n->r = r;
+    if (t->kind == PTR) t = t->to;
+    if (isreal(t)) reals = 1;
     return n;
 }
 
@@ -1288,6 +1373,14 @@ static struct node *con(struct type *t, long v)
 
     n->val = fit(t, v);
     return n;
+}
+
+static struct node *realcon(struct type *t, double v)
+{
+    double *p = (double *)temp(sizeof(double));
+
+    *p = inrange(t, v);
+    return node(N_REAL, t, (struct node *)p, 0);
 }
 
 static struct node *adr(struct type *t, struct sym *s, int off)
@@ -1304,16 +1397,47 @@ static struct node *ind(struct node *a)
     return node(N_IND, a->t->to, a, 0);
 }
 
+/* what a bit field has, whose word is n: a number with a sign if that is an int */
+static struct node *bits(struct node *n, int given)
+{
+    int at = given >> 4, many = given & 15;
+
+    if (n->t->kind == INT)
+        return node(N_SHR, &tint, make(N_SHL, &tint, n, con(&tint, (long)(16 - at - many))), con(&tint, (long)(16 - many)));
+    if (at) n = make(N_SHRU, &tuint, n, con(&tint, (long)at));
+    n = make(N_AND, &tuint, n, con(&tuint, (1L << many) - 1));
+    return node(N_CAST, &tint, n, 0);
+}
+
 /* as a value: an array is its first element's address, a function its own */
 static struct node *value(struct node *n)
 {
     if (n->t->kind == ARRAY) { n = n->l; n->t = ptrto(n->t->to->to); }
     else if (n->t->kind == FUNC) n = n->l;
+    else if (n->op == N_IND && n->val) return bits(ind(n->l), (int)n->val);
     return n;
 }
 
 static struct node *cast(struct node *n, struct type *t)
 {
+    double v;
+
+    if (n->op == N_REAL) {
+        if (isreal(t)) return realcon(t, real(n));
+        v = real(n);
+        if (v <= -2147483649.0 || v >= 4294967296.0) fail("this number is too large", 0);
+        return con(t, v < 0 ? (long)v : (long)(unsigned long)v);
+    }
+    if (isreal(t)) {                    /* from a long, if it was an integer */
+        if (n->op == N_CON) return realcon(t, n->t->kind == ULONG ? (double)(n->val & 0xffffffff) : n->t->kind == UINT ? (double)(n->val & 65535) : (double)n->val);
+        if (n->t == t) return n;
+        if (!isreal(n->t)) n = cast(n, n->t->kind == ULONG ? &tulong : &tlong);
+        return node(N_CAST, t, n, 0);
+    }
+    if (isreal(n->t)) {                 /* and to one */
+        n = node(N_CAST, t->kind == ULONG ? &tulong : &tlong, n, 0);
+        return cast(n, t);
+    }
     if (n->op == N_CON) {
         if (wide(t) && (n->t->kind == UINT || isptr(n->t))) return con(t, n->val & 65535);
         return con(t, n->val);
@@ -1348,7 +1472,7 @@ static struct node *convert(struct node *n, struct type *t)
         if (t->to->kind != VOID && n->t->to->kind != VOID && !same(t->to, n->t->to)
             && !(isint(t->to) && isint(n->t->to) && t->to->size == n->t->to->size))
             fail("a pointer to another type is needed", 0);
-    } else if (isint(t) && isptr(n->t)) fail("a number is needed, not a pointer", 0);
+    } else if (isnum(t) && isptr(n->t)) fail("a number is needed, not a pointer", 0);
     return cast(n, t);
 }
 
@@ -1357,13 +1481,18 @@ static struct node *operand(struct node *n)
 {
     n = value(n);
     if (n->t->kind == CHAR || n->t->kind == UCHAR) return cast(n, &tint);
-    if (!isint(n->t) && !isptr(n->t)) fail("a number or a pointer is needed", 0);
+    if (!isnum(n->t) && !isptr(n->t)) fail("a number or a pointer is needed", 0);
     return n;
 }
 
 static void numeric(struct node *n)
 {
-    if (!isint(n->t)) fail("a number is needed", 0);
+    if (!isnum(n->t)) fail("a number is needed", 0);
+}
+
+static void integer(struct node *n)
+{
+    if (!isint(n->t)) fail("an integer is needed", 0);
 }
 
 /* x op y, both of type t; what comes out may have too many bits */
@@ -1408,12 +1537,36 @@ static int power(long v)
     return -1;
 }
 
+/* the same for two floats or doubles */
+static struct node *realop(int op, struct type *t, struct node *l, struct node *r)
+{
+    double x, y;
+    int k = 0;
+
+    if (l->op != N_REAL || r->op != N_REAL || (op == N_DIV && real(r) == 0)) return node(op, t, l, r);
+    x = real(l); y = real(r);
+    switch (op) {
+    case N_ADD: return realcon(t, x + y);
+    case N_SUB: return realcon(t, x - y);
+    case N_MUL: return realcon(t, x * y);
+    case N_DIV: return realcon(t, x / y);
+    case N_EQ: k = x == y; break;
+    case N_NE: k = x != y; break;
+    case N_LT: k = x < y; break;
+    case N_LE: k = x <= y; break;
+    case N_GT: k = x > y; break;
+    case N_GE: k = x >= y; break;
+    }
+    return con(&tint, (long)k);
+}
+
 /* l op r, of type t: constants are worked out, and go to the right */
 static struct node *make(int op, struct type *t, struct node *l, struct node *r)
 {
     struct node *n;
     int k;
 
+    if (isreal(l->t)) return realop(op, t, l, r);
     if (l->op == N_CON && r->op == N_CON && (r->val != 0 || op < N_DIV || op > N_MODU)) return con(t, constop(op, l->t, l->val, r->val));
     if (l->op == N_CON && op >= N_LT && op <= N_GEU) {
         n = l; l = r; r = n;
@@ -1458,9 +1611,9 @@ static struct node *binary(int op, struct node *l, struct node *r)
 
     l = operand(l); r = operand(r);
     if (op == N_ADD && isptr(r->t)) { struct node *n = l; l = r; r = n; }
-    if (isptr(l->t) && op == N_ADD) { numeric(r); return element(op, l, cast(r, &tint)); }
+    if (isptr(l->t) && op == N_ADD) { integer(r); return element(op, l, cast(r, &tint)); }
     if (isptr(l->t) && op == N_SUB) {
-        if (!isptr(r->t)) return element(op, l, cast(r, &tint));
+        if (!isptr(r->t)) { integer(r); return element(op, l, cast(r, &tint)); }
         if (!same(l->t->to, r->t->to)) fail("pointers to different types", 0);
         if (!l->t->to->size) fail("the size of what this points to is not known", 0);
         t = l->t->to;
@@ -1476,7 +1629,8 @@ static struct node *binary(int op, struct node *l, struct node *r)
             && !same(l->t->to, r->t->to)) fail("pointers to different types", 0);
         t = &tuint;
     } else {
-        numeric(l); numeric(r);
+        if (op >= N_MOD && op <= N_SHRU) { integer(l); integer(r); }
+        else { numeric(l); numeric(r); }
         t = l->t;
         if (op == N_SHL || op == N_SHR) r = cast(r, &tint);
         else {
@@ -1506,16 +1660,66 @@ static struct node *place(struct node *n)
     return n;
 }
 
+static int room(unsigned size);
+
+/* The place n, so that it can be there twice: if its address is no variable's, it is put aside, by *before */
+static struct node *stable(struct node *n, struct node **before)
+{
+    struct node *a = n->l, *m;
+
+    if (a->op == N_ADR) return n;
+    m = ind(adr(ptrto(a->t), 0, room(2)));
+    *before = node(N_ASG, a->t, m, a);
+    m = ind(ind(m->l));
+    m->val = n->val;
+    return m;
+}
+
+static struct node *after1(struct node *before, struct node *n)
+{
+    return before ? node(N_COMMA, n->t, before, n) : n;
+}
+
+static int cheap(struct node *c);
+
+/* the bit field l = v. v first: it may change the same word */
+static struct node *setbits(struct node *l, struct node *v)
+{
+    struct node *before = 0, *n;
+    int at = (int)l->val >> 4;
+    unsigned mask = (1 << (l->val & 15)) - 1;
+    struct type *t = l->t;
+
+    v = cast(v, &tuint);
+    if (!cheap(v)) {
+        n = ind(adr(ptrto(&tuint), 0, room(2)));
+        before = node(N_ASG, &tuint, n, v);
+        v = ind(n->l);
+    }
+    v = make(N_AND, &tuint, v, con(&tuint, (long)mask));
+    if (at) v = make(N_SHL, &tuint, v, con(&tint, (long)at));
+    n = make(N_AND, &tuint, node(N_HOLE, &tuint, 0, 0), con(&tuint, (long)(unsigned)~(mask << at)));
+    n = node(N_OPASG, t, ind(l->l), make(N_OR, &tuint, n, v));
+    return after1(before, bits(n, (int)l->val));
+}
+
 static struct node *change(int op, struct node *n, int down)
 {
     int k = 1;
-    struct node *m;
+    struct node *m, *before = 0;
 
     place(n);
     if (isptr(n->t)) {
         k = n->t->to->size;
         if (!k) fail("the size of what this points to is not known", 0);
     } else numeric(n);
+    if (n->val || isreal(n->t)) {       /* n += k; the value before is taken first */
+        n = stable(n, &before);
+        m = binary(N_ADD, value(n), con(&tint, (long)(down ? -k : k)));
+        m = n->val ? setbits(n, m) : node(N_ASG, n->t, n, m);
+        if (op == N_POST) m = node(N_FIRST, value(n)->t, value(n), m);
+        return after1(before, m);
+    }
     if (wide(n->t)) {                   /* n += k, and for the value before, - k again */
         m = con(n->t, (long)(down ? -k : k));
         if (n->l->op == N_ADR) m = node(N_ASG, n->t, n, make(N_ADD, n->t, ind(n->l), m));
@@ -1551,7 +1755,9 @@ static struct node *field(struct node *a)
     if (tok != T_ID) fail("a field's name is missing", 0);
     f = findfield(a->t->to, id);
     next();
-    return ind(make(N_ADD, ptrto(f->type), a, con(&tint, (long)f->val)));
+    a = ind(make(N_ADD, ptrto(f->type), a, con(&tint, (long)f->val)));
+    a->val = f->given;
+    return a;
 }
 
 /* Function types: each only once, as many functions look the same. f and its parameters are temporary */
@@ -1599,8 +1805,6 @@ static unsigned argsize(struct type *t)
     return t->size < 2 ? 2 : (t->size + 1) / 2 * 2;
 }
 
-static int room(unsigned size);
-
 static struct node *call(struct node *f)
 {
     struct type *t;
@@ -1618,7 +1822,9 @@ static struct node *call(struct node *f)
         if (p) { a = convert(a, p->type); p = p->next; }
         else {
             if (t->known && !t->dots) fail("too many arguments", 0);
-            a = operand(a);
+            a = value(a);
+            if (a->t->kind != STRUCT) a = operand(a);
+            if (a->t->kind == FLOAT) a = cast(a, &tdouble);
         }
         if (a->t->kind == VOID) fail("this has no value", 0);
         list = node(N_ARG, a->t, a, list);              /* the last one first */
@@ -1735,7 +1941,7 @@ static struct node *primary(void)
 
     switch (tok) {
     case T_NUM:
-        n = con(numtype, (long)numval);
+        n = isreal(numtype) ? realcon(numtype, numreal) : con(numtype, (long)numval);
         next();
         break;
     case T_STR:
@@ -1786,19 +1992,22 @@ static struct node *unary(void)
     case '&':
         next();
         n = unary();
-        if (n->op != N_IND) fail("this has no address", 0);
+        if (n->op != N_IND || n->val) fail("this has no address", 0);
         return n->l;
     case '+': case '-': case '~':
         next();
         n = operand(unary());
         numeric(n);
+        if (k == '~') integer(n);
         if (k == '+') return n;
+        if (n->op == N_REAL) return realcon(n->t, -real(n));
         if (n->op == N_CON) return con(n->t, k == '-' ? -n->val : ~n->val);
         return node(k == '-' ? N_NEG : N_COM, n->t, n, 0);
     case '!':
         next();
         n = operand(unary());
         if (n->op == N_CON) return con(&tint, (long)!n->val);
+        if (n->op == N_REAL) return con(&tint, (long)(real(n) == 0));
         return node(N_NOT, &tint, n, 0);
     case K_SIZEOF:
         next();
@@ -1819,6 +2028,7 @@ static struct node *unary(void)
             if (t->kind == VOID) return node(N_CAST, t, n, 0);
             if (n->t->kind == VOID || n->t->kind == STRUCT || t->kind == STRUCT || t->kind == ARRAY || t->kind == FUNC)
                 fail("this type cannot be converted", 0);
+            if ((isptr(t) && isreal(n->t)) || (isreal(t) && isptr(n->t))) fail("this type cannot be converted", 0);
             return cast(n, t);
         }
         n = expr();
@@ -1888,7 +2098,7 @@ static struct node *conditional(void)
     a = value(expr());
     want(':');
     b = value(conditional());
-    if (isint(a->t) && isint(b->t)) {
+    if (isnum(a->t) && isnum(b->t)) {
         a = operand(a); b = operand(b);
         t = a->t->kind > b->t->kind ? a->t : b->t;
     } else if (isptr(a->t) && (isnull(b) || (isptr(b->t) && b->t->to->kind == VOID))) t = isnull(b) ? a->t : b->t;
@@ -1916,6 +2126,7 @@ static struct node *assign(void)
         place(l);
         next();
         r = convert(assign(), l->t);
+        if (l->val) return setbits(l, r);
         r = node(N_ASG, l->t, l, r);
         return l->t->kind == STRUCT ? ind(node(N_CAST, ptrto(l->t), r, 0)) : r;
     case T_ADDA: op = N_ADD; break;
@@ -1933,6 +2144,12 @@ static struct node *assign(void)
     place(l);
     next();
     r = assign();
+    if (l->val) {
+        struct node *before = 0;
+
+        l = stable(l, &before);
+        return after1(before, setbits(l, convert(binary(op, value(l), r), l->t)));
+    }
     if (l->l->op == N_ADR)              /* a variable: l = l op r */
         return node(N_ASG, l->t, l, convert(binary(op, ind(l->l), r), l->t));
     /* the address stays on the stack, the hole stands for what was loaded from there */
@@ -1982,15 +2199,32 @@ static int ifvalue(void)
 }
 
 /* ----------------------------------------------------------- expressions: code */
-static uchar opnames[] = { 0, 0, 0, 0,
+static uchar opnames[] = { 0, 0, 0, 0, 0,
     O_addp, O_sub, O_mul, O_div, O_divu, O_mod, O_modu, O_and, O_or, O_xor, O_shl, O_shr, O_shru,
     O_eq, O_ne, O_lt, O_le, O_gt, O_ge, O_ltu, O_leu, O_gtu, O_geu, O_neg, O_com, O_not };
 
-static uchar longnames[] = { 0, 0, 0, 0,
+static uchar longnames[] = { 0, 0, 0, 0, 0,
     O_ladd, O_lsub, O_lmul, O_ldiv, O_ldivu, O_lmod, O_lmodu, O_land, O_lor, O_lxor, O_lshl, O_lshr, O_lshru };
 
 static void gen(struct node *n, int used);
 static void cond(struct node *n, int l, int sense);
+
+/* the k bytes of v, a double or a float, as the CoCo has them, the highest first */
+static void inmemory(uchar *b, int k, double v)
+{
+    float f;
+
+    if (k == 8) memcpy(b, &v, 8);
+    else { f = (float)v; memcpy(b, &f, 4); }
+#ifndef OS9
+    {
+        uchar c;
+        int i;
+
+        for (i = 0; i < k / 2; i++) { c = b[i]; b[i] = b[k - 1 - i]; b[k - 1 - i] = c; }
+    }
+#endif
+}
 
 static int isbyte(int v) { return v >= -128 && v < 128; }
 
@@ -1999,9 +2233,19 @@ static int near(struct node *a) { return a->op == N_ADR && !a->s && isbyte((int)
 
 static int narrow(struct type *t) { return t->kind == CHAR || t->kind == UCHAR; }
 
+/* what is on top goes away */
+static void drop(struct type *t)
+{
+    int k = words(t);
+
+    if (k == 4) op0(O_ddrop);
+    else if (k == 2) { op0(O_drop); op0(O_drop); }
+    else op0(O_drop);
+}
+
 static void load(struct node *a, struct type *t)
 {
-    if (wide(t)) { gen(a, 1); op0(O_lld); return; }
+    if (words(t) > 1) { gen(a, 1); op0(words(t) == 4 ? O_dld : O_lld); return; }
     if (a->op == N_ADR && a->s && a->s->kind != FUNCT) {
         opa(narrow(t) ? O_ldgc : O_ldg, a->s, (int)a->val, 0);
         if (t->kind == UCHAR) op0(O_zxt);
@@ -2017,7 +2261,7 @@ static void load(struct node *a, struct type *t)
 /* what is on top goes to address a */
 static void store(struct node *a, struct type *t)
 {
-    if (wide(t)) { gen(a, 1); op0(O_lsa); return; }
+    if (words(t) > 1) { gen(a, 1); op0(words(t) == 4 ? O_dsa : O_lsa); return; }
     if (a->op == N_ADR && a->s) opa(narrow(t) ? O_stgc : O_stg, a->s, (int)a->val, 0);
     else if (near(a) || (a->op == N_ADR && !narrow(t))) op1(narrow(t) ? O_stlc : O_stl, (int)a->val);
     else {
@@ -2047,7 +2291,7 @@ static void genasg(struct node *n, int used)
     }
     if (narrow(t) && !used) r = lowbyte(r);
     gen(r, 1);
-    if (used) op0(wide(t) ? O_ldup : O_dup);
+    if (used) op0(words(t) == 4 ? O_ddup : words(t) == 2 ? O_ldup : O_dup);
     store(a, t);
 }
 
@@ -2083,10 +2327,27 @@ static void gencall(struct node *n, int used)
         opf(O_call, a->s->val, (int)n->val);
         a->s->given |= 2;
     } else { gen(a, 1); op1(O_calli, (int)n->val); }
-    if (!used && n->t->kind != VOID) {
-        op0(O_drop);
-        if (wide(n->t)) op0(O_drop);
-    }
+    if (n->t->kind == DOUBLE) { if (used) op0(O_dres); }
+    else if (!used && n->t->kind != VOID) drop(n->t);
+}
+
+/* a constant: its words, the last one first */
+static void genreal(struct node *n)
+{
+    uchar b[8];
+    int k = n->t->kind == DOUBLE ? 8 : 4;
+
+    inmemory(b, k, real(n));
+    while (k) { k -= 2; op1(O_con, (int)fit(&tint, (long)b[k] << 8 | b[k + 1])); }
+}
+
+/* the instruction that makes a number of one kind one of another; only LONG and ULONG can be with a FLOAT or DOUBLE */
+static int conversion(int from, int to)
+{
+    if (from == FLOAT) return to == DOUBLE ? O_f2d : to == ULONG ? O_f2ul : O_f2l;
+    if (from == DOUBLE) return to == FLOAT ? O_d2f : to == ULONG ? O_d2ul : O_d2l;
+    if (to == FLOAT) return from == ULONG ? O_ul2f : O_l2f;
+    return from == ULONG ? O_ul2d : O_l2d;
 }
 
 /* code for n; its value stays on top if it is used */
@@ -2096,7 +2357,10 @@ static void gen(struct node *n, int used)
 
     switch (n->op) {
     case N_HOLE:                        /* it is on the stack already */
-        if (!used) { op0(O_drop); if (wide(n->t)) op0(O_drop); }
+        if (!used) drop(n->t);
+        return;
+    case N_REAL:
+        if (used) genreal(n);
         return;
     case N_CON:
         if (!used) return;
@@ -2117,9 +2381,10 @@ static void gen(struct node *n, int used)
     case N_OPASG:
         gen(n->l->l, 1);
         op0(O_dup);
-        op0(n->t->kind == CHAR ? O_ldc : n->t->kind == UCHAR ? O_ldu : wide(n->t) ? O_lld : O_ldi);
+        op0(n->t->kind == CHAR ? O_ldc : n->t->kind == UCHAR ? O_ldu : words(n->t) == 4 ? O_dld : words(n->t) == 2 ? O_lld : O_ldi);
         gen(n->r, 1);
-        if (wide(n->t)) op0(used ? O_ltei : O_lsti);
+        if (words(n->t) == 4) op0(used ? O_dtei : O_dsti);
+        else if (words(n->t) == 2) op0(used ? O_ltei : O_lsti);
         else op0(narrow(n->t) ? used ? O_tec : O_stc : used ? O_tei : O_sti);
         return;
     case N_PRE: case N_POST: genchange(n, used); return;
@@ -2128,8 +2393,15 @@ static void gen(struct node *n, int used)
         gen(n->l, 0);
         gen(n->r, used);
         return;
+    case N_FIRST:
+        gen(n->l, used);
+        gen(n->r, 0);
+        return;
     case N_CAST:
-        if (used && n->t->kind == CHAR) { gen(lowbyte(n), 1); op0(O_sxt); }
+        if (n->t->kind != VOID && (isreal(n->t) || isreal(n->l->t))) {
+            gen(n->l, used);
+            if (used) op0(conversion(n->l->t->kind, n->t->kind));
+        } else if (used && n->t->kind == CHAR) { gen(lowbyte(n), 1); op0(O_sxt); }
         else if (used && n->t->kind == UCHAR) { gen(lowbyte(n), 1); op0(O_zxt); }
         else if (used && wide(n->t) && !wide(n->l->t)) {
             gen(n->l, 1);
@@ -2152,7 +2424,11 @@ static void gen(struct node *n, int used)
     case N_NEG: case N_COM: case N_NOT:
         gen(n->l, used);
         if (!used) return;
-        if (wide(n->l->t)) op0(n->op == N_NEG ? O_lneg : n->op == N_COM ? O_lcom : O_ltst);
+        if (isreal(n->l->t)) {
+            l = n->l->t->kind == DOUBLE;
+            if (n->op == N_NEG) { op0(l ? O_dneg : O_fneg); return; }
+            op0(l ? O_dtst : O_ftst);
+        } else if (wide(n->l->t)) op0(n->op == N_NEG ? O_lneg : n->op == N_COM ? O_lcom : O_ltst);
         if (!wide(n->l->t) || n->op == N_NOT) op0(opnames[n->op]);
         return;
     }
@@ -2168,9 +2444,9 @@ static void gen(struct node *n, int used)
     }
     if (!used) { gen(n->l, 0); gen(n->r, 0); return; }
     gen(n->l, 1);
-    if (wide(n->t)) {
+    if (words(n->t) > 1) {
         gen(n->r, 1);
-        op0(longnames[n->op]);
+        op0(isreal(n->t) ? (n->t->kind == DOUBLE ? O_dadd : O_fadd) + (n->op - N_ADD) : longnames[n->op]);
         return;
     }
     if (n->op == N_ADD) {
@@ -2210,14 +2486,14 @@ static void cond(struct node *n, int l, int sense)
     if (n->op >= N_EQ && n->op <= N_GEU) {
         gen(n->l, 1);
         gen(n->r, 1);
-        if (wide(n->l->t)) {                            /* that says how they are, compared with 0 */
-            op0(n->op >= N_LTU ? O_lcmpu : O_lcmp);
+        if (words(n->l->t) > 1) {                       /* that says how they are, compared with 0 */
+            op0(n->l->t->kind == DOUBLE ? O_dcmp : n->l->t->kind == FLOAT ? O_fcmp : n->op >= N_LTU ? O_lcmpu : O_lcmp);
             op1(O_con, 0);
             op0(opnames[n->op >= N_LTU ? n->op - N_LTU + N_LT : n->op]);
         } else op0(opnames[n->op]);
     } else {
         gen(n, 1);
-        if (wide(n->t)) op0(O_ltst);
+        if (words(n->t) > 1) op0(n->t->kind == DOUBLE ? O_dtst : n->t->kind == FLOAT ? O_ftst : O_ltst);
     }
     jump(sense ? O_jt : O_jf, l);
 }
@@ -2251,7 +2527,8 @@ static struct type *structure(int isunion)
     struct type *t, *base;
     struct sym *s = 0, *f, *last = 0;
     struct name *tag = 0;
-    unsigned size = 0;
+    unsigned size = 0, bit = 16;        /* the next bit of the last word */
+    int many;
 
     stay = 1;
     next();
@@ -2271,13 +2548,30 @@ static struct type *structure(int isunion)
         do {
             f = (struct sym *)perm(SMALL);
             f->kind = FIELD;
-            f->type = declarator(base);
+            declname = 0;
+            f->type = tok == ':' ? base : declarator(base);
             f->name = declname;
-            if (!declname) fail("a field's name is missing", 0);
-            if (!f->type->size) fail("the size of this field is not known:", declname->s);
-            f->val = isunion ? 0 : (int)size;
-            if (!isunion) size += f->type->size;
-            else if (f->type->size > size) size = f->type->size;
+            if (have(':')) {
+                many = constant();
+                if (f->type->kind != INT && f->type->kind != UINT) fail("a bit field must be an int", 0);
+                if (many < 0 || many > 16 || (!many && f->name)) fail("a bit field with too many bits, or none", 0);
+                if (!many) { bit = 16; continue; }              /* the next one begins a new word */
+                if (isunion || bit + many > 16) {
+                    bit = 0;
+                    if (!isunion) size += 2; else if (!size) size = 2;
+                }
+                f->val = isunion ? 0 : (int)size - 2;
+                f->given = bit << 4 | (many & 15);
+                bit += many;
+                if (!f->name) continue;
+            } else {
+                if (!f->name) fail("a field's name is missing", 0);
+                if (!f->type->size) fail("the size of this field is not known:", f->name->s);
+                f->val = isunion ? 0 : (int)size;
+                if (!isunion) size += f->type->size;
+                else if (f->type->size > size) size = f->type->size;
+                bit = 16;
+            }
             if (last) last->next = f; else t->list = f;
             last = f;
         } while (have(','));
@@ -2293,7 +2587,6 @@ static struct type *structure(int isunion)
 static struct type *enumeration(void)
 {
     int v = 0;
-    struct sym *s;
     struct name *n;
 
     next();
@@ -2307,8 +2600,8 @@ static struct type *enumeration(void)
             n = id;
             next();
             if (have('=')) v = constant();
-            s = declare(n, ENUMC, &tint);
-            s->val = v++;
+            if (!level && !n->key && !n->sym) { n->key = VALUE; n->sym = (struct sym *)(size_t)(unsigned)v++; }
+            else declare(n, ENUMC, &tint)->val = v++;
             if (!have(',')) break;
         }
         want('}');
@@ -2341,7 +2634,8 @@ static struct type *specifier(void)
         case K_UNION: sto = storage; t = structure(1); storage = sto; continue;
         case K_ENUM: sto = storage; t = enumeration(); storage = sto; continue;
         case K_LONG: any = l = 1; next(); continue;
-        case K_FLOAT: case K_DOUBLE: fail("this type is not supported yet", 0);
+        case K_FLOAT: t = &tfloat; next(); continue;
+        case K_DOUBLE: t = &tdouble; next(); continue;
         }
         if (tok == T_ID && !t && !sign && !any && symof(id) && symof(id)->kind == TYPEDEF) {
             t = symof(id)->type;
@@ -2351,7 +2645,7 @@ static struct type *specifier(void)
         break;
     }
     if (sign == K_UNSIGNED) t = t == &tchar ? &tuchar : l ? &tulong : &tuint;
-    else if (l) t = &tlong;
+    else if (l && t != &tdouble) t = &tlong;
     return t ? t : &tint;                       /* (none at all is int) */
 }
 
@@ -2503,8 +2797,9 @@ static int room(unsigned size)
 /* The values after =, as data. An array without a size gets it from them: the type that t is then */
 static struct type *initial(struct type *t)
 {
-    int open;
+    int open, k, more;
     unsigned n = 0, limit;
+    unsigned word = 0;
     struct sym *f;
     struct node *v;
 
@@ -2535,8 +2830,19 @@ static struct type *initial(struct type *t)
         f = t->list;
         while (tok != '}') {
             if (!f) fail("too many values", 0);
-            initial(f->type);
             n = f->val + f->type->size;
+            if (f->given) {                             /* those of one word together */
+                k = have('{');
+                word |= (constant() & ((1 << (f->given & 15)) - 1)) << (f->given >> 4);
+                if (k) want('}');
+                k = f->val;
+                f = t->isunion ? 0 : f->next;
+                more = (open || f) && have(',') && tok != '}';
+                if (!more || !f || !f->given || f->val != k) { databyte(word >> 8 & 255); databyte(word & 255); word = 0; }
+                if (!more) break;
+                continue;
+            }
+            initial(f->type);
             f = f->next;
             if (t->isunion) f = 0;
             if ((!open && !f) || !have(',')) break;
@@ -2548,7 +2854,12 @@ static struct type *initial(struct type *t)
     open = have('{');
     v = convert(assign(), t);
     while (v->op == N_CAST && v->l->op == N_ADR && t->size == 2) v = v->l;
-    if (v->op == N_CON) {
+    if (v->op == N_REAL) {
+        uchar b[8];
+
+        inmemory(b, (int)t->size, real(v));
+        for (k = 0; k < (int)t->size; k++) databyte(b[k]);
+    } else if (v->op == N_CON) {
         if (t->size == 4) { databyte((int)(v->val >> 24) & 255); databyte((int)(v->val >> 16) & 255); }
         if (t->size > 1) databyte((int)(v->val >> 8) & 255);
         databyte((int)(v->val & 255));
@@ -2663,7 +2974,7 @@ static struct node *condition(void)
 /* is c a cheap test, that can be there twice: before a loop and at its end? */
 static int cheap(struct node *c)
 {
-    if (c->op == N_CON || c->op == N_ADR) return 1;
+    if (c->op == N_CON || c->op == N_REAL || c->op == N_ADR) return 1;
     if (c->op == N_IND || c->op == N_CAST) return cheap(c->l);
     return c->op >= N_EQ && c->op <= N_GEU && cheap(c->l) && cheap(c->r);
 }
@@ -2685,7 +2996,7 @@ static void switches(void)
     int first = ncases, oldd = defl, olds = inswitch, oldb = breakl, l = ++labels, k;
     struct node *n = condition();
 
-    numeric(n);
+    integer(n);
     if (wide(n->t)) fail("a long is not supported here yet", 0);
     gen(n, 1);
     release(t);
@@ -2711,10 +3022,10 @@ static void switches(void)
 /* the end of a function, or return alone */
 static void noresult(void)
 {
-    if (result->kind == VOID) { op0(O_ret); return; }
-    if (wide(result)) op1(O_con, 0);
+    if (result->kind == VOID || result->kind == DOUBLE) { op0(O_ret); return; }
+    if (words(result) == 2) op1(O_con, 0);
     op1(O_con, 0);
-    op0(wide(result) ? O_retl : O_retf);
+    op0(words(result) == 2 ? O_retl : O_retf);
 }
 
 static void simple(void)
@@ -2840,7 +3151,8 @@ static void simple(void)
                 op1(O_mov, (int)result->size);
                 op1(O_ldl, 6);
             } else gen(n, 1);
-            op0(wide(result) ? O_retl : O_retf);
+            if (result->kind == DOUBLE) { op0(O_dst); op0(O_ret); }
+            else op0(words(result) == 2 ? O_retl : O_retf);
         } else noresult();
         want(';');
         return;
@@ -2905,7 +3217,7 @@ static void function(struct sym *f, struct type *t)
             t = declarator(base);
             for (q = list; q && q->name != declname; q = q->next) ;
             if (!q) fail("this is not a parameter:", declname ? declname->s : 0);
-            q->type = t->kind == ARRAY ? ptrto(t->to) : t->kind == FUNC ? ptrto(t) : t;
+            q->type = t->kind == ARRAY ? ptrto(t->to) : t->kind == FUNC ? ptrto(t) : t->kind == FLOAT ? &tdouble : t;    /* (that is how it comes) */
         } while (have(','));
         want(';');
     }
@@ -2914,6 +3226,7 @@ static void function(struct sym *f, struct type *t)
     frame = framemax = 0;
     breakl = contl = 0; inswitch = -1; ncases = 0; gotos = 0;
     result = f->type->to;
+    reals = 0;
     if (result->kind == STRUCT) at = 8;
     strings = 0;
     opn(O_proc, 'P', f->val, f->name->s, 0);
@@ -2927,6 +3240,7 @@ static void function(struct sym *f, struct type *t)
     block();
     undeclare(old);
     noresult();
+    if (reals) op0(O_flt);
     op1(O_endp, framemax);
     strings = 0;
     for (p = gotos; p; p = p->next) if (!p->given) fail("this label is not there:", p->name->s);
@@ -3008,7 +3322,8 @@ static void tokens(void)
 
     for (next(); tok != T_END; next()) {
         fprintf(out, "%d", tok);
-        if (tok == T_NUM) fprintf(out, " %lu %d", numval, numtype->kind);
+        if (tok == T_NUM && isreal(numtype)) fprintf(out, " %.17g %d", numreal, numtype->kind);
+        else if (tok == T_NUM) fprintf(out, " %lu %d", numval, numtype->kind);
         else if (tok == T_ID || tok >= K_AUTO) fprintf(out, " %s", id->s);
         else if (tok == T_STR) for (k = 0; k < slen; k++) fprintf(out, " %d", str[k] & 255);
         fprintf(out, "\n");
@@ -3036,6 +3351,7 @@ int main(int argc, char *argv[])
     base(&tvoid, VOID, 0); base(&tchar, CHAR, 1); base(&tuchar, UCHAR, 1);
     base(&tint, INT, 2); base(&tuint, UINT, 2);
     base(&tlong, LONG, 4); base(&tulong, ULONG, 4);
+    base(&tfloat, FLOAT, 4); base(&tdouble, DOUBLE, 8);
     for (k = 0; keywords[k]; k++) word(keywords[k])->key = K_AUTO + k;
     fname = mainname = "c1"; line = 0;
     setmacro(word("__LINE__"), -2, "");

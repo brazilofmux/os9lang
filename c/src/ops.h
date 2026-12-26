@@ -1,6 +1,7 @@
 /* What c1 writes for c2: O(name, what follows). Included more than once, each time with another O.
  * 0 nothing  1 a word  2 a variable, a word to add  3 the same and a word  4 a label  5 a word, a label
- * 6 a function, a word  7 a function  8 two words. The rest are not instructions; see c2.c */
+ * 6 a function, a word  7 a function  8 two words. The rest are not instructions; see c2.c.
+ * flt: this function uses floats or doubles */
 O(con, 1) O(lal, 1) O(ldl, 1) O(ldlc, 1) O(stl, 1) O(stlc, 1)
 O(lag, 2) O(ldg, 2) O(ldgc, 2) O(stg, 2) O(stgc, 2) O(lap, 7)
 O(ldc, 0) O(ldu, 0) O(ldi, 0) O(sti, 0) O(stc, 0) O(tei, 0) O(tec, 0) O(sai, 0) O(sac, 0)
@@ -15,5 +16,8 @@ O(neg, 0) O(com, 0) O(not, 0) O(lsl1, 0) O(sxt, 0) O(zxt, 0)
 O(lld, 0) O(lsa, 0) O(lsti, 0) O(ltei, 0) O(ldup, 0) O(ladd, 0) O(lsub, 0) O(lmul, 0) O(ldiv, 0) O(ldivu, 0)
 O(lmod, 0) O(lmodu, 0) O(land, 0) O(lor, 0) O(lxor, 0) O(lneg, 0) O(lcom, 0) O(lshl, 0) O(lshr, 0) O(lshru, 0)
 O(lcmp, 0) O(lcmpu, 0) O(ltst, 0) O(i2l, 0) O(push, 0)
-O(line, 1) O(label, 4) O(proc, 9) O(endp, 1) O(data, 9) O(byte, 9) O(zero, 1) O(word, 2) O(wordp, 7) O(str, 9) O(bss, 9)
+O(fadd, 0) O(fsub, 0) O(fmul, 0) O(fdiv, 0) O(fneg, 0) O(fcmp, 0) O(ftst, 0) O(l2f, 0) O(ul2f, 0) O(f2l, 0) O(f2ul, 0)
+O(dld, 0) O(dsa, 0) O(dsti, 0) O(dtei, 0) O(ddup, 0) O(ddrop, 0) O(dneg, 0) O(dcmp, 0) O(dtst, 0) O(dst, 0) O(dres, 0)
+O(dadd, 0) O(dsub, 0) O(dmul, 0) O(ddiv, 0) O(l2d, 0) O(ul2d, 0) O(d2l, 0) O(d2ul, 0) O(f2d, 0) O(d2f, 0)
+O(flt, 0) O(line, 1) O(label, 4) O(proc, 9) O(endp, 1) O(data, 9) O(byte, 9) O(zero, 1) O(word, 2) O(wordp, 7) O(str, 9) O(bss, 9)
 O(pub, 9) O(ext, 9) O(end, 0)

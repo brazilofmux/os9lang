@@ -6,6 +6,60 @@ NEG2    rmb     2               (the signs of a and b)
 STDIN   rmb     2               these FILEs
 STDOUT  rmb     2
 ERRP    rmb     2               where errno is
+* the numbers': see ../../engine/single.asm, double.asm and decimal.asm
+SRET    rmb     2
+SEXP    rmb     2
+SEXB    rmb     2
+SDIF    rmb     1
+SIP     rmb     2
+STMP    rmb     4
+STMP2   rmb     6
+SCNT    rmb     1
+SLOST   rmb     1
+SLOW    rmb     2
+SVH     rmb     2
+SVL     rmb     2
+SVB     rmb     4
+SQ1     rmb     2
+SQ2     rmb     2
+XS      rmb     1
+YE      rmb     2
+YM      rmb     8
+XE      rmb     2
+XM      rmb     8
+XG      rmb     2
+PR      rmb     16
+AW      rmb     2
+MW      rmb     2
+CNT     rmb     1
+DB      rmb     2
+DN      rmb     2
+DPT     rmb     2
+EXPN    rmb     2
+CY      rmb     2
+STICKY  rmb     1
+ANY     rmb     1
+QUAD    rmb     1
+INV     rmb     1
+ADD4    rmb     1
+PSGN    rmb     1
+DRET    rmb     2
+ERET    rmb     2
+FRET    rmb     2
+KRET    rmb     2
+TPTR    rmb     2
+LEFT    rmb     2
+DRES    rmb     8               a function's result, if it is a double
+* and between crun and crunlib, the page with the doubles' arithmetic
+LIBP    rmb     1               its number
+PGWS    rmb     2               PGW of the program, while it is current
+LEND    rmb     2               where an instruction of crunlib's ends,
+LERR    rmb     2               with run-time error B
+LRET    rmb     2               and a routine, with D
+LSP     rmb     2               S when a routine began; 0: it is an instruction
         ifgt    .-$100
         error   the direct page is full
         endc
+LIBVER  equ     1               crunlib's first word
+E.ZERO  equ     3
+E.OVF   equ     6

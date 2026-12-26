@@ -1,10 +1,9 @@
 * C's instructions in the second table: longs. The high word is in D, the low one under it
+* (the number is 3 times the instruction's, and a signed byte: those from 43 on are before lops)
 o_lop   ldf     ,y+
         leax    lops,pcr
         jmp     f,x
-lops    equ     *
-        include lops.inc
-
+lops2   include lops2.inc
 l_lld   tfr     d,x
         ldq     ,x
         pshsw
@@ -29,6 +28,10 @@ l_ldup  ldx     ,s
         pshs    d
         pshs    x
         NEXT
+        zmb     lops2+127-*
+lops    equ     *
+        include lops.inc
+
 l_ladd  ldw     ,s++
         addw    2,s
         adcd    ,s++

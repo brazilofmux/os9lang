@@ -3,14 +3,16 @@
 # for c3, build/c.lib for pasm.py, which does what c2 and c3 do. Then the same programs for the CoCo
 # (build/*.pc), with the command cc.
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
-rm -f build/c1 build/c2 build/c3 build/crun build/cc build/c.lib build/clib build/*.pc
+rm -f build/c1 build/c2 build/c3 build/crun build/crunlib build/cc build/c.lib build/clib build/*.pc
 python3 ../pascal/tools/pasm.py -C --inc build/tables.inc || exit 1
 for p in c1 c2 c3; do
     clang -std=c89 -pedantic -Wall -Wextra -Wno-comment -Wno-sign-compare -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -o build/$p -Isrc -Ibuild src/$p.c || exit 1
 done
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
-    cd /w/c/build && timeout 60 lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o crun ../engine/crun.asm > crun.lst && os9 ident crun && lwasm -3 -f os9 -o cc ../engine/cc.asm' | grep -a "size\|rror"
+    cd /w/c/build && timeout 60 lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o crun ../engine/crun.asm > crun.lst && os9 ident crun && lwasm -3 -f os9 -o cc ../engine/cc.asm &&
+    timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I . -I ../engine -I ../../engine -l -o crunlib ../engine/crunlib.asm > crunlib.lst' | grep -a "size\|rror"
 [ -s build/crun ] && [ "$(wc -c < build/crun)" -le 7680 ] || { echo "crun is too large, or missing"; exit 1; }
+[ -s build/crunlib ] || { echo "crunlib is missing"; exit 1; }
 for f in lib/*.c; do build/c1 -S -Iinclude "$f" build/lib.p && cat build/lib.p >> build/c.lib || { echo "$f failed"; rm -f build/c.lib; exit 1; }; done
 o=
 for f in lib/*.c; do n=build/l_$(basename "$f" .c); build/c1 -Iinclude "$f" build/lib.p && build/c2 build/lib.p $n.o || { echo "$f failed"; exit 1; }; o="$o $n.o"; done

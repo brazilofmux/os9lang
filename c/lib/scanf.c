@@ -4,6 +4,8 @@
 #include <string.h>
 #include <ctype.h>
 
+int _fltin(char *s, char *p, int size);         /* real.c */
+
 static int count;               /* the characters read */
 
 static int next(FILE *f)
@@ -37,7 +39,7 @@ static int inset(const char *set, const char *end, int c)
 static int scan(FILE *f, const char *p, char *ap)
 {
     int done = 0, c, width, skip, size, k, n, base;
-    char buf[40], *s;
+    char buf[128], *s;
     const char *set, *end;
     long l;
 
@@ -70,6 +72,7 @@ static int scan(FILE *f, const char *p, char *ap)
         case 'i': base = 0; break;
         case 'o': base = 8; break;
         case 'x': case 'X': case 'p': base = 16; break;
+        case 'e': case 'E': case 'f': case 'g': case 'G': base = -1; break;
         case 'c':
             if (!width) width = 1;
             s = skip ? 0 : va_arg(ap, char *);
@@ -110,9 +113,24 @@ static int scan(FILE *f, const char *p, char *ap)
         /* a number */
         c = blanks(f);
         if (c == EOF) return done ? done : EOF;
-        if (!width || width > 39) width = 39;
+        if (!width || width > 127) width = 127;
         n = 0;
         if (c == '-' || c == '+') { buf[n++] = c; c = n < width ? next(f) : 0; }
+        if (base < 0) {
+            for (k = 0; n < width; c = n < width ? next(f) : 0) {       /* k: 1 after the point, 2 after e */
+                if (isdigit(c)) ;
+                else if (c == '.' && k < 1) k = 1;
+                else if ((c == 'e' || c == 'E') && k < 2) k = 2;
+                else if (!(k == 2 && (c == '-' || c == '+') && (buf[n - 1] == 'e' || buf[n - 1] == 'E'))) break;
+                buf[n++] = c;
+            }
+            if (n < width) { ungetc(c, f); count--; }
+            buf[n] = 0;
+            s = skip ? (char *)&l : va_arg(ap, char *);
+            if (!_fltin(buf, s, size == 'l' && !skip)) return done;
+            done += !skip;
+            continue;
+        }
         if (c == '0' && (base == 0 || base == 16) && n < width) {
             buf[n++] = c;
             c = n < width ? next(f) : 0;

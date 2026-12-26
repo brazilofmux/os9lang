@@ -1,0 +1,260 @@
+* Floats and doubles. On the stack they are as in memory, IEEE's, with their first word in D. A float's
+* arithmetic is here (single.asm), a double's in crunlib, which is a page like the program's.
+* There is no -0, no infinity: what would be too large is an error
+
+* the two on the stack, by the routine at X
+l_fadd  leax    sadd,pcr
+        bra     fbin
+l_fsub  leax    ssub,pcr
+        bra     fbin
+l_fmul  leax    smul,pcr
+        bra     fbin
+l_fdiv  std     <T0
+        lsld
+        ord     ,s
+        lbeq    badzero
+        ldd     <T0
+        leax    sdiv,pcr
+fbin    stx     <T2
+        pshs    d
+        leax    4,s
+        lbsr    sload
+        leax    6,s
+        lbsr    sload
+        jsr     [T2]
+        leax    10,s
+        lbsr    sstore
+        lbcs    ovf
+        leas    4,s
+        puls    d
+        NEXTE
+l_fneg  tstd
+        bne     fn1
+        ldx     ,s
+        beq     fn2
+fn1     eora    #$80
+fn2     NEXT
+l_dneg  tstd
+        bne     fn1
+        ldx     ,s
+        bne     fn1
+        ldx     2,s
+        bne     fn1
+        ldx     4,s
+        bne     fn1
+        NEXT
+l_dtst  lsld
+        ord     ,s++
+        ord     ,s++
+        bra     ft1
+l_ftst  lsld
+ft1     ord     ,s++
+        NEXT
+* -1, 0 or 1 for a and b, b on top: T0 their size
+l_fcmp  pshs    d
+        ldd     #4
+        bra     cf0
+l_dcmp  pshs    d
+        ldd     #8
+cf0     std     <T0
+        sty     <IPSAV
+        leay    ,s
+        leax    d,s
+        lsrb                    words
+        lda     ,x
+        eora    ,y
+        bmi     cf4
+cf1     ldw     ,x++
+        cmpw    ,y++
+        bne     cf2
+        decb
+        bne     cf1
+        clrd
+        bra     cf9
+cf2     ldd     #1
+        bcc     cf3
+        ldd     #-1
+cf3     tst     ,s
+        bpl     cf9
+        negd
+        bra     cf9
+cf4     tfr     b,e             the signs differ, but both may be 0
+        ldd     ,x
+        ord     ,y
+        lsld
+cf5     std     <T1
+        dece
+        beq     cf6
+        leax    2,x
+        leay    2,y
+        ldd     ,x
+        ord     ,y
+        ord     <T1
+        bra     cf5
+cf6     ldd     <T1
+        beq     cf9
+        ldd     #1
+        tst     ,s
+        bmi     cf9
+        ldd     #-1
+cf9     ldw     <T0
+        addr    w,s
+        addr    w,s
+        ldy     <IPSAV
+        NEXTE
+* longs and floats
+l_l2f   ldx     #SBIAS+31
+        pulsw
+        tsta
+        bpl     lf1
+        lbsr    negq
+        ldx     #SBIAS+31+$8000
+        bra     lf1
+l_ul2f  ldx     #SBIAS+31
+        pulsw
+lf1     stx     <SEXP
+        lbsr    snorm
+        leas    -4,s
+        pshsw
+        pshs    d
+        ldd     <SEXP
+        pshs    d
+        leax    6,s
+        lbsr    sstore
+        puls    d
+        NEXTE
+* what is after the point goes. A negative one as an unsigned long is 2^32 more
+l_f2ul  clr     <ANY
+        bra     fl0
+l_f2l   lde     #1
+        ste     <ANY
+fl0     pshs    d
+        leax    ,s
+        lbsr    sload
+        ldd     ,s
+        sta     <NEG
+        anda    #$7F
+        std     <T0
+        ldd     #SBIAS+31
+        subd    <T0
+        lbmi    ovf
+        cmpd    #32
+        blo     fl1
+        clrd
+        clrw
+        bra     fl2
+fl1     sty     <IPSAV
+        leay    ,s
+        lbsr    sshift
+        ldy     <IPSAV
+fl2     leas    8,s             the 6 bytes, and the float but for its low word
+        tst     <NEG
+        bpl     fl3
+        lbsr    negq
+fl3     tst     <ANY
+        beq     fl5
+        tsta                    a long has its sign now, or is 0
+        bne     fl4
+        tst     <NEG
+        bpl     fl5
+        tstd
+        bne     fl4
+        tstw
+        beq     fl5
+fl4     pshs    a
+        eora    <NEG
+        lbmi    ovf
+        puls    a
+fl5     stw     ,s
+        NEXTE
+* doubles
+l_dld   tfr     d,x
+        ldq     4,x
+        pshsw
+        pshs    d
+        ldd     2,x
+        pshs    d
+        ldd     ,x
+        NEXTE
+l_dst   ldx     #DRES
+        bra     da1
+l_dsa   tfr     d,x
+        puls    d
+da1     std     ,x++
+        ldw     #6
+        tfm     s+,x+
+        puls    d
+        NEXTE
+l_dsti  pshs    d
+        ldx     8,s
+        ldw     #8
+        tfm     s+,x+
+        leas    2,s
+        puls    d
+        NEXTE
+l_dtei  pshs    d
+        ldx     8,s
+        ldw     #8
+        tfr     s,d
+        tfm     d+,x+
+        leax    7,s             over the address
+        tfr     x,d
+        incd
+        incd
+        ldw     #8
+        exg     d,x
+        tfm     d-,x-
+        leas    2,s
+        puls    d
+        NEXTE
+l_ddup  pshs    d
+        tfr     s,x
+dd1     leas    -8,s
+        tfr     s,d
+        ldw     #8
+        tfm     x+,d+
+        puls    d
+        NEXTE
+l_dres  pshs    d
+        ldx     #DRES
+        bra     dd1
+l_ddrop leas    6,s
+        puls    d
+        NEXT
+* those in crunlib: F the byte after lop
+o_dop   pshs    d
+        tfr     f,b
+        ldx     <PGW
+        stx     <PGWS
+        sty     <IPSAV
+        lda     <LIBP
+        lbsr    setpage
+        ldx     <WBASE
+        abx
+        jmp     5-DFIRST,x
+lend    ldx     <PGWS           back
+        ldy     <IPSAV
+        lbsr    again
+        puls    d
+        NEXTE
+lerr    pshs    b
+        ldx     <PGWS
+        ldy     <IPSAV
+        lbsr    again
+        puls    b
+        lbra    operr
+* int _num(int what, void *p, void *q, int a, int b)
+r__num  ldx     <PGW
+        stx     <PGWS
+        lda     <LIBP
+        lbsr    setpage
+        ldx     <WBASE
+        jmp     2,x
+lret    std     <T1
+        ldx     <PGWS
+        ldy     <IPSAV
+        lbsr    again
+        sty     <IPSAV
+        ldd     <T1
+        lbra    rtres
+        include dfirst.inc

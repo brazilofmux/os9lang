@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""coefd.py: the tables of engine/dfuncs.asm, on standard output: as coef.py makes those
+"""coefd.py: the tables of ../engine/dfuncs.asm, on standard output: as coef.py makes those
 of SINGLE's, with 64 bits."""
 from decimal import Decimal as D, getcontext
 import math, os, sys

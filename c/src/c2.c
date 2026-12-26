@@ -11,7 +11,7 @@
  * What c3 reads: ccO1, where the index begins; the functions and variables, each followed by its
  * references (where in it, number of what is there: its address is to be added. +$8000: of a pointer to
  * a function) and its lines (where, line). The index: how many numbers, how many things are
- * needed in all, how long the names X and V are in all; for each function and variable its number, kind (1 function, 2 data, 3 only room), size, and but for 3: how many references and lines,
+ * needed in all, how long the names X and V are in all; for each function and variable its number, kind (1 function, +16 if it uses floats, 2 data, 3 only room), size, and but for 3: how many references and lines,
  * where it is in the file (4 bytes), how many different things it needs, and these;
  * of a function the name, with a 0. Then the names:
  * 0, 0, then P (others may use it), X or V (a function, a variable that is not here), number, name; and a 0.
@@ -41,7 +41,7 @@ enum { E_second = 127,
 #define L(name)
 enum { E_con = 200, E_lag, E_lap, E_adi, E_adp,
     E_eq, E_ne, E_lt, E_le, E_gt, E_ge, E_ltu, E_leu, E_gtu, E_geu,
-    E_line, E_label, E_proc, E_endp, E_data, E_byte, E_zero, E_word, E_wordp, E_str, E_bss, E_pub, E_ext, E_end };
+    E_flt, E_line, E_label, E_proc, E_endp, E_data, E_byte, E_zero, E_word, E_wordp, E_str, E_bss, E_pub, E_ext, E_end };
 
 #undef E
 #define E(name, what) what,
@@ -115,6 +115,7 @@ static FILE *xfile = 0;
 static FILE *in, *out;
 static char name[128];
 static int line = 0;
+static int flt;                 /* 16: the function uses floats */
 
 static void fail(char *msg)
 {
@@ -198,7 +199,7 @@ static void define(int number, int kind, int size, long at)
     index2(count);
     allneeds += count;
     for (k = 0; k < nrel; k++) if (seen[relto[k]] == number) { seen[relto[k]] = 0; index2(relto[k]); }
-    if (kind == 1) { k = 0; do index1(name[k]); while (name[k++]); }
+    if ((kind & 15) == 1) { k = 0; do index1(name[k]); while (name[k++]); }
 }
 
 static void writelists(void)
@@ -627,7 +628,7 @@ static void function(int number, int frame)
         }
     }
     for (l = 1; l <= labels; l++) seen[l] = 0;
-    define(number, 1, at, where);
+    define(number, 1 | flt, at, where);
     writelists();
     at = -1;
 }
@@ -773,7 +774,7 @@ int main(int argc, char *argv[])
     case E_proc:
         number = get2();
         getname(name);
-        n = labels = 0;
+        n = labels = flt = 0;
         firstlab = last;
         code[0].lab = 0;
         break;
@@ -783,6 +784,7 @@ int main(int argc, char *argv[])
         *name = 0;
         flush();
         break;
+    case E_flt: flt = 16; break;
     case E_line: line = get2(); break;
     case E_label:
         k = get2() - firstlab;

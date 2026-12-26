@@ -3,6 +3,7 @@
 #include <string.h>
 
 int _put(const char *s, int n, FILE *f);
+int _fltout(FILE *f, char *ap, int c, int width, int prec, int flags);        /* real.c */
 
 static void fill(int c, int n, FILE *f)
 {
@@ -80,6 +81,10 @@ int vfprintf(FILE *f, const char *form, char *ap)
             else for (n = 0; n < prec && s[n]; n++) ;
             zero = 0;
             goto out;
+        case 'e': case 'E': case 'f': case 'g': case 'G':
+            total += _fltout(f, ap, c, width, prec, left | zero << 1 | (plus ? 4 : 0) | (blank ? 8 : 0) | alt << 4);
+            ap += 8;
+            continue;
         case 'n': *va_arg(ap, int *) = total; continue;
         case 0: return total;
         default:

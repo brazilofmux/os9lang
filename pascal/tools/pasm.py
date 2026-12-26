@@ -500,6 +500,7 @@ def together(pieces, calls):
         for k, l in enumerate(l for l in text if l):
             for n in l.split()[1:]:
                 for q in parts.pop(n, []): q["want"] = k; out.append(q)
+        if C: return out + [q for q in pieces if q["name"] in parts]
         return out + [q for g in parts.values() for q in g]
     group = {n: [n] for n in parts}
     size = lambda g: sum(q["size"] for n in g for q in parts[n])
@@ -681,6 +682,7 @@ def main(src, out, listing, calls):
         if not f: continue
         m, rest = f[0], f[1] if len(f) > 1 else ""
         if m == "line": line = int(rest); continue
+        if m == "flt" and C: cur["flt"] = True; continue        # it uses floats or doubles
         if m == "erl": cur["erl"] = int(rest); continue
         if m == "proc":
             p, nm = rest.split(",", 1)
@@ -752,10 +754,24 @@ def main(src, out, listing, calls):
     outside = {i.a[1] for p in procs.values() for i in p["ins"] if i.m == "goto"} | handlers
     for p in procs.values(): simplify(p, outside)
     seen = set()
+    def after():
+        """nothing else is used: are printf's and scanf's parts for floats needed? If not, _noflt is there"""
+        nonlocal flt
+        flt = any(procs[q].get("flt") for q in live); more = list(later)
+        if not flt:
+            no = [q for q in procs if procs[q]["name"] == "_noflt"][0]; more = [no]
+            for q in live:
+                for i in procs[q]["ins"]:
+                    if i.m == "call" and i.a[0] in later: i.a[0] = no
+        later.clear(); return more
     live, todo = set(), ["P0"]                # the routines that are used
-    while todo:
+    flt, later = False, set()                 # C: floats are; printf's and scanf's part for them
+    while todo or later:
+        if not todo: todo = after(); continue
         q = todo.pop()
         if q in live: continue
+        if C and not flt and q in procs and procs[q]["name"] in ("_fltout", "_fltin"):
+            later.add(q); continue
         if q in lost: sys.exit(f"pasm: not defined: {lost[q]}")
         live.add(q)
         for i in procs[q]["ins"]:
@@ -768,6 +784,7 @@ def main(src, out, listing, calls):
                     if g in points and g not in seen:
                         seen.add(g); ds = [w[0] if isinstance(w, tuple) else w for _, w in points[g]]
                         more += ds; todo += [w[1:] for w in ds if w[0] == "~"]
+    flt = any(procs[q].get("flt") for q in live)
     for q in list(procs):
         if q not in live: del procs[q]
     descr = {q: 0 for q in (procs if C else descr) if q in descr and q in procs}
@@ -900,7 +917,7 @@ def main(src, out, listing, calls):
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
     head = (b"bcP3" if BASIC else b"ccP3" if C else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
-        (DATA0, 2), (len(data), 2), (top, 2), (len(pages), 1), (m["page"], 1), (m["base"], 2),
+        (DATA0, 2), (len(data), 2), (top, 2), (len(pages) | 128 * flt, 1), (m["page"], 1), (m["base"], 2),
         (HLEN + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 3072 if C else 2048 + deep), 65535), 2)))
     if BASIC: head += bytes([libs, first[0]]) + first[1].to_bytes(2, "big")
     if BASIC: head = head[:21] + bytes([0xA0 - 0x20 * ((libs >> 1 & 1) + (libs >> 4 & 1))]) + head[22:]      # see bdefs.asm
@@ -924,8 +941,11 @@ def tables(out):
             f.write("/* made by pasm.py from engine/pcode.txt and errors.txt. E: the instructions, L: those of the\n * second table, R: the engine's routines and their arguments' size, X: the errors */\n")
             f.write("".join(f'E({n}, "{"".join(a)}")\n' for n, a in ops) + "".join(f"L({n})\n" for n in lops) + "".join(f'R("{n}", {RTSIZE[n]})\n' for n in rts))
             f.write("".join(f'X({n}, "{t}")\n' for n, t in enumerate(ERRORS.decode().split("\r")[:-1])))
-        with open(f"{os.path.dirname(out)}/lops.inc", "w") as f: f.write("".join(f"        lbra    l_{n}\n" for n in lops))
-        assert 3 * len(lops) <= 126
+        with open(f"{os.path.dirname(out)}/lops.inc", "w") as f: f.write("".join(f"        lbra    l_{n}\n" for n in lops[:43]))
+        with open(f"{os.path.dirname(out)}/lops2.inc", "w") as f: f.write("".join(f"        lbra    {'o_dop' if k >= lops.index('dadd') else 'l_' + n}\n" for k, n in enumerate(lops) if k > 42))
+        with open(f"{os.path.dirname(out)}/dops.inc", "w") as f: f.write("".join(f"        lbra    d_{n}\n" for n in lops[lops.index("dadd"):]))
+        with open(f"{os.path.dirname(out)}/dfirst.inc", "w") as f: f.write(f"DFIRST  equ     {3 * lops.index('dadd')}\n")
+        assert 43 <= lops.index("dadd") and len(lops) <= 85
     if BASIC:                                  # what far.asm must know
         with open(f"{os.path.dirname(out)}/numbers.inc", "w") as f: f.write("RLINE   equ     %d\n" % (2 * (LIB1 + len(NATIVE))) + "".join(f"N.{n:7} equ     {native(n)}\n" for n in ("adim", "adst", "aixl", "aixnl", "apin")))
     for k in mods if BASIC else ():            # and those of the native parts

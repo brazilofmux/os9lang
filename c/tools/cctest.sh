@@ -1,20 +1,22 @@
 #!/bin/bash
 # The command cc on the (emulated) CoCo: compiles, links, leaves nothing behind, stops at an error, and
-# with "self" compiles itself: c1, c2, c3 and cc0 must be what tools/build.sh made of them here.
+# with "self" (and one of these names) compiles itself: c1, c2, c3 and cc0 must be what tools/build.sh made of them here.
 cd "$(dirname "$0")/.." || exit 1
+if [ "$1" = self ] && [ -z "$2" ]; then     # each at the same time
+    bad=0; j=; for p in cc0 c3 c2 c1; do tools/cctest.sh self $p & j="$j $!"; done; for k in $j; do wait $k || bad=1; done; exit $bad; fi
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-cp build/{crun,cc,clib} include/*.h tests/queens.c tests/lib_str.c "$W/"; cp src/{ops.h,c1.c,c2.c,c3.c,cc0.c,c1.pages} build/codes.h "$W/"
+cp build/{crun,crunlib,cc,clib} include/*.h tests/queens.c tests/lib_str.c "$W/"; cp src/{ops.h,c1.c,c2.c,c3.c,cc0.c,c1.pages} build/codes.h "$W/"
 for p in c1 c2 c3 cc0; do cp build/$p.pc "$W/$p"; done
 cp tests/pre.c "$W/"; cp tests/pre.d/* "$W/" 2>/dev/null
 printf '#include <stdio.h>\nint twice(int);\nint main(void) { printf("%%d\\n", twice(N)); return 0; }\n' > "$W/a.c"; echo 'int twice(int n) { return n * 2; }' > "$W/b.c"
 printf 'int main(void)\n{ return 1 +; }\n' > "$W/bad.c"; echo 'int none(void); int main(void) { return none(); }' > "$W/bad2.c"
-if [ "$1" = self ]; then L="cc0.c|-o x0;c3.c|-o x3;c2.c|-o x2;c1.c|-p c1.pages -o x1"
+if [ "$1" = self ]; then case $2 in cc0) L="cc0.c|-o x0";; c3) L="c3.c|-o x3";; c2) L="c2.c|-o x2";; c1) L="c1.c|-p c1.pages -o x1";; esac
 else L="queens.c|;-DN=21 a.c b.c|;-c b.c|;-DN=4 a.c b.o|-o ab4;lib_str.c|;bad.c|;bad2.c|;nothere.c|;|"; fi
 { IFS=';'; for c in $L; do c="cc ${c%|*} ${c#*|}"; echo "echo ==$c"; echo "$c"; done
   if [ "$1" != self ]; then for c in queens a ab4 lib_str; do echo "echo ==$c"; echo "crun $c"; done; fi; echo "echo ==dir"; echo "/dd/cmds/dir"; } | sed 's/ *$//' > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC
-    for f in crun cc cc0 c1 c2 c3; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy clib d.dsk,CC/clib
+    for f in crun crunlib cc cc0 c1 c2 c3; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy clib d.dsk,CC/clib
     for f in *.h; do os9 copy -l $f d.dsk,CC/$f; done; for f in go c1.pages *.c; do os9 copy -l $f d.dsk,$f; done' || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
@@ -28,7 +30,7 @@ $(p 4)shell <go >out >>out.e
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; os9 copy -r -l d.dsk,out out; os9 copy -r -l d.dsk,out.e out.e; for f in x0 x1 x2 x3; do os9 copy -r d.dsk,$f $f 2>/dev/null; done; true'
 part() { sed -n "/^==$1\$/,/^==/p" "$W/out" | grep -v '^=='; }; bad=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1: $3"; bad=1; fi; }
-if [ "$1" = self ]; then for p in 0:cc0 1:c1 2:c2 3:c3; do cmp "$W/x${p%:*}" build/${p#*:}.pc && echo "PASS  ${p#*:} makes itself" || bad=1; done; cat "$W/out.e" | tr '\r' '\n' | grep -v "^ *$" | head -5; exit $bad; fi
+if [ "$1" = self ]; then for p in 0:cc0 1:c1 2:c2 3:c3; do [ ${p#*:} = $2 ] || continue; cmp "$W/x${p%:*}" build/${p#*:}.pc && echo "PASS  ${p#*:} makes itself" || bad=1; done; cat "$W/out.e" | tr '\r' '\n' | grep -v "^ *$" | head -5; exit $bad; fi
 err() { tr '\r' '\n' < "$W/out.e" | grep -a -c -- "$1"; }
 check "cc queens.c says nothing" "" "$(part 'cc queens.c')"
 check "queens runs" "$(cat tests/queens.exp)" "$(part queens)"

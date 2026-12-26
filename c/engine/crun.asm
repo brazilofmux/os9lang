@@ -11,7 +11,6 @@ CC      equ     1
         include defs.asm
 MAGIC   equ     $6363           ccP3: the file's first bytes
 MAGIC2  equ     $5033
-E.ZERO  equ     3
 E.MEM   equ     9
 E.STACK equ     25
 
@@ -23,6 +22,8 @@ name    fcs     /crun/
         include code.asm
         include arith.asm
         include long.asm
+        include float.asm
+        include single.asm
         include natives.asm
 * ----------------------------------------------------------------- errors, the end
 badzero ldb     #E.ZERO
@@ -32,13 +33,20 @@ rterr   stb     <ERRNO
         lbsr    flush
         lds     <STOP
         include errline.asm
+ovf     ldb     #E.OVF
+        lbra    operr
+badlib  leax    m_lib,pcr
+        bra     bf1
 badfile leax    m_bad,pcr
-        ldy     #40
+bf1     equ     *
+        ldy     #80
         lda     #2
         SYS     I$WritLn
         ldb     #1
         bra     quit
 m_bad   fcc     "crun: not a program made by cc"
+        fcb     13
+m_lib   fcc     "crun: the file crunlib that belongs to it is missing"
         fcb     13
 badmem  ldb     #$CF            E$MemFul
 oserr   equ     *

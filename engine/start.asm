@@ -18,6 +18,14 @@ start   sty     <STOP
         std     <STDOUT
         std     <STDIN
         std     <ERRP
+        std     <LSP
+        leax    lend,pcr
+        stx     <LEND
+        leax    lerr,pcr
+        stx     <LERR
+        leax    lret,pcr
+        stx     <LRET
+        ldx     <T2
         endc
         endc
         ldd     #0
@@ -166,6 +174,13 @@ st4a    lsra
         tsta
         bne     st4a
         endc
+        ifdef   CC
+        tstb                    does it need crunlib? Then one more
+        bpl     st4b
+        andb    #$7F
+        incb
+st4b    equ     *
+        endc
         stb     <PAGES
         SYS     F$AllRAM
         lbcs    oserr
@@ -192,7 +207,39 @@ st5     pshs    a
         else
         cmpa    <PAGES
         endc
+        ifdef   CC
+        beq     st5c
+        ldb     WORK+10
+        andb    #$7F
+        pshs    b
+        cmpa    ,s+
         bne     st5
+        sta     <LIBP           crunlib is the last page
+        puls    a
+        SYS     I$Close
+        leax    libname,pcr
+        lda     #5              in the execution directory
+        SYS     I$Open
+        lbcs    badlib
+        pshs    a
+        lda     <LIBP
+        bra     st5
+libname fcc     /crunlib/
+        fcb     13
+st5c    tst     WORK+10
+        bpl     st5d
+        lda     <LIBP           is it of this version?
+        lbsr    mapblk
+        lbcs    oserr
+        ldx     ,u
+        ldb     #1
+        SYS     F$ClrBlk
+        cmpx    #LIBVER
+        lbne    badlib
+st5d    equ     *
+        else
+        bne     st5
+        endc
         puls    a
         SYS     I$Close
         ifdef   BASIC
