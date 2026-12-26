@@ -113,6 +113,10 @@ call p u
 calli u
 ret
 retf
+# with a long
+retl
+# another table: those of %lop below
+lop b
 rt u u
 # made by the assembler from several
 inl b
@@ -138,11 +142,43 @@ ldip b
 # *p of a local variable, characters and words, and a word further on; variable a += b; 0 into
 # an element, 1 byte or 2
 ldcv b
-ldiv b
+ldpv b
 ldov b u
 avl b b
 zxc b w
 zx2 b w
+
+# instructions that are seldom needed: lop and a byte, 3 times the number
+%lop
+# longs: the high word in D, the low one under it. As sai, sti and tei:
+lld
+lsa
+lsti
+ltei
+ldup
+ladd
+lsub
+lmul
+ldiv
+ldivu
+lmod
+lmodu
+land
+lor
+lxor
+lneg
+lcom
+lshl
+lshr
+lshru
+# two compared: -1, 0 or 1; one, not 0 if any bit is set
+lcmp
+lcmpu
+ltst
+# an int as a long
+i2l
+# a struct at an address, and its size on top: pushed, as an argument
+push
 
 # native routines, for rt
 %rt

@@ -22,6 +22,7 @@ name    fcs     /crun/
         include start.asm
         include code.asm
         include arith.asm
+        include long.asm
         include natives.asm
 * ----------------------------------------------------------------- errors, the end
 badzero ldb     #E.ZERO

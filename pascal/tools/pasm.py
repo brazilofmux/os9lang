@@ -42,20 +42,21 @@ if MERGE: sys.argv.remove("-m")
 ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../../c/engine/" if C else "/../engine/")
 DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # a page must fit at $E000, below $FE00
 
-ops, rts, rrs, cur = [], [], [], None
+ops, rts, rrs, lops, cur = [], [], [], [], None
 PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3, "graph": 4, "graph2": 5, "music": 6}      # where they are in brunlib
 LIBVER, LIB1 = 6, 3            # its first word, and the number of its first routine
 mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
     if not f: continue
-    if f[0][0] == "%": cur = mods.setdefault(f[1], []) if len(f) > 1 else dict(rt=rts, rr=rrs)[f[0][1:]]
+    if f[0][0] == "%": cur = mods.setdefault(f[1], []) if len(f) > 1 else dict(rt=rts, rr=rrs, lop=lops)[f[0][1:]]
     elif cur is not None: cur.append(f[0])
     else: ops.append((f[0], f[1:]))
 OP = {n: (2 * i, a) for i, (n, a) in enumerate(ops)}
 if C:                          # each jump has a second form, with 0 and then a word
     for n, (k, t) in list(OP.items()):
         if t[-1:] == ["r"]: OP[n + "z"] = (k, t[:-1] + ["z"])
+assert not set(lops) & set(OP), set(lops) & set(OP)
 SIZE = dict(b=1, u=1, w=2, r=1, R=2, p=3, z=3)
 def isize(form):
     """bytes in an instruction"""
@@ -125,8 +126,9 @@ def forms(m, a):
     if C:
         if m == "incl" and a[1] == 1: return [("inl", a[:1])]
         if m == "adp": return [("adiw", a)]
-        if m in ("ret", "retf"): return [(m, a)]
+        if m in ("ret", "retf", "retl"): return [(m, a)]
         if m == "sao" and v == 0: return [("sai", [])]
+        if m in lops: return [("lop", [3 * lops.index(m)])]
         if m + "z" in OP: return [(m, a), (m + "z", a)]
     if m in ("adi", "adp"): return [(m + "w", a)]
     if m in ("ldl", "stl", "lal"): return [(m if b(v) else m + "w", a)]
@@ -234,14 +236,14 @@ def fusec(t):
         if p == "incl" and pa[0] == qa[0]:
             if pa[1] == 1 and m in ("ldc", "sac"): return 3, [("ldcp" if m == "ldc" else "stcp", qa)]
             if pa[1] == 2 and m == "ldi": return 3, [("ldip", qa)]
-    if m in ("ldc", "ldi", "ldo") and p == "ldl" and b(pa[0]): return 2, [({"ldc": "ldcv", "ldi": "ldiv", "ldo": "ldov"}[m], pa + a)]
+    if m in ("ldc", "ldi", "ldo") and p == "ldl" and b(pa[0]): return 2, [({"ldc": "ldcv", "ldi": "ldpv", "ldo": "ldov"}[m], pa + a)]
     if m in ("sxc", "sx2") and p == "con" and pa[0] == 0: return 2, [("z" + m[1:], a)]
     if m in ("ldi", "sai") and p == "adi" and u(pa[0]): return 2, [("ldo" if m == "ldi" else "sao", pa)]
     return None
 if C: fuse = fusec
 
 JUMPS = ("jt", "jmp", "jf", "jfk", "jtk", "forup", "fordn", "caseq", "nxtul", "nxtdl", "nxtug", "nxtdg", "gosub", "nxti", "nxtl", "nxtf")
-ENDS = ("jmp", "ret", "retf", "retr", "goto", "err", "retsub")
+ENDS = ("jmp", "ret", "retf", "retl", "retr", "goto", "err", "retsub")
 
 def follower(ins, k):
     """the next statement after the one at k (the program's end has none, and no errors)"""
@@ -608,6 +610,7 @@ def main(src, out, listing, calls):
         if s[0] == "G" and "+" in s: g, k = s.split("+"); return (g, int(k))
         try: return int(s)
         except ValueError: die(n, "bad operand " + s)
+    points = {}
     done, own, outer, natives = False, set(), [], {}; dat, datat = [], {}; handlers = set()
     for n, l in enumerate(text, 1):
         l = l.rstrip()
@@ -630,7 +633,13 @@ def main(src, out, listing, calls):
             if nm not in rts: sys.exit(f"pasm: no function {nm}")
             natives[g] = rts.index(nm); continue
         if m == "bss": bss.append(rest.split(",")); continue
-        if m == "data": d = consts[rest] = bytearray(); own.add(rest); continue
+        if m == "data":
+            d = consts[rest] = consts.get(rest, bytearray()) if C else bytearray(); own.add(rest); cd = rest; continue
+        if m == "zero": d += bytes(int(rest)); continue
+        if m == "word":                      # an address, in data
+            v = val(rest, n)
+            if str(v)[0] == "P": descr[v] = 0; v = "~" + v
+            points.setdefault(cd, []).append((len(d), v)); d += bytes(2); continue
         if m == "real":
             v = float(rest)
             if v in (float("inf"), float("-inf")): die(n, "real too large")
@@ -683,6 +692,7 @@ def main(src, out, listing, calls):
     marked = any(i.m == "stm" for p in procs.values() for i in p["ins"])       # ON ERROR
     outside = {i.a[1] for p in procs.values() for i in p["ins"] if i.m == "goto"} | handlers
     for p in procs.values(): simplify(p, outside)
+    seen = set()
     live, todo = set(), ["P0"]                # the routines that are used
     while todo:
         q = todo.pop()
@@ -691,10 +701,18 @@ def main(src, out, listing, calls):
         for i in procs[q]["ins"]:
             if i.m in ("call", "callx"): todo.append(i.a[0 if C else -1])
             elif i.m == "lag" and str(i.a[0])[0] == "~": todo.append(i.a[0][1:])
+            for v in i.a if C else ():        # and those that its data points to
+                more = [v[0] if isinstance(v, tuple) else v]
+                while more:
+                    g = more.pop()
+                    if g in points and g not in seen:
+                        seen.add(g); ds = [w[0] if isinstance(w, tuple) else w for _, w in points[g]]
+                        more += ds; todo += [w[1:] for w in ds if w[0] == "~"]
     for q in list(procs):
         if q not in live: del procs[q]
     descr = {q: 0 for q in descr if q in procs}
-    named = {v[0] if isinstance(v, tuple) else v for p in procs.values() for i in p["ins"] for v in i.a if isinstance(v, (str, tuple))}
+    pointed = {w[0] if isinstance(w, tuple) else w for g in seen for _, w in points[g]}
+    named = pointed | {v[0] if isinstance(v, tuple) else v for p in procs.values() for i in p["ins"] for v in i.a if isinstance(v, (str, tuple))}
     bss = [x for x in bss if x[0] in named]
     real = any(i.m == "rtr" for p in procs.values() for i in p["ins"])
     if real:                                  # the reals' part of the engine
@@ -709,7 +727,7 @@ def main(src, out, listing, calls):
     deep, recursive = depth(procs, "P0")
     # BASIC's stack: 1K for expressions and GOSUBs, and more for calls; QBasic's has 2K
     syms["~stk"] = stack = (3072 if recursive else 1024) + deep & 0xFFFE
-    used = set()
+    used = set(pointed)
     for p in procs.values(): shorten(p)
     for p in procs.values():
         ins = p["ins"]; into = set(p["labels"].values())
@@ -728,7 +746,7 @@ def main(src, out, listing, calls):
     for g in consts:
         if g not in used: continue
         k = bytes(consts[g])
-        if not MERGE or k not in merged: merged[k] = DATA0 + len(data); data += k
+        if not MERGE or g in points or k not in merged: merged[k] = DATA0 + len(data); data += k
         syms[g] = merged[k]
     for q in descr: descr[q] = len(data); syms["~" + q] = DATA0 + len(data); data += bytes(3)
     top = DATA0 + len(data)
@@ -811,6 +829,11 @@ def main(src, out, listing, calls):
     for k, at, b2 in blobs: code[k][at:at + len(b2)] = b2
     for q, at in descr.items():
         data[at:at + 3] = bytes([procs[q]["page"]]) + procs[q]["base"].to_bytes(2, "big")
+    for g in points:
+        if g not in syms: continue
+        for o, v in points[g]:
+            v = syms[v[0]] + v[1] if isinstance(v, tuple) else syms[v]; at = syms[g] - DATA0 + o
+            data[at:at + 2] = (v & 65535).to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
     head = (b"bcP3" if BASIC else b"ccP3" if C else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
@@ -833,6 +856,9 @@ def tables(out):
         if "setd" in OP: f.write("X.setd  equ     %d\n" % OP["setd"][0])
         f.write("optab   equ     *\n" + "".join(f"        fdb     o_{n}-optab\n" for n, _ in ops))
         f.write("rttab   equ     *\n" + "".join(f"        fdb     r_{n}-rttab\n" for n in rts))
+    if C:
+        with open(f"{os.path.dirname(out)}/lops.inc", "w") as f: f.write("".join(f"        lbra    l_{n}\n" for n in lops))
+        assert 3 * len(lops) <= 126
     if BASIC:                                  # what far.asm must know
         with open(f"{os.path.dirname(out)}/numbers.inc", "w") as f: f.write("RLINE   equ     %d\n" % (2 * (LIB1 + len(NATIVE))) + "".join(f"N.{n:7} equ     {native(n)}\n" for n in ("adim", "adst", "aixl", "aixnl", "apin")))
     for k in mods if BASIC else ():            # and those of the native parts

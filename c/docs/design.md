@@ -1,6 +1,6 @@
 # A C for NitrOS-9: design
 
-Decided 2026-12-26. Step 1 is built. Figures were measured in VCC; one marked "guess" was not.
+Decided 2026-12-26. Steps 1 and 2 are built. Figures were measured in VCC; one marked "guess" was not.
 
 ## What it is for
 
@@ -31,6 +31,7 @@ Small programs, in C with `cmoc` (native 6809 code), in our Pascal, and with our
 - `float` and `double` are BASIC's SINGLE and DOUBLE, with their arithmetic. `long double` is `double`.
 - All of: `struct` and `union` by value, bit fields, `switch`, `goto`, pointers to functions, `...`, initializers.
 - A line ends with 13 in OS-9, so that is `'\n'`, as in its own C; `'\r'` is 10.
+- Values in braces must be constants, also for a variable inside a function, as in the C of 1989.
 - Left out at first: wide characters, locales, trigraphs.
 
 ## Memory
@@ -56,7 +57,7 @@ to a place that the caller gives.
 - What is stored is worked out first, then the address, so there is nothing to swap.
 - A loop's test is at its end, and before the loop once more if it is cheap. So `i++` and the test `i < n` or `i < 100` become one instruction.
 - A jump is a byte; 0 there says that a word follows, for one that is far.
-- 122 of the 128 are used. `engine/pcode.txt` has them; `fusec` in `../pascal/tools/pasm.py` makes many of them from what `c1` writes.
+- 124 of the 128 are used. One of them, `lop`, takes a second byte, for what is seldom needed: all that is for `long`, whose high word is in D and the low one under it. `engine/pcode.txt` has them; `fusec` in `../pascal/tools/pasm.py` makes many of them from what `c1` writes.
 
 ## How it is built
 
@@ -80,7 +81,8 @@ to a place that the caller gives.
   where it matters. Random programs for both, as for BASIC.
 - **It compiles itself** on the CoCo, and the result is the same, byte for byte, as that from the Mac.
 - Each test also with `-c`.
-- `tools/randomc.py` writes a random program and works out what it must print. Of 864 with one page of code and 10 with 2 to 4, all were right (2026-12-26).
+- `tools/randomc.py` writes a random program and works out what it must print. With step 2 they have `long`, values in declarations, and `struct` as argument and result:
+  590 with one page of code and 9 with 2 to 4 are all right (2026-12-26).
 
 ## Steps
 
@@ -89,7 +91,7 @@ Each ends with something that runs on the CoCo.
 1. **Done.** `crun` with `int`, `char`, pointers, arrays, functions, all statements; `c1` for these; `c2` from the assembler that we have. Then time the three
    programs above, and change the instructions until the figures are good, before the rest is built on them. Also done: `struct`, `union`, `enum`,
    `typedef`, `unsigned`, pointers to functions.
-2. Initializers, `long`, `struct` as argument and result, `...`, `extern` in a block.
+2. **Done.** Initializers, `long`, `struct` as argument and result, `...`, `extern` in a block.
 3. The preprocessor, several files, the library with `stdio`.
 4. `c1` compiles itself, on the CoCo. A disk.
 5. `float`, `double`, `math.h`; bit fields.

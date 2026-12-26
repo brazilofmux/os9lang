@@ -200,7 +200,7 @@ o_ldcv  pshs    d
         ldb     [f,u]
         sex
         NEXT
-o_ldiv  pshs    d
+o_ldpv  pshs    d
         ldf     ,y+
         ldd     [f,u]
         NEXT
@@ -470,6 +470,21 @@ rf8     std     <T1
         bsr     again
         ldd     <T1
         bra     rf7
+o_retl  ldx     ,s              the low word
+        stx     <T2
+        leas    ,u
+        puls    x,y,u
+        cmpx    <PGW
+        bne     rl8
+rl7     ldf     ,y+
+        leas    f,s
+        ldx     <T2
+        pshs    x
+        NEXT
+rl8     std     <T1
+        bsr     again
+        ldd     <T1
+        bra     rl7
 * back to page and place X: Y was right when that was so
 again   tfr     x,d
         clr     <T0+1

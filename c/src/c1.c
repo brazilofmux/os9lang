@@ -11,12 +11,13 @@
 typedef unsigned char uchar;
 
 /* ---------------------------------------------------------------- types */
-enum { VOID, CHAR, UCHAR, INT, UINT, PTR, ARRAY, FUNC, STRUCT };        /* in this order */
+enum { VOID, CHAR, UCHAR, INT, UINT, LONG, ULONG, PTR, ARRAY, FUNC, STRUCT };        /* in this order */
 
 struct type {
     uchar kind;
     uchar known;                /* a struct whose fields were given; a function with parameters given */
     uchar dots;                 /* a function with ... */
+    uchar isunion;
     unsigned size;              /* 0: not known */
     struct type *to;            /* what a pointer points to, elements, a function's result */
     struct type *ptr;           /* the pointer to this type, once there is one */
@@ -33,8 +34,8 @@ struct sym {
     struct type *type;
     uchar kind;
     uchar given;                /* defined; a parameter's or a goto label's: used */
-    uchar isextern;
     int val;                    /* a place in the frame or struct, a number, a constant */
+    struct sym *real;           /* one declared in a block: the function or variable itself */
 };
 
 struct name {                   /* every word in the source, once */
@@ -56,7 +57,7 @@ struct node {
     struct type *t;
     struct node *l, *r;
     struct sym *s;              /* an address: the variable's, 0 for one on the frame */
-    int val;
+    long val;
 };
 
 /* --------------------------------------------------------------- tokens */
@@ -88,7 +89,7 @@ static int ch;                  /* the next character */
 static int line = 1;
 static int tok;
 static unsigned long numval;
-static int numuns;              /* the number is unsigned */
+static struct type *numtype;     /* and its type */
 static struct name *id;
 static char str[STRMAX + 1];    /* a string or a word */
 static int slen;
@@ -203,11 +204,13 @@ static int charc(void)
     return v & 255;
 }
 
+static struct type tvoid, tchar, tuchar, tint, tuint, tlong, tulong;
+
 static void number(void)
 {
-    int base = 10, d;
+    int base = 10, d, u = 0, l = 0;
 
-    numval = 0; numuns = 0;
+    numval = 0;
     if (ch == '0') {
         base = 8;
         get();
@@ -219,16 +222,20 @@ static void number(void)
         else if (base == 16 && ch >= 'A' && ch <= 'F') d = ch - 'A' + 10;
         else break;
         if (d >= base) fail("a bad digit in a number", 0);
+        if (numval > (0xffffffff - d) / base) fail("this number is too large", 0);
         numval = numval * base + d;
-        if (numval > 65535) fail("long numbers are not supported yet", 0);
         get();
     }
-    if (ch == 'u' || ch == 'U') { numuns = 1; get(); }
-    if (ch == 'l' || ch == 'L' || ch == '.' || letter(ch)) fail("this number is not supported yet", 0);
-    if (numval > 32767) {
-        if (base == 10 && !numuns) fail("long numbers are not supported yet", 0);
-        numuns = 1;
+    for (;;) {
+        if (ch == 'u' || ch == 'U') u = 1;
+        else if (ch == 'l' || ch == 'L') l = 1;
+        else break;
+        get();
     }
+    if (ch == '.' || letter(ch)) fail("this number is not supported yet", 0);
+    if (numval > 0x7fffffff || (u && (l || numval > 65535))) numtype = &tulong;
+    else if (l || numval > 65535 || (numval > 32767 && !u && base == 10)) numtype = &tlong;
+    else numtype = u || numval > 32767 ? &tuint : &tint;
 }
 
 /* c, or if c2 comes next, t */
@@ -284,8 +291,8 @@ again:
         return T_STR;
     case '\'':
         c = charc();
-        numval = c > 127 ? c + 65280 : c;               /* a char has a sign */
-        numuns = 0;
+        numval = c > 127 ? c + 65280u : c;              /* a char has a sign */
+        numtype = &tint;
         if (ch != '\'') fail("a quote is missing", 0);
         get();
         return T_NUM;
@@ -399,8 +406,6 @@ static void codeline(void)
 }
 
 /* ------------------------------------------------------------------- types */
-static struct type tvoid, tchar, tuchar, tint, tuint;
-
 static struct type *mktype(int kind, struct type *to, unsigned size)
 {
     struct type *t = (struct type *)perm(sizeof(struct type));
@@ -415,7 +420,8 @@ static struct type *ptrto(struct type *t)
     return t->ptr;
 }
 
-static int isint(struct type *t) { return t->kind >= CHAR && t->kind <= UINT; }
+static int isint(struct type *t) { return t->kind >= CHAR && t->kind <= ULONG; }
+static int wide(struct type *t) { return t->kind == LONG || t->kind == ULONG; }
 static int isptr(struct type *t) { return t->kind == PTR; }
 
 static int same(struct type *a, struct type *b)
@@ -439,13 +445,17 @@ static int same(struct type *a, struct type *b)
 }
 
 /* v as a value of type t has it */
-static int fit(struct type *t, long v)
+static long fit(struct type *t, long v)
 {
+    if (wide(t)) {
+        v &= 0xffffffff;
+        return (v ^ 0x80000000) - 0x80000000;
+    }
     v &= 65535;
     if (t->kind == CHAR) { v &= 255; if (v > 127) v -= 256; }
     else if (t->kind == UCHAR) v &= 255;
     else if (v > 32767) v -= 65536;
-    return (int)v;
+    return v;
 }
 
 /* --------------------------------------------------------------- symbols */
@@ -532,13 +542,17 @@ static struct node *value(struct node *n)
 
 static struct node *cast(struct node *n, struct type *t)
 {
-    if (n->op == N_CON) return con(t, n->val);
+    if (n->op == N_CON) {
+        if (wide(t) && (n->t->kind == UINT || isptr(n->t))) return con(t, n->val & 65535);
+        return con(t, n->val);
+    }
     if (n->t == t) return n;
+    if (wide(n->t) && (t->kind == CHAR || t->kind == UCHAR)) n = cast(n, &tint);
     if ((t->kind == CHAR || t->kind == UCHAR) && n->t->kind != t->kind) {
-        if (n->op == N_CAST) n = n->l;
+        if (n->op == N_CAST && !wide(n->l->t)) n = n->l;
         return node(N_CAST, t, n, 0);
     }
-    if (n->op == N_ADR) return adr(t, n->s, n->val);
+    if (n->op == N_ADR && !wide(t)) return adr(t, n->s, (int)n->val);
     return node(N_CAST, t, n, 0);
 }
 
@@ -580,47 +594,45 @@ static void numeric(struct node *n)
     if (!isint(n->t)) fail("a number is needed", 0);
 }
 
-static int constop(int op, int x, int y)
+/* x op y, both of type t; what comes out may have too many bits */
+static long constop(int op, struct type *t, long x, long y)
 {
-    unsigned a = x & 65535, b = y & 65535;
-    long r = 0;
+    unsigned long mask = wide(t) ? 0xffffffff : 65535, a = x & mask, b = y & mask;
 
     switch (op) {
-    case N_ADD: r = (long)x + y; break;
-    case N_SUB: r = (long)x - y; break;
-    case N_MUL: r = (long)a * b; break;
-    case N_DIV: case N_MOD: case N_DIVU: case N_MODU:
-        if (op == N_DIV) r = (long)x / y;
-        else if (op == N_MOD) r = (long)x % y;
-        else if (op == N_DIVU) r = a / b;
-        else r = a % b;
-        break;
-    case N_AND: r = a & b; break;
-    case N_OR: r = a | b; break;
-    case N_XOR: r = a ^ b; break;
-    case N_SHL: r = b < 16 ? (long)((unsigned long)a << b) : 0; break;
-    case N_SHRU: r = b < 16 ? a >> b : 0; break;
-    case N_SHR: r = b < 16 ? (long)x >> b : x < 0 ? -1 : 0; break;
-    case N_EQ: r = a == b; break;
-    case N_NE: r = a != b; break;
-    case N_LT: r = x < y; break;
-    case N_LE: r = x <= y; break;
-    case N_GT: r = x > y; break;
-    case N_GE: r = x >= y; break;
-    case N_LTU: r = a < b; break;
-    case N_LEU: r = a <= b; break;
-    case N_GTU: r = a > b; break;
-    case N_GEU: r = a >= b; break;
+    case N_ADD: return a + b;
+    case N_SUB: return a - b;
+    case N_MUL: return a * b;
+    case N_DIV: return y == -1 ? 0 - a : x / y;
+    case N_MOD: return y == -1 ? 0 : x % y;
+    case N_DIVU: return a / b;
+    case N_MODU: return a % b;
+    case N_AND: return a & b;
+    case N_OR: return a | b;
+    case N_XOR: return a ^ b;
+    case N_SHL: return a << (b & 31);
+    case N_SHRU: return a >> (b & 31);
+    case N_SHR: return x >> (b & 31);
+    case N_EQ: return a == b;
+    case N_NE: return a != b;
+    case N_LT: return x < y;
+    case N_LE: return x <= y;
+    case N_GT: return x > y;
+    case N_GE: return x >= y;
+    case N_LTU: return a < b;
+    case N_LEU: return a <= b;
+    case N_GTU: return a > b;
+    case N_GEU: return a >= b;
     }
-    return fit(&tint, r);
+    return 0;
 }
 
 /* v is 2 to the power that is returned, or -1 */
-static int power(int v)
+static int power(long v)
 {
     int k;
 
-    for (k = 1; k < 15; k++) if (v == 1 << k) return k;
+    for (k = 1; k < 31; k++) if (v == 1L << k) return k;
     return -1;
 }
 
@@ -630,7 +642,7 @@ static struct node *make(int op, struct type *t, struct node *l, struct node *r)
     struct node *n;
     int k;
 
-    if (l->op == N_CON && r->op == N_CON && (r->val != 0 || op < N_DIV || op > N_MODU)) return con(t, constop(op, l->val, r->val));
+    if (l->op == N_CON && r->op == N_CON && (r->val != 0 || op < N_DIV || op > N_MODU)) return con(t, constop(op, l->t, l->val, r->val));
     if (l->op == N_CON && op >= N_LT && op <= N_GEU) {
         n = l; l = r; r = n;
         if (op == N_LT || op == N_LE || op == N_LTU || op == N_LEU) op += 2; else op -= 2;
@@ -638,20 +650,20 @@ static struct node *make(int op, struct type *t, struct node *l, struct node *r)
     if (op == N_ADD || op == N_MUL || op == N_AND || op == N_OR || op == N_XOR || op == N_EQ || op == N_NE)
         if (l->op == N_CON || (l->op == N_ADR && r->op != N_CON)) { n = l; l = r; r = n; }
     if (r->op == N_CON) {
-        if (op == N_SUB) { op = N_ADD; r = con(&tint, -(long)r->val); }
+        if (op == N_SUB) { op = N_ADD; r = con(r->t, -r->val); }
         if (op == N_ADD) {
             if (r->val == 0) return cast(l, t);
-            if (l->op == N_ADR) return adr(t, l->s, constop(N_ADD, l->val, r->val));
+            if (l->op == N_ADR) return adr(t, l->s, (int)fit(&tint, l->val + r->val));
             if (l->op == N_ADD && l->r->op == N_CON)
-                return node(N_ADD, t, l->l, con(&tint, (long)l->r->val + r->val));
+                return node(N_ADD, t, l->l, con(r->t, l->r->val + r->val));
             if (l->op == N_ADD && l->r->op == N_ADR)
-                return node(N_ADD, t, l->l, adr(l->r->t, l->r->s, constop(N_ADD, l->r->val, r->val)));
+                return node(N_ADD, t, l->l, adr(l->r->t, l->r->s, (int)fit(&tint, l->r->val + r->val)));
         }
         if (op == N_MUL || op == N_DIVU || op == N_MODU) {
-            if (r->val == 1) return op == N_MODU ? make(N_MUL, t, l, con(&tint, 0)) : cast(l, t);
+            if (r->val == 1) return op == N_MODU ? node(N_COMMA, t, l, con(t, 0L)) : cast(l, t);
             k = power(r->val);
             if (k > 0) {
-                if (op == N_MODU) { op = N_AND; r = con(&tint, r->val - 1L); }
+                if (op == N_MODU) { op = N_AND; r = con(r->t, r->val - 1); }
                 else { op = op == N_MUL ? N_SHL : N_SHRU; r = con(&tint, k); }
             }
         }
@@ -670,32 +682,37 @@ static struct node *element(int op, struct node *p, struct node *n)
 static struct node *binary(int op, struct node *l, struct node *r)
 {
     struct type *t;
-    int uns;
+    int uns, k;
 
     l = operand(l); r = operand(r);
     if (op == N_ADD && isptr(r->t)) { struct node *n = l; l = r; r = n; }
-    if (isptr(l->t) && op == N_ADD) { numeric(r); return element(op, l, r); }
+    if (isptr(l->t) && op == N_ADD) { numeric(r); return element(op, l, cast(r, &tint)); }
     if (isptr(l->t) && op == N_SUB) {
-        if (!isptr(r->t)) return element(op, l, r);
+        if (!isptr(r->t)) return element(op, l, cast(r, &tint));
         if (!same(l->t->to, r->t->to)) fail("pointers to different types", 0);
         if (!l->t->to->size) fail("the size of what this points to is not known", 0);
         t = l->t->to;
         l = make(N_SUB, &tint, cast(l, &tint), cast(r, &tint));
         if (t->size == 1) return l;
-        uns = power((int)t->size);
-        return uns > 0 ? make(N_SHR, &tint, l, con(&tint, uns)) : make(N_DIV, &tint, l, con(&tint, (long)t->size));
+        k = power((long)t->size);
+        return k > 0 ? make(N_SHR, &tint, l, con(&tint, (long)k)) : make(N_DIV, &tint, l, con(&tint, (long)t->size));
     }
     if (op >= N_EQ && op <= N_GEU && (isptr(l->t) || isptr(r->t))) {
         if (!isptr(l->t) && !isnull(l)) fail("a pointer and a number", 0);
         if (!isptr(r->t) && !isnull(r)) fail("a pointer and a number", 0);
         if (isptr(l->t) && isptr(r->t) && l->t->to->kind != VOID && r->t->to->kind != VOID
             && !same(l->t->to, r->t->to)) fail("pointers to different types", 0);
-        uns = 1;
+        t = &tuint;
     } else {
         numeric(l); numeric(r);
-        uns = l->t->kind == UINT || (r->t->kind == UINT && op != N_SHL && op != N_SHR);
+        t = l->t;
+        if (op == N_SHL || op == N_SHR) r = cast(r, &tint);
+        else {
+            if (r->t->kind > t->kind) t = r->t;         /* (they are in that order) */
+            l = cast(l, t); r = cast(r, t);
+        }
     }
-    t = uns ? &tuint : &tint;
+    uns = t->kind == UINT || t->kind == ULONG;
     if (op >= N_EQ && op <= N_GEU) t = &tint;
     if (uns)
         switch (op) {
@@ -720,12 +737,19 @@ static struct node *place(struct node *n)
 static struct node *change(int op, struct node *n, int down)
 {
     int k = 1;
+    struct node *m;
 
     place(n);
     if (isptr(n->t)) {
         k = n->t->to->size;
         if (!k) fail("the size of what this points to is not known", 0);
     } else numeric(n);
+    if (wide(n->t)) {                   /* n += k, and for the value before, - k again */
+        m = con(n->t, (long)(down ? -k : k));
+        if (n->l->op == N_ADR) m = node(N_ASG, n->t, n, make(N_ADD, n->t, ind(n->l), m));
+        else m = node(N_OPASG, n->t, n, make(N_ADD, n->t, node(N_HOLE, n->t, 0, 0), m));
+        return op == N_PRE ? m : node(N_CAST, n->t, make(N_ADD, n->t, m, con(n->t, (long)(down ? k : -k))), 0);
+    }
     n = node(op, n->t, n, 0);
     n->val = down ? -k : k;
     return n;
@@ -755,7 +779,7 @@ static struct node *field(struct node *a)
     if (tok != T_ID) fail("a field's name is missing", 0);
     f = findfield(a->t->to, id);
     next();
-    return ind(make(N_ADD, ptrto(f->type), a, con(&tint, f->val)));
+    return ind(make(N_ADD, ptrto(f->type), a, con(&tint, (long)f->val)));
 }
 
 static struct sym *newfunc(struct name *n, struct type *t)
@@ -767,12 +791,20 @@ static struct sym *newfunc(struct name *n, struct type *t)
     return s;
 }
 
+/* how much an argument takes */
+static unsigned argsize(struct type *t)
+{
+    return t->size < 2 ? 2 : (t->size + 1) / 2 * 2;
+}
+
+static int room(unsigned size);
+
 static struct node *call(struct node *f)
 {
     struct type *t;
     struct sym *p;
-    struct node *n, *a, *list = 0;
-    int size = 0;
+    struct node *n, *a, *list = 0, **r;
+    unsigned size = 0;
 
     f = value(f);
     if (!isptr(f->t) || f->t->to->kind != FUNC) fail("this is not a function", 0);
@@ -786,30 +818,60 @@ static struct node *call(struct node *f)
             if (t->known && !t->dots) fail("too many arguments", 0);
             a = operand(a);
         }
-        if (a->t->kind == STRUCT) fail("a struct as an argument is not supported yet", 0);
+        if (a->t->kind == VOID) fail("this has no value", 0);
         list = node(N_ARG, a->t, a, list);              /* the last one first */
-        size += 2;
+        size += argsize(a->t);
     } while (have(','));
     want(')');
     if (p) fail("too few arguments", 0);
-    if (t->to->kind == STRUCT) fail("a struct as a result is not supported yet", 0);
-    n = node(N_CALL, t->to, f, list);
+    if (t->to->kind == STRUCT) {        /* its place is the first argument, and the result */
+        a = adr(ptrto(t->to), 0, room(t->to->size));
+        for (r = &list; *r; r = &(*r)->r) ;
+        *r = node(N_ARG, a->t, a, 0);
+        size += 2;
+    }
+    if (size > 255) fail("the arguments are too large", 0);
+    n = node(N_CALL, t->to->kind == STRUCT ? ptrto(t->to) : t->to, f, list);
     n->val = size;
-    return n;
+    return t->to->kind == STRUCT ? ind(n) : n;
 }
 
-static void string(int g)
+static int indata;              /* the variable whose data is being written, 0 for none */
+static int column;
+
+/* another byte of it */
+static void databyte(int c)
 {
+    fprintf(out, column ? ",%d" : " byte %d", c & 255);
+    if (++column == 20) { column = 0; fprintf(out, "\n"); }
+}
+
+static void dataline(void)
+{
+    if (column) fprintf(out, "\n");
+    column = 0;
+}
+
+static void zeros(unsigned n)
+{
+    if (n) { dataline(); fprintf(out, " zero %u\n", n); }
+}
+
+/* the string just read as a variable of its own */
+static struct sym *string(void)
+{
+    struct sym *s = (struct sym *)perm(sizeof(struct sym));
     int k;
 
-    fprintf(out, " data G%d\n", g);
-    for (k = 0; k <= slen; k++) {
-        if (k % 20 == 0) fprintf(out, " byte ");
-        fprintf(out, "%d%c", str[k] & 255, k == slen || k % 20 == 19 ? '\n' : ',');
-    }
+    s->val = newthing();
+    dataline();
+    fprintf(out, " data G%d\n", s->val);
+    for (k = 0; k <= slen; k++) databyte(str[k]);
+    dataline();
+    if (indata) fprintf(out, " data G%d\n", indata);
+    return s;
 }
 
-/* what can follow an operand */
 static struct node *after(struct node *n)
 {
     for (;;)
@@ -841,13 +903,11 @@ static struct node *primary(void)
 
     switch (tok) {
     case T_NUM:
-        n = con(numuns ? &tuint : &tint, (long)numval);
+        n = con(numtype, (long)numval);
         next();
         break;
     case T_STR:
-        s = (struct sym *)temp(sizeof(struct sym));
-        s->val = newthing();
-        string(s->val);
+        s = string();
         n = ind(adr(ptrto(mktype(ARRAY, &tchar, slen + 1)), s, 0));
         next();
         break;
@@ -862,7 +922,8 @@ static struct node *primary(void)
             s = newfunc(nm, t);
             nm->sym = s;                /* (for the rest of the program) */
         } else next();
-        if (s->kind == ENUMC) n = con(&tint, s->val);
+        if (s->real) s = s->real;
+        if (s->kind == ENUMC) n = con(&tint, (long)s->val);
         else if (s->kind == LOCAL) n = ind(adr(ptrto(s->type), 0, s->val));
         else if (s->kind == TYPEDEF) fail("this is a type:", s->name->s);
         else n = ind(adr(ptrto(s->type), s, 0));
@@ -898,12 +959,12 @@ static struct node *unary(void)
         n = operand(unary());
         numeric(n);
         if (k == '+') return n;
-        if (n->op == N_CON) return con(n->t, k == '-' ? -(long)n->val : ~(long)n->val);
+        if (n->op == N_CON) return con(n->t, k == '-' ? -n->val : ~n->val);
         return node(k == '-' ? N_NEG : N_COM, n->t, n, 0);
     case '!':
         next();
         n = operand(unary());
-        if (n->op == N_CON) return con(&tint, !n->val);
+        if (n->op == N_CON) return con(&tint, (long)!n->val);
         return node(N_NOT, &tint, n, 0);
     case K_SIZEOF:
         next();
@@ -934,7 +995,7 @@ static struct node *unary(void)
 }
 
 /* a binary operator: how strongly it binds, 0 if tok is none; and what it does */
-static int binop;
+static int binop;               
 
 static int binding(void)
 {
@@ -974,8 +1035,8 @@ static struct node *operators(int min)
         if (op == N_ANDAND || op == N_OROR) {
             l = operand(l); r = operand(r);
             if (l->op == N_CON) {
-                if ((op == N_ANDAND) == (l->val == 0)) l = con(&tint, op == N_OROR);
-                else l = r->op == N_CON ? con(&tint, r->val != 0) : node(N_NOT, &tint, node(N_NOT, &tint, r, 0), 0);
+                if ((op == N_ANDAND) == (l->val == 0)) l = con(&tint, (long)(op == N_OROR));
+                else l = r->op == N_CON ? con(&tint, (long)(r->val != 0)) : node(N_NOT, &tint, node(N_NOT, &tint, r, 0), 0);
             } else l = node(op, &tint, l, r);
         } else l = binary(op, l, r);
     }
@@ -995,7 +1056,7 @@ static struct node *conditional(void)
     b = value(conditional());
     if (isint(a->t) && isint(b->t)) {
         a = operand(a); b = operand(b);
-        t = a->t->kind == UINT || b->t->kind == UINT ? &tuint : &tint;
+        t = a->t->kind > b->t->kind ? a->t : b->t;
     } else if (isptr(a->t) && (isnull(b) || (isptr(b->t) && b->t->to->kind == VOID))) t = isnull(b) ? a->t : b->t;
     else if (isptr(b->t) && isnull(a)) t = b->t;
     else {
@@ -1062,7 +1123,7 @@ static int constant(void)
     struct node *n = value(conditional());
 
     if (n->op != N_CON) fail("a constant is needed", 0);
-    return n->val;
+    return (int)fit(&tint, n->val);
 }
 
 /* ----------------------------------------------------------- expressions: code */
@@ -1070,23 +1131,27 @@ static char *opnames[] = { 0, 0, 0, 0,
     "addp", "sub", "mul", "div", "divu", "mod", "modu", "and", "or", "xor", "shl", "shr", "shru",
     "eq", "ne", "lt", "le", "gt", "ge", "ltu", "leu", "gtu", "geu", "neg", "com", "not" };
 
+static char *longnames[] = { 0, 0, 0, 0,
+    "ladd", "lsub", "lmul", "ldiv", "ldivu", "lmod", "lmodu", "land", "lor", "lxor", "lshl", "lshr", "lshru" };
+
 static void gen(struct node *n, int used);
 static void cond(struct node *n, int l, int sense);
 
 static int isbyte(int v) { return v >= -128 && v < 128; }
 
 /* variables in the frame that an instruction with a byte reaches */
-static int near(struct node *a) { return a->op == N_ADR && !a->s && isbyte(a->val); }
+static int near(struct node *a) { return a->op == N_ADR && !a->s && isbyte((int)a->val); }
 
 static int narrow(struct type *t) { return t->kind == CHAR || t->kind == UCHAR; }
 
 static void load(struct node *a, struct type *t)
 {
+    if (wide(t)) { gen(a, 1); op0("lld"); return; }
     if (a->op == N_ADR && a->s && a->s->kind != FUNCT) {
-        opa(narrow(t) ? "ldgc" : "ldg", a->s, a->val, 0);
+        opa(narrow(t) ? "ldgc" : "ldg", a->s, (int)a->val, 0);
         if (t->kind == UCHAR) op0("zxt");
     } else if (near(a) || (a->op == N_ADR && !a->s && !narrow(t))) {
-        op1(narrow(t) ? "ldlc" : "ldl", a->val);
+        op1(narrow(t) ? "ldlc" : "ldl", (int)a->val);
         if (t->kind == UCHAR) op0("zxt");
     } else {
         gen(a, 1);
@@ -1097,8 +1162,9 @@ static void load(struct node *a, struct type *t)
 /* what is on top goes to address a */
 static void store(struct node *a, struct type *t)
 {
-    if (a->op == N_ADR && a->s) opa(narrow(t) ? "stgc" : "stg", a->s, a->val, 0);
-    else if (near(a) || (a->op == N_ADR && !narrow(t))) op1(narrow(t) ? "stlc" : "stl", a->val);
+    if (wide(t)) { gen(a, 1); op0("lsa"); return; }
+    if (a->op == N_ADR && a->s) opa(narrow(t) ? "stgc" : "stg", a->s, (int)a->val, 0);
+    else if (near(a) || (a->op == N_ADR && !narrow(t))) op1(narrow(t) ? "stlc" : "stl", (int)a->val);
     else {
         gen(a, 1);
         op0(narrow(t) ? "sac" : "sai");
@@ -1108,7 +1174,7 @@ static void store(struct node *a, struct type *t)
 /* n, whose low byte is all that is wanted */
 static struct node *lowbyte(struct node *n)
 {
-    while (n->op == N_CAST) n = n->l;
+    while (n->op == N_CAST && !wide(n->l->t)) n = n->l;
     return n;
 }
 
@@ -1126,7 +1192,7 @@ static void genasg(struct node *n, int used)
     }
     if (narrow(t) && !used) r = lowbyte(r);
     gen(r, 1);
-    if (used) op0("dup");
+    if (used) op0(wide(t) ? "ldup" : "dup");
     store(a, t);
 }
 
@@ -1138,13 +1204,13 @@ static void genchange(struct node *n, int used)
 
     if (local || (a->op == N_ADR && a->s && !c)) {
         if (used && n->op == N_POST) load(a, t);
-        opa(local ? "incl" : "incg", a->s, a->val, n->val);
+        opa(local ? "incl" : "incg", a->s, (int)a->val, (int)n->val);
         if (used && n->op == N_PRE) load(a, t);
         return;
     }
     gen(a, 1);
-    if (n->op == N_POST && used) op1(c ? "pincc" : "pinc", n->val);
-    else op1(c ? "incmc" : "incm", n->val);
+    if (n->op == N_POST && used) op1(c ? "pincc" : "pinc", (int)n->val);
+    else op1(c ? "incmc" : "incm", (int)n->val);
     if (!used) op0("drop");
     else if (t->kind == UCHAR) op0("zxt");
 }
@@ -1153,13 +1219,19 @@ static void gencall(struct node *n, int used)
 {
     struct node *a;
 
-    for (a = n->r; a; a = a->r) gen(a->l, 1);
+    for (a = n->r; a; a = a->r) {
+        gen(a->l, 1);
+        if (a->t->kind == STRUCT) { op1("con", (int)argsize(a->t)); op0("push"); }
+    }
     a = n->l;
     if (a->op == N_ADR && a->s && a->s->kind == FUNCT) {
-        fprintf(out, " call P%d,%d\n", a->s->val, n->val);
+        fprintf(out, " call P%d,%d\n", a->s->val, (int)n->val);
         a->s->given |= 2;
-    } else { gen(a, 1); op1("calli", n->val); }
-    if (!used && n->t->kind != VOID) op0("drop");
+    } else { gen(a, 1); op1("calli", (int)n->val); }
+    if (!used && n->t->kind != VOID) {
+        op0("drop");
+        if (wide(n->t)) op0("drop");
+    }
 }
 
 /* code for n; its value stays on top if it is used */
@@ -1168,15 +1240,18 @@ static void gen(struct node *n, int used)
     int l, m;
 
     switch (n->op) {
-    case N_HOLE:
+    case N_HOLE:                        /* it is on the stack already */
+        if (!used) { op0("drop"); if (wide(n->t)) op0("drop"); }
         return;
     case N_CON:
-        if (used) op1("con", n->val);
+        if (!used) return;
+        op1("con", (int)fit(&tint, n->val));
+        if (wide(n->t)) op1("con", (int)(n->val >> 16));
         return;
     case N_ADR:
         if (!used) return;
         if (n->s && n->s->kind == FUNCT) { fprintf(out, " lap P%d\n", n->s->val); n->s->given |= 2; }
-        else opa(n->s ? "lag" : "lal", n->s, n->val, 0);
+        else opa(n->s ? "lag" : "lal", n->s, (int)n->val, 0);
         return;
     case N_IND:
         if (!used) gen(n->l, 0);
@@ -1187,9 +1262,10 @@ static void gen(struct node *n, int used)
     case N_OPASG:
         gen(n->l->l, 1);
         op0("dup");
-        op0(n->t->kind == CHAR ? "ldc" : n->t->kind == UCHAR ? "ldu" : "ldi");
+        op0(n->t->kind == CHAR ? "ldc" : n->t->kind == UCHAR ? "ldu" : wide(n->t) ? "lld" : "ldi");
         gen(n->r, 1);
-        op0(narrow(n->t) ? used ? "tec" : "stc" : used ? "tei" : "sti");
+        if (wide(n->t)) op0(used ? "ltei" : "lsti");
+        else op0(narrow(n->t) ? used ? "tec" : "stc" : used ? "tei" : "sti");
         return;
     case N_PRE: case N_POST: genchange(n, used); return;
     case N_CALL: gencall(n, used); return;
@@ -1200,7 +1276,13 @@ static void gen(struct node *n, int used)
     case N_CAST:
         if (used && n->t->kind == CHAR) { gen(lowbyte(n), 1); op0("sxt"); }
         else if (used && n->t->kind == UCHAR) { gen(lowbyte(n), 1); op0("zxt"); }
-        else gen(n->l, used);
+        else if (used && wide(n->t) && !wide(n->l->t)) {
+            gen(n->l, 1);
+            op0(n->l->t->kind == INT || n->l->t->kind == CHAR ? "i2l" : "c0");
+        } else {
+            gen(n->l, used);
+            if (used && !wide(n->t) && wide(n->l->t)) op0("drop");
+        }
         return;
     case N_COND:
         l = ++labels; m = ++labels;
@@ -1213,7 +1295,9 @@ static void gen(struct node *n, int used)
         return;
     case N_NEG: case N_COM: case N_NOT:
         gen(n->l, used);
-        if (used) op0(opnames[n->op]);
+        if (!used) return;
+        if (wide(n->l->t)) op0(n->op == N_NEG ? "lneg" : n->op == N_COM ? "lcom" : "ltst");
+        if (!wide(n->l->t) || n->op == N_NOT) op0(opnames[n->op]);
         return;
     }
     if (n->op == N_ANDAND || n->op == N_OROR || (used && n->op >= N_EQ && n->op <= N_GEU)) {
@@ -1228,10 +1312,15 @@ static void gen(struct node *n, int used)
     }
     if (!used) { gen(n->l, 0); gen(n->r, 0); return; }
     gen(n->l, 1);
+    if (wide(n->t)) {
+        gen(n->r, 1);
+        op0(longnames[n->op]);
+        return;
+    }
     if (n->op == N_ADD) {
-        if (n->r->op == N_CON) { op1("adi", n->r->val); return; }
-        if (n->r->op == N_ADR && n->r->s && n->r->s->kind != FUNCT) { opa("adp", n->r->s, n->r->val, 0); return; }
-        if (n->r->op == N_ADR && !n->r->s) { op1("adl", n->r->val); return; }
+        if (n->r->op == N_CON) { op1("adi", (int)n->r->val); return; }
+        if (n->r->op == N_ADR && n->r->s && n->r->s->kind != FUNCT) { opa("adp", n->r->s, (int)n->r->val, 0); return; }
+        if (n->r->op == N_ADR && !n->r->s) { op1("adl", (int)n->r->val); return; }
     }
     if (n->op == N_SHL && n->r->op == N_CON && n->r->val == 1) { op0("lsl1"); return; }
     gen(n->r, 1);
@@ -1265,8 +1354,15 @@ static void cond(struct node *n, int l, int sense)
     if (n->op >= N_EQ && n->op <= N_GEU) {
         gen(n->l, 1);
         gen(n->r, 1);
-        op0(opnames[n->op]);
-    } else gen(n, 1);
+        if (wide(n->l->t)) {                            /* that says how they are, compared with 0 */
+            op0(n->op >= N_LTU ? "lcmpu" : "lcmp");
+            op0("c0");
+            op0(opnames[n->op >= N_LTU ? n->op - N_LTU + N_LT : n->op]);
+        } else op0(opnames[n->op]);
+    } else {
+        gen(n, 1);
+        if (wide(n->t)) op0("ltst");
+    }
     jump(sense ? "jt" : "jf", l);
 }
 
@@ -1333,6 +1429,7 @@ static struct type *structure(int isunion)
     next();
     t->size = size;
     t->known = 1;
+    t->isunion = isunion;
     return t;
 }
 
@@ -1366,7 +1463,7 @@ static struct type *enumeration(void)
 static struct type *specifier(void)
 {
     struct type *t = 0;
-    int sign = 0, any = 0;
+    int sign = 0, any = 0, l = 0;
 
     storage = 0;
     for (;;) {
@@ -1385,7 +1482,8 @@ static struct type *specifier(void)
         case K_STRUCT: t = structure(0); continue;
         case K_UNION: t = structure(1); continue;
         case K_ENUM: t = enumeration(); continue;
-        case K_LONG: case K_FLOAT: case K_DOUBLE: fail("this type is not supported yet", 0);
+        case K_LONG: any = l = 1; next(); continue;
+        case K_FLOAT: case K_DOUBLE: fail("this type is not supported yet", 0);
         }
         if (tok == T_ID && !t && !sign && !any && id->sym && id->sym->kind == TYPEDEF) {
             t = id->sym->type;
@@ -1394,7 +1492,8 @@ static struct type *specifier(void)
         }
         break;
     }
-    if (sign == K_UNSIGNED) t = t == &tchar ? &tuchar : &tuint;
+    if (sign == K_UNSIGNED) t = t == &tchar ? &tuchar : l ? &tulong : &tuint;
+    else if (l) t = &tlong;
     return t ? t : &tint;                       /* (none at all is int) */
 }
 
@@ -1521,7 +1620,7 @@ static struct type *result;     /* of the function */
 static struct sym *gotos;       /* labels */
 
 static void block(void);
-static void globalvar(struct name *n, struct type *t);
+static struct sym *globalvar(struct name *n, struct type *t);
 
 /* room for a variable: where it begins */
 static int room(unsigned size)
@@ -1530,6 +1629,81 @@ static int room(unsigned size)
     frame += size;
     if (frame > framemax) framemax = frame;
     return -frame;
+}
+
+/* The values after =, as data. An array without a size gets it from them: the type that t is then */
+static struct type *initial(struct type *t)
+{
+    int open;
+    unsigned n = 0, limit;
+    struct sym *f;
+    struct node *v;
+
+    switch (t->kind) {
+    case ARRAY:
+        open = have('{');
+        limit = t->size / t->to->size;                  /* 0: as many as there are */
+        if (narrow(t->to) && tok == T_STR) {
+            if (limit && (unsigned)slen > limit) fail("this string is too long", 0);
+            if (!limit) limit = slen + 1;
+            for (n = 0; n < (unsigned)slen; n++) databyte(str[n]);
+            next();
+        } else {
+            if (!open && !limit) fail("missing: '{'", 0);
+            while (tok != '}') {
+                if (open && limit && n == limit) fail("too many values", 0);
+                initial(t->to);
+                n++;
+                if ((!open && n == limit) || !have(',')) break;
+            }
+            if (!limit) limit = n;
+        }
+        zeros((limit - n) * t->to->size);
+        if (open) want('}');
+        return t->size ? t : mktype(ARRAY, t->to, limit * t->to->size);
+    case STRUCT:
+        open = have('{');
+        f = t->list;
+        while (tok != '}') {
+            if (!f) fail("too many values", 0);
+            initial(f->type);
+            n = f->val + f->type->size;
+            f = f->next;
+            if (t->isunion) f = 0;
+            if ((!open && !f) || !have(',')) break;
+        }
+        zeros(t->size - n);
+        if (open) want('}');
+        return t;
+    }
+    open = have('{');
+    v = convert(assign(), t);
+    while (v->op == N_CAST && v->l->op == N_ADR && t->size == 2) v = v->l;
+    if (v->op == N_CON) {
+        if (t->size == 4) { databyte((int)(v->val >> 24) & 255); databyte((int)(v->val >> 16) & 255); }
+        if (t->size > 1) databyte((int)(v->val >> 8) & 255);
+        databyte((int)(v->val & 255));
+    } else if (v->op == N_ADR && v->s && t->size == 2) {
+        dataline();
+        if (v->s->kind == FUNCT) { fprintf(out, " word P%d\n", v->s->val); v->s->given |= 2; }
+        else opa("word", v->s, (int)v->val, 0);
+    } else fail("a constant is needed", 0);
+    if (open) { have(','); want('}'); }
+    return t;
+}
+
+/* the same for variable g: the type may be known better now */
+static struct type *values(int g, struct type *t)
+{
+    char *m = tempp;
+
+    indata = g;
+    fprintf(out, " data G%d\n", g);
+    t = initial(t);
+    dataline();
+    indata = 0;
+    tempp = m;
+    return t;
 }
 
 static void localdecl(struct sym *start)
@@ -1545,22 +1719,38 @@ static void localdecl(struct sym *start)
         if (!n) fail("a name is missing", 0);
         if (inblock(n, start)) fail("declared twice:", n->s);
         if (sto == K_TYPEDEF) { declare(n, TYPEDEF, t); continue; }
-        if (t->kind == FUNC || sto == K_EXTERN) { globalvar(n, t); continue; }
-        if (!t->size) fail("the size is not known:", n->s);
+        if (t->kind == FUNC || sto == K_EXTERN) {
+            storage = K_EXTERN;
+            s = globalvar(n, t);
+            declare(n, s->kind, t)->real = s;
+            continue;
+        }
+        if (!t->size && tok != '=') fail("the size is not known:", n->s);
         if (sto == K_STATIC) {
             s = declare(n, GLOBAL, t);
             s->val = newthing();
-            if (tok == '=') fail("a value for a static variable is not supported yet", 0);
-            fprintf(out, " bss G%d,%u\n", s->val, t->size);
+            if (have('=')) s->type = values(s->val, t);
+            else fprintf(out, " bss G%d,%u\n", s->val, t->size);
             continue;
         }
         s = declare(n, LOCAL, t);
-        s->val = room(t->size);
+        if (t->size) s->val = room(t->size);
         if (have('=')) {
-            struct node *l = ind(adr(ptrto(t), 0, s->val));
+            struct node *l;
 
-            if (t->kind == ARRAY || t->kind == STRUCT) fail("such values are not supported yet", 0);
             codeline();
+            if (t->kind == ARRAY || (t->kind == STRUCT && tok == '{')) {        /* copied from data */
+                struct sym *g = (struct sym *)perm(sizeof(struct sym));
+
+                g->val = newthing();
+                s->type = t = values(g->val, t);
+                if (!s->val) s->val = room(t->size);
+                op1("lal", s->val);
+                opa("lag", g, 0, 0);
+                op1("mov", (int)t->size);
+                continue;
+            }
+            l = ind(adr(ptrto(t), 0, s->val));
             gen(node(N_ASG, t, l, convert(assign(), t)), 0);
         }
     } while (have(','));
@@ -1612,6 +1802,7 @@ static void switches(void)
     struct node *n = condition();
 
     numeric(n);
+    if (wide(n->t)) fail("a long is not supported here yet", 0);
     gen(n, 1);
     jump("jmp", l);
     inswitch = first; defl = 0;
@@ -1624,6 +1815,15 @@ static void switches(void)
     jump("jmp", defl ? defl : breakl);
     label(breakl);
     ncases = first; defl = oldd; inswitch = olds; breakl = oldb;
+}
+
+/* the end of a function, or return alone */
+static void noresult(void)
+{
+    if (result->kind == VOID) { op0("ret"); return; }
+    if (wide(result)) op0("c0");
+    op0("c0");
+    op0(wide(result) ? "retl" : "retf");
 }
 
 static void simple(void)
@@ -1739,10 +1939,15 @@ static void simple(void)
         next();
         if (tok != ';') {
             if (result->kind == VOID) fail("this function has no result", 0);
-            gen(convert(expr(), result), 1);
-            op0("retf");
-        } else if (result->kind == VOID) op0("ret");
-        else { op0("c0"); op0("retf"); }
+            n = convert(expr(), result);
+            if (result->kind == STRUCT) {       /* to the place that the caller gave, and that is the result */
+                op1("ldl", 6);
+                gen(n->l, 1);
+                op1("mov", (int)result->size);
+                op1("ldl", 6);
+            } else gen(n, 1);
+            op0(wide(result) ? "retl" : "retf");
+        } else noresult();
         want(';');
         return;
     case T_ID:
@@ -1815,50 +2020,46 @@ static void function(struct sym *f, struct type *t)
     frame = framemax = 0;
     breakl = contl = 0; inswitch = -1; ncases = 0; gotos = 0;
     result = f->type->to;
+    if (result->kind == STRUCT) at = 8;
     fprintf(out, " proc P%d,%s\n", f->val, f->name->s);
     codeline();
     for (q = list; q; q = q->next) {
         if (!q->name) fail("a parameter's name is missing", 0);
-        if (q->type->kind == STRUCT) fail("a struct as an argument is not supported yet", 0);
         p = declare(q->name, LOCAL, q->type);
         p->val = narrow(q->type) ? at + 1 : at;
-        at += 2;
+        at += argsize(q->type);
     }
     block();
     undeclare(old);
-    if (result->kind == VOID) op0("ret");
-    else { op0("c0"); op0("retf"); }
+    noresult();
     fprintf(out, " endp %d\n", framemax);
     for (p = gotos; p; p = p->next) if (!p->given) fail("this label is not there:", p->name->s);
     level = 0;
 }
 
 /* a variable or a function that all may know: n, of type t */
-static void globalvar(struct name *n, struct type *t)
+static struct sym *globalvar(struct name *n, struct type *t)
 {
-    struct sym *s = n->sym, *g;
+    struct sym *s, *g = n->sym;
 
-    while (s && s->kind != GLOBAL && s->kind != FUNCT) s = s->outer;
+    for (s = funcs; s && s->name != n; s = s->next) ;
+    if (!s) for (s = globals; s && s->name != n; s = s->next) ;
     if (s && (s->kind == FUNCT) != (t->kind == FUNC)) fail("this is something else already:", n->s);
     if (s) {
         if (!same(s->type, t)) fail("declared before with another type:", n->s);
         if (t->kind == FUNC ? t->known || !s->type->known : t->size != 0) s->type = t;
-    } else if (t->kind == FUNC) {
-        s = newfunc(n, t);
-        if (!level) n->sym = s;
-    } else {
+    } else if (t->kind == FUNC) s = newfunc(n, t);
+    else {
         s = (struct sym *)perm(sizeof(struct sym));
         s->name = n; s->kind = GLOBAL; s->type = t; s->val = newthing();
         s->next = globals; globals = s;
-        if (!level) n->sym = s;
     }
-    if (level) {                /* the name goes at the block's end, the thing stays */
-        if (n->sym != s) {
-            g = declare(n, s->kind, s->type);
-            fail("a function or extern variable that is declared only in a block is not supported yet:", g->name->s);
-        }
+    if (!level) {
+        if (g && g != s) fail("declared twice:", n->s);
+        n->sym = s;
     }
     if (storage != K_EXTERN && t->kind != FUNC) s->given |= 1;
+    return s;
 }
 
 static void external(void)
@@ -1889,7 +2090,11 @@ static void external(void)
         }
         if (t->kind == VOID) fail("a variable cannot be void:", n->s);
         globalvar(n, t);
-        if (tok == '=') fail("a value for a variable outside of functions is not supported yet", 0);
+        if (have('=')) {
+            if (n->sym->given & 4) fail("defined twice:", n->s);
+            n->sym->given |= 5;
+            n->sym->type = values(n->sym->val, t);
+        }
     } while (have(','));
     want(';');
 }
@@ -1912,6 +2117,7 @@ int main(int argc, char *argv[])
     if (!out) { fprintf(stderr, "c1: cannot write %s\n", argv[2]); return 1; }
     base(&tvoid, VOID, 0); base(&tchar, CHAR, 1); base(&tuchar, UCHAR, 1);
     base(&tint, INT, 2); base(&tuint, UINT, 2);
+    base(&tlong, LONG, 4); base(&tulong, ULONG, 4);
     for (k = 0; keywords[k]; k++) word(keywords[k])->key = K_AUTO + k;
     ch = '\n'; line = 0;                        /* (as a # can be in the first line) */
     next();
@@ -1925,7 +2131,7 @@ int main(int argc, char *argv[])
     for (s = globals; s; s = s->next) {
         if (!(s->given & 1)) fail("this variable is not defined:", s->name->s);
         if (!s->type->size) fail("the size is not known:", s->name->s);
-        fprintf(out, " bss G%d,%u\n", s->val, s->type->size);
+        if (!(s->given & 4)) fprintf(out, " bss G%d,%u\n", s->val, s->type->size);
     }
     fprintf(out, "* cc: 0 errors\n");
     if (fclose(out)) { fprintf(stderr, "c1: cannot write %s\n", argv[2]); return 1; }
