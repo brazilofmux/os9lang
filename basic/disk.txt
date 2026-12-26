@@ -27,7 +27,11 @@ A mistake in a line shows when you type it; the line stays, and you can type it
 again. LOAD takes a while, as it compiles: 40 seconds for 120 lines. RUN
 then takes a few seconds. Lines without numbers get them. At most
 450 lines; use bc for more. On a 512K machine a large program needs nearly
-all the memory. Statements without a number, and CONT, come later.
+all the memory.
+
+Without a number a statement is done at once: PRINT 2/3, or X = 5, or
+GOSUB 100. After STOP, Break or an error, look at the variables and change
+them, then CONT goes on. RUN and CLEAR start with new ones.
 
 More to compile and run in the same way:
 

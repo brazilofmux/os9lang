@@ -192,9 +192,53 @@ in9     stx     <WID
         addd    #256            an expression and an interrupt have room under S
         std     <HLIM
         lbra    drop2
-r_done  bsr     goodbye
+r_done  tst     <INMEM
+        beq     dn1
+        tst     DIRF            (a statement without a line leaves files open)
+        bne     dn2
+        lbsr    closeall
+dn2     clr     <ERRNO
+pend    ldd     #RLINE+2
+        bra     inlib
+dn1     bsr     goodbye
         clrb
         lbra    quit
+* STOP. In a file it is END
+r_stop  tst     <INMEM
+        beq     dn1
+        tst     PARNT
+        beq     r_done
+        puls    d
+        ldy     <IPSAV
+        lde     #STOPPED
+        bra     brk3
+* after Break all instructions come here. It stops only where no string waits, as that may
+* be a literal, in a window
+brk     pshs    d
+        ldd     <TSP
+        cmpd    -6,u
+        beq     brk2
+        leax    optab,pcr
+        clra
+        tfr     f,b
+        ldd     d,x
+        leax    d,x
+        puls    d
+        jmp     ,x
+brk2    leay    -1,y
+        lde     #BRKAT
+        ldd     SLPT
+        beq     brk4
+        lde     #BREAK          it was SLEEP, before this
+        clrd
+        std     SLPT
+brk4    puls    d
+brk3    ste     <ERRNO
+        pshs    d
+        ldd     #RLINE+4
+inlib   ldx     <LIBB
+        ldd     d,x
+        jmp     d,x
 * a line that was begun is ended, on a terminal
 goodbye clra
         bsr     echo
@@ -251,6 +295,8 @@ fl1     ldb     #1
         bmi     fl3
         SYS     I$Write
 fl2     bcc     fl9
+        cmpb    #3              (a signal: that is for sig)
+        bls     fl9
         lda     <OUTP
         deca
         lbeq    oserr
@@ -463,7 +509,7 @@ libs    lda     WORK+23
         ldb     WORK+22
         stb     <T0
         lbeq    li9
-        clr     <T0+1
+libs2   clr     <T0+1
         tst     <INMEM
         beq     li0
         pshs    a
@@ -592,6 +638,11 @@ lfixt   equ     *               as in links.asm
         fdb     ftend-lfixt
         fdb     ftres-lfixt
         fdb     ftasg-lfixt
+        fdb     mapcb-lfixt
+        fdb     clrcb-lfixt
+        fdb     libs2-lfixt
+        fdb     windows-lfixt
+        fdb     ca1-lfixt
 lfixe   equ     *
 * one of its routines
 o_rtl   pshs    d

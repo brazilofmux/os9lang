@@ -157,26 +157,15 @@ rterr2  lbsr    fback
 rterr0  ldx     <TRAPV          ON ERROR
         beq     rterr1
         jmp     ,x
-rterr1  equ     *
-        endc
-        lbsr    closeall        while the stack still holds them
-        lds     <STOP
-        ifdef   BASIC
-        tst     <INMEM          a program in memory: who started us will tell
+rterr1  tst     <INMEM          a program in memory: who started us will tell
         beq     rterr3
-        ldu     WINS+1          (there may be room only where a window is)
-        ldb     #1
-        SYS     F$ClrBlk
-        lbsr    mapcb
-        ldd     <IPSAV
-        subd    <WBASE
-        std     C.OFF,u
-        lda     <ERRNO
-        ldb     <PAGE
-        std     C.ERR,u
-        ldb     #2
-        lbra    quit
-rterr3  ldu     <LIBB           the rest is in strs.asm
+        tst     PARNT
+        bne     rterr2a
+        lbsr    closeall
+rterr2a lbra    pend
+rterr3  lbsr    closeall        while the stack still holds them
+        lds     <STOP
+        ldu     <LIBB           the rest is in strs.asm
         bne     rterr4
         leax    libname,pcr     the program uses none of brunlib: its first part comes now,
         lda     #5              where the program's data was
@@ -200,6 +189,8 @@ rterr4  leax    ,u
         ldd     RLINE,x
         jmp     d,x
         else
+        lbsr    closeall        while the stack still holds them
+        lds     <STOP
         include errline.asm
         endc
 badfile leax    m_bad,pcr
@@ -216,9 +207,30 @@ m_bad   fcc     "prun: not a P-code program"
         fcb     13
 badmem  ldb     #$CF            E$MemFul
 oserr   equ     *
+        ifdef   BASIC
+        cmpb    #2              a signal came while OS-9 did something
+        blo     quit
+        cmpb    #3
+        bhi     quit
+        tst     <INMEM
+        beq     quit
+        tst     PARNT
+        beq     quit
+        clrd
+        std     <TRAPV
+        ldb     #BREAK
+        lbra    rterr
+        endc
 * end with status B, the files closed and the blocks given back
 quit    pshs    b
         lbsr    closeall
+        ifndef  BASIC
+        lda     <CHILD          not without us
+        beq     qt0
+        clrb
+        SYS     F$Send
+qt0     equ     *
+        endc
         tst     <HAVE
         beq     qt9
         clr     <HAVE
@@ -240,21 +252,48 @@ r_halt  puls    d
         bra     quit
 * a signal ends the program: Break and the like
         ifdef   BASIC
-sig     tst     <INMEM          a program in memory: where was it?
+sig     tst     <INMEM
         beq     quit
-        ldy     8,s             (what Y was is on the stack: in an instruction, its place in the
-        tfr     y,d             window; a routine has that in IPSAV)
-        eora    <WBASE
-        anda    #$E0
-        bne     sg1
-        sty     <IPSAV
-sg1     clrd
-        std     <TRAPV          (and no ON ERROR)
-        ldb     #BREAK
-        lbra    rterr
+        tst     PARNT
+        beq     quit
+        tstb
+        bmi     sg1
+        leax    brk,pcr         all instructions are brk from now on
+        tfr     x,d
+        ldx     #TAB
+sg0     std     ,x++
+        cmpx    #TAB+256
+        bne     sg0
+        rti
+sg1     inc     WAKE            basic has something to do for us
+        rti
         else
 sig     tst     <CATCH          has it asked for them?
         beq     quit
+        tstb
+        bmi     sg1
         stb     <SIGNO
-        rti
+        bra     sg2
+sg1     stb     <CHSIG
+* If it came between looking for one and waiting for one: look again. An interrupt can also come
+* when F$Wait's SWI2 is done and the system has not masked them yet: we are at its vector then, and
+* what SWI2 pushed is under this
+sg2     ldd     12,s
+        cmpa    #$FE
+        blo     sg4
+        ldd     26,s
+        leax    ru5+2,pcr
+        cmpr    x,d
+        bne     sg3
+        leas    14,s            no F$Wait
+        bra     sg5
+sg4     leax    ru4,pcr
+        cmpr    x,d
+        blo     sg3
+        leax    ru5,pcr
+        cmpr    x,d
+        bhi     sg3
+sg5     leax    ru4,pcr
+        stx     12,s
+sg3     rti
         endc

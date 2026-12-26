@@ -79,7 +79,10 @@ begin
    cb := blknew(1);
    if cb = 0 then halt(9);
    for i := 26 to 31 do b[i] := chr(0);
+   if not odd(head[22]) then b[22] := chr(head[22] + 1);     { it ends with brunlib's help }
    blkput(cb, 0, b, 0, 32);
+   for i := 32 to 159 do b[i] := chr(0);
+   blkput(cb, 32, b, 32, 128);
    copy1(cb, 256, head[6] * 256 + head[7]);
    pages := head[10];
    for i := 0 to pages - 1 do begin

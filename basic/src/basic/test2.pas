@@ -113,3 +113,10 @@ begin
    if writes then
       if good then image else if framed then write(out, 'E')
 end;
+
+{ what only basic has }
+procedure endchild;
+begin end;
+
+procedure directdone(good: boolean);
+begin end;

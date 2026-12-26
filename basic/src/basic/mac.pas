@@ -96,7 +96,13 @@ var b: pchar;
 begin b := pchar(@into) + i; b[0] := chr(13) end;
 
 function runit(var line: names): integer;
-begin writeln(output, '(runs)'); flush(output); runit := 0 end;
+begin writeln(output, '(runs)'); flush(output); runit := 1000 end;
+
+function goon(n: integer): integer;
+begin goon := 1000 end;
+
+function myid: integer;
+begin myid := 1 end;
 
 function stkleft: integer;
 begin stkleft := 9999 end;

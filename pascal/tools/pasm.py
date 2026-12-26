@@ -42,7 +42,7 @@ DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # 
 
 ops, rts, rrs, cur = [], [], [], None
 PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3}      # where they are in brunlib
-LIBVER, LIB1 = 2, 3            # its first word, and the number of its first routine
+LIBVER, LIB1 = 3, 3            # its first word, and the number of its first routine
 mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
@@ -440,12 +440,13 @@ def brunlib(out):
     there: a new one must be the last"""
     links = 3 * sum("jmp" in l for l in open(ENGINE + "links.asm"))
     part = {k: open(HERE + "/../../basic/build/" + k, "rb").read() for k in mods}
-    n = LIB1 + len(NATIVE) + 1; at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
-    table = [LIBVER, at["funcs"], at["strs"]]
+    part["funcs"] = part["funcs"][:-links]      # strs.asm's are behind it, and serve both
+    n = LIB1 + len(NATIVE) + 3; at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
+    table = [LIBVER, at["strs"], at["strs"]]
     for k in mods:
-        for i in range(len(mods[k])): table.append(at[k] + int.from_bytes(part[k][links + 2 * i:][:2], "big"))
-    # not for programs: where an error's line is found
-    table.append(at["strs"] + int.from_bytes(part["strs"][links + 2 * len(mods["strs"]):][:2], "big"))
+        for i in range(len(mods[k])): table.append(at[k] + int.from_bytes(part[k][(k != "funcs") * links + 2 * i:][:2], "big"))
+    # not for programs: where an error's line is found, and the pauses for basic
+    for i in range(3): table.append(at["strs"] + int.from_bytes(part["strs"][links + 2 * (len(mods["strs"]) + i):][:2], "big"))
     pages = [b"".join(t.to_bytes(2, "big") for t in table) + part["funcs"] + part["strs"], part["dbls"], part["files"], part["extra"]]
     pages[3] = pages[3].ljust(PAGE - 1536, b"\0") + ERRORS         # for basic, a line each
     for k, p in enumerate(pages):

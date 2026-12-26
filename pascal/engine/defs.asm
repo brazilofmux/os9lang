@@ -37,6 +37,8 @@ STB     rmb     2               the block in the window STORE, for blkget
 STORE   equ     $FE             (no page has that number)
 CATCH   rmb     1               signals do not end the program (see breaks)
 SIGNO   rmb     1               the last one
+CHILD   rmb     1               a program that runit started and that is still there
+CHSIG   rmb     1               its signal: it pauses
 SCALL   rmb     4               a system call: swi2, which, rts
 OPENL   rmb     2               the open files, each with a link to the next
 * two reals at work: 53 bits, 16 more, the exponent and the sign

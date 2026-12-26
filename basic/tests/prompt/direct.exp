@@ -1,0 +1,100 @@
+BASIC for NitrOS-9
+OK
+ 4 
+OK
+ 5 
+OK
+ 10 OK
+ab
+OK
+"=" expected
+OK
+yes
+OK
+ 1 
+ 2 
+ 3 
+OK
+FOR without NEXT
+OK
+only in a line with a number
+OK
+only in a line with a number
+OK
+only in a line with a number
+OK
+only in a line with a number
+OK
+only in a line with a number
+OK
+label not defined
+OK
+in
+Break in line 20
+OK
+ 7 
+OK
+OK
+sub 9 
+OK
+after 9 
+OK
+nothing to go on with
+OK
+after 9 
+OK
+in
+Break in line 20
+OK
+sub 7 
+OK
+after 7 
+OK
+nothing to go on with
+OK
+ 7 
+OK
+sub 7 
+OK
+ 7 
+OK
+OK
+ 0 
+OK
+..
+foo 3 
+OK
+OK
+ 4 
+OK
+OK
+Break
+OK
+after 6 
+OK
+ 6  6 
+OK
+Error: Out of DATA
+OK
+ 5 
+OK
+Error: Division by zero
+OK
+10 data 5,6
+20 read a
+25 a=a+1
+30 print "after";a
+40 end
+100 print "sub";a
+110 return
+200 sub foo(n)
+210 print "foo";n
+220 end sub
+OK
+The program is not saved. Go on (y/n)? OK
+ 0 
+OK
+no room for more names: all variables start anew
+OK
+ 1 
+OK

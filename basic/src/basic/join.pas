@@ -3,7 +3,8 @@
 { The program is one row of code: a start, what the lines have for the main program, an end,
   and then what they have in procedures. It is cut into pages between lines. At a page's end is
   a jump to the next one, and to each place elsewhere that a branch in it goes to. walk goes
-  along it: 0 to find where all is, 1 to make the pages, 2 to write the table of lines.
+  along it: 0 to find where all is, 1 to make the pages, 2 to write the table of lines; and 3
+  makes page npage of the statement that is held.
   How much a page needs for jumps is guessed, too high, so that 0 and 1 cut alike. }
 
 { line i goes to what is not there; each is told once, as in bc }
@@ -50,7 +51,7 @@ end;
 
 procedure walk(mode: integer);
 var
-   s, i, j, pg, at, res, tabn, t, size, thisp: integer;
+   s, pg, at, res, tabn, t, size, thisp: integer;
    erl, base: integer;
    { the last statement, not written yet: }
    waits: boolean;
@@ -338,16 +339,37 @@ begin
    at := at + size
 end;
 
+{ a program's start: conw stack; rt init }
+procedure begun;
+begin
+   putword(0, 6); m.page[2] := chr(2 * xconw); putword(3, stk);
+   m.page[5] := chr(2 * xrt); m.page[6] := chr(rinit)
+end;
+
+{ the page of the statement that is held: as a program. In a table there is only that statement,
+  after which comes the end: for ON ERROR in a program that it goes to }
+procedure alone;
+var i: integer;
+begin
+   li := nl + 1; gethead(li); pend[pg] := csize[1] + 9; begun; at := 7; s := 1; part;
+   space(2); m.page[at - base] := chr(2 * xrt); m.page[at - base + 1] := chr(rdone);
+   hd[0] := chr(128); hd[1] := chr(7); hd[2] := chr(pg); hdput(3, at); hdput(5, -1);
+   hdput(7, pagesize - 9); blkput(jblk[pg], pagesize - 9, hd[0], 0, 9);
+   at := at + 2;
+   for i := 1 to nvia do jumps(vpage[i], vplace[i]);
+   flush
+end;
+
+{ all lines }
+procedure along;
+var i: integer;
 begin
    pg := 0; newpage; nedge := 0; thisp := 0;
    if mode = 0 then begin
       njoin := 0; npr := 0; ln := 0; prframe[0] := 6;
       for i := 0 to hashmax do jhead[i] := 0
    end;
-   if mode = 1 then begin                 { conw stack; rt init }
-      putword(0, 6); m.page[2] := chr(2 * xconw); putword(3, 0);
-      m.page[5] := chr(2 * xrt); m.page[6] := chr(rinit)
-   end;
+   if mode = 1 then begun;
    at := 7;
    s := 1;
    while s <= 2 do begin
@@ -382,6 +404,11 @@ begin
    end;
    endpage(true);
    if mode = 0 then npage := pg
+end;
+
+begin
+   if mode = 3 then begin mode := 1; pg := npage; ptab[pg] := 0; newpage; alone end
+   else along
 end;
 
 { the stack for the longest chain of calls }
@@ -431,13 +458,11 @@ begin
    dplace := o + 4
 end;
 
-{ RUN: joined is true if all is there. Else some label is not, or, nomemory,
-  it is too large }
-procedure join;
-var
-   i, p, o, b: integer;
+{ where all is: the pages of code, and those with DATA behind them }
+procedure places;
+var i, p, o: integer;
 begin
-   joined := true; nomemory := false; nund := 0; freejoined; ndata := 0; dplace := 0;
+   ndata := 0; dplace := 0;
    for i := 1 to nl do if has(i, 32) then ndata := ndata + 1;
    walk(0);
    lastcode := npage;
@@ -449,7 +474,16 @@ begin
       end;
       datafrom(nl + 1, p, o);
       if p > lastcode then lastcode := p
-   end;
+   end
+end;
+
+{ RUN: joined is true if all is there. Else some label is not, or, nomemory,
+  it is too large }
+procedure join;
+var
+   i, b: integer;
+begin
+   joined := true; nomemory := false; nund := 0; freejoined; places;
    if not nomemory and joined then begin
       for i := 0 to lastcode do
          if not nomemory then begin

@@ -297,13 +297,16 @@ way): `brun *NNNN` has the number of a block, four digits of 4 bits + $40. In th
 | offset | what |
 |---|---|
 | 0 | the header, as in a program's file |
-| 26 | when `brun` ends: the error, 0 for none; its page; its place there, 2 bytes |
-| 32 | the blocks of the program's pages, 2 bytes each, at most 60; then those of `brunlib`'s four |
+| 26 | when `brun` ends or pauses: the error, 0 for none; its page; its place there, 2 bytes |
+| 30 | to `brun` when it wakes: 1 a statement, 2 one that goes into the program, 3 `CONT`, 4 the end; from it: is there a way on |
+| 31 | is it another program: its DATA from the start, no ON ERROR |
+| 32 | the blocks of the program's pages, 2 bytes each, at most 60 (32 with a prompt); then those of `brunlib`'s four |
+| 112 | the process to signal, 0 for none: then `brun` ends; 113: wake up; the rest to 119 is `brun`'s own |
 | 256 | the static data |
 
-The error is 255 for a signal, as Break. `brun` has no lines and no messages then: `basic` tells what went wrong; the messages are at 6,144 in
+The error is 255 for a signal, as Break, 253 if the place is that of the next instruction, and 254 for `STOP`. `brun` has no lines and no messages then: `basic` tells what went wrong; the messages are at 6,144 in
 `brunlib`'s last part. On the other side `prun` has
-`blknew`, `blkfree`, `blkget`, `blkput` and `runit`, which a Pascal program declares as
+`blknew`, `blkfree`, `blkget`, `blkput`, `runit`, `goon` and `myid`, which a Pascal program declares as
 `external`. The block that was used last stays in a window. For the prompt there are `osio`, `fopen`, `breaks`,
 `cmdline` and `stkleft` too: files whose errors do not end the program, and signals.
 
@@ -318,7 +321,7 @@ screen); the rest is an estimate:
 | `brun` and the program's variables | 6 |
 | the joined code | up to 6 |
 
-That is 41 at the most, and 46 with the variables kept between runs, see below. It fits, but
+That is 41 at the most, also between runs, as `brun` just stays; a statement without a number takes one more while it runs. It fits, but
 with little to spare, so memory is asked for as it is needed, and a second screen or a RAM disk may be
 too much for the largest programs.
 
@@ -344,7 +347,7 @@ What must hold, and is tested with random editing (`tests/edits.py`): after any 
 makes of the same text, errors too. If in doubt, everything is compiled again.
 
 **At the prompt** (built): a line with a number is entered, or changed, or goes if it has no text. `RUN`, `LIST`,
-`DELETE`, `LOAD`, `SAVE`, `NEW`, `SYSTEM`; before a program that is not saved is lost it asks. `LOAD` numbers
+`DELETE`, `LOAD`, `SAVE`, `NEW`, `CLEAR`, `CONT`, `SYSTEM`; before a program that is not saved is lost it asks. `LOAD` numbers
 a file's lines by 10 if none has a number; if some have, the others get the one after the line before them. It compiles
 as it goes, but says nothing of mistakes: a line may use a SUB that comes later. A line that begins a SUB
 or a FUNCTION is not compiled when it is typed, nor are those after it, until `RUN` has compiled all.
@@ -368,9 +371,27 @@ When anything on this short way fails, all is compiled again, and that gives the
 Not as with `bc`: labels that are missing are told only when all else is right, or after the rest; a number that is
 too large is told at once. The limits are 450 lines, 300 names, 200 labels between lines, and about 1,000 bytes of code for a line.
 
-**Between runs.** When a program ends, stops or fails, `brun` copies its variables to blocks
-of `basic`'s, at most 5 more. `PRINT X` without a number is a program of one line that starts with
-them, and `CONT` goes on where `STOP` was. Files do not stay open.
+**Between runs** (built). When a program ends, stops or fails, its `brun` does not end: it gives the windows
+back, writes in the control block what happened, sends `basic` a signal and sleeps. So its variables, strings and
+arrays are where they were. The next `RUN`, or statement, wakes the same `brun`.
+
+- *A statement without a number* is a line after the last one, compiled as others are, on a page of its own behind the
+  program's; the program's pages stay as they are. It may use what the program has: variables, SUBs, labels
+  (`GOTO 100` goes on there), `READ`. Only if it needs the program and that has changed is everything joined first.
+  SUB, TYPE, DATA, DEF FN, ON ERROR and RESUME need a line with a number.
+- *`STOP`*, Break or an error leaves the stack as it is, and `CONT` goes on: after `STOP` and Break with what comes
+  next, after an error with the statement that failed. A changed program has no `CONT`. While a program is
+  stopped its ON ERROR does not see the mistakes of statements that are typed.
+- Changing lines keeps the variables. They are gone after `RUN`, `CLEAR`, `NEW`, `LOAD`, or when all had to be compiled
+  again, as after a new `DIM` in the program, or when 400 bytes of new names since the last `RUN` are used up (it says so).
+- Files stay open over `STOP` and from one statement to the next. `END`, `RUN`, `CLEAR`, `NEW`, `LOAD` and `SYSTEM` close them.
+- With `brun prog` nobody is there to go on: `STOP` ends the program.
+
+Measured (emulated): `PRINT X` a third of a second, a `GOSUB` into a program of 120 lines 1.3 seconds.
+
+The signal can come between `prun`'s look for one and its `F$Wait`; then it would wait for ever. So the signal
+handler looks where it interrupted, and sends `prun` back to look again. An interrupt just after the
+SWI2 of `F$Wait`, before the system masks them, is the same thing with one more frame on the stack.
 
 ## OS-9
 
@@ -420,7 +441,7 @@ Each ends with something that runs on the CoCo.
       Checked against `bc` with random editing, on the Mac and on the CoCo. (`build/lines` is a test program for it.)
    3. **Done.** The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
-   4. Statements without a number, `STOP` and `CONT`.
+   4. **Done.** Statements without a number, `STOP`, `CONT` and `CLEAR`. (`brun` has 11 bytes left.)
 7. Large arrays outside the 64K. Graphics and sound.
 
 ## Left out

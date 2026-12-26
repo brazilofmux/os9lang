@@ -55,7 +55,8 @@ end;
 { line li is compiled, or has a mistake }
 procedure settled;
 begin
-   if phase <> scanning then begin
+   if (held > 0) and (phase = typing) then directdone(not bad)
+   else if phase <> scanning then begin
       if phase = checking then begin
          if bad or declaring or early then restart else keep(true)
       end
@@ -71,7 +72,7 @@ end;
 begin
    tables; characters; specs;
    digs1.r := 1.5; bigend := digs1.b[0] <> 0;
-   npage0 := 0; nblk := 0; nomemory := false; dots := false;
+   npage0 := 0; nblk := 0; held := 0; nomemory := false; dots := false;
    ended := false; seek := false; swide := 0; stat := 1; told := false; quiet := false;
    going := true; busy := false; bad := false; running := false; phase := typing;
    empty; hello;

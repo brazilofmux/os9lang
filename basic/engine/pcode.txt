@@ -147,6 +147,7 @@ fpst
 stst
 tab
 spc
+stop
 
 # those of funcs.asm, which only programs that use them have
 %rr funcs

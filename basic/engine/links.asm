@@ -33,3 +33,8 @@ fileh   jmp     >0
 ftend   jmp     >0
 ftres   jmp     >0
 ftasg   jmp     >0
+mapcb   jmp     >0
+clrcb   jmp     >0
+libs2   jmp     >0
+windows jmp     >0
+sayby   jmp     >0

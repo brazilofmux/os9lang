@@ -1,0 +1,168 @@
+BASIC for NitrOS-9
+OK
+Break in line 30
+OK
+OK
+Error: Division by zero
+OK
+still AOK
+one
+typed
+two
+OK
+nothing to go on with
+OK
+The program is not saved. Go on (y/n)? OK
+line 20: "=" expected
+..
+Break in line 140
+OK
+ 1 
+OK
+Break in line 140
+OK
+OK
+abcdef
+OK
+ 1 s 1s 1!s 1!?
+Break in line 140
+OK
+ 2 
+OK
+ 2 s 2s 2!s 2!?
+Break in line 140
+OK
+ 3 s 3s 3!s 3!?
+OK
+ 4 
+OK
+The program is not saved. Go on (y/n)? OK
+..
+start
+err 11  30 
+Break in line 110
+OK
+back
+Break in line 50
+OK
+ 0 
+OK
+err 5  60 
+Break in line 110
+OK
+end
+OK
+nothing to go on with
+OK
+start
+err 11  30 
+Break in line 110
+OK
+back
+Break in line 50
+OK
+err 11  0 
+Break in line 110
+OK
+OK
+ 1 
+OK
+FOR without NEXT
+OK
+j 1 
+Break in line 200
+OK
+after 1 
+OK
+j 1 
+sub 300
+j 2 
+sub 300
+OK
+sub 350 1 
+Break in line 350
+OK
+p 1 
+OK
+sub 300
+OK
+sub 350 2 
+Break in line 350
+OK
+ 7  8 OK
+Break in line 200
+OK
+after 3 
+OK
+Break in line 200
+OK
+x
+sub 300
+OK
+label not defined
+OK
+Break in line 200
+OK
+Error in line 400: Division by zero
+OK
+Error in line 400: Division by zero
+OK
+sub 350 3 
+Break in line 350
+OK
+after 3 
+OK
+nothing to go on with
+OK
+Error: Division by zero
+OK
+nothing to go on with
+OK
+The program is not saved. Go on (y/n)? OK
+Break in line 30
+OK
+ 3 
+OK
+ 4 
+OK
+OK
+ 1 
+OK
+only in a line with a number
+OK
+ 8 
+OK
+OK
+one
+OK
+typed
+OK
+OK
+OK
+Error: File not found
+OK
+? 77
+OK
+ 77 
+OK
+OK
+OK
+twotwo 6 
+OK
+yes
+OK
+three
+OK
+ 3.14
+OK
+-1 
+OK
+OK
+ 4 
+OK
+only in a line with a number
+OK
+only in a line with a number
+OK
+OK
+The program is not saved. Go on (y/n)? 

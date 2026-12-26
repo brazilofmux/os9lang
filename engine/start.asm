@@ -9,6 +9,7 @@ start   sty     <STOP
         clr     <TMPNO
         clr     <CATCH
         clr     <SIGNO
+        clr     <CHILD
         ldb     #26
         stb     <RERR
         endc
@@ -204,7 +205,9 @@ st5b    equ     *
         ifdef   BASIC
         lbsr    libs            (and T2: the most windows)
         endc
-        clr     <NWIN
+        bsr     windows
+        bra     st9
+windows clr     <NWIN
         clr     <VICT
         ldx     #WINS
 st6     lda     <NWIN
@@ -239,8 +242,9 @@ st8     ldd     ,x++
         std     ,u++
         dec     ,s
         bne     st8
-        leas    1,s
+        puls    b,pc
 * the program
+st9     equ     *
         lda     #$FF
         sta     <PAGE
         lda     WORK+11
@@ -270,6 +274,8 @@ mapblk  tfr     a,b
         abx
         abx
         ldx     ,x
+        bne     mb2
+        ldx     BLKS            (no such page: never the system's block 0)
         bra     mb2
 mb1     equ     *
         endc

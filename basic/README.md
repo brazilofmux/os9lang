@@ -13,7 +13,7 @@ On the CoCo:
     bc prog                        (prog.bas into prog)
     brun prog
 
-or `basic`, and there `LOAD prog`, `RUN`, `LIST`, or lines with numbers.
+or `basic`, and there `LOAD prog`, `RUN`, `LIST`, lines with numbers, or statements without, as `PRINT X`; `CONT` after `STOP` or Break.
 
 - `src/bc.pas` is the compiler, in our Pascal: it runs on the CoCo too.
 - `src/asm/` is the assembler, `bcasm`, for the CoCo; `../pascal/tools/pasm.py -B` does

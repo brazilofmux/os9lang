@@ -42,6 +42,7 @@ program basic(input, output, out);
    data0 = 1408;        { where static storage begins }
    headsize = 26;
    maxkey = 32761;      { of line 65529 }
+   dirkey = 32762;      { of a statement without a number }
    textplace = 6144;    { in brunlib's last part: the messages of errors }
    aword = 32767;
    amark = 256;         { added to an operation: a long branch }
@@ -91,6 +92,8 @@ program basic(input, output, out);
    lblk: packed array [1..linesmax] of octet;     { which block, and the place there }
    loff: array [1..linesmax] of integer;
    lflag: packed array [1..linesmax] of octet;    { see has }
+   held: integer;                         { 1: line nl + 1 is a statement without a number }
+   reads: boolean;                        { it has a READ }
    nblk, cblk: integer;                   { blocks; the one that is filled }
    sblk, sused, sdead: array [1..blkmax] of integer;
 
@@ -214,9 +217,10 @@ begin
    if pass = 2 then errors := errors + 1;
    if (pass = 2) and not quiet then begin
       freshline;
-      write(output, 'line '); wkey(l); write(output, ': ');
+      if l <> dirkey then begin write(output, 'line '); wkey(l); write(output, ': ') end;
       if n = 57 then write(output, 'line too complex')
       else if n = 58 then write(output, 'out of memory')
+      else if n = 59 then write(output, 'only in a line with a number')
       else message(n);
       writeln(output)
    end
@@ -224,6 +228,10 @@ end;
 
 procedure error(n: integer);
 begin tell(n, lineno); goto 90 end;
+
+{ what only a program can have }
+procedure numbered;
+begin if lineno = dirkey then error(59) end;
 {tell>}
 
 {<readline}
@@ -353,6 +361,7 @@ end;
 procedure mainb(v: integer);
 begin
    if v <> ydat then begin
+      numbered;
       if ndat = datmax then error(57);
       ndat := ndat + 1; dat[ndat] := chr(v)
    end
@@ -426,7 +435,12 @@ end;
    if stkleft < 600 then error(57);      { basic must not end by that }
 {level>}
 
+{<resumes}
+   numbered;
+{resumes>}
+
 {<onerror}
+      numbered;
       opl(yonerr, dest)
 {onerror>}
 
@@ -436,6 +450,7 @@ end;
 {defs>}
 
 {<typed}
+   numbered;
    declares(k); svis[k] := 1; intype := k; next
 {typed>}
 
@@ -452,8 +467,13 @@ end;
 {options>}
 
 {<deffn}
+   numbered;
    declares(k);
 {deffn>}
+
+{<proc0}
+   numbered;
+{proc0>}
 
 {<procs}
       declares(k);
@@ -681,6 +701,7 @@ begin
       end;
       yrtl: begin
          getb;
+         if (ord(c) >= rrdi - 256) and (ord(c) <= rrdn - 256) then reads := true;
          emit(xrtl);
          emit(ord(c))
       end;
@@ -1137,7 +1158,7 @@ begin
          if new > 0 then
             if b > 0 then begin           { it is cleaned }
                k := 0;
-               for i := 1 to nl do
+               for i := 1 to nl + held do
                   if lblk[i] = b then begin
                      gethead(i);
                      len := recsize;

@@ -10,3 +10,6 @@ function breaks: integer; external;
 procedure cmdline(var into: char; i: integer); external;
 function runit(var line: names): integer; external;
 function stkleft: integer; external;
+{ the program that runit started: it can pause, 1000, and goes on with goon(0); 1000 again, or its status }
+function goon(n: integer): integer; external;
+function myid: integer; external;

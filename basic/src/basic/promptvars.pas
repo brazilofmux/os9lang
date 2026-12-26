@@ -11,3 +11,12 @@
    lib: array [0..3] of integer;          { those with brunlib }
    epage, eplace, eline: integer;         { where a program failed }
    efound: boolean;
+   { a program that has run, or stopped, waits: brun, with all variables }
+   alive: boolean;
+   contok: boolean;                       { CONT can go on in it }
+   pnew: boolean;                         { the program is not the one that it has seen }
+   ctop: integer;                         { where its room for variables ends }
+   kblk: integer;                         { the page of a statement that went into the program, or 0 }
+   dstate: integer;                       { the statement that is held: 1, it is looked at; 2, all
+                                            lines are compiled first; 3, and then it again }
+   dtraps: boolean;

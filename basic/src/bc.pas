@@ -1701,7 +1701,7 @@ procedure value(var p: spot; var x: item);
 begin
    x.con := false; x.ty := p.ty; if p.ty = tyfix then x.ty := tystr;
    if not p.onstack then fetchat(p.g, p.off, p.ty, p.x)
-   else if p.ty = tyint then op1(xldo, p.off)
+   else if (p.ty = tyint) and (p.off >= 0) and (p.off <= 255) then op1(xldo, p.off)   { (one byte) }
    else begin pushed(p); load1(p.ty, p.x) end;
    if (p.ty = tyfix) or p.onstack and (p.ty = tystr) then
       if calling then mine                { it may change }
@@ -2442,6 +2442,8 @@ end;
 procedure resumes;
 var k: integer;
 begin
+{<resumes}
+{resumes>}
    if cur > 0 then error(54);
    next; k := 0;
    if not ending then
@@ -3495,6 +3497,8 @@ end;
 procedure procedures;
 var k: integer; isf: boolean; t: typ;
 begin
+{<proc0}
+{proc0>}
    isf := tok = kfunction; next; if tok <> tname then error(27);
    if isfn then error(6);
    t := typeof; if not isf and (tsuf <> ' ') then error(6);
@@ -3706,7 +3710,8 @@ begin
             kcase: cases;
             kgo: go;
             kon: ongo;
-            kstop, ksystem: begin next; rt(rdone) end;
+            kstop: begin next; rt(rstop) end;
+            ksystem: begin next; rt(rdone) end;
             kdim: dims('D');
             kredim: dims('R');
             kstatic: begin if cur = 0 then error(6); dims('S') end;

@@ -1,0 +1,128 @@
+10 open "zz.tmp" for output as #1
+20 print #1,"one"
+30 stop
+40 print #1,"two"
+50 close
+60 open "zz.tmp" for input as #1
+70 while not eof(1):input #1,a$:print a$:wend
+80 close
+run
+print #1,"typed"
+print 1/0
+print "still "+chr$(65);
+cont
+cont
+new
+y
+10 for i=1 to 3
+20 work i,"s"+str$(i)
+30 next
+40 end
+100 sub work(n,s$)
+110 dim t$(n)
+120 t$(n)=s$+"!"
+130 u$=t$(n)+"?"
+140 stop
+150 print n;s$;t$(n);u$
+160 end sub
+run
+print i
+work 5,"direct"
+k=2
+b$="abc"+"def":print b$
+cont
+print i
+cont
+cont
+print i
+new
+y
+10 print "start"
+20 on error goto 100
+30 print 1/0
+40 print "back"
+50 x=x+1:stop
+60 error 5
+70 print "end":end
+100 print "err";err;erl
+110 stop
+120 resume next
+run
+cont
+print err
+cont
+cont
+cont
+run
+cont
+y=1/0:goto 50
+cont
+print x
+for j=1 to 2:print "j";j:goto 200
+200 stop
+210 print "after";j
+220 end
+300 print "sub 300":return
+350 print "sub 350";j:stop
+360 return
+for j=1 to 2:print "j";j:goto 200:next
+cont
+for j=1 to 2:print "j";j:gosub 300:next
+for j=1 to 2:gosub 350:next:goto 200
+print "p";j
+gosub 300
+cont
+for k=7 to 8:print k;:next
+cont
+cont
+goto 200
+print "x":gosub 300
+gosub 400
+400 a=1/0
+410 return
+goto 200
+gosub 400
+gosub 400
+gosub 350
+cont
+cont
+120 end
+x=1/0:goto 10
+cont
+new
+y
+10 data 1,2,3,4
+20 read a,b
+30 stop
+40 read c:print c
+run
+read q:print q
+cont
+restore 10
+read q:print q
+def fna(x)=x*2
+5 def fna(x)=x*2
+print fna(4)
+open "zz.tmp" for input as #2:line input #2,l$
+print l$
+line input #2,l$:print l$
+close
+kill "zz.tmp"
+open "zz.tmp" for input as #1
+input k
+77
+print k
+dim z$(3)
+z$(2)="two":z$(3)=z$(2)+z$(2)
+print z$(3);len(z$(3))
+if z$(2)="two" then print "yes" else print "no"
+select case 3:case 3:print "three":end select
+print using "##.##";3.14159
+print rnd(0)=rnd(0)
+defint a-c
+b=7/2:print b
+type t
+resume
+end
+system
+y

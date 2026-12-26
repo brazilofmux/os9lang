@@ -13,7 +13,6 @@ BASIC   equ     1
         include bdefs.asm
 SBIAS   equ     $207F           as in single.asm
         org     0
-        include links.asm
 * the functions, as in pcode.txt after %rr funcs
         include funcs.inc
 
@@ -954,3 +953,7 @@ r_timer ldx     #WORK
         lbsr    snorm
         lbsr    pushq
         lbra    rtend
+
+* the jumps into the engine. pasm.py leaves them out: strs.asm's come right behind this, and
+* they are the same ones
+        include links.asm

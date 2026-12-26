@@ -182,6 +182,8 @@ fopen
 breaks
 cmdline
 stkleft
+goon
+myid
 # the same, in reals.asm, for rtr
 %rr
 radd

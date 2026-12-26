@@ -12,11 +12,18 @@ begin
    writeln(output)
 end;
 
+{ the statement without a number is not needed any more }
+procedure dropheld;
+begin
+   if held > 0 then begin gone(nl + 1); held := 0; traps := dtraps end
+end;
+
 { a signal came }
 function broken: boolean;
 begin
    if breaks = 0 then broken := false
    else begin
+      dropheld;
       broken := true; okdue := true; quiet := false; phase := typing;
       freshline;
       writeln(output, 'Break')
@@ -81,20 +88,26 @@ end;
 
 procedure nospace; forward;
 
-{ the rest of m.page is line key k's text; or it has none, and goes }
-procedure entered(k: integer);
+{ the rest of m.page is a line's text }
+function taken: boolean;
 var i: integer;
 begin
-   if len - p > linemax then begin
-      write(output, 'line '); wkey(k); writeln(output, ': longer than 255 characters')
-   end
+   taken := len - p <= linemax;
+   if len - p > linemax then writeln(output, 'longer than 255 characters')
    else begin
       llen := len - p;
       for i := 1 to llen do begin
          line[i] := m.page[p + i - 1]; caps[i] := capital[line[i]]
       end;
-      caps[llen + 1] := ' ';
-      changed := true; fit := false;
+      caps[llen + 1] := ' '
+   end
+end;
+
+{ and that of line key k; or it has none, and goes }
+procedure entered(k: integer);
+begin
+   if taken then begin
+      changed := true; fit := false; contok := false;
       enterline(k);
       if nomemory then nospace
    end
@@ -147,7 +160,10 @@ end;
 procedure nospace;
 begin
    freshline; okdue := true; nomemory := false; running := false; quiet := false; phase := typing;
-   writeln(output, 'out of memory');
+   dropheld;
+   write(output, 'out of memory');
+   if alive then begin write(output, '. The variables are gone now: try again'); endchild end;
+   writeln(output);
    if loading then loaded(false)
 end;
 
@@ -374,10 +390,10 @@ begin bytesof(v, hi, lo); m.page[i] := chr(hi); m.page[i + 1] := chr(lo) end;
 procedure wentwrong(n: integer);
 var i: integer;
 begin
-   efound := false; walk(2);
-   if n = 255 then write(output, 'Break') else write(output, 'Error');
+   efound := false; if epage <= lastcode then walk(2);
+   if n >= 253 then write(output, 'Break') else write(output, 'Error');
    if efound then begin write(output, ' in line '); wkey(eline) end;
-   if n < 255 then begin
+   if n < 253 then begin
       write(output, ': ');
       if n > 76 then n := 0;
       blkget(lib[3], textplace, m.page[0], 0, 1536);
@@ -388,42 +404,97 @@ begin
    writeln(output)
 end;
 
-{ the program that is there runs }
-procedure launch;
-var i, k, o, status: integer;
+{ what brun has left in its block: hd. If that is an error, it is told }
+procedure outcome;
+begin
+   blkget(cb, 26, hd[0], 0, 5);
+   if hd[0] <> chr(0) then begin
+      epage := ord(hd[1]); eplace := hdget(2);
+      if hd[0] = chr(253) then eplace := eplace + 1;      { it is the next instruction }
+      wentwrong(ord(hd[0]))
+   end
+end;
+
+procedure dropkept;
+begin if kblk > 0 then blkfree(kblk, 1); kblk := 0 end;
+
+{ the program that waits ends, and with it all variables }
+procedure endchild;
+var i: integer;
+begin
+   contok := false;
+   if alive then begin
+      for i := 0 to 9 do hd[i] := chr(0);
+      hd[8] := chr(4); blkput(cb, 22, hd[0], 0, 10);       { (no parts of brunlib again) }
+      i := goon(0); alive := false; outcome
+   end;
+   dropkept
+end;
+
+{ is what RUN made still good? }
+function haveprog: boolean;
+begin haveprog := fit and (npage0 > 0) end;
+
+{ brun does something, with pages up to last, from page first on: 0 RUN; 1 a statement without
+  a number; 2 one that goes into the program; 3 CONT }
+procedure launch(cmd, last, first: integer);
+var i, k, o, status: integer; way: boolean;
 begin
    if haslib then begin
       if cb = 0 then cb := blknew(1);
       if cb = 0 then nospace
       else begin
          { a header as in a program's file, engine/bdefs.asm }
-         for i := 0 to 31 do m.page[i] := chr(0);
+         for i := 0 to 159 do m.page[i] := chr(0);
          m.page[0] := 'b'; m.page[1] := 'c'; m.page[2] := 'P'; m.page[3] := '2';
-         pageword(4, data0); pageword(8, gtop); m.page[10] := chr(lastcode + 1);
-         pageword(18, ln); pageword(20, uadd(gtop, uadd(stk, 1024))); m.page[22] := chr(15);
+         if not alive then begin
+            m.page[22] := chr(15); m.page[114] := chr(ord(cmd = 1)); ctop := gtop;
+            { room for more names }
+            if ubelow(uadd(gtop, uadd(stk, 1424)), -24576) then ctop := uadd(gtop, 400)
+         end;
+         pageword(4, data0); pageword(8, ctop); m.page[10] := chr(last + 1); m.page[11] := chr(first);
+         pageword(18, ln); pageword(20, uadd(ctop, uadd(stk, 1024)));
          m.page[23] := chr(255);
-         if ndata > 0 then begin datafrom(1, k, o); m.page[23] := chr(k); pageword(24, o) end;
-         for i := 0 to lastcode do pageword(32 + 2 * i, jblk[i]);
+         if haveprog and (ndata > 0) then begin datafrom(1, k, o); m.page[23] := chr(k); pageword(24, o) end;
+         m.page[30] := chr(cmd); m.page[31] := chr(ord(pnew)); pnew := false;
+         m.page[112] := chr(myid);
+         for i := 0 to last do pageword(32 + 2 * i, jblk[i]);
          for i := 0 to 3 do pageword(152 + 2 * i, lib[i]);
          blkput(cb, 0, m.page[0], 0, 160);
-         newname := 'brun *0000                              ';
-         k := cb;
-         for i := 10 downto 7 do begin newname[i] := chr(k mod 16 + 64); k := k div 16 end;
-         newname[11] := chr(13);
-         status := runit(newname);
-         i := breaks;
-         blkget(cb, 26, hd[0], 0, 4);
-         if hd[0] <> chr(0) then begin
-            epage := ord(hd[1]); eplace := hdget(2); wentwrong(ord(hd[0]))
-         end
+         if alive then status := goon(0)
+         else begin
+            newname := 'brun *0000                              ';
+            k := cb;
+            for i := 10 downto 7 do begin newname[i] := chr(k mod 16 + 64); k := k div 16 end;
+            newname[11] := chr(13);
+            status := runit(newname)
+         end;
+         i := breaks; alive := status = 1000;
+         blkget(cb, 26, hd[0], 0, 5);
+         way := alive and (hd[4] <> chr(0));
+         if cmd = 1 then contok := contok and way else contok := way;
+         if hd[0] <> chr(0) then outcome
          else if (status = 2) or (status = 3) then writeln(output, 'Break')
-         else if status <> 0 then begin
-            write(output, 'brun: ');
-            if status < 0 then status := status + 256;
-            oserror(status)
+         else if (status <> 0) and not alive then begin
+            write(output, 'brun: '); oserror(status)
          end
       end
    end
+end;
+
+{ all lines that need it are compiled, and joined }
+procedure compileall;
+begin
+   running := true; whole := false; li := 0; nest := 0;
+   phase := checking; quiet := true;
+   if dirty then restart
+end;
+
+{ the statement that is held is compiled now }
+procedure startline;
+begin
+   lineno := dirkey; nest := 0; lp := 1; told := false; nlit := 0; consting := false;
+   reads := false; dtraps := traps; traps := false; busy := true
 end;
 
 { RUN is done, or there are mistakes }
@@ -431,18 +502,83 @@ procedure finished(good: boolean);
 begin
    freshline;
    running := false; quiet := false; phase := typing; okdue := true;
-   fit := good;
-   if good then launch
+   fit := good; pnew := true;
+   if held = 0 then begin if good then launch(0, lastcode, 0) end
+   else if good then begin dstate := 3; li := nl + 1; loadline; startline end
+   else dropheld
 end;
 
 procedure startrun;
 begin
-   if fit and (npage0 > 0) then launch
-   else if nl > 0 then begin
-      running := true; whole := false; li := 0; nest := 0;
-      phase := checking; quiet := true;
-      if dirty then restart
+   endchild;
+   if haveprog then launch(0, lastcode, 0)
+   else if nl > 0 then compileall
+end;
+
+{ a statement without a number: it is looked at as if it stood behind the last line. If the
+  program is to be compiled anew, a mistake may come from that, and is not told yet }
+procedure direct1;
+begin
+   if nl = linesmax then writeln(output, 'the program has too many lines for that')
+   else if taken then begin
+      li := nl + 1; lkey[li] := dirkey; lblk[li] := 0; lflag[li] := 1; held := 1; dstate := 1;
+      startline;
+      quiet := dirty and (nl > 0)
    end
+end;
+
+{ it runs, in a page of its own behind the program's }
+procedure directgo;
+var i, b, n, cmd, last: integer;
+begin
+   if alive and ubelow(ctop, gtop) then begin
+      endchild; writeln(output, 'no room for more names: all variables start anew')
+   end;
+   if not haveprog then begin
+      freejoined; contok := false; pnew := true; lastcode := -1; ndata := 0; stk := 3072
+   end;
+   if not contok then dropkept;
+   joined := true; nomemory := false; nund := 0; cmd := 1; li := nl + 1;
+   gethead(li); n := afix;
+   if n > 0 then begin
+      b := sblk[lblk[li]];
+      blkget(b, loff[li] + headlen, fixes[1], 0, 5 * n);
+      for i := 0 to n - 1 do
+         if ord(fixes[5 * i + 1]) div 16 = fxrel then begin
+            blkget(b, loff[li] + atcode + wordof(fixes[5 * i + 2], fixes[5 * i + 3]) - 1, hd[0], 0, 1);
+            if ord(hd[0]) <> 2 * xgosub then cmd := 2
+         end;
+      places;
+      if not haveprog then begin lastcode := -1; ndata := 0 end
+   end;
+   if cmd = 2 then dropkept;
+   last := lastcode + 1 + ord(kblk > 0); b := 0;
+   if last <= pagemax then b := blknew(1);
+   if b = 0 then nospace
+   else begin
+      jblk[last] := b; n := npage; npage := last; walk(3); npage := n;
+      dropheld;
+      if nomemory then nospace
+      else if joined then launch(cmd, last, last);
+      if (cmd = 2) and contok then kblk := b else blkfree(b, 1)
+   end
+end;
+
+{ it is compiled, or has a mistake }
+procedure directdone(good: boolean);
+var again: boolean;
+begin
+   traps := dtraps; okdue := true;
+   while nest > 0 do begin if good then unended else nest := nest - 1; if nest = 0 then good := false end;
+   again := false;
+   if (dstate = 1) and (nl > 0) then
+      if good then again := (reads or (afix > 0)) and not haveprog else again := dirty;
+   quiet := false;
+   keep(good);
+   if nomemory then nospace
+   else if again then begin dstate := 2; compileall end
+   else if good then directgo
+   else dropheld
 end;
 
 { ---------------------------------------------------- what is typed }
@@ -500,7 +636,12 @@ begin
             else if wordis('DELETE  ', 6) then delete1
             else if wordis('NEW     ', 3) then begin if maygo then nothing1 end
             else if wordis('SYSTEM  ', 6) then going := not maygo
-            else writeln(output, 'A line with a number, or RUN LIST DELETE LOAD SAVE NEW SYSTEM')
+            else if wordis('CLEAR   ', 5) then endchild
+            else if wordis('CONT    ', 4) then begin
+               if contok and haveprog then launch(3, lastcode + ord(kblk > 0), 0)
+               else writeln(output, 'nothing to go on with')
+            end
+            else direct1
          end
       end
    end
@@ -513,7 +654,7 @@ begin
    i := breaks;
    writeln(output, 'BASIC for NitrOS-9');
    for i := 0 to 3 do lib[i] := 0;
-   cb := 0; loading := false; okdue := true; nothing1;
+   cb := 0; alive := false; contok := false; kblk := 0; dstate := 0; pnew := false; loading := false; okdue := true; nothing1;
    { basic name: that is loaded }
    cmdline(m.page[0], 0); p := 0; len := 0;
    while m.page[len] <> chr(13) do len := len + 1;

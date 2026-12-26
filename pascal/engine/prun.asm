@@ -1337,27 +1337,50 @@ ru2     lda     ,y+
         cmpa    #13
         bne     ru2
         subr    u,y
+        clr     <CHSIG          (before: its signal can be here before we go on)
         lda     #$11
         clrb
         SYS     F$Fork
         bcs     ru8
-        pshs    a
-ru4     ldb     <SIGNO          Break goes to the child if it came here
-        beq     ru5
-        clr     <SIGNO
-        lda     ,s
-        SYS     F$Send
-ru5     SYS     F$Wait
-        bcs     ru7
-        cmpa    ,s
-        bne     ru4             only a signal
-        clra
-        leas    1,s
+        sta     <CHILD
+        bra     ru4
+ru8     clra                    an error: below 0
+        negd
         bra     ru9
-ru7     leas    1,s
-ru8     lda     #$FF
+* until it ends: its status; or it pauses: 1000
+ru4     tst     <CHSIG
+        bne     ru6
+        tst     <SIGNO
+        bne     ru7
+ru5     SYS     F$Wait
+        bcs     ru8
+        cmpa    <CHILD
+        bne     ru4             only a signal
+        clr     <CHILD
+        clra
+        bra     ru9
+ru7     ldb     <SIGNO          Break goes to the child if it came here
+        clr     <SIGNO
+        lda     <CHILD
+        SYS     F$Send
+        bra     ru4
+ru6     ldd     #1000
 ru9     puls    u
         leas    2,s
+        lbra    rtres
+* goon(0): the child goes on: as runit
+r_goon  pshs    u
+        clr     <CHSIG
+        lda     <CHILD
+        ldb     #128
+        SYS     F$Send
+        bra     ru4
+* myid: this process
+r_myid  pshs    y
+        SYS     F$ID
+        puls    y
+        tfr     a,b
+        clra
         lbra    rtres
 
 * osio(what, path, var buffer, index there, n): the system call what, I$Read and the like: how

@@ -260,10 +260,14 @@ begin
    end
 end;
 
+{ what is left of the last run goes }
+procedure endchild; forward;
+
 { a new program }
 procedure empty;
 var i: integer;
 begin
+   endchild;
    for i := 1 to nblk do blkfree(sblk[i], 1);
    nblk := 0; cblk := 0; nl := 0;
    clear; pass := 2; gtop := data0; defline := minint; nrro := 0; dirty := false
@@ -272,6 +276,7 @@ end;
 { RUN has to compile all lines }
 procedure restart;
 begin
+   endchild;                              { (its variables get other places) }
    dirty := true; clear; gtop := data0; defline := minint; nrro := 0;
    phase := scanning; li := 0
 end;

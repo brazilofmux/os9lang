@@ -123,9 +123,21 @@ TRUE    equ     -1
 C.ERR   equ     26              what we leave there: the error (0: none), its page and place
 C.PAGE  equ     27
 C.OFF   equ     28
+C.CMD   equ     30              what to do next, after a pause: 1 a statement, 2 one that goes into the
+*                               program, 3 on after STOP, 4 end. And: is the program another one?
+C.NEW   equ     31
 C.BLKS  equ     32              the blocks of the pages, 2 bytes each: LIBPG of the program,
 C.DATA  equ     256             and brunlib's 4; the static data
 LIBPG   equ     60
 BLKS    equ     PARMS           (where we keep them: 128 bytes)
+* A program has at most 32 pages there. So these are in the control block, too:
+PARNT   equ     BLKS+80         the process to tell when we pause; 0: we end instead
+WAKE    equ     BLKS+81
+DIRF    equ     BLKS+82         it is a statement without a line
+CONTS   equ     BLKS+84         S after STOP or Break: see pstop. 0: no way on
+RETA    equ     BLKS+86
+SLPT    equ     BLKS+88         SLEEP was interrupted
+STOPPED equ     254             (for basic, as BREAK)
+BRKAT   equ     253             Break, and the place is the next instruction
 LIBTMP  equ     $2000           (a program has at least 24K, and the stack is above)
-LIBVER  equ     2               brunlib's first word; pasm.py puts it there
+LIBVER  equ     3               brunlib's first word; pasm.py puts it there

@@ -18,13 +18,15 @@ for f in tests/prompt/*.txt; do n=$(basename "$f" .txt); [ $# = 0 ] || case " $*
 [ -n "$long" ] && echo "not run, more than 450 lines:$long"
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 # Break, at the keyboard, and with the output in a file (then the signal comes to basic, which
-# passes it on): in a loop, in one that looks for keys, in INPUT, under ON ERROR, in LIST, at the prompt
+# passes it on): in a loop, there again after CONT, in one that looks for keys, in INPUT, under ON ERROR, in LIST, at the prompt
 typed() {
     local e=$'\x1b'; printf '%s' "basic$1
 $(p 9)10 on error goto 100
 ~20 goto 20
 ~100 print \"no\"
 ~run
+$(p 9)$e$(p 9)print 1+1
+~cont
 $(p 9)$e$(p 9)20 a\$=inkey\$:goto 20
 ~run
 $(p 9)$e$(p 9)20 input b
@@ -45,6 +47,7 @@ session() { # NUMBER TEST ...
         for f in c/*; do os9 copy $f d.dsk,CMDS/${f#c/}; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/${f#c/}; done; for f in f/*; do [ ! -f $f ] || os9 copy -l $f d.dsk,${f#f/}; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
+    [ -n "$KEEP" ] && cp "$d/d.dsk" "$d/d0.dsk"      # (as it was, to run it again)
     keys="basic <script >out >>out.e"; last=/dd/cmds/mfree; [ "$1" = keys ] && keys=$(typed "$2") && last=
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 170 "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-90000}" "DOS
 $(p 60)chd /d1
@@ -74,14 +77,14 @@ if [ -n "$keyb" ]; then
     got=$(sed -n 's/ *$//; s/^Break in line \(.*\)/\1/p; /^fine/p' "$W/sk/screen" | tr '\n' ' ')
     case "$got" in *"20 20 fine ") good=$((good+1));; *) fail "Break: $got";; esac      # (what is still on the screen)
     got=$(tr '\r' '\n' < "$W/skf/out" | sed -n 's/.*Break in line \(.*\)/\1/p; /^fine/p' | tr '\n' ' ')
-    if [ "$got" = "20 20 20 20 fine " ]; then good=$((good+1)); else fail "Break with a file: $got"; fi; fi
+    if [ "$got" = "20 20 20 20 20 fine " ]; then good=$((good+1)); else fail "Break with a file: $got"; fi; fi
 cat "$W"/s[0-9]*/out 2>/dev/null > "$W/all"
 compare() { python3 - "$W" "$@" <<'P'
 import re, subprocess, sys
 W, names = sys.argv[1], sys.argv[2:]; t = open(W + "/all", "rb").read().decode("latin1"); bad = 0
 parts = {m[1]: m[2] for m in re.finditer(r"(?ms)^==(\S+)\n(.*?)(?=^==|^BASIC for NitrOS-9$|\Z)", t)}; vals = []
 for n in names:
-    g = parts.get(n, ""); m = re.match(r"OK\n(?:The program is not saved\. Go on \(y/n\)\? )?OK\n(?:\.+\n)?OK\n(?:\.+\n)?(.*?)(?:OK\nA line with a number, .*\n)*OK\n(?:OK\n)?(?:The program is.*)?\Z", g, re.S)
+    g = parts.get(n, ""); m = re.match(r"OK\n(?:The program is not saved\. Go on \(y/n\)\? )?OK\n(?:\.+\n)?OK\n(?:\.+\n)?(.*?)(?:OK\n(?!OK\n)[^\n]+\n)*OK\n(?:OK\n)?(?:The program is.*)?\Z", g, re.S)
     got = m[1] if m else g; e = open(f"{W}/x/{n}", encoding="latin1", newline="").read()
     open(f"{W}/x/{n}.got", "w", encoding="latin1", newline="").write(got)
     if got != e: print(n)

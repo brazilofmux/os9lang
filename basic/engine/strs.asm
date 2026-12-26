@@ -9,7 +9,9 @@ OUTS    equ     WORK+100        as in fops.asm
         include links.asm
 * the routines, as in pcode.txt after %rr strs
         include strs.inc
-        fdb     errline         brun knows its place in the table, RLINE
+        fdb     errline         brun knows its place in the table, RLINE, and these are behind it
+        fdb     pend
+        fdb     pstop
 
 bad     ldb     #5
         lbra    rterr
@@ -1211,6 +1213,7 @@ r_sleep lbsr    flush
         cmpx    #0
         beq     sl9
         SYS     $0A             F$Sleep
+        stx     SLPT            what is left, if Break came
 sl9     lbra    rtend
 * DATE$ and TIME$
 now     ldx     #WORK
@@ -1658,7 +1661,7 @@ goon    lbsr    setpage
 unwind  sts     LOW
         ldd     -4,u
         std     HIGH
-        ldx     <SBOT
+un0     ldx     <SBOT
 un1     cmpx    <SPTR
         bhs     un3
         ldd     2,x
@@ -1715,6 +1718,8 @@ r_onoff clr     <ONPG
         ldb     <ERRV+1         in the handler: now it ends the program
         lbra    rterr
 arm     clrd
+        tst     CONTS           not while a stopped program waits: the handler would use its frame
+        bne     arm1
         tst     <BUSY
         bne     arm1
         tst     <ONPG
@@ -1778,3 +1783,168 @@ errline equ     *
         include errline.asm
         include inexec.asm
         include digits.asm
+
+* ------------------------------------------ for basic: we pause, and it tells what comes next
+* STOP, or Break: D is on the stack, Y the next instruction. What CONT needs goes there, too.
+* (In a statement without a line that is the end of it)
+pstop   sty     <IPSAV
+        tst     DIRF
+        bne     pend
+        tfr     y,d
+        subd    <WBASE
+        pshs    d,u
+        lda     <PAGE
+        pshs    a
+        ldd     <TSP
+        pshs    d
+        sts     CONTS
+        bra     pn2
+* the end, or an error: back to where a stopped program is, if there is one
+pend    tst     DIRF
+        bne     pe1
+        clrd
+        std     CONTS
+pe1     tst     CONTS
+        bne     pe2
+        clr     <BUSY
+pe2     lbsr    drop
+pn2     clr     DIRF
+        lbsr    sayby
+        ldd     <IPSAV
+        subd    <WBASE
+        pshs    d
+        lda     <PAGE
+        ldb     <ERRNO
+        exg     a,b
+        pshs    d
+        clr     WAKE
+        ldx     #WINS
+pn3     ldu     1,x
+        ldb     #1
+        SYS     F$ClrBlk
+        leax    3,x
+        dec     <NWIN
+        bne     pn3
+        lbsr    mapcb
+        puls    d
+        std     C.ERR,u
+        puls    d
+        std     C.OFF,u
+        lda     CONTS           is there a way on?
+        sta     C.CMD,u
+        leau    1,u             (as clrcb wants it)
+        lbsr    clrcb
+        lda     PARNT
+        beq     pn9
+        ldb     #128
+        SYS     F$Send
+        lbcs    pbye
+pn4     tst     WAKE
+        bne     pn5
+        ldx     #30             (it could come just before this)
+        SYS     F$Sleep
+        bra     pn4
+pn9     clr     <LIBF           nobody is there: the files are closed
+        ldb     <ERRNO
+        beq     pn9a
+        ldb     #2
+pn9a    lbra    oserr
+pn5     lbsr    mapcb
+        leax    ,u
+        ldy     #WORK
+        ldw     #HLEN
+        tfm     x+,y+
+        leax    C.BLKS-HLEN,x
+        ldy     #BLKS
+        ldw     #64
+        tfm     x+,y+
+        ldd     C.CMD,u
+        pshs    d
+        leau    1,u             (as clrcb wants it)
+        lbsr    clrcb
+        lda     WORK+10
+        sta     <T1
+        adda    #2              (as with files.asm and extra.asm)
+        sta     <T2
+        lda     WORK+22         parts of brunlib that we do not have yet
+        sta     <T0
+        beq     pn6
+        lbsr    libs2
+pn6     lbsr    windows
+        lda     #$FF
+        sta     <PAGE
+        puls    d
+        tstb
+        beq     pn7
+        ldb     WORK+23         another program: its DATA, and no ON ERROR
+        incb
+        stb     <DPAGE
+        ldw     WORK+24
+        stw     <DOFF
+        clr     <ONPG
+pn7     cmpa    #3
+        beq     pcont
+        bhi     pbye
+        cmpa    #2
+        beq     pgo
+        clrd
+        std     <TRAPV
+        inc     DIRF
+        bsr     pframe
+        bra     pn8
+pgo     clrd                    into the program: what was stopped is over
+        std     CONTS
+        sta     <BUSY
+        bsr     drop
+        lbsr    arm
+        bsr     pframe
+        stu     MAINU
+pn8     lda     WORK+11
+        lbsr    setpage
+        ldy     <WBASE
+        leay    7,y             (behind init)
+        bra     pn10
+pcont   lds     CONTS
+        clrd
+        std     CONTS
+        puls    d
+        std     <TSP
+        lbsr    arm
+        puls    a
+        lbsr    setpage
+        puls    d,u
+        ldy     <WBASE
+        leay    d,y
+pn10    puls    d
+        lde     #TAB/256
+        NEXT
+pbye    lda     WORK+11         (closing the files comes back to a page)
+        lbsr    setpage
+        clrb
+        stb     PARNT
+        lbra    oserr
+* a frame like the main program's
+pframe  puls    x
+        leau    ,s
+        ldd     <TSP
+        pshs    d,x,y
+        sts     -2,u
+        sts     -4,u
+        pshs    d               (what pn10 takes)
+        jmp     ,x
+* the stack back to CONTS, or all of it; what it had of strings and arrays is given back
+drop    puls    x
+        stx     RETA
+        ldx     CONTS
+        beq     dr1
+        ldd     ,x
+        bra     dr2
+dr1     ldx     <STOP
+        ldd     #TEMPS
+dr2     tfr     x,u
+        sts     LOW
+        stx     HIGH
+        std     -6,u
+        lbsr    un0
+        leas    ,u
+        jmp     [RETA]

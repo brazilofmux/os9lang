@@ -1,0 +1,59 @@
+print 2+2
+x=5:print x
+print x*2;
+? "a";"b"
+prnt x
+if x=5 then print "yes"
+for i=1 to 3:print i:next
+for i=1 to 3
+sub foo
+data 1,2
+on error goto 10
+def fna(x)=x+1
+type t
+goto 100
+10 print "in":a=7
+20 stop
+30 print "after";a
+40 end
+100 print "sub";a
+110 return
+run
+print a
+a=9
+gosub 100
+cont
+cont
+goto 30
+goto 10
+gosub 100
+cont
+25 a=a+1
+cont
+print a
+gosub 100
+print a
+clear
+print a
+200 sub foo(n)
+210 print "foo";n
+220 end sub
+foo 3
+dim q(20)
+q(20)=4:print q(20)
+print x$;
+stop
+10 data 5,6
+20 read a
+run
+read b:print a;b
+read c
+restore:read c:print c
+print 1/0
+list
+new
+y
+print a
+dim q(2000)
+q(2000)=1:print q(2000)
+system
