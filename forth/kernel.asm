@@ -737,7 +737,11 @@ CCOMMA  ldx     vDP
         HDR     5
         fcc     "ALLOT"
 ALLOT   addd    vDP
-        std     vDP
+        cmpd    vTOP
+        bls     allot1
+        ldd     #-8             no room: nothing has changed
+        lbra    THROW
+allot1  std     vDP
         puls    d
         NEXT
 FOLD    cmpa    #'a

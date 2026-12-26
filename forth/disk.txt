@@ -1,0 +1,23 @@
+A Forth for NitrOS-9 Level 2 on the 6309
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+With this disk in drive 1, on an 80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+  forth
+
+  1 2 + .          try it
+  UNUSED U.        bytes free
+  INCLUDE sieve.f  the Byte sieve; then
+  SIEVE            runs it ten times and prints 1899
+  1 EDIT           write in block 1 of the file "blocks"; Break saves
+  1 LOAD           compile it
+  BYE              leave
+
+Afterwards, "chx /dd/cmds" gives you the usual commands back.
+Break stops a loop that does not end.
+
+In CMDS, "forth" has everything in it and needs "forth.ovl" beside it.
+"forth63" is the bare kernel; type INCLUDE core.f first in that one.
+The .f files are the source. More is in the README on the web page.

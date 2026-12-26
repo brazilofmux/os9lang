@@ -2,6 +2,7 @@
 INCLUDE core.f
 INCLUDE save.f
 INCLUDE overlay.f
+1 TO #WINDOWS
 INCLUDE ovsave.f
 INCLUDE block.f
 INCLUDE edit.f

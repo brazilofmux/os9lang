@@ -22,6 +22,7 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
 - `tools/run.sh FRAMES FILE...`: runs Forth source under NitrOS-9 in VCC.
 - `tools/test.sh`: runs all the tests.
 - `tools/disk.sh [DISK]`: makes an OS-9 disk with the command `forth` on it.
+- `tools/release.sh FOLDER`: makes the disks for a release, 160K and 720K.
 - `tools/blocks.py`: turns text into blocks and back.
 
 It needs a 6309 and Level 2, where a process's data starts at address 0.
@@ -42,7 +43,8 @@ search order, floating point.
     END-OVERLAY
 
 Each overlay is an 8K block of the machine's memory, and overlays take turns in
-the windows of the process's address space (`#WINDOWS`: 2, up to 4). A block
+the windows of the process's address space (`#WINDOWS`: 2, up to 4;
+the command `forth` has 1, and more memory for the dictionary instead). A block
 stays in its window until another one needs it. Measured in VCC, in cycles:
 
 | Call | About |
