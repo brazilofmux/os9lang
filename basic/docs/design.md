@@ -402,7 +402,7 @@ program's own 64K. Graphics and sound come last, through NitrOS-9's windows.
 
 ## Graphics and sound
 
-(Step 7. Parts 1 to 3 are built, the others are planned. Times are measured in the emulator.)
+(Step 7. Parts 1 to 4 are built, the others are planned. Times are measured in the emulator.)
 
 **The screen.** `SCREEN` opens a window of NitrOS-9's (`/w`) and shows it; `SCREEN 0`, and the end of the
 program, go back to the text. Standard input and output become that window's, if they were a terminal, so
@@ -464,6 +464,16 @@ not QBasic's, for ours are not in that format. What `GET` takes from beyond the 
 **`DRAW`** keeps the pen in 16 bits with 32 behind the point, so a turned figure closes, also when it is drawn by several statements. The sines of
 0 to 89 degrees are a table. A turned line that ends exactly between two dots may end on the other one than QBasic's.
 
+**Sound** is `engine/music.asm`, a seventh part of `brunlib`, which costs a program none of its 64K. The system has a tone call, but its waves
+grow in steps of 16 cycles: a note of octave 4, where `PLAY` begins, is up to 15 cents (hundredths of a semitone) wrong, one of octave 6 up to 60.
+So we write to the DAC ourselves. Half a wave is a loop, some whole times and a fraction that adds up. The clock's interrupts take about
+3.5% of the time, which would make every note half a semitone too low. So the first sound of a program measures for 0.15 seconds how much time is ours.
+Measured in the emulator: 65 to 5,000 Hz are within 5 cents, and eighth notes begin within 0.1% of their time. Notes of 15 ms are 1.3% too long and up to 25 cents off, for an interrupt
+falls into them or not. A of octave 2 is 440 Hz. What a `PLAY` string may say, down to where a blank or a `;` can be, is QBasic's, and a wrong one is not played at all.
+
+The program waits while it sounds, so `MB` is as `MF`, `PLAY(0)` is 0, and a `SOUND` ends before the next statement begins; in QBasic it goes on
+in the background. `PLAY` has no `X` and no `=`, as `DRAW`, and there is no `ON PLAY`. Break ends a note at once.
+
 **A string that is written in the program** is used where it stands, in the page of code. When a program has only one window for its code,
 which graphics and DOUBLE together bring about, `PRINT USING`'s part took the place of that page, and printed something else. Now the
 compiler has such a string copied first, as it did for the names of files.
@@ -478,7 +488,7 @@ pattern: the last two are error 5 of the compiler.
 1. **Done.** `SCREEN`, `CLS`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE` with `B`, `BF` and a style, `STEP`.
 2. **Done.** `CIRCLE` with arcs and aspect, `PAINT` with a border colour, `VIEW`, `WINDOW`, `PMAP`, `POINT` with one argument, `CLS` 0 to 2.
 3. **Done.** `GET` and `PUT` with all five ways to put, `DRAW`, `PALETTE USING`.
-4. `SOUND` and `PLAY`, by the system's tone call. The program waits while it sounds: no music in the background.
+4. **Done.** `SOUND` and `PLAY`: see below.
 5. Large arrays outside the 64K.
 
 Pages (`SCREEN , , a, v`, `PCOPY`) and `PAINT` with a pattern: perhaps later.
@@ -527,7 +537,7 @@ Each ends with something that runs on the CoCo.
    3. **Done.** The prompt: entering, changing and deleting lines, `LIST`, `RUN`, `NEW`, `LOAD`, `SAVE`,
       and Break.
    4. **Done.** Statements without a number, `STOP`, `CONT` and `CLEAR`. (`brun` has 11 bytes left.)
-7. (Parts 1 to 3 of 5 done.) Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
+7. (Parts 1 to 4 of 5 done.) Graphics and sound, then large arrays outside the 64K: see "Graphics and sound" for the order.
 
 ## Left out
 

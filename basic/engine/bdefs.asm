@@ -11,6 +11,7 @@ LIBF    rmb     1               the page with files.asm + 1, or 0; that with ext
 LIBX    rmb     1
 FPGE    rmb     1               the program's page, while that one is current
 LIBG    rmb     1               as LIBF: that with graph2.asm (three behind it: see libs)
+LIBM    rmb     1               and that with music.asm
 * SINGLE's
 SRET    rmb     2               where a routine goes back to
 KRET    rmb     2               and those that call others
@@ -134,7 +135,7 @@ C.CMD   equ     30              what to do next, after a pause: 1 a statement, 2
 *                               program, 3 on after STOP, 4 end. And: is the program another one?
 C.NEW   equ     31
 C.BLKS  equ     32              the blocks of the pages, 2 bytes each: LIBPG of the program,
-C.DATA  equ     256             and brunlib's 6; the static data
+C.DATA  equ     256             and brunlib's 7; the static data
 LIBPG   equ     56
 GENTRY  equ     126             where graph.asm goes on to its routines
 BLKS    equ     PARMS           (where we keep them: 128 bytes)
@@ -148,4 +149,4 @@ SLPT    equ     BLKS+88         SLEEP was interrupted
 STOPPED equ     254             (for basic, as BREAK)
 BRKAT   equ     253             Break, and the place is the next instruction
 LIBTMP  equ     $2000           (a program has at least 24K, and the stack is above)
-LIBVER  equ     5               brunlib's first word; pasm.py puts it there
+LIBVER  equ     6               brunlib's first word; pasm.py puts it there

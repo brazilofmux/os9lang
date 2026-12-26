@@ -95,9 +95,9 @@ begin
                        + head[17] - 26 - (head[6] * 256 + head[7]))
    end;
    reset(lib);
-   k := blknew(6);
+   k := blknew(7);
    if k = 0 then halt(9);
-   for i := 0 to 5 do begin
+   for i := 0 to 6 do begin
       entry(libpg + i, k + i);
       copy2(k + i)
    end;
@@ -137,7 +137,7 @@ begin
       writeln
    end
    else if status <> 0 then writeln('runner: status ', status: 1);
-   blkfree(k, 6);
+   blkfree(k, 7);
    for i := 0 to pages - 1 do begin
       blkget(cb, 32 + 2 * i, b, 0, 2);
       blkfree(ord(b[0]) * 256 + ord(b[1]), 1)

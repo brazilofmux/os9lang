@@ -4,7 +4,7 @@ procedure writeall;
 var
    i, k, r, p, g, addr, nlines, hi, lo, prog, t, erl, page: integer;
    c: char;
-   used: array [0..5] of boolean;
+   used: array [0..6] of boolean;
 
 { the page as it is in the file: its table at its end, behind zeros }
 procedure tail;
@@ -37,11 +37,11 @@ begin
       tablen[i] := 4 * ord(marked)
    end;
    nlines := 0;
-   for k := 0 to 5 do used[k] := false;
+   for k := 0 to 6 do used[k] := false;
    for i := 1 to nrtn do
       if pstate[i] <> 0 then begin
          r := plibs[i];
-         for k := 0 to 5 do begin
+         for k := 0 to 6 do begin
             if odd(r) then used[k] := true;
             r := r div 2
          end
@@ -93,7 +93,7 @@ begin
    bytesof(uadd(addr, wadd(stk, 1024)), k, lo);
    wbyte(k); wbyte(160 - 32 * (ord(used[1]) + ord(used[4])));
    wbyte(ord(used[0]) + 2 * ord(used[1]) + 4 * ord(used[2])
-         + 8 * ord(used[3]) + 16 * ord(used[4]) + 32 * ord(used[5]));
+         + 8 * ord(used[3]) + 16 * ord(used[4]) + 32 * ord(used[5]) + 64 * ord(used[6]));
    if nchunk > 0 then begin
       wbyte(chpage[1]);
       wword(chbase[1])

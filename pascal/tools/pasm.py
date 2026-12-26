@@ -41,8 +41,8 @@ ENGINE = HERE + ("/../../basic/engine/" if BASIC else "/../engine/")
 DATA0, PAGE, HLEN = 0x580 if BASIC else 0x500, 7680, 26 if BASIC else 22      # a page must fit at $E000, below $FE00
 
 ops, rts, rrs, cur = [], [], [], None
-PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3, "graph": 4, "graph2": 5}      # where they are in brunlib
-LIBVER, LIB1 = 5, 3            # its first word, and the number of its first routine
+PART = {"funcs": 0, "strs": 0, "dbls": 1, "files": 2, "extra": 3, "graph": 4, "graph2": 5, "music": 6}      # where they are in brunlib
+LIBVER, LIB1 = 6, 3            # its first word, and the number of its first routine
 mods = {}                      # BASIC: the parts of its native code, and their routines
 for l in open(ENGINE + "pcode.txt"):
     f = l.split("#")[0].split()
@@ -445,12 +445,12 @@ def brunlib(out):
     table = [LIBVER, at["strs"], at["strs"]]
     place = lambda i: at["strs"] + int.from_bytes(part["strs"][links + 2 * (len(mods["strs"]) + i):][:2], "big")
     for k in mods:
-        if k in ("graph", "graph2"): table.append(place(3))          # (one, in strs.asm: it goes there)
+        if k in ("graph", "graph2", "music"): table.append(place(3 + (k == "music")))          # (one, in strs.asm: it goes there)
         else:
             for i in range(len(mods[k])): table.append(at[k] + int.from_bytes(part[k][(k != "funcs") * links + 2 * i:][:2], "big"))
     # not for programs: where an error's line is found, and the pauses for basic
     for i in range(3): table.append(place(i))
-    pages = [b"".join(t.to_bytes(2, "big") for t in table) + part["funcs"] + part["strs"], part["dbls"], part["files"], part["extra"], part["graph"], part["graph2"]]
+    pages = [b"".join(t.to_bytes(2, "big") for t in table) + part["funcs"] + part["strs"], part["dbls"], part["files"], part["extra"], part["graph"], part["graph2"], part["music"]]
     pages[3] = pages[3].ljust(PAGE - 1536, b"\0") + ERRORS         # for basic, a line each
     for k, p in enumerate(pages):
         if len(p) > PAGE: sys.exit(f"pasm: part {k} of brunlib is too large: {len(p)} bytes")
@@ -841,7 +841,7 @@ def bcasm(out):
         f.write(codetable())
         for i, n in enumerate(("jfkw", "jtkw", "not", "lax", "adx")): f.write(f"   x{n} = {200 + i};              {{ Pascal's }}\n")
         f.write(f"   natrest = {native('rest')};\n   natonerr = {native('onerr')};\n")
-        f.write(f"   indbls = {part(1)};\n   infiles = {part(2)};\n   inextra = {part(3)};\n   ingraph = {part(4)};\n   ingraph2 = {part(5)};\n   nops = {len(ops)};\n")
+        f.write(f"   indbls = {part(1)};\n   infiles = {part(2)};\n   inextra = {part(3)};\n   ingraph = {part(4)};\n   ingraph2 = {part(5)};\n   inmusic = {part(6)};\n   nops = {len(ops)};\n")
     with open(out, "w") as f:
         f.write("{ made by pasm.py from pcode.txt }\nprocedure optable;\nbegin\n")
         for i, (n, a) in enumerate(ops): f.write(f"   spec[{i}] := {q(BSTATIC.get(n, ''.join(a)), 4)};\n")

@@ -355,3 +355,7 @@ graf
 # graph2.asm's: the same routine, of a part that is there for a program that needs it
 %rr graph2
 graf2
+
+# music.asm's: the number on top says which. It has no window, as files.asm
+%rr music
+music

@@ -13,6 +13,7 @@ OUTS    equ     WORK+100        as in fops.asm
         fdb     pend
         fdb     pstop
         fdb     r_graf
+        fdb     r_music
 
 bad     ldb     #5
         lbra    rterr
@@ -53,7 +54,7 @@ r_left  puls    d
         cmpd    2,x
         bls     lf1
         ldd     2,x
-lf1     ldw     #0
+lf1     clrw
 * D characters of s, from W on
 part    pshsw
         lbsr    snew
@@ -1021,7 +1022,7 @@ getline lbsr    flush
         beq     gl1
         std     <POS
 gl1     leax    INBUF,y
-        cmpy    #0
+        leay    ,y
         beq     gl2
         lda     -1,x
         cmpa    #13
@@ -1220,7 +1221,7 @@ r_sleep lbsr    flush
         puls    d
         muld    #60
         tfr     w,x
-        cmpx    #0
+        leax    ,x
         beq     sl9
         SYS     $0A             F$Sleep
         stx     SLPT            what is left, if Break came
@@ -1366,9 +1367,9 @@ ad2     leay    -4,y
         std     2,x
         ldw     <T1
         stw     4,x
-        cmpd    #0
+        tstd
         bmi     adbig
-        cmpw    #0
+        tstw
         bmi     adbig
         muld    <T1
         tstd
@@ -1664,7 +1665,7 @@ goon    lbsr    setpage
         ldy     <WBASE
         exg     x,d
         leay    d,y
-        lde     #TAB/256
+nexte   lde     #TAB/256
         NEXT
 
 * all that is below what S is between frame U's statements is dropped: strings and arrays
@@ -1753,8 +1754,7 @@ r_resl  bsr     handled
         lbsr    unwind
         lds     HIGH
         ldy     <IPSAV
-        lde     #TAB/256
-        NEXT
+        lbra    nexte
 handled tst     <BUSY
         bne     hd1
         ldb     #20
@@ -1790,8 +1790,15 @@ el1     clrw
         pshs    x
         lbra    rtend
 * graf(..., which): graph.asm's
+r_music lda     <PAGE           SOUND and PLAY: their page comes in place of one of the program's
+        sta     <FPGE
+        lda     <LIBM
+        deca
+        lbsr    setpage
+        ldx     <WBASE
+        bra     gr1
 r_graf  ldx     <GRAFW
-        jmp     GENTRY,x
+gr1     jmp     GENTRY,x
 * a run-time error, where brun has not been told to leave that to another
 errline equ     *
         include errline.asm
@@ -1936,8 +1943,7 @@ pcont   lds     CONTS
         ldy     <WBASE
         leay    d,y
 pn10    puls    d
-        lde     #TAB/256
-        NEXT
+        lbra    nexte
 pbye    lda     WORK+11         (closing the files comes back to a page)
         lbsr    setpage
         clrb

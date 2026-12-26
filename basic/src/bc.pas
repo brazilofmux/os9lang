@@ -62,9 +62,9 @@ type
             kgoto, khexs, kif, kimp, kinkeys, kinput, kinputs, kinstr, kint,
             kinteger, kis, kkill, klbound, klcases, klefts, klen, klet, kline,
             klocate, klog, klong, kloop, klset, kloc, klock, klof, klprint, kltrims, kmids, kmod, kmkdir, kmkds, kmkis, kmkls, kmkss, knext, knot, kname, 
-            kocts, kon, koption, kopen, kor, kpaint, kpalette, kpmap, kpoint, kpreset, kprint, kpset, kput, krandom, kread, kredim, krem,
+            kocts, kon, koption, kopen, kor, kpaint, kpalette, kplay, kpmap, kpoint, kpreset, kprint, kpset, kput, krandom, kread, kredim, krem,
             krestore, kresume, kreturn, krights, krnd, krset, krtrims, kreset, krmdir, kscreen, kselect, kseek, ksgn, kshared,
-            ksin, ksingle, ksleep, kspaces, kspc, ksqr, kstatic, kstep, kstop, kstrs,
+            ksin, ksingle, ksleep, ksound, kspaces, kspc, ksqr, kstatic, kstep, kstop, kstrs,
             kstring, kstrings, ksub, kswap, ksystem, ktab, ktan, kthen, ktimes,
             ktimer, kto, ktype, kubound, kucases, kuntil, kunlock, kusing, kval, kview, kwend, kwhile, kwidth, kwindow, kwrite, kxor);
    { tyfix: STRING * n, tyrec: a TYPE. Both need another number, sx: n, or the
@@ -1994,6 +1994,9 @@ begin
          else begin op1(xconw, 0); graph(3, 0) end;
          lone := false
       end;
+      kplay: begin                                  { nothing waits: it plays while the program does }
+         open; integral; close; op1(xconw, 0); op0(xand); x.con := false; x.pend := teol; x.wide := false; x.ty := tyint
+      end;
       kpmap: begin
          open; valued(tysng); comma; integral; close; op1(xconw, 8); rt(rgraf2); graphics := true;
          x.con := false; x.pend := teol; x.wide := false; x.ty := tysng
@@ -2049,7 +2052,7 @@ begin
       end
    end
    else if tok in [kabs, katn, kcdbl, kclng, kcint, kcos, kcsng, kexp, kfix, kint, klog, krnd,
-                   ksgn, ksin, ksqr, ktan, ktimer, kerr, kerl, kfree, keof, kloc, klof, kseek, kpoint, kpmap,
+                   ksgn, ksin, ksqr, ktan, ktimer, kerr, kerl, kfree, keof, kloc, klof, kseek, kpoint, kpmap, kplay,
                    kfattr, kcvi, kcvl, kcvs, kcvd] then func(x)
    else if tok in [kasc, kchrs, kdates, khexs, kinkeys, kinputs, kinstr, klcases,
                    klefts, klen, kltrims, kmids, kocts, krights, krtrims,
@@ -3946,7 +3949,7 @@ begin
                       kerror, kresume, kopen, kclose, kreset, kget, kput, kseek, kfield, klock,
                       kunlock, kwidth, kname, kkill, kmkdir, krmdir, kchdir, kfiles, kwrite,
                       ksub, kfunction, kshared, kstatic, ktype, klset, krset, kread, kredim, krestore, ksleep,
-                      kscreen, kcolor, kpalette, kpset, kpreset, kcircle, kpaint, kview, kwindow, kdraw] then
+                      kscreen, kcolor, kpalette, kpset, kpreset, kcircle, kpaint, kview, kwindow, kdraw, kplay, ksound] then
          case tok of
             kelseif: begin otherwise; free := true end;
             kend: ends;
@@ -4006,6 +4009,8 @@ begin
             kpalette: palettes;
             kcircle: circles;
             kpaint: paints;
+            kplay: begin next; valued(tystr); mine; op1(xconw, 1); rt(rmusic) end;
+            ksound: begin next; integral; comma; valued(tysng); op1(xconw, 0); rt(rmusic) end;
             kdraw: begin next; valued(tystr); mine; gflags := 0; graph(14, 0) end;
             kview: views(false);
             kwindow: views(true);
@@ -4115,12 +4120,12 @@ begin
    words('EGER IS KILL LBOUND LCASE$ LEFT$ LEN LET LINE LOCATE LOG LON');
    words('G LOOP LSET LOC LOCK LOF LPRINT LTRIM$ MID$ MOD MKDIR MKD$ M');
    words('KI$ MKL$ MKS$ NEXT NOT NAME OCT$ ON OPTION OPEN OR PAINT PAL');
-   words('ETTE PMAP POINT PRESET PRINT PSET PUT RANDOMIZE READ REDIM R');
-   words('EM RESTORE RESUME RETURN RIGHT$ RND RSET RTRIM$ RESET RMDIR ');
-   words('SCREEN SELECT SEEK SGN SHARED SIN SINGLE SLEEP SPACE$ SPC SQ');
-   words('R STATIC STEP STOP STR$ STRING STRING$ SUB SWAP SYSTEM TAB T');
-   words('AN THEN TIME$ TIMER TO TYPE UBOUND UCASE$ UNTIL UNLOCK USING');
-   words(' VAL VIEW WEND WHILE WIDTH WINDOW WRITE XOR                 ');
+   words('ETTE PLAY PMAP POINT PRESET PRINT PSET PUT RANDOMIZE READ RE');
+   words('DIM REM RESTORE RESUME RETURN RIGHT$ RND RSET RTRIM$ RESET R');
+   words('MDIR SCREEN SELECT SEEK SGN SHARED SIN SINGLE SLEEP SOUND SP');
+   words('ACE$ SPC SQR STATIC STEP STOP STR$ STRING STRING$ SUB SWAP S');
+   words('YSTEM TAB TAN THEN TIME$ TIMER TO TYPE UBOUND UCASE$ UNTIL U');
+   words('NLOCK USING VAL VIEW WEND WHILE WIDTH WINDOW WRITE XOR      ');
    for c := 'A' to 'Z' do begin first[c] := tother; deft[c] := tysng end;
    for k := kxor downto kabs do first[kw[k][1]] := k
 end;

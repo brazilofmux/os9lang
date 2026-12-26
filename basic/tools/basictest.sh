@@ -33,6 +33,8 @@ $(p 9)$e$(p 9)20 input b
 ~run
 $(p 9)$e$(p 9)20 sleep 99
 ~run
+$(p 9)$e$(p 9)20 play \"t32l1cdefgab\"
+~run
 $(p 9)$e$(p 9)frob$e$(p 9)20 print \"fine\"
 ~run
 $(p 9)system
@@ -78,7 +80,7 @@ if [ -n "$keyb" ]; then
     got=$(sed -n 's/ *$//; s/^Break in line \(.*\)/\1/p; /^fine/p' "$W/sk/screen" | tr '\n' ' ')
     case "$got" in *"20 20 fine ") good=$((good+1));; *) fail "Break: $got";; esac      # (what is still on the screen)
     got=$(tr '\r' '\n' < "$W/skf/out" | sed -n 's/.*Break in line \(.*\)/\1/p; /^fine/p' | tr '\n' ' ')
-    if [ "$got" = "20 20 20 20 20 fine " ]; then good=$((good+1)); else fail "Break with a file: $got"; fi; fi
+    if [ "$got" = "20 20 20 20 20 20 fine " ]; then good=$((good+1)); else fail "Break with a file: $got"; fi; fi
 cat "$W"/s[0-9]*/out 2>/dev/null > "$W/all"
 compare() { python3 - "$W" "$@" <<'P'
 import re, subprocess, sys
