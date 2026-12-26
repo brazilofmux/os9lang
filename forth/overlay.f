@@ -15,8 +15,8 @@ VARIABLE OTURN
 : IN-WINDOW ( n -- ) OTURN ! ;  \ for the next OVERLAY; else they take turns
 CREATE OKEEP 0 , 0 , 0 , 0 ,    \ HERE, LATEST, TOP and the window meanwhile
 : WINDOW ( n -- window ) 6 * WINDOWS + ;
-\ An overlay: link, block, window, the stubs of its words, its length
-: >BLOCK 2 + ; : >WINDOW 4 + ; : >STUBS 6 + ; : >LENGTH 8 + ;
+\ An overlay: link, block, window, the stubs of its words, its length, LATEST
+: >BLOCK 2 + ; : >WINDOW 4 + ; : >STUBS 6 + ; : >LENGTH 8 + ; : >LATEST 10 + ;
 : MAPBLK ( block -- addr ) 1 $4F OCALL OREGS 6 + @ ;
 
 \ The windows are the 8K areas right above the data memory, window 0 the
@@ -43,7 +43,7 @@ CREATE FILLS 0 , 12 ALLOT       \ count and addresses
 : OWIN ( -- window ) OKEEP 6 + @ ;
 : OTOP ( -- addr ) OWIN 4 + @ $2000 + ;
 : OVERLAY OWIN ABORT" an overlay in an overlay" ['] FREE-OVERLAYS ATBYE !
-  CREATE HERE OVERLAYS @ , OVERLAYS ! 0 , OTURN @ WINDOW , 0 , 0 ,
+  CREATE HERE OVERLAYS @ , OVERLAYS ! 0 , OTURN @ WINDOW , 0 , 0 , 0 ,
   ALLRAM DUP OVERLAYS @ >BLOCK ! OPEN-WINDOWS
   OTURN @ 1+ #WINDOWS MOD OTURN ! KEEP
   OVERLAYS @ >WINDOW @ OKEEP 6 + ! OVERLAYS @ >BLOCK @ OWIN (WINDOW)
@@ -56,4 +56,5 @@ VARIABLE OXT 2VARIABLE OHERE
   OVERLAYS @ >STUBS DUP @ , !
   KEEP OHERE 2@ OTOP SWITCH ;
 : END-OVERLAY HERE OWIN 4 + @ - OVERLAYS @ >LENGTH !
+  LATEST @ OVERLAYS @ >LATEST !
   KEPT SWITCH 0 OWIN (WINDOW) 0 OKEEP 6 + ! ;

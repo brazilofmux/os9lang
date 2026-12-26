@@ -5,8 +5,10 @@ MEMORY  equ     $6000           data memory; more with the shell's #nnK
 name    fcs     /forth63/
         fcb     1               edition
         include stub.asm
+        fdb     IMGLEN,IMAGE
 image   includebin ../build/image.bin
 IMGLEN  equ     *-image
+        fdb     0
         emod
 eom     equ     *
         end

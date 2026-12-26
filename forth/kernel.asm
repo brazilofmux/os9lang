@@ -1186,12 +1186,17 @@ XIMAGE  CON     IMAGE
         HDR     4
         fcc     "STUB"
 STUB    pshs    d               ( -- c-addr u )
-        ldd     #stublen
+        ldd     #stubgo
         pshs    d
-        ldd     #stubend-stublen
+        ldd     #stubend-stubgo
         NEXT
         include stub.asm
-IMGLEN  equ     IMGEND-IMAGE
+        HDR     10
+        fcc     "KERNEL-END"
+KEND    CON     IMGEND
+        HDR     13
+        fcc     "KERNEL-LATEST"
+KLAST   CON     LASTHD
         HDR     3
         fcc     "BYE"
 BYE     jsr     DOCOL

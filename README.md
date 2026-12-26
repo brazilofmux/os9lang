@@ -8,7 +8,8 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
 - `forth/boot.asm`: the OS-9 module that puts it there.
 - `forth/core.f`: the rest of the core words. `INCLUDE core.f` first.
 - `forth/save.f`: `SAVE name` writes the whole loaded Forth as an OS-9 command;
-  `' word TURNKEY name` writes a program that starts with that word.
+  `' word TURNKEY name` writes a program that starts with that word,
+  without the words that it cannot reach.
 - `forth/overlay.f`: words in 8K blocks outside the process's 64K; see below.
 - `forth/ovsave.f`: saving programs that have overlays.
 - `forth/block.f`: blocks, 1K pages of source or data in an OS-9 file.
@@ -27,8 +28,7 @@ It needs a 6309 and Level 2, where a process's data starts at address 0.
 
 Of the Forth 2012 test suite, these sets run without an error: preliminary,
 core, core plus, core extensions, exception, block. Not there yet: double numbers,
-strings, files, search order, floating point. A saved program still carries the
-whole Forth with it.
+strings, files, search order, floating point.
 
 ## Overlays
 
