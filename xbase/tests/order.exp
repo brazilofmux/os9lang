@@ -1,0 +1,64 @@
+
+1 dups
+         6          1 city city         6 Bonn         3 Lima         1 Oslo         4 Oslo         8 Oslo         2 Rome         5 Rome         7 Rome
+
+bottom          7
+2 replace key among dups, rec 2 to Oslo         6 Bonn         3 Lima         1 Oslo         4 Oslo         8 Oslo         2 Oslo         5 Rome         7 Rome
+
+bottom          7         6 Bonn         3 Lima         1 Oslo         4 Oslo         8 Oslo         2 Oslo         7 Oslo         5 Rome
+
+bottom          5
+3 seek
+         1 .T. .F.
+         1 .T. .F.
+exact          1 .T. .F.
+         9 .F. .T. .F.
+soft          1 .F. .F.
+soft          9 .F. .T.
+empty          6 .T. .F.
+long          9 .F. .T.
+4 deleted, filter
+         4 .T.         6 Bonn         3 Lima         4 Oslo         8 Oslo         2 Oslo         7 Oslo         5 Rome
+
+bottom          5
+         4         6 Bonn         3 Lima         8 Oslo         2 Oslo
+
+bottom          2
+         8 .T.
+         9 .F. .T.
+5 orders
+         5          1
+         6          1
+         4          2         5 Rome         7 Oslo         4 Oslo         1 Oslo         8 Oslo         3 Lima         2 Oslo         6 Bonn
+
+bottom          6
+         4          0         1 Oslo         2 Oslo         3 Lima         4 Oslo         5 Rome         6 Bonn         7 Oslo         8 Oslo
+
+bottom          8
+         4
+         1
+6 append
+         9
+         9 .T.
+         5
+        10
+         1         9              6 Bonn         3 Lima        10 Lima         1 Oslo         4 Oslo         8 Oslo         2 Oslo         7 Oslo         5 Rome
+
+bottom          5
+7 unique         9              6 Bonn         3 Lima         1 Oslo         5 Rome
+
+bottom          5
+         7
+         5 .F.
+         1 .F.
+        11         9              6 Bonn         3 Lima         1 Oslo         5 Rome
+
+bottom          5         9              6 Bonn         1 Oslo         5 Rome         3 Zero
+
+bottom          3
+         5 .T.
+8 desc         2 Oslo         6 Bonn         3 Zero         8 Oslo         1 Oslo         4 Oslo        10 Lima         7 Oslo         9             11 Rome         5 Rome
+
+bottom          5         9             10 Lima         5 Rome        11 Rome         2 Oslo         4 Oslo         1 Oslo         7 Oslo         8 Oslo         3 Zero         6 Bonn
+
+bottom          6

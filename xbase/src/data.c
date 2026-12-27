@@ -3,10 +3,11 @@
 #include "table.h"
 #include "codes.h"
 #include "prog.h"
+#include "ndx.h"
+#include "scope.h"
 
 /* ---------------------------------------------------------------- which records: ALL, NEXT n, RECORD n, REST; FOR, WHILE */
 static struct { byte scope, begun; i32 n; int whether, as_long; char *text, *end; } c;
-enum { NOTHING, ALL, NEXT, RECORD, REST };
 static char *scopes[] = { "ALL", "NEXT", "RECORD", "REST", "FOR", "WHILE", 0 };
 
 static struct quick { byte op, number, units, point, len, skip; int at, field, next; char *text; } quicks[8];       /* see test() */
@@ -42,10 +43,10 @@ void scanback(char *t)
 /* what commands at depth d or deeper held is free */
 void letgo(int d) { int k; for (k = 0; k <= AREAS; k++) if (areas[k] && areas[k]->held >= d) areas[k]->held = 0; }
 
-static void noclauses(void) { nquicks = 0; c.scope = c.begun = 0; c.whether = c.as_long = -1; c.text = 0; }
+void noclauses(void) { nquicks = 0; c.scope = c.begun = 0; c.whether = c.as_long = -1; c.text = 0; }
 
 /* those that are next; they may be before other parts of a command and behind them */
-static void clauses(void)
+void clauses(void)
 {
     int k;
 
@@ -109,7 +110,7 @@ slow:
 }
 
 /* how long an instruction is */
-static int length1(byte *c)
+int length1(byte *c)
 {
     switch (*c) {
     case K_NUM: return 3 + sizeof(i32);
@@ -167,7 +168,7 @@ static void quicken(int at)
     }
 }
 
-static int true1(int at)
+int true1(int at)
 {
     struct value *v;
 
@@ -178,7 +179,7 @@ static int true1(int at)
 }
 
 /* otherwise: what is meant without a scope, a FOR or WHILE */
-static void begin(int otherwise)
+void begin(int otherwise)
 {
     struct area *a = needed();
 
@@ -208,9 +209,9 @@ static int another1(void)
     }
 }
 
-static int another(void) { return another1() ? 1 : (busy = 0); }
+int another(void) { return another1() ? 1 : (busy = 0); }
 
-static void tell(i32 n, char *what)
+void tell(i32 n, char *what)
 {
     char buf[60];
 
@@ -229,10 +230,11 @@ static void place(char *what)
 }
 
 static void end(void) { skip(); if (*p) wrong(E_PHRASE, p); }
+void lineend(void) { end(); }
 
 /* ---------------------------------------------------------------- lists of fields */
 /* the names that are next: their numbers in to. How many */
-static int fieldlist(struct area *a, byte *to)
+int fieldlist(struct area *a, byte *to)
 {
     char n[NAME + 1];
     int k, m = 0;
@@ -254,15 +256,18 @@ void use(void)
 {
     char file[80], n[NAME + 1];
     struct sym *s = 0;
+    char *list1 = 0;
 
     skip();
     if (!*p) { closearea(current); return; }
     filename(file, ".dbf");
     for (skip(); *p; skip()) {
         if (word("ALIAS")) { if (!name(n)) wrong(E_SYNTAX, p); s = symbol(n); }
+        else if (word("INDEX")) { char f[80]; for (list1 = p; ; p++) { filename(f, ".ndx"); skip(); if (*p != ',') break; } }
         else if (!word("EXCLUSIVE")) wrong(E_PHRASE, p);
     }
     opentable(file, current, s);
+    if (list1) { p = list1; indexlist(here); }
 }
 
 void selecting(void)
@@ -295,7 +300,7 @@ static void types(struct field *f, int c, char *at)
         wrong(E_FIELDS, at);
 }
 
-static struct field *newfields(int n)
+struct field *newfields(int n)
 {
     struct field *f = (struct field *)room1(n * sizeof *f);
 
@@ -733,7 +738,7 @@ void list(int one, int stop)            /* one: DISPLAY, without a scope the cur
 
 /* ---------------------------------------------------------------- COPY, APPEND */
 /* what the fields of from are in to: 255 for none; and whether they are just the same */
-static void copyfields(struct area *from, struct area *to, byte *map)
+void copyfields(struct area *from, struct area *to, byte *map)
 {
     int k, n;
     struct value v;
@@ -844,6 +849,7 @@ void append(void)
 void tidy(int was)
 {
     busy = 0;
+    sortdone();
     if (areas[AREAS] && areas[AREAS]->held) return;
     if (current == AREAS) select1(was);
     if (areas[AREAS]) closearea(AREAS);

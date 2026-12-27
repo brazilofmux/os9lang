@@ -1,0 +1,17 @@
+
+9 replace all key         6 ABon         3 ALim         1 AOsl         4 AOsl         8 AOsl         2 ARom         5 ARom         7 ARom
+
+bottom          7         3 ALim         1 AOsl         4 AOsl         8 AOsl         2 ARom         5 ARom         7 ARom         6 Bonn
+
+bottom          6
+         9 .T.
+         8
+         7         7 ARom         4 AOsl         1 AOsl         5 ARom         8 AOsl         3 Zzz          2 ARom         6 Bonn
+
+bottom          6
+         1 .T. .T.
+
+bottom          1
+         1
+.T.          1
+end

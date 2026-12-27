@@ -1,0 +1,37 @@
+
+update
+         3
+         6 Bonn         301.00
+         3 Lima         251.00
+         1 Oslo         361.50
+         4 Oslo          50.50
+         8 Oslo         210.00
+         2 Rome         281.00
+         5 Rome         -20.00
+         7 Rome           0.00
+         6 Bonn         302.00
+         3 Lima         252.00
+         1 Oslo         362.50
+         4 Oslo          50.50
+         8 Oslo         210.00
+         2 Rome         282.00
+         5 Rome         -20.00
+         7 Rome           0.00
+find
+         2 .T.
+         2 .T.
+         1 .T.
+city + str(pay, 8, 2) str(pay, 8, 2)| | city + str(pay, 8, 2)          1
+str(pay, 8, 2)
+         3
+         9 .F.
+         9 .T.
+.T.
+         9 .T.
+         1
+         7
+         2
+         9 .T.
+         2
+         7 .T. .F.
+         9 .T. .T.

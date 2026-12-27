@@ -146,5 +146,5 @@ char *expand(char *from, char *to, int raw);
 extern char macros[];                   /* a line with macros is there */
 
 /* what SET says */
-struct settings { byte escape, deleted, heading, talk, fixed, exact, century, safety, bell, decimals, date; int epoch; };
+struct settings { byte unique, softseek, escape, deleted, heading, talk, fixed, exact, century, safety, bell, decimals, date; int epoch; };
 extern struct settings set;

@@ -160,6 +160,35 @@ Not tried: a real CoCo, and a program that someone else wrote for dBASE.
 A loop of `DO WHILE`, `i = i + 1` and `ENDDO` takes 7 ms for each turn, a call of a small function in a `FOR` 26 ms, and a loop over a table with an `IF`, a sum and `SKIP` 19 ms for a record.
 The program is 108K in ten pages, and some 15K are left for the text of variables with one table open.
 
+## How step 4 is made
+
+`ndx.c` has the trees, `sort.c` sorts, `order.c` has the commands; `table.c` moves in the order of an index and brings indexes up to date.
+
+- **`.ndx` files** are laid out as dBASE III's: pages of 512 bytes, keys of at most 100 characters, a number or a date as a `double`. We went by descriptions of the format, not by a file from dBASE.
+- **A key changes** when the record is left, not at each `REPLACE`: a new record that gets its fields one by one goes into the tree once. A changed key goes behind those that are the same, as in Clipper.
+- **Taking keys out** joins pages that would be left without one. Pages that are free are used again while the file is open; after that only `REINDEX` gets them back.
+- **Making an index** sorts the keys first, as many as there is memory for at once, then runs from a file `xbsort.tmp`, that is mostly in the cache; the tree is built from below, with pages 7/8 full. `SORT` uses the same sorter.
+- **`TRIM()` in a key:** keys are as long as the longest one when the index is made. A longer one that comes later is cut.
+- **`SET RELATION`:** the other table moves when it is asked for something, not at each step of the first one. It follows a move, not a `REPLACE`.
+- **Functions of a program** are not allowed in the expressions of `INDEX`, `SET FILTER` and `SET RELATION`. In `LIST FOR` and the like they are.
+- If making an index fails, its file is erased; if `REINDEX` does, the file says that it is not good, and `SET INDEX TO` refuses it.
+
+Where we differ from Harbour, and mean to:
+
+- `TOTAL` without `FIELDS` adds up all numbers, as dBASE does; Clipper adds up none.
+- `JOIN ... FIELDS` keeps the order of the list. A blank number stays blank.
+- Where a record that is not in a `UNIQUE` index goes with `SKIP`: to the one before or behind its key. Harbour goes to an end of the table.
+- After `APPEND BLANK` a related table is at its end, until the first one moves. In Harbour that depends on whether somebody looked at it before.
+- A relation whose expression does not suit the other table's index is an error.
+
+Compared with Harbour: 224 random programs of 40 to 45 commands, with up to 300 records and keys of 6 to 95 characters, 36 of them with a cache of 8K (`INDEXES_FROM=1 tools/oracle.sh`): what they print and the
+tables that they leave. All that still differs is `EOF()`, `BOF()` and the related table while there is no record to be seen: about one program in ten gets there. With us both stay true then, also after `SEEK` (see step 2). Every index that was left passed `tools/indexcheck.py`, trees of up to 5 levels. One table of 20,000 records with keys of 95 characters was indexed and sorted on
+the Mac and compared with Python's order. The CoCo, with 512K and with 2 MB, prints what the Mac prints and leaves the same tables and the same indexes, byte for byte: the tests, and 32 of these programs.
+Not tried: a real CoCo, an `.ndx` file made by dBASE or ours in dBASE, and a disk that gets full while a tree changes.
+
+With 1,000 records of 100 characters `INDEX ON` a name takes 23 seconds, on a number 31, `SORT` 48. `SEEK` takes 65 ms, `COUNT` in the order of an index 6 ms a record, `APPEND BLANK` and `REPLACE` with two indexes 150 ms.
+The program is 143K in fourteen pages, and some 13K are left for the text of variables with one table open.
+
 ## Memory
 
 The program is in pages outside the 64K. Inside are, at most 40K together: variables, the machine's stack, one record for each table that is open, the
@@ -181,9 +210,9 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 2. **Done.** Tables: `CREATE` from a list of fields, `USE`, `LIST`, `DISPLAY`, `GO`, `SKIP`, `APPEND BLANK`, `REPLACE`, `DELETE`, `PACK`, `LOCATE`, `COUNT`, `SUM`, `COPY`, `APPEND FROM`; `FOR`, `WHILE` and
    the scopes; ten areas; the cache.
 3. **Done.** Programs: `DO`, `IF`, `DO CASE`, `DO WHILE`, `FOR`, procedures, parameters, functions, `LOCAL`, arrays, macros, `ON ERROR`, `BEGIN SEQUENCE`.
-4. **Order:** `INDEX`, `SEEK`, `SET RELATION`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`.
+4. **Done.** Order: `INDEX`, `SEEK`, `SET RELATION`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`.
 5. **Screens:** `@ ... SAY ... GET`, `READ`, pictures, `RANGE` and `VALID`, menus, `EDIT`, `BROWSE`, `APPEND`, and the form for `CREATE`.
 6. **Paper and the rest:** memos, `REPORT FORM`, `LABEL FORM`, `SET PRINT`, text files in and out, `RUN`.
 7. **Sharing** with locks, disks to publish, examples.
 
-After step 2 it is useful for looking at tables, after step 4 for real programs without screens.
+Since step 4 it is there for programs without screens.

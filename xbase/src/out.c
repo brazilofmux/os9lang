@@ -1,5 +1,6 @@
 /* What goes to the screen, errors, and what is typed */
 #include "xb.h"
+#include "table.h"
 
 int column = 0;
 byte prompting = 0;
@@ -23,8 +24,9 @@ static byte numbers[] = {
 int errornumber(int e) { return numbers[e]; }
 char *errortext(int e) { return texts[e]; }
 
-void error(int e) { failed = e; badat = 0; longjmp(*home, 1); }
-void wrong(int e, char *at) { failed = e; badat = at; longjmp(*home, 1); }
+static void back(void) { if (lent >= 0) { select1(lent); lent = -1; } }
+void error(int e) { back(); failed = e; badat = 0; longjmp(*home, 1); }
+void wrong(int e, char *at) { back(); failed = e; badat = at; longjmp(*home, 1); }
 
 void out(char *s, int n)
 {

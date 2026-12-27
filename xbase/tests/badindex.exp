@@ -1,0 +1,57 @@
+
+error         52 No database is in USE.
+error         52 No database is in USE.
+error         26 Database is not indexed.
+error          9 Data type mismatch.
+error        215 No such index is open.
+error          1 File does not exist.
+         0          6
+i1.ndx | city emp.dbf
+PEOPLE          1          6 |
+pay > 100 .and. .not. deleted()
+Record#  city            pay
+      6  Bonn         300.00
+      3  Lima         250.00
+      8  Oslo         210.00
+      2  Rome         300.00
+
+trim(city)
+         6 .T.
+         6 .T.
+error        216 A program's function is not allowed here.
+error         12 Variable not found.
+.F.
+error         23 Index expression is too big.
+.F.
+OTHER          1
+error          3 File is already open.
+city          2
+error         44 Cyclic relation.
+Record#  city       other->name
+      6  Bonneville     
+      3  Lima           
+      1  Oslo           
+      4  Oslo           
+      8  Oslo           
+      2  Rome       x   
+      5  Rome       x   
+      7  Rome       x   
+
+Currently Selected Database:
+Select area:  1, Database in Use: emp.dbf   Alias: EMP
+Master Index file: i1.ndx  Key: city
+Related into: OTHER  Relation: city
+
+Select area:  2, Database in Use: other.dbf   Alias: OTHER
+Master Index file: i4.ndx  Key: city
+
+|          0
+error         13 Alias not found.
+error          3 File is already open.
+.F.
+.T.          2
+.T.          3
+Record#  CITY            PAY BORN
+      1  New          760.00 01/02/80
+      2  Oslo         150.50 01/02/70
+      3  Rome         -20.00   /  /  

@@ -3,6 +3,7 @@
 #include "codes.h"
 #include "table.h"
 #include "prog.h"
+#include "ndx.h"
 
 struct value stack[STACK], *sp = stack, *base = stack;
 int ended;
@@ -235,7 +236,7 @@ static void type(struct value *a)
     jmp_buf here, *old = home;
     char line[LONGEST + 1], *was = p, t = 0, *t0 = top;
     struct value *s = sp;
-    int at = mark(-1), f = failed;
+    int at = mark(-1), f = failed, was1 = current, l = lent;
     char *b = badat;
 
     memcpy(line, a->u.s, a->len); line[a->len] = 0;
@@ -248,7 +249,9 @@ static void type(struct value *a)
         t = run(at)->t;
         if (t == 'F') t = 'N';
     }
-    home = old; p = was; sp = s; mark(at); top = t0;
+    home = old; p = was; sp = s;
+    if (current != was1) select1(was1);
+    lent = l; mark(at); top = t0;
     if (failed == E_UNWIND) error(E_UNWIND);
     t = t ? t : failed == E_VARIABLE ? 'U' : 0;
     failed = f; badat = b;
@@ -287,6 +290,7 @@ void call(int f, int n)
         if (j != 'X' && (j == 'N' ? !NUMERIC(a + k) : a[k].t != j)) error(E_ARGUMENT);
     }
     sp = a; s = a->u.s; l = a->len;
+    if (here && here->stale && f >= F_ALIAS && f <= F_SELECT) resolve(here);
     switch (f) {
     case F_ABS: if (a->t == 'N' ? a->u.l < 0 : a->u.d < 0.0) negate(a); break;
     case F_INT: truncate1(a); break;
@@ -446,6 +450,22 @@ void call(int f, int n)
             if (m == AREAS) m = -1;
         }
         whole(a, m + 1L);
+        break;
+    case F_INDEXORD: whole(a, here ? (i32)here->order : 0L); break;
+    case F_INDEXKEY: case F_NDX:
+        k = integer(a);
+        if (!k && f == F_INDEXKEY && here) k = here->order;
+        s = here && k > 0 && k <= here->nix ? f == F_NDX ? here->ix[k - 1]->name : here->ix[k - 1]->key->text : "";
+        result(s, strlen(s));
+        break;
+    case F_DBFILTER: s = here && here->filter ? here->filter->text : ""; result(s, strlen(s)); break;
+    case F_DBRELATION: case F_DBRSELECT:
+        {
+            struct relation *r = here ? here->relations : 0;
+            for (k = integer(a); r && --k > 0; ) r = r->next;
+            if (f == F_DBRSELECT) whole(a, r ? r->child->no + 1L : 0L);
+            else { s = r ? r->key->text : ""; result(s, strlen(s)); }
+        }
         break;
     case F_FILE:
         t = room(l + 1); memcpy(t, s, l); t[l] = 0;

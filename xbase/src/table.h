@@ -13,6 +13,13 @@ struct area {
     i32 count, rec, place, updated;                 /* place: where the record is in the file */
     char *buf;                          /* the record, if loaded */
     char *sought;                       /* what LOCATE looked for */
+    byte no, nix, order;                /* which area it is; how many indexes, and which one says the order: 0 for none */
+    byte keyed;                         /* the record changes: 1: ndx.old has the keys that it had, 2: it is new */
+    byte stale;                         /* the record that parent has now says where it should be, by how */
+    struct ndx *ix[7];
+    struct kept *filter;
+    struct relation *relations, *how;
+    struct area *parent;
     int block, moved; unsigned off;     /* where the record is in memory, if moved is that of disk.c */
     byte eof, bof, found, loaded, dirty, changed, memo, stamp, held;             /* held: by a command that calls a function (data.c) */
 };
@@ -23,6 +30,10 @@ struct area *needed(void);              /* the current one, or an error */
 void select1(int k);
 void go(struct area *a, i32 n), gotop(struct area *a), gobottom(struct area *a), skiprecords(struct area *a, i32 n), nextrecord(struct area *a);
 void load(struct area *a), keep(struct area *a);
+void resolve(struct area *a), related(struct area *a), unrelate(struct area *a, int close);
+int seek(struct area *a, struct value *v, int soft);
+struct value *runat(struct area *a, int at);
+extern int lent;                        /* the area that is selected again after an error, or -1 */
 void appendblank(struct area *a);
 void shorten(struct area *a, i32 n);
 int fieldno(struct area *a, struct sym *s);

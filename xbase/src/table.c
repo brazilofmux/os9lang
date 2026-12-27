@@ -1,6 +1,9 @@
 /* Tables: .dbf files as dBASE III writes them, in ten areas */
 #include "xb.h"
 #include "table.h"
+#include "codes.h"
+#include "ndx.h"
+#include "prog.h"
 #ifdef OS9
 #include <far.h>
 #endif
@@ -13,20 +16,110 @@ static unsigned low(char *s) { return (s[0] & 255) | (s[1] & 255) << 8; }
 static void setlow(char *s, unsigned v) { s[0] = v; s[1] = v >> 8; }
 
 void select1(int k) { current = k; here = areas[k]; }
-struct area *needed(void) { if (!here) error(E_NOTABLE); return here; }
+struct area *needed(void)
+{
+    if (!here) error(E_NOTABLE);
+    if (here->stale) resolve(here);
+    return here;
+}
+
+/* ---------------------------------------------------------------- expressions of an area: keys, filters, relations */
+int lent = -1;
+struct value *runat(struct area *a, int at)
+{
+    static struct value v;
+    struct value *s = sp;
+    char *t = top;
+    int was = current, e = ended, l = lent;
+
+    if (a != here) { if (l < 0) lent = was; select1(a->no); }
+    v = *run(at);
+    if (current != was) select1(was);
+    lent = l; sp = s; top = t; ended = e;
+    return &v;
+}
+
+struct value *runkept(struct area *a, struct kept *k)
+{
+    int at = mark(-1);
+    struct value *v;
+
+    if (at + k->n > CODE) error(E_DEEP);
+    memcpy(code + at, k->codes, k->n);
+    mark(at + k->n);
+    v = runat(a, at);
+    mark(at);
+    return v;
+}
+
+struct kept *keepcode(void)
+{
+    struct kept *k;
+    char *s;
+    int at, n, l;
+    byte *c;
+
+    skip(); s = p;
+    at = expression(); n = mark(-1) - at;
+    for (c = code + at; *c != K_END; c += length1(c)) if (*c == K_USER) error(E_OWN);
+    for (l = p - s; l && s[l - 1] == ' '; l--) ;
+    k = malloc(sizeof *k + n + l + 1);
+    if (!k) error(E_MEMORY);
+    k->n = n; memcpy(k->codes, code + at, n);
+    k->text = (char *)k->codes + n; memcpy(k->text, s, l); k->text[l] = 0;
+    mark(at);
+    return k;
+}
 
 /* ---------------------------------------------------------------- records */
+static void follow1(struct area *a)     /* those that follow go there now */
+{
+    struct relation *r;
+
+    for (r = a->relations; r; r = r->next) if (r->child->stale && r->child->how == r) resolve(r->child);
+}
+
+/* the keys that it has now; before something is changed */
+static void touch(struct area *a)
+{
+    int k;
+
+    follow1(a);                         /* they follow a move, not a change */
+
+    if (!a->nix || a->keyed) return;
+    for (k = 0; k < a->nix; k++) keyof(a, a->ix[k], a->ix[k]->old);
+    a->keyed = 1;
+}
+
+/* and those that it got */
+static void rekey(struct area *a)
+{
+    char new[KEY];
+    int k, how = a->keyed;
+    struct ndx *x;
+
+    a->keyed = 0;
+    for (k = 0; k < a->nix; k++) {
+        x = a->ix[k];
+        keyof(a, x, new);
+        if (how == 1) { if (!memcmp(new, x->old, x->len)) continue; treeremove(x, x->old, a->rec); }
+        treeinsert(x, new, a->rec);
+    }
+}
+
 /* what was changed in the record goes to the file (that is, to the cache) */
 void keep(struct area *a)
 {
     if (!a->dirty) return;
     a->dirty = 0;
+    if (a->keyed) rekey(a);
     diskwrite(a->file, a->place, a->buf, a->length);
 }
 
 void load(struct area *a)
 {
     if (a->loaded) return;
+    if (a->stale) { resolve(a); if (a->loaded) return; }
     if (a->eof) memset(a->buf, ' ', a->length);
     else if (a->moved == moved && a->block) farget(a->block, a->off, a->buf, a->length);
     else {
@@ -44,6 +137,50 @@ static void at(struct area *a, i32 n)
     if (n == a->rec + 1) a->place += a->length; else a->place = a->head + (n - 1) * a->length;
     a->block = 0;
     a->rec = n;
+    a->stale = 0;
+    if (a->relations) related(a);
+}
+
+/* the tables that follow this one must move, too. They do when they are asked for something */
+void related(struct area *a)
+{
+    struct relation *r;
+
+    for (r = a->relations; r; r = r->next) {
+        struct area *c = r->child;
+        if (c->stale && c->how == r) continue;
+        if (c->dirty) keep(c);
+        c->loaded = 0; c->found = 0;
+        c->stale = 1; c->how = r; c->parent = a;
+        related(c);
+    }
+}
+
+void resolve(struct area *a)
+{
+    struct area *q = a->parent;
+    struct value v;
+
+    if (q->stale) resolve(q);
+    if (q->eof) { a->stale = 0; go(a, 0L); return; }
+    v = *runkept(q, a->how->key);
+    a->stale = 0;
+    if (a->order) { seek(a, &v, 0); return; }
+    if (!NUMERIC(&v)) error(E_NOTINDEXED);
+    truncate1(&v);
+    go(a, v.t == 'N' ? v.u.l : 0L);
+}
+
+/* a does not say any more where others are, and if it is closed, nobody says it for a */
+void unrelate(struct area *a, int close)
+{
+    struct relation *r, **q;
+    int k;
+
+    for (k = 0; k < AREAS; k++) if (areas[k] && areas[k]->stale && areas[k]->parent == a) resolve(areas[k]);
+    while ((r = a->relations) != 0) { a->relations = r->next; free(r->key); free(r); }
+    if (close) for (k = 0; k < AREAS; k++) if (areas[k])
+        for (q = &areas[k]->relations; (r = *q) != 0; ) if (r->child == a) { *q = r->next; free(r->key); free(r); } else q = &r->next;
 }
 
 void go(struct area *a, i32 n)
@@ -52,12 +189,63 @@ void go(struct area *a, i32 n)
     at(a, a->eof ? a->count + 1 : n);
 }
 
-/* SET DELETED ON: those are left out */
+/* SET DELETED ON and SET FILTER: those are left out */
 static int hidden(struct area *a)
 {
-    if (!set.deleted) return 0;
+    struct value *v;
+
+    if (set.deleted) { load(a); if (*a->buf == '*') return 1; }
+    if (!a->filter) return 0;
+    v = runkept(a, a->filter);
+    if (v->t != 'L') error(E_NOTLOGICAL);
+    return !v->u.l;
+}
+
+/* ---------------------------------------------------------------- in the order of an index */
+#define ORDER(a) (a)->ix[(a)->order - 1]
+static void toindex(struct area *a)     /* the place in the tree is that of the record */
+{
+    struct ndx *x = ORDER(a);
+    char k[KEY];
+
+    if (x->at == a->rec) return;
     load(a);
-    return *a->buf == '*';
+    keyof(a, x, k);
+    treefind(x, k, a->rec);
+}
+
+static int byindex(struct area *a, i32 n)       /* to record n of the tree, or behind the last one. 0: look for another one */
+{
+    if (!n) { go(a, 0L); return 1; }
+    at(a, n);
+    a->eof = 0;
+    return !hidden(a);
+}
+
+/* to the first one with that key, or one that begins with it; soft: or the next one after that */
+int seek(struct area *a, struct value *v, int soft)
+{
+    struct ndx *x = ORDER(a);
+    char k[KEY];
+    int n = x->len, same, none = a->bof && a->eof;  /* none: perhaps there is no record to be seen */
+    i32 r;
+
+    keep(a);
+    keyvalue(x, v, k);
+    if (v->t == 'C' && v->len < n) n = v->len;     /* (what is longer than a key is cut) */
+    a->bof = 0;
+    r = treeseek(x, k, n, 0);
+    for (same = 1; ; r = treestep(x, 1)) {
+        if (same && r) same = treesame(x, k, n);
+        if (!r || (!same && !soft)) {
+            if (none || !a->count) { gotop(a); if (a->eof) return 0; }
+            go(a, 0L);
+            return 0;
+        }
+        if (byindex(a, r)) break;
+    }
+    a->found = same;
+    return same;
 }
 
 /* one on */
@@ -67,6 +255,11 @@ void nextrecord(struct area *a)
 
     a->bof = a->found = 0;
     if (a->eof) return;
+    if (a->order) {
+        keep(a); toindex(a);
+        while (!byindex(a, treestep(ORDER(a), 1))) ;
+        return;
+    }
     do {
         if (a->dirty) keep(a);
         a->loaded = 0;
@@ -75,17 +268,26 @@ void nextrecord(struct area *a)
         a->off += a->length;
         k = a->off & 2047;
         if (k < a->length || k + a->length > 2048) a->block = 0;        /* not in the same piece any more */
-    } while (!a->eof && set.deleted && hidden(a));
+        if (a->relations) related(a);
+    } while (!a->eof && (set.deleted || a->filter) && hidden(a));
 }
 
 /* n on, or back if it is less than 0 */
 void skiprecords(struct area *a, i32 n)
 {
     a->found = 0;
-    if (!n) return;
+    if (!n) { related(a); return; }
     a->bof = 0;
     for (; n > 0 && !a->eof; n--) nextrecord(a);
     for (; n < 0; n++) {
+        if (a->order) {
+            i32 r;
+            keep(a);
+            if (a->eof) r = treeend(ORDER(a), 1); else { toindex(a); r = treestep(ORDER(a), -1); }
+            for (; r; r = treestep(ORDER(a), -1)) if (byindex(a, r)) break;
+            if (!r) { gotop(a); a->bof = 1; return; }
+            continue;
+        }
         do {
             if (a->rec <= 1) { gotop(a); a->bof = 1; return; }  /* there is none before it: it stays on the first */
             a->eof = 0; at(a, a->rec - 1);
@@ -95,6 +297,13 @@ void skiprecords(struct area *a, i32 n)
 
 void gotop(struct area *a)
 {
+    if (a->order) {
+        a->bof = 0;
+        keep(a);
+        if (!byindex(a, treeend(ORDER(a), 0))) nextrecord(a);
+        a->bof = a->eof;
+        return;
+    }
     go(a, 1L);
     if (a->eof) a->bof = 1;
     else if (hidden(a)) { skiprecords(a, 1L); a->bof = a->eof; }
@@ -102,6 +311,14 @@ void gotop(struct area *a)
 
 void gobottom(struct area *a)
 {
+    if (a->order) {
+        i32 r;
+        keep(a);
+        a->bof = 0;
+        for (r = treeend(ORDER(a), 1); !byindex(a, r); r = treestep(ORDER(a), -1)) ;
+        a->bof = a->eof;
+        return;
+    }
     go(a, a->count);
     if (a->eof) a->bof = 1;
     else if (hidden(a)) { skiprecords(a, -1L); a->bof = a->eof; }
@@ -111,10 +328,11 @@ void appendblank(struct area *a)
 {
     if (readonly(a->file)) error(E_READONLY);
     at(a, a->count + 1);
+    a->eof = 1; follow1(a);             /* a new record leads nowhere */
     memset(a->buf, ' ', a->length);
     a->count++; a->eof = a->bof = 0;
     a->loaded = a->dirty = a->changed = 1;
-    keep(a);
+    if (a->nix) a->keyed = 2; else keep(a);        /* (the keys come when it is complete) */
 }
 
 /* ---------------------------------------------------------------- fields */
@@ -167,8 +385,9 @@ void putfield(struct area *a, int k, struct value *v)
 
     if (readonly(a->file)) error(E_READONLY);
     if (f->type == 'N' ? !NUMERIC(v) : v->t != f->type || f->type == 'M') error(E_TYPE);
+    if (a->stale) resolve(a);
     if (a->eof) return;
-    load(a);
+    load(a); touch(a);
     s = a->buf + f->at; n = f->len;
     switch (f->type) {
     case 'C':
@@ -207,12 +426,13 @@ static void header(struct area *a)
 /* everything that is open is as it should be on the disk */
 void settle(void)
 {
-    int k;
+    int k, j;
     struct area *a;
 
     for (k = 0; k <= AREAS; k++) if ((a = areas[k]) != 0) {
         keep(a);
         if (a->changed) { header(a); disksettle(a->file); }
+        for (j = 0; j < a->nix; j++) indexsettle(a->ix[j]);
     }
 }
 
@@ -222,6 +442,7 @@ static void freearea(struct area *a)
     if (a->buf) free(a->buf);
     if (a->name) free(a->name);
     if (a->sought) free(a->sought);
+    if (a->filter) free(a->filter);
     free(a);
 }
 
@@ -234,8 +455,9 @@ void closearea(int k)
     if (!a) return;
     if (a->held) error(E_BUSY);
     home = &now;
-    if (!setjmp(now)) { keep(a); if (a->changed) header(a); disksettle(a->file); } else bad = failed;
+    if (!setjmp(now)) { unrelate(a, 1); indexclose(a); keep(a); if (a->changed) header(a); disksettle(a->file); } else bad = failed;
     home = old;
+    if (bad) while (a->nix) indexlost(a);
     diskclose(a->file);
     areas[k] = 0;
     if (k == current) here = 0;
@@ -272,9 +494,12 @@ static int layout(struct area *a)
 /* an error if it is, but for area k */
 void theopen(char *name, int k)
 {
-    int j;
+    int j, i;
 
-    for (j = 0; j <= AREAS; j++) if (j != k && areas[j] && !strcmp(areas[j]->name, name)) error(E_OPEN);
+    for (j = 0; j <= AREAS; j++) if (j != k && areas[j]) {
+        if (!strcmp(areas[j]->name, name)) error(E_OPEN);
+        for (i = 0; i < areas[j]->nix; i++) if (!strcmp(areas[j]->ix[i]->name, name)) error(E_OPEN);
+    }
 }
 
 /* the table's name, from that of the file if there is none */
@@ -337,7 +562,7 @@ void opentable(char *name, int k, struct sym *alias)
     home = old;
     if (a) a->place = a->head - a->length;      /* of record 0 */
     if (bad) { diskclose(f); if (a) freearea(a); error(bad); }
-    areas[k] = a;
+    areas[k] = a; a->no = k;
     if (k == current) here = a;
     gotop(a);
 }
@@ -364,7 +589,7 @@ void maketable(char *name, struct field *x, int n, int k)
     a->file = diskopen(name, 2);
     home = old;
     a->head = 32 * n + 34; a->place = a->head - a->length;
-    areas[k] = a;
+    areas[k] = a; a->no = k;
     if (k == current) here = a;
     memset(h, 0, 32);
     setlow(h + 8, a->head); setlow(h + 10, a->length);
@@ -384,9 +609,10 @@ void maketable(char *name, struct field *x, int n, int k)
 /* the records from n + 1 on go away */
 void shorten(struct area *a, i32 n)
 {
-    a->dirty = 0; a->loaded = 0;
+    a->dirty = 0; a->loaded = 0; a->keyed = 0;
     a->count = n;
     disktrim(a->file, a->head + n * a->length);
     header(a);
+    indexagain(a);
     gotop(a);
 }

@@ -2,14 +2,16 @@
 # tools/oracle.sh PROGRAM.prg ...: runs each here and with Harbour, a free Clipper, and shows where they differ. ORACLE is the
 # container with Harbour, whose entry point compiles and runs a program in /work. A folder PROGRAM.d has the files that it needs. RANDOM_FROM=n: 8
 # random programs from number n on, PROGRAMS_FROM=n: 8 with nested statements and calls, TABLES_FROM=n: 8 with tables, whose .dbf
-# files are compared, too
+# files are compared, too, INDEXES_FROM=n: 8 with indexes, relations, SORT ..., whose trees are checked as well
 cd "$(dirname "$0")/.." || exit 1; HERE=$PWD; W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; export HERE W ORACLE="${ORACLE:?the name of a container that runs a program with Harbour}"
 for f in "$@"; do cp "$f" "$W/"; [ -d "${f%.prg}.d" ] && cp -r "${f%.prg}.d" "$W/$(basename "$f" .prg).files"; done
 [ -n "$RANDOM_FROM" ] && for i in $(seq 8); do python3 tools/randomexpr.py $((RANDOM_FROM+i-1)) ${LINES1:-120} > "$W/r$((RANDOM_FROM+i-1)).prg"; done
 [ -n "$TABLES_FROM" ] && for i in $(seq 8); do n=t$((TABLES_FROM+i-1)); mkdir "$W/$n.files"; python3 tools/randomtable.py $((TABLES_FROM+i-1)) ${LINES1:-60} "$W/$n.files" > "$W/$n.prg"; done
+[ -n "$INDEXES_FROM" ] && for i in $(seq 8); do n=x$((INDEXES_FROM+i-1)); mkdir "$W/$n.files"; python3 tools/randomindex.py $((INDEXES_FROM+i-1)) ${LINES1:-40} "$W/$n.files" > "$W/$n.prg"; done
 [ -n "$PROGRAMS_FROM" ] && for i in $(seq 8); do python3 tools/randomprog.py $((PROGRAMS_FROM+i-1)) ${LINES1:-40} > "$W/p$((PROGRAMS_FROM+i-1)).prg"; done
 one() { for x in theirs ours; do mkdir "$W/$1.$x.d"; cp "$W/$1.prg" "$W/$1.$x.d/"; [ -d "$W/$1.files" ] && cp "$W/$1.files/"* "$W/$1.$x.d/"; done
     cd "$W/$1.theirs.d"; podman run --rm --timeout 20 --network none -v "$PWD":/work $ORACLE $1.prg > ../$1.theirs 2>&1; cd "$W/$1.ours.d"; "$HERE/build/xbase" $1 > ../$1.ours 2>&1
+    ls *.ndx > /dev/null 2>&1 && python3 "$HERE/tools/indexcheck.py" -q *.ndx
     python3 - "$W/$1" <<'P'
 import sys, glob, os
 f = sys.argv[1]; a, b = (open(f + x, errors="replace").read().split("\n") for x in (".theirs", ".ours")); src = open(f + ".prg").read().split("\n")

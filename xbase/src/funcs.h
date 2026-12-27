@@ -8,5 +8,6 @@ F(SQRT, "N") F(STR, "Nnn") F(STRTRAN, "CCcnn") F(STRZERO, "Nnn") F(STUFF, "CNNC"
 F(TYPE, "C") F(UPPER, "C") F(VAL, "C") F(VERSION, "") F(YEAR, "D")
 F(ALIAS, "n") F(BOF, "") F(DBF, "") F(DELETED, "") F(EOF, "") F(FCOUNT, "") F(FIELD, "N") F(FILE, "C") F(FOUND, "") F(LASTREC, "")
 F(LUPDATE, "") F(RECCOUNT, "") F(RECNO, "") F(RECSIZE, "") F(SELECT, "x")
+F(DBFILTER, "") F(DBRELATION, "N") F(DBRSELECT, "N") F(INDEXKEY, "N") F(INDEXORD, "") F(NDX, "N")
 F(ACOPY, "XXnnn") F(ADEL, "XN") F(AFIELDS, "Xxxx") F(AFILL, "XXnn") F(AINS, "XN") F(ASCAN, "XXnn") F(ASORT, "Xnn")
 F(ERROR, "") F(LINENO, "") F(MESSAGE, "") F(PCOUNT, "") F(PROCLINE, "") F(PROCNAME, "") F(PROGRAM, "")

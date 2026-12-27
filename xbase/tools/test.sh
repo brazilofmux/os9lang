@@ -2,8 +2,9 @@
 # tools/test.sh [NAME ...]: the programs in tests/, on this computer and under NitrOS-9 in VCC, headless, each in an emulator of its own, 8 at
 # once. NAME.prg is run, NAME.inp is typed at the prompt; NAME.exp is what must come out. MAC=1: only here. RANDOM_FROM=n: 8 random programs
 # as well, from number n; the CoCo must print what this computer does (tools/oracle.sh compares that with Harbour); PROGRAMS_FROM=n: 8 with nested
-# statements and calls; TABLES_FROM=n: 8 with tables, whose files are compared, too. NAME.d: a folder with files for the program. FRAMES: how long a session may be
-cd "$(dirname "$0")/.." || exit 1
+# statements and calls; TABLES_FROM=n: 8 with tables, whose files are compared, too;
+# INDEXES_FROM=n: 8 with indexes, relations, SORT ... NAME.d: a folder with files for the program. FRAMES: how long a session may be
+cd "$(dirname "$0")/.." || exit 1; export HERE=$PWD
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; export W MallocNanoZone=0
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; export VCC INI FRAMES=${FRAMES:-12000}
 [ -f build/xbase ] && [ -f build/xbase.pc ] || { echo "build it first"; exit 1; }
@@ -12,11 +13,13 @@ for n in "$@"; do mkdir "$W/$n"; for f in tests/$n.*; do [ -d "$f" ] && cp "$f"/
 [ -n "$RANDOM_FROM" ] && for i in $(seq 8); do n=random$i; mkdir "$W/$n"; python3 tools/randomexpr.py $((RANDOM_FROM+i-1)) 100 > "$W/$n/$n.prg"; (cd "$W/$n"; "$OLDPWD/build/xbase" $n > $n.exp 2>&1); set -- "$@" $n; done
 [ -n "$PROGRAMS_FROM" ] && for i in $(seq 8); do n=prog$i; mkdir "$W/$n"; python3 tools/randomprog.py $((PROGRAMS_FROM+i-1)) ${LINES1:-40} > "$W/$n/$n.prg"; set -- "$@" $n; done
 [ -n "$TABLES_FROM" ] && for i in $(seq 8); do n=tables$i; mkdir "$W/$n"; python3 tools/randomtable.py $((TABLES_FROM+i-1)) ${LINES1:-60} "$W/$n" > "$W/$n/$n.prg"; set -- "$@" $n; done
+[ -n "$INDEXES_FROM" ] && for i in $(seq 8); do n=indexes$i; mkdir "$W/$n"; python3 tools/randomindex.py $((INDEXES_FROM+i-1)) ${LINES1:-30} "$W/$n" > "$W/$n/$n.prg"; set -- "$@" $n; done
 cp build/xbase build/xbase.pc ../c/build/crun ../c/build/crunlib "$W/"
 one() { n=$1; cd "$W/$n" || exit; mkdir before after; ls *.dbf > /dev/null 2>&1 && cp *.dbf before/
     if [ -f $n.prg ]; then perl -e "alarm 60; exec @ARGV" ../xbase $n > got0 2>&1; else ../xbase < $n.inp > got0 2>&1; fi; day() { sed -i.x 's/^\(Date of last update   : \).*/\1today/' $1; }; day got0
     [ -f $n.exp ] || cp got0 $n.exp                 # (random ones)
     cmp -s got0 $n.exp || { echo "FAIL  $n here: $(diff got0 $n.exp | head -6)"; exit; }
+    ls *.ndx > /dev/null 2>&1 && { python3 "$HERE/tools/indexcheck.py" -q *.ndx || { echo "FAIL  $n: a tree"; exit; }; }
     [ -n "$MAC" ] && { echo "ok $n"; exit; }
     get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
     cp -c "$(get VHDImage)" hd.vhd 2>/dev/null || cp "$(get VHDImage)" hd.vhd; cp "$(get 'Disk#0')" boot.dsk
@@ -32,9 +35,10 @@ $(p 60)$x /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go
 " > log 2>&1; rm -f hd.vhd
-    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 copy -l d.dsk,x got; sed -i "s/^\(Date of last update   : \).*/\1today/" got; os9 copy d.dsk,y y; for f in *.dbf; do [ -f $f ] && os9 copy d.dsk,$f after/$f; done' $1 > /dev/null 2>&1
+    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 copy -l d.dsk,x got; sed -i "s/^\(Date of last update   : \).*/\1today/" got; os9 copy d.dsk,y y; for f in *.dbf *.ndx; do [ -f $f ] && os9 copy d.dsk,$f after/$f; done' $1 > /dev/null 2>&1
     if [ ! -f y ]; then echo "FAIL  $n did not finish: $(sed '/^ *$/d' screen | tail -5)"; elif cmp -s got $n.exp; then
         for f in *.dbf; do [ -f $f ] && { cmp $f after/$f 2>&1 | grep -q EOF || [ "$(cmp -l $f after/$f 2>&1 | awk '$1 < 2 || $1 > 4' | wc -l)" -gt 0 ]; } && { echo "FAIL  $n: $f"; return; }; done
+        for f in *.ndx; do [ -f $f ] && ! cmp -s $f after/$f && { echo "FAIL  $n: $f"; return; }; done
         echo "ok $n"; else echo "FAIL  $n: $(diff got $n.exp | head -${V:-6})"; fi; }
 export -f one
 printf '%s\n' "$@" | xargs -P 8 -I{} bash -c 'one {}' > "$W/all"

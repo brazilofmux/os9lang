@@ -2,8 +2,9 @@
 #include "xb.h"
 #include "table.h"
 #include "prog.h"
+#include "ndx.h"
 
-struct settings set = { 1, 0, 1, 1, 0, 0, 0, 1, 1, 2, 0, 1900 };
+struct settings set = { 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 2, 0, 1900 };
 char *theline, macros[LINE];
 static byte none;
 
@@ -30,7 +31,7 @@ char *filename(char *to, char *ext)
         return to;
     }
     if (*p == '"' || *p == '\'') c = *p++;
-    while (*p && *p != c) {
+    while (*p && *p != c && !(c == ' ' && *p == ',')) {
         if (q - to > 70) wrong(E_LONG, p);
         if (*p == '.') point = 1;
         if (*p == '/') point = 0;
@@ -198,7 +199,7 @@ static void await(void)
 
 static struct { char *name; byte *what; } flags[] = {
     { "TALK", &set.talk }, { "DELETED", &set.deleted }, { "HEADING", &set.heading }, { "FIXED", &set.fixed }, { "EXACT", &set.exact }, { "CENTURY", &set.century },
-    { "SAFETY", &set.safety }, { "BELL", &set.bell }, { "ESCAPE", &set.escape },
+    { "SAFETY", &set.safety }, { "BELL", &set.bell }, { "ESCAPE", &set.escape }, { "UNIQUE", &set.unique }, { "SOFTSEEK", &set.softseek },
     /* these are taken, and do nothing yet */
     { "CONFIRM", &none }, { "CURSOR", &none }, { "DELIMITERS", &none }, { "ECHO", &none }, { "HELP", &none }, { "INTENSITY", &none },
     { "MENU", &none }, { "SCOREBOARD", &none }, { "STATUS", &none }, { "STEP", &none }, { 0, 0 }
@@ -217,6 +218,7 @@ static void setting(void)
         else wrong(E_PHRASE, p);
         return;
     }
+    if (setorder()) return;
     if (word("DECIMALS")) {
         k = 0;
         if (word("TO") && *p) k = integer(eval('N'));
@@ -329,6 +331,7 @@ int command1(char *line)
     case V_RESTORE: restore(); break;
     case V_DISPLAY: case V_LIST:
         if (word("MEMORY")) { end(); newline(); display(k == V_DISPLAY && terminal1); }
+        else if (word("STATUS")) { end(); status(k == V_DISPLAY && terminal1); }
         else list(k == V_DISPLAY, k == V_DISPLAY && terminal1);
         break;
     case V_CLEAR:
@@ -340,7 +343,9 @@ int command1(char *line)
     case V_DO: return dofile();
     case V_USE: use(); break;
     case V_SELECT: selecting(); break;
-    case V_CLOSE: if (word("PROCEDURE")) { end(); setprocedure((char *)0); break; } if (!word("ALL")) word("DATABASES"); end(); closeall(); break;
+    case V_CLOSE: if (word("PROCEDURE")) { end(); setprocedure((char *)0); break; }
+        if (word("INDEXES")) { end(); indexclose(needed()); break; }
+        if (!word("ALL")) word("DATABASES"); end(); closeall(); break;
     case V_CREATE: create(); break;
     case V_GO: case V_GOTO: gorecord(); break;
     case V_SKIP: skipping(); break;
@@ -358,6 +363,14 @@ int command1(char *line)
     case V_AVERAGE: sum(1); break;
     case V_COPY: copy(); break;
     case V_APPEND: append(); break;
+    case V_INDEX: indexing(); break;
+    case V_SEEK: seeking(0); break;
+    case V_FIND: seeking(1); break;
+    case V_REINDEX: end(); reindex(); break;
+    case V_SORT: sorting(); break;
+    case V_TOTAL: totalling(); break;
+    case V_UPDATE: updating(); break;
+    case V_JOIN: joining(); break;
     case V_QUIT: end(); closeall(); return 0;
     default:
         k = p - theline;
