@@ -198,6 +198,35 @@ Not tried: a real CoCo, and a disk that gets full while a tree changes.
 With 1,000 records of 100 characters `INDEX ON` a name takes 23 seconds, on a number 31, `SORT` 48. `SEEK` takes 65 ms, `COUNT` in the order of an index 6 ms a record, `APPEND BLANK` and `REPLACE` with two indexes 150 ms.
 The program is 143K in fourteen pages, and some 13K are left for the text of variables with one table open.
 
+## How step 5 is made
+
+`screen.c` has the window and the keys, `pict.c` pictures, `get.c` `@`, `READ` and menus, `edit.c` `EDIT`, `APPEND`, `BROWSE`, `INSERT` and the form of `CREATE`. All fields are edited by one function.
+
+- **Pictures** in `SAY` and `TRANSFORM()` are Clipper's; how a field takes keys is dBASE III PLUS's, found by trying it.
+- **For tests** the Mac version has a screen of its own: with `XBASE_KEYS=file` it writes what is on it, and where the cursor is, before each key.
+- **`BREAK`** comes from NitrOS-9 twice, as a signal and as a key. Whoever takes one takes the other.
+- **`SET FORMAT TO`:** the file runs like a program without parameters. `READ` in it starts another page; for each page it runs again.
+- **`INSERT`** moves all records behind the new one, so it is slow in a long table. With an index in use it appends, as dBASE does.
+- **`CREATE name`**, its form and the texts of all screens are our own.
+
+Compared with dBASE III PLUS 1.1 in an emulator of a PC (`tools/dbasescreen.sh`): random programs with 30 or 40 random keys each, the whole screen and the cursor before each key. The last runs, with new numbers: `READ` 300 of 300 the
+same, `EDIT` 200 of 200, `APPEND` 200 of 200, `BROWSE` 377 of 400. What still differs in `BROWSE`: `PgUp` and `PgDn` after the page was moved by the arrows, where dBASE goes on from an older page; when a `Y` that was typed turns into `T`;
+and a few cases with a new record that is left untouched.
+
+Where we differ from dBASE, and mean to:
+
+- `Esc` (`BREAK`) also goes on after "press SPACE". After a mistake is put right, the message at the bottom comes back at once.
+- `@S` counts only for its own field. A field of 80 or more characters does not write over the other rows of `BROWSE`.
+- If the key of the index changes in `BROWSE`, the rows stay as they are until the page changes.
+- `-.29`, typed into four places, is then shown by `?` as `-0.29`.
+
+`TRANSFORM()` was compared with Harbour in 105 cases; 7 differ, and stay: a number too long for `@E 9.999,99`, `@E` and `@D` for text, `@R` for a date, letters in the picture of a logical value.
+
+Menus, `VALID`, `WHEN`, `KEYBOARD`, `SET FORMAT`, `INSERT` and the form of `CREATE` were not compared with anything: their tests (`tests/screen/`) say what we think is right. On the CoCo one program with all sorts of keys (`coco.prg`), typed in VCC
+with 512K and with 2 MB, ended with what the Mac shows. Not tried there: whole screens key by key, other window sizes, a real CoCo.
+
+Starting takes 0.7 seconds longer than before this step; programs without screens run as fast as they did. The program is 185K in seventeen pages, and some 12K are left for the text of variables (measured in the same way it was 15K after step 4).
+
 ## Memory
 
 The program is in pages outside the 64K. Inside are, at most 40K together: variables, the machine's stack, one record for each table that is open, the
@@ -220,8 +249,8 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
    the scopes; ten areas; the cache.
 3. **Done.** Programs: `DO`, `IF`, `DO CASE`, `DO WHILE`, `FOR`, procedures, parameters, functions, `LOCAL`, arrays, macros, `ON ERROR`, `BEGIN SEQUENCE`.
 4. **Done.** Order: `INDEX`, `SEEK`, `SET RELATION`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`.
-5. **Screens:** `@ ... SAY ... GET`, `READ`, pictures, `RANGE` and `VALID`, menus, `EDIT`, `BROWSE`, `APPEND`, and the form for `CREATE`.
+5. **Done.** Screens: `@ ... SAY ... GET`, `READ`, pictures, `RANGE` and `VALID`, menus, `EDIT`, `BROWSE`, `APPEND`, and the form for `CREATE`.
 6. **Paper and the rest:** memos, `REPORT FORM`, `LABEL FORM`, `SET PRINT`, text files in and out, `RUN`.
 7. **Sharing** with locks, disks to publish, examples.
 
-Since step 4 it is there for programs without screens.
+Since step 5 it is there for programs that need no paper and no memos.

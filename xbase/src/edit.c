@@ -342,7 +342,7 @@ void browsing(void)
         if (here->f[field2].type == 'M') { place(top1 + 1 + now1, at2[field2]); k = key(); }
         else { changed1 = 0; k = field1(cell(field2), s, mask, inbrowse); any |= changed1; if (*s == '?' && a->f[field2].type == 'L') quest = 1; }
         all |= any;
-        if (new1 && (k == ESC || (!any && (k == UP || k == DOWN || k == PGUP || (field2 == left && (k == ENTER || k == LEFT || k == HOME)))))) {
+        if (new1 && (k == ESC || (!any && (k == UP || k == DOWN || k == PGUP || (k == END && field2 == right) || (field2 == left && (k == ENTER || k == LEFT || k == HOME)))))) {
             takeback(a); new1 = 0;      /* it was not wanted */
             nrecs--; wipe(top1 + 1 + now1, 0, top1 + 1 + now1, cols - 1);
             if (now1) now1--;
@@ -375,8 +375,8 @@ void browsing(void)
             if (k < bottom1 - top1 - 1) rows1(0);
             break;
         case PGDN: leaving(); if (nrecs > 1) { *recs = recs[nrecs - 1]; k = now1; rows1(0); if (k >= nrecs) now1 = 0; } break;
-        case PANRIGHT: if (right < a->fields - 1) { left++; names(); rows1(0); if (field2 < left) field2 = left; } break;
-        case PANLEFT: if (left) { left--; names(); rows1(0); if (field2 > right) field2 = right; } break;
+        case PANRIGHT: if (right < a->fields - 1) { left++; names(); if (field2 < left) field2 = left; rows1(0); } else if (quest) leaving(); break;
+        case PANLEFT: if (left) { left--; names(); if (field2 > right) field2 = right; rows1(0); } else if (quest) leaving(); break;
         default:
             if (field2 < right) field2++;
             else if (below()) ; else if (!noadd) more();

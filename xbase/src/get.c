@@ -392,6 +392,7 @@ static int store1(struct get *g, char *s, char *mask, int n, int full)
         if (g->dec != v.dec) rescale(&v, g->dec);
         for (v.len = k = 0; k < n; k++) if (mask[k] || s[k] == '.' || s[k] == ',') v.len += mask[k] != 0 || s[k] == (g->q.swap ? ',' : '.');
     }
+    if (v.t == 'N' && v.dec && v.len == v.dec + 2 && *buf == '-') v.len++;     /* room for -0.29, if -.29 was typed */
     if (v.t == 'N') part(g, s, 0, plain(g, &v, s, (char *)0), 0);
     if (!inrange(g, &v, v.t == 'N' || full)) return 2;
     setget(g, &v);
