@@ -1,4 +1,4 @@
-C, Pascal and ISLISP for NitrOS-9 Level 2 on the 6309
+C and ISLISP for NitrOS-9 Level 2 on the 6309
 https://github.com/brazilofmux/os9lang    MIT licence, see "license"
 
 This is disk 1 of 3. They need a CoCo 3 with a 6309 and 512K. With this disk in
@@ -10,18 +10,13 @@ drive 1, on an 80 column screen:
   cc hello.c          C: compile hello.c
   crun hello          and run it
 
-  pc hello            Pascal: compile hello.pas; allow a minute or two
-  prun hello          and run it
-
   islisp              Lisp: the prompt. Ctrl and Break together leave it
   islisp queens.lsp   runs a program
 
 Afterwards, "chx /dd/cmds" gives you the usual commands back.
 
-There is a text for each: c.txt, pascal.txt, islisp.txt. They were written for
-disks with one language, but all is as they say, except that the C compiler's
-source is not here. cc and pc both make a program "hello" here: the one compiled
-last is there.
+There is a text for each: c.txt, islisp.txt. They were written for disks with one
+language, but all is as they say, except that the C compiler's source is not here.
 
 To install all on a larger disk, /dd here, type this with disk 1 in the drive:
 
@@ -32,13 +27,12 @@ To install all on a larger disk, /dd here, type this with disk 1 in the drive:
   chd /d1/cc
   dsave -r /dd/CC ! shell
 
-and the first three lines with disk 2. Disk 3, another Pascal, has a text of its
-own. The -r replaces files that are there: an
-older crun has to go. But /dd/cmds may have a cc that is not ours, the old C
+and the first three lines with disk 2. Disk 3, Pascal, has a text of its own.
+The -r replaces files that are there: an older crun has to go. But /dd/cmds may have a cc that is not ours, the old C
 compiler; to keep it, type "rename /dd/cmds/cc oldcc" before.
 
-The runners: crun is for C, ISLISP, xBase and the BASIC compiler, prun for
-Pascal, brun for BASIC's programs. crun runs programs made for an older crun,
+The runners: crun is for C, ISLISP, Pascal, xBase and the BASIC compiler, brun
+for BASIC's programs. crun runs programs made for an older crun,
 too, except ISLISP 0.1; one made for a newer crun it refuses, and says so.
 crunlib belongs to crun and brunlib to brun: copy them together.
 

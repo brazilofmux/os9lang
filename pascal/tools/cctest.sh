@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pascal with C's command cc on the (emulated) CoCo: compiles, links, leaves nothing
-# behind, and stops at an error. After rt.sh; pctest.sh is the same for pc.
+# behind, and stops at an error. After rt.sh; pctest.sh is the same for the command pc.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"

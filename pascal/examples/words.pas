@@ -1,6 +1,6 @@
 program words(output, book);
 { how often each word is in a file, in the order of the alphabet:
-     prun words readme
+     crun words readme
   book is not input or output, so it is the first name after the
   program's.  Records, pointers and a tree. }
 const

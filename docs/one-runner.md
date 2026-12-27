@@ -107,6 +107,7 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
 
    The price is memory: `basic` takes 4 or 5 blocks more, so on 512K the very largest programs (more than 50K of text) do not run from `basic` any more.
    Pascal's files got faster on the way: the usual cases of `f^`, `get` and `put` are short machine code.
-   `prun` is now only for Pascal's own P-code, `pc` and `prun prog`.
+   *`pc`, 27 December 2026*: it is `cc` under another name (`c/engine/cc.asm`): `pc prog` does what `cc -n prog.pas` does. `prun` and the P-code for it
+   are on no disk any more; they stay in `pascal/` to compare with (`tools/random.sh`).
 
 If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` checks sums and indexes.

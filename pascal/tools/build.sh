@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the compiler (build/p7, with Free Pascal) and the engine (build/prun).
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
-S=src; rm -f build/prun build/reals build/pc
+S=src; rm -f build/prun build/reals
 # G: the generator, pcode (for prun) or crun (for C's engine: build/p7n; ../docs/one-runner.md)
 parts() { cat $S/head.pas $S/$1 $S/$G/const.pas $2 $S/types.pas $S/$G/type.pas $S/vars.pas \
     $S/$G/var.pas $S/scan.pas $S/$G/gen.pas $S/parse.pas; }
@@ -17,9 +17,8 @@ build/p7 lib/math.pas build/math.p && build/p7 build/p7c.pas build/p7c.p || exit
 python3 tools/pasm.py --inc build/tables.inc && python3 tools/pasm.py --lib build/mathlib.p || exit 1
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     cd /w/pascal/build && lwasm -3 -f raw -I ../engine -I ../../engine -l -o reals ../engine/reals.asm > reals.lst &&
-    lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o prun ../engine/prun.asm > prun.lst && os9 ident prun &&
-    lwasm -3 -f os9 -o pc ../engine/pc.asm' | grep -a "size\|rror\|CRC"
-for f in reals prun pc; do [ -s build/$f ] || { echo "build: no build/$f"; exit 1; }; done
+    lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o prun ../engine/prun.asm > prun.lst && os9 ident prun' | grep -a "size\|rror\|CRC"
+for f in reals prun; do [ -s build/$f ] || { echo "build: no build/$f"; exit 1; }; done
 # p7 and the assembler for the CoCo, compiled by p7; and the assembler for here
 A=src/asm; python3 tools/pasm.py --pas build/optab.pas || exit 1
 awk '/^procedure errortexts/ {e = 1} {print > (e ? "build/errtab.pas" : "build/mnetab.pas")}' build/optab.pas

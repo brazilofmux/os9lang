@@ -34,8 +34,8 @@ and the first three lines with disk 2. The -r replaces files that are there: an
 older crun has to go. But /dd/cmds may have a cc that is not ours, the old C
 compiler; to keep it, type "rename /dd/cmds/cc oldcc" before.
 
-The runners: crun is for C, ISLISP, xBase and the BASIC compiler, prun for
-Pascal, brun for BASIC's programs. crun runs programs made for an older crun,
+The runners: crun is for C, ISLISP, Pascal, xBase and the BASIC compiler, brun
+for BASIC's programs. crun runs programs made for an older crun,
 too, except ISLISP 0.1; one made for a newer crun it refuses, and says so.
 crunlib belongs to crun and brunlib to brun: copy them together.
 

@@ -6,19 +6,19 @@ It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
 
   chd /d1
   chx /d1/cmds
-  pc hello         compile hello.pas; allow a minute or two
-  prun hello       run it
+  pc hello         compile hello.pas; allow half a minute
+  crun hello       run it
 
 More to compile and run in the same way:
 
   sieve            the Byte sieve, ten times: 1899 primes
   queens           eight queens on a chess board
   wave             real numbers, a sine wave
-  words            how often each word is in a file: prun words readme
+  words            how often each word is in a file: crun words readme
 
 Your own program goes in a file that ends in .pas; any editor will do,
 such as NitrOS-9's own: /dd/cmds/edit myprog.pas
-Then "pc myprog" and "prun myprog". Afterwards, "chx /dd/cmds" gives you
+Then "pc myprog" and "crun myprog". Afterwards, "chx /dd/cmds" gives you
 the usual commands back.
 
 If there is a mistake, pc says in which line, and stops at the first one.
@@ -27,9 +27,25 @@ It is standard Pascal, ISO 7185, all of it. Integers go to 32767; reals
 have 15 digits. A file in the program's heading is the one named after
 the program on the command line, as in words.pas. It does not have Turbo
 Pascal's extensions such as string and unit.
-A program can have up to 300 names in use at once, and a procedure can be
-up to 7.5K when compiled.
+A program can have up to 300 names in use at once. A procedure can have
+about 3,000 instructions, some 600 lines, and 7.5K when compiled.
 
-In CMDS: pc runs p7, the compiler, then p7asm, the assembler, which uses
-p7math and p7reals. prun runs what they make, and is all that a finished
-program needs.
+pc makes native code for the 6309. All it can be told:
+
+  pc [-c] [-f list] [-p list] prog [-o name]
+
+  -o name    the program's name, if not that of prog.pas
+  -f list    only the procedures whose names are in the file list become
+             native code, the rest P-code, which is smaller but slower
+  -p list    procedures that call each other often, those of a line in one
+             page of memory: faster, for large programs
+  -c         only prog.o, not yet a program
+
+"cc prog.pas" is the same without native code: the smallest program.
+
+In CMDS: pc runs p7n, the compiler, then c2n (for cc: c2) and c3, which are
+C's, too. crun runs what they make. It is all that a finished program needs,
+with crunlib beside it if it uses reals.
+
+Before version 0.6 pc made programs for another runner, prun. They still
+run with that prun, but not with crun: compile them again.

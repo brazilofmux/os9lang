@@ -1,19 +1,10 @@
-* pc prog       compile prog.pas into prog, which "prun prog" runs.
+* bc prog       compile prog.bas into prog, which "brun prog" runs.
 *
-* It runs p7, then, if there were no errors, the assembler p7asm, and deletes
-* prog.p, the text between them.  "pc prog.pas" is the same.  p7, p7asm, p7math
-* and p7reals are in the execution directory, with prun.
-*
-* With BASIC defined it is bc prog: prog.bas into prog, for brun. The compiler is
-* bc1 there, the assembler bcasm; crun runs both. Between them are two files,
-* prog.p and prog.q.
-        ifdef   BASIC
+* It runs bc1, the compiler, then, if there were no errors, the assembler bcasm, both with crun, and
+* deletes the two files between them, prog.p and prog.q.  "bc prog.bas" is the same.  They are in the
+* execution directory, with crun.
         nam     bc
         ttl     BASIC: compile and assemble
-        else
-        nam     pc
-        ttl     Pascal: compile and assemble
-        endc
 
 F$Fork  equ     $03
 F$Wait  equ     $04
@@ -37,23 +28,13 @@ line    rmb     300             what a program is given
 stack   rmb     300
 data    equ     .
 
-        ifdef   BASIC
 name    fcs     /bc/
 usage   fcc     "Usage: bc prog     compiles prog.bas into prog, for brun"
-        else
-name    fcs     /pc/
-usage   fcc     "Usage: pc prog     compiles prog.pas into prog, for prun"
-        endc
         fcb     13
 ulen    equ     *-usage
-        ifdef   BASIC
-prun    fcc     "crun"
-        else
-prun    fcc     "prun"
-        endc
+crun    fcc     "crun"
         fcb     13
 * the command lines: 1 stands for the name
-        ifdef   BASIC
 c1      fcc     "@bc1 "
         fcb     1
         fcc     ".bas "
@@ -75,23 +56,6 @@ c4      fcb     1
 c0      fcb     1
         fcc     ".bas"
         fcb     13
-        else
-c1      fcc     "@p7 "
-        fcb     1
-        fcc     ".pas "
-        fcb     1
-        fcc     ".p"
-        fcb     13
-c2      fcc     "@p7asm "
-        fcb     1
-        fcc     ".p "
-        fcb     1
-        fcc     " @p7math @p7reals"
-        fcb     13
-c0      fcb     1
-        fcc     ".pas"
-        fcb     13
-        endc
 c3      fcb     1
         fcc     ".p"
         fcb     13
@@ -116,18 +80,14 @@ s3      cmpa    #13             nothing may follow
         beq     s3
         cmpa    #13
         bne     help
-s4      cmpb    #5              .pas, or .bas, taken off
+s4      cmpb    #5              .bas taken off
         blo     s5
         lda     -4,y
         cmpa    #'.
         bne     s5
         lda     -3,y
         anda    #$DF
-        ifdef   BASIC
         cmpa    #'B
-        else
-        cmpa    #'P
-        endc
         bne     s5
         lda     -2,y
         anda    #$DF
@@ -153,12 +113,10 @@ s5      stb     nlen,u
         leax    c2,pcr
         bsr     run
 quit    stb     status,u
-        ifdef   BASIC
         leax    c4,pcr
         lbsr    fill
         leax    line,u
         SYS     I$Delete
-        endc
         leax    c3,pcr
         bsr     fill
         leax    line,u
@@ -173,10 +131,10 @@ help    leax    usage,pcr
         ldb     #1
         SYS     F$Exit
 
-* prun with the command line X; its status in B, and Z if that is 0
+* crun with the command line X; its status in B, and Z if that is 0
 run     bsr     fill            Y: its length
         pshs    u
-        leax    prun,pcr
+        leax    crun,pcr
         leau    line,u
         lda     #$11
         clrb

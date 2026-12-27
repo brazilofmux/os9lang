@@ -5,6 +5,7 @@
  * the functions that the list names. The library and the headers are in the folder CC of /dd, /d0 or /d1.
  *
  * cc [-n] [-p list] prog.pas [-o prog] compiles a Pascal program: p7n (../../pascal) takes c1's place, CC/p7lib clib's.
+ * pc prog is the same as cc -n prog.pas; the command pc gives us -pc before the rest.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,11 +24,12 @@ static int noptions = 0;
 static int only = 0, native = 0;        /* -c, -n */
 static char folder[16], line[LINE + 2];
 static int pascal = 0;
+static char *me = "cc";                 /* or pc */
 static char *library = "/clib";
 
 static void add(char *a, char *b)
 {
-    if (strlen(line) + strlen(a) + strlen(b) + 1 > LINE) { fputs("cc: the command line for one part is too long\n", stderr); exit(1); }
+    if (strlen(line) + strlen(a) + strlen(b) + 1 > LINE) { fprintf(stderr, "%s: the command line for one part is too long\n", me); exit(1); }
     if (*line) strcat(line, " ");
     strcat(line, a);
     strcat(line, b);
@@ -60,7 +62,7 @@ static int run(int memory)
     strcat(line, "\n");
     fflush(stdout);
     r.rg_a = 0x11; r.rg_b = memory; r.rg_x = (unsigned)"crun\n"; r.rg_y = strlen(line); r.rg_u = (unsigned)line;
-    if (_os9(F_FORK, &r) < 0) { fprintf(stderr, "cc: cannot start crun, error %d\n", r.rg_b); return 1; }
+    if (_os9(F_FORK, &r) < 0) { fprintf(stderr, "%s: cannot start crun, error %d\n", me, r.rg_b); return 1; }
     id = r.rg_a;
     do if (_os9(F_WAIT, &r) < 0) return 1; while (r.rg_a != id);
     *line = 0;
@@ -91,15 +93,28 @@ static void find(void)
         *line = 0;
         return;
     }
-    fprintf(stderr, "cc: there is no CC%s on /dd, /d0 or /d1\n", library);
+    fprintf(stderr, "%s: there is no CC%s on /dd, /d0 or /d1\n", me, library);
     exit(1);
 }
 
 static void usage(void)
 {
-    fputs("Usage: cc [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n"
+    if (*me == 'p') fputs("Usage: pc [-c] [-f list] [-p list] prog [-o name]     compiles prog.pas into prog, for crun\n", stderr);
+    else fputs("Usage: cc [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n"
           "       cc [-c] [-n] [-f list] [-p list] prog.pas [-o prog]\n", stderr);
     exit(1);
+}
+
+/* pc's program: name or name.pas, also in capitals */
+static char *source(char *name)
+{
+    int n = strlen(name);
+    char *s = malloc(n + 5), *p;
+
+    strcpy(s, name);
+    p = s + n - 4;
+    if (n > 4 && p[0] == '.' && (p[1] & 0xdf) == 'P' && (p[2] & 0xdf) == 'A' && (p[3] & 0xdf) == 'S') *p = 0;
+    return strcat(s, ".pas");
 }
 
 int main(int argc, char *argv[])
@@ -107,7 +122,8 @@ int main(int argc, char *argv[])
     int k, j, bad = 0;
     char *a, *o, *p;
 
-    for (k = 1; k < argc; k++) {
+    if (argc > 1 && strcmp(argv[1], "-pc") == 0) { me = "pc"; pascal = native = 1; library = "/p7lib"; }
+    for (k = 1 + pascal; k < argc; k++) {
         a = argv[k];
         if (strcmp(a, "-c") == 0) only = 1;
         else if (strcmp(a, "-g") == 0 && noptions < FILES) options[noptions++] = a;
@@ -116,6 +132,7 @@ int main(int argc, char *argv[])
         else if (strcmp(a, "-o") == 0 && k + 1 < argc) prog = argv[++k];
         else if (strcmp(a, "-p") == 0 && k + 1 < argc) list = argv[++k];
         else if (a[0] == '-' && (a[1] == 'I' || a[1] == 'D') && noptions < FILES) options[noptions++] = a;
+        else if (*me == 'p') { if (*a == '-' || nfiles) usage(); files[nfiles++] = source(a); }
         else if ((ends(a, ".c") || ends(a, ".o")) && nfiles < FILES) files[nfiles++] = a;
         else if (ends(a, ".pas") && !nfiles) { files[nfiles++] = a; pascal = 1; library = "/p7lib"; }
         else usage();
@@ -129,7 +146,7 @@ int main(int argc, char *argv[])
     if (pascal) {                               /* p7n would only say that it cannot open a file */
         FILE *f = fopen(*files, "r");
 
-        if (!f) { fprintf(stderr, "cc: cannot open %s\n", *files); return 1; }
+        if (!f) { fprintf(stderr, "%s: cannot open %s\n", me, *files); return 1; }
         fclose(f);
     }
     for (k = 0; k < nfiles && !bad; k++) {

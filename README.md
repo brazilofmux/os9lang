@@ -34,8 +34,8 @@ functions, streams, files, `format`, a garbage collector with 128K of cells; `co
 
 `xbase/` is a database language as dBASE III PLUS had it, with much of Clipper: the prompt with expressions, variables and dates, tables in `.dbf` files, programs, indexes, screens, memos, reports, labels, and locks for several users. See its [README](xbase/README.md) and [design](xbase/docs/design.md).
 
-`tools/release-all.sh FOLDER` makes three 720K disks with all the languages (the third is Pascal for `crun`), which can be installed together on a larger disk: one `CMDS`, one `crun`
-for C, ISLISP and xBase. `tools/disks/` has their texts.
+`tools/release-all.sh FOLDER` makes three 720K disks with all the languages (the third is Pascal), which can be installed together on a larger disk: one `CMDS`, one `crun`
+for C, ISLISP, Pascal and xBase. `tools/disks/` has their texts.
 
 It needs a 6309 and Level 2, where a process's data starts at address 0.
 

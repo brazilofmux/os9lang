@@ -25,7 +25,7 @@ or `basic`, and there `LOAD prog`, `RUN`, `LIST`, lines with numbers, or stateme
   uses: `engine/funcs.asm` is `SIN` and the like, `engine/strs.asm` the functions of
   strings, `INPUT` and `DATA`, `engine/dbls.asm` LONG and DOUBLE, `engine/files.asm`
   files, `engine/extra.asm` `PRINT USING`, `engine/graph.asm` and `engine/graph2.asm` graphics, `engine/music.asm` sound, with `engine/far.asm` for large arrays.
-- The command `bc` is `../pascal/engine/pc.asm`, as Pascal's `pc` is.
+- The command `bc` is `engine/bc.asm`.
 
 `../tools/release-basic.sh FOLDER` makes the disks. `tools/build.sh` builds it, after C, Pascal and `../pascal/tools/rt.sh`: `bc`, `bcasm` and `basic` are Pascal programs for C's `crun`. `tools/test.sh` runs the tests under
 NitrOS-9 in the VCC emulator; `tools/selftest.sh` checks that the compiler and the

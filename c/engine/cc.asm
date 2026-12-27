@@ -1,7 +1,12 @@
 * cc: starts the P-code program @cc0, which does the work, with the same command line:
-* it becomes crun
+* it becomes crun.  With PASCAL defined it is pc, for Pascal: cc0 is told by -pc
+        ifdef   PASCAL
+        nam     pc
+        ttl     Pascal: compile and link
+        else
         nam     cc
         ttl     C: compile and link
+        endc
 
 F$Chain equ     $05
 F$Exit  equ     $06
@@ -17,11 +22,19 @@ line    rmb     256
 stack   rmb     300
 data    equ     .
 
+        ifdef   PASCAL
+name    fcs     /pc/
+        else
 name    fcs     /cc/
+        endc
         fcb     1
 crun    fcc     "crun"
         fcb     13
+        ifdef   PASCAL
+prog    fcc     "@cc0 -pc "
+        else
 prog    fcc     "@cc0 "
+        endc
 plen    equ     *-prog
 
 start   leay    line,u
