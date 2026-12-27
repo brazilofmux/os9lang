@@ -21,6 +21,7 @@ void select1(int k) { current = k; here = areas[k]; }
 struct area *needed(void)
 {
     if (!here) error(E_NOTABLE);
+    GATE;
     if (here->stale) resolve(here);
     return here;
 }
@@ -86,6 +87,8 @@ void touch(struct area *a)
 {
     int k;
 
+    GATE;
+    mustown(a);
     follow1(a);                         /* they follow a move, not a change */
 
     if (!a->nix || a->keyed) return;
@@ -121,6 +124,7 @@ void keep(struct area *a)
 void load(struct area *a)
 {
     if (a->loaded) return;
+    GATE;
     if (a->stale) { resolve(a); if (a->loaded) return; }
     if (a->eof) memset(a->buf, ' ', a->length);
     else if (a->moved == moved && a->block) farget(a->block, a->off, a->buf, a->length);
@@ -187,6 +191,7 @@ void unrelate(struct area *a, int close)
 
 void go(struct area *a, i32 n)
 {
+    GATE;
     a->bof = 0; a->eof = n < 1 || n > a->count;
     at(a, a->eof ? a->count + 1 : n);
 }
@@ -232,6 +237,7 @@ int seek(struct area *a, struct value *v, int soft)
     int n = x->len, same, none = a->bof && a->eof;  /* none: perhaps there is no record to be seen */
     i32 r;
 
+    GATE;
     keep(a);
     keyvalue(x, v, k);
     if (v->t == 'C' && v->len < n) n = v->len;     /* (what is longer than a key is cut) */
@@ -257,6 +263,7 @@ void nextrecord(struct area *a)
 
     a->bof = a->found = 0;
     if (a->eof) return;
+    GATE;
     if (a->order) {
         keep(a); toindex(a);
         while (!byindex(a, treestep(ORDER(a), 1))) ;
@@ -277,6 +284,7 @@ void nextrecord(struct area *a)
 /* n on, or back if it is less than 0 */
 void skiprecords(struct area *a, i32 n)
 {
+    GATE;
     a->found = 0;
     if (!n) { related(a); return; }
     a->bof = 0;
@@ -299,6 +307,7 @@ void skiprecords(struct area *a, i32 n)
 
 void gotop(struct area *a)
 {
+    GATE;
     if (a->order) {
         a->bof = 0;
         keep(a);
@@ -313,6 +322,7 @@ void gotop(struct area *a)
 
 void gobottom(struct area *a)
 {
+    GATE;
     if (a->order) {
         i32 r;
         keep(a);
@@ -328,7 +338,10 @@ void gobottom(struct area *a)
 
 void appendblank(struct area *a)
 {
+    GATE;
     if (readonly(a->file)) error(E_READONLY);
+    if (a->dirty) keep(a);
+    if (!locknew(a)) { go(a, 0L); error(E_INUSE); }
     at(a, a->count + 1);
     a->eof = 1; follow1(a);             /* a new record leads nowhere */
     memset(a->buf, ' ', a->length);
@@ -424,6 +437,24 @@ void putfield(struct area *a, int k, struct value *v)
 }
 
 /* ---------------------------------------------------------------- opening, closing, making */
+/* while RUN has another program, a table that is ours alone is not locked. This says so to those who would open it */
+void lentmark(int f, int on)
+{
+    char c;
+
+    if (readonly(f)) return;
+    diskread(f, 19L, &c, 1);
+    if (((c & 0x80) != 0) == on) return;
+    c ^= 0x80; diskwrite(f, 19L, &c, 1); disksettle(f);
+}
+static void nextversion(struct area *a)
+{
+    char h[4];
+
+    a->version = (a->version + 1) & 0x7fffffffL;
+    setlow(h, (unsigned)(a->version & 0xffff)); setlow(h + 2, (unsigned)(a->version >> 16));
+    diskwrite(a->file, 16L, h, 4);
+}
 static void header(struct area *a)
 {
     char h[8], end = 0x1a;
@@ -435,6 +466,7 @@ static void header(struct area *a)
     setlow(h + 4, (unsigned)(a->count & 0xffff)); setlow(h + 6, (unsigned)(a->count >> 16));
     diskwrite(a->file, 0L, h, 8);
     diskwrite(a->file, a->head + a->count * a->length, &end, 1);
+    if (a->shared) nextversion(a);
     a->updated = today();
     a->changed = 0;
 }
@@ -451,6 +483,7 @@ void settle(void)
         if (a->changed) { header(a); disksettle(a->file); if (a->memo == 2) disksettle(a->memofile); }
         for (j = 0; j < a->nix; j++) indexsettle(a->ix[j]);
     }
+    if (gates) shutgate();
 }
 
 static void freearea(struct area *a)
@@ -475,7 +508,9 @@ void closearea(int k)
     if (!setjmp(now)) { unrelate(a, 1); indexclose(a); keep(a); if (a->changed) header(a); disksettle(a->file); if (a->memo == 2) disksettle(a->memofile); } else bad = failed;
     home = old;
     if (bad) while (a->nix) indexlost(a);
+    forgetlock(a);
     diskclose(a->file); if (a->memo == 2) diskclose(a->memofile);
+    if (a->shared) { if (a->lock >= 0) diskclose(a->lock); if (!--nshared) gates = 0; }
     areas[k] = 0;
     if (k == current) here = 0;
     freearea(a);
@@ -540,25 +575,37 @@ void opentable(char *name, int k, struct sym *alias)
 {
     static struct area *a;              /* (static: an error must not lose it) */
     char h[32], *q;
-    int f, i, fields, bad = 0;
+    static int f;
+    int i, fields, bad = 0;
     jmp_buf now, *old = home;
     i32 size;
+    int shared = openas ? openas == 1 : !set.exclusive;
 
+    openas = 0;
     closearea(k);
     theopen(name, k);
-    f = diskopen(name, 1);
+    if (gates) settle();                /* nobody waits for us while we wait */
+    f = diskopen(name, shared ? 3 : 4);
     a = 0;
     home = &now;
     if (setjmp(now)) bad = failed;
     else {
+again:
+        for (i = 0; !disklock(f, -1L, 60); checkbreak()) if (++i == 5) error(E_INUSE);
+        if (shared) diskforget(f);      /* (it may have grown since) */
         size = disksize(f);
         if (size < 33) error(E_NOTDBF);
         diskread(f, 0L, h, 32);
+        if (h[19] & 0x80) {             /* lent: is the owner still there? */
+            if (shared) { diskclose(f); f = -1; f = diskopen(name, 4); }
+            lentmark(f, 0);
+            if (shared) { diskclose(f); f = -1; f = diskopen(name, 3); if (!readonly(f)) goto again; }
+        }
         i = low(h + 8);
         fields = (i - 33) / 32;
         if (((*h & 0x7f) != 3 && (*h & 0x7f) != 0x43) || fields < 1 || fields > FIELDS || i > size) error(E_NOTDBF);
         a = newarea(name, fields);
-        a->file = f; a->head = i;
+        a->file = f; a->head = i; a->lock = -1; a->version = versionof(h);
         a->count = low(h + 4) | (i32)low(h + 6) << 16;
         i = low(h + 10);
         a->updated = daynumber((h[1] & 255) + ((h[1] & 255) < 80 ? 2000 : 1900), h[2], h[3]);       /* 126 for 2026: written by others */
@@ -577,10 +624,18 @@ void opentable(char *name, int k, struct sym *alias)
         setalias(a, alias, k);
         a->no = k;
         if (a->memo) openmemo(a, 0);
+        if (shared) {
+            char l[84];
+            strcpy(l, name); if ((q = strrchr(l, '.')) == 0 || strchr(q, '/')) q = l + strlen(l);
+            strcpy(q, ".lck");
+            if (!readonly(f)) a->lock = diskopen(l, 5);
+            letothers(a);
+        }
     }
     home = old;
     if (a) a->place = a->head - a->length;      /* of record 0 */
-    if (bad) { diskclose(f); if (a) freearea(a); error(bad); }
+    if (bad) { if (f >= 0) diskclose(f); if (a) freearea(a); error(bad); }
+    if (shared) { a->shared = 1; nshared++; gates = 0; }
     areas[k] = a; a->no = k;
     if (k == current) here = a;
     gotop(a);
@@ -605,7 +660,8 @@ void maketable(char *name, struct field *x, int n, int k)
     if (!layout(a)) { i = a->length > LARGEST; freearea(a); error(i ? E_RECORD : E_MEMORY); }
     home = &now;
     if (setjmp(now)) { home = old; freearea(a); error(failed); }
-    a->file = diskopen(name, 2);
+    a->file = diskopen(name, 2); a->lock = -1;
+    disklock(a->file, -1L, 60);
     home = old;
     a->head = 32 * n + 34; a->place = a->head - a->length;
     areas[k] = a; a->no = k;
@@ -641,6 +697,15 @@ void shorten(struct area *a, i32 n)
 /* the last record, which is new, was not wanted. (Its keys have not been made yet) */
 void takeback(struct area *a)
 {
+    int n;
+
+    if (a->shared) {                    /* its keys may be there, and others behind it */
+        GATE;
+        load(a); a->keyed = 0; touch(a);
+        if (a->rec < a->count) { *a->buf = '*'; a->dirty = a->changed = 1; go(a, a->count + 1); return; }
+        for (n = 0; n < a->nix; n++) treeremove(a->ix[n], a->ix[n]->old, a->rec);
+        a->changed = 1;
+    }
     a->dirty = a->loaded = a->keyed = 0;
     a->count--;
     disktrim(a->file, a->head + a->count * a->length);

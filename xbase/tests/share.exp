@@ -1,0 +1,58 @@
+
+it is ours alone
+  -- the other one: 1
+  neterr .T. []
+shared: .F.          3
+   error        130 Record is not locked.
+   error        130 Record is not locked.
+   error        110 The table must be yours alone: USE it EXCLUSIVE.
+   error        110 The table must be yours alone: USE it EXCLUSIVE.
+   error        110 The table must be yours alone: USE it EXCLUSIVE.
+   error        110 The table must be yours alone: USE it EXCLUSIVE.
+after errors     10 .F.
+lock 1 .T.
+  -- the other one: 2
+  not exclusive .T.
+  shared .F.
+  it sees     11 lock 1 .F. lock all .F.
+  lock 2 .T.
+  new .F.          4
+the other one added          4
+.T.          4      5 a memo of the other
+2 says     21 changed by the other
+all of it .T.
+  -- the other one: 3
+  not exclusive .T.
+  shared .F.
+  append .T. .T.          5
+  lock 3 .T.
+  lock 3 .F.
+  but it can be read: washer       30
+   error        108 File is in use by another.
+ item        qty
+ bolt        111
+ gear        105
+ nut         121
+ washer      130
+
+without the lock
+  -- the other one: 4
+  not exclusive .T.
+  shared .F.
+  lock .T.
+deleted by the other .T.          2
+Currently Selected Database:
+Select area:  1, Database in Use: stock.dbf   Alias: STOCK
+Master Index file: sitem.ndx  Key: item
+Shared
+
+at the end          3 washer  
+new .F.          5 .T.
+         1 bolt        111
+         4 gear        105
+         2 nut         121
+         5 ours          0
+         3 washer      130
+alone again .F.
+         4
+.F. .F.

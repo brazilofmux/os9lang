@@ -409,6 +409,7 @@ static int store1(struct get *g, char *s, char *mask, int n, int full)
     if (v.t == 'N' && v.dec && v.len == v.dec + 2 && *buf == '-') v.len++;     /* room for -0.29, if -.29 was typed */
     if (v.t == 'N') part(g, s, 0, plain(g, &v, s, (char *)0), 0);
     if (!inrange(g, &v, v.t == 'N' || full)) return 2;
+    if (g->area && !mayedit(areas[g->area - 1])) return 3;
     setget(g, &v);
     if (g->area && v.t == 'L' && memchr(s, '?', n)) blanked(g);
     return 1;
@@ -424,6 +425,7 @@ void ending(int k, int changed)
     if (changed) ended1 += 256;
 }
 
+void showbusy(void);
 /* one field, until a key leads away from it. s and mask are room for its text. special: does what other keys say, or is 0 */
 int field1(struct get *g, char *s, char *mask, int (*special)(int k))
 {
@@ -448,8 +450,10 @@ int field1(struct get *g, char *s, char *mask, int (*special)(int k))
         if (k == ESC || !(touched || bad)) break;
         bad = 1;
         if (touched) {
-            changed1 = 1; m = store1(g, s, mask, n, !k); forgetchars();
+            m = store1(g, s, mask, n, !k); forgetchars();
+            if (m == 3) { n = textof(g, s, mask); showbusy(); break; }
             if (!m) waitspace("Invalid date. (press SPACE)", (struct get *)0);
+            changed1 = 1;
             if (m != 1) goto again;
             touched = 0;
         }
@@ -574,7 +578,7 @@ int formatpage(int n)                   /* shows page n, from 1 on. How many the
     k = page1; page1 = 0;
     return k;
 }
-void screentidy(void) { page1 = 0; redraw = 0; memokey = 0; wordless = untouched = 0; }     /* after an error */
+void screentidy(void) { editlost(); page1 = 0; redraw = 0; memokey = 0; wordless = untouched = 0; }     /* after an error */
 
 void atcommand(void)
 {

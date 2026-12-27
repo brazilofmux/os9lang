@@ -240,6 +240,7 @@ static void after(char *f, char *ext)  /* a file's name without a point gets tha
 
 static void end(void) { skip(); if (*p) wrong(E_PHRASE, p); }
 void lineend(void) { end(); }
+void lineend1(void) { end(); }
 
 /* ---------------------------------------------------------------- lists of fields */
 /* the names that are next: their numbers in to. How many */
@@ -266,6 +267,7 @@ void use(void)
     char file[80], n[NAME + 1];
     struct sym *s = 0;
     char *list1 = 0;
+    int how = 0;
 
     skip();
     if (!*p) { closearea(current); return; }
@@ -273,9 +275,11 @@ void use(void)
     for (skip(); *p; skip()) {
         if (word("ALIAS")) { if (!name(n)) wrong(E_SYNTAX, p); s = symbol(n); }
         else if (word("INDEX")) { char f[80]; for (list1 = p; ; p++) { filename(f, ".ndx"); skip(); if (*p != ',') break; } }
-        else if (!word("EXCLUSIVE")) wrong(E_PHRASE, p);
+        else if (word("EXCLUSIVE")) how = 2; else if (word("SHARED")) how = 1; else wrong(E_PHRASE, p);
     }
+    neterr = 0; soft = 1; openas = how;
     opentable(file, current, s);
+    soft = 0;
     if (list1) { p = list1; indexlist(here); }
 }
 
@@ -457,6 +461,7 @@ void continue1(void)
 }
 
 /* ---------------------------------------------------------------- changing */
+static void many(void) { if (c.scope != NOTHING && c.scope != RECORD) lockall(here); }
 void replace(void)
 {
     struct { struct area *a; int k, at; } *t, *q;
@@ -484,11 +489,13 @@ void replace(void)
     }
     m++;
     clauses();
-    for (begin(NOTHING); another(); done++)
+    begin(NOTHING); many();
+    for (; another(); done++)
         for (k = 0; k < m; k++) {
             sp = base; forgetchars();
             putfield(t[k].a, t[k].k, run(t[k].at));
         }
+    giveback();
     tell(done, " replaced");
 }
 
@@ -522,11 +529,15 @@ void mark1(int c1)
     needed();
     noclauses(); clauses();
     if (readonly(here->file)) error(E_READONLY);
-    for (begin(NOTHING); another(); ) {
+    begin(NOTHING); many();
+    while (another()) {
         load(here);
+        if (here->eof) continue;
+        mustown(here);
         if (*here->buf != c1) { *here->buf = c1; here->dirty = here->changed = 1; done++; }
         else if (c1 == '*') done++;
     }
+    giveback();
     tell(done, c1 == '*' ? " deleted" : " recalled");
 }
 
@@ -537,6 +548,7 @@ void pack(void)
     byte was = set.deleted;
 
     end();
+    alone(a);
     if (readonly(a->file)) error(E_READONLY);
     set.deleted = 0;
     for (n = 1; n <= a->count; n++) {
@@ -553,6 +565,7 @@ void zap(void)
     struct area *a = needed();
 
     end();
+    alone(a);
     if (readonly(a->file)) error(E_READONLY);
     if (set.safety && terminal1 && prompting) { outs("Zap "); if (!asked(a->name)) return; }
     shorten(a, 0L);
@@ -855,7 +868,7 @@ void append(void)
     int k, was = current;
     i32 n = 0;
 
-    if (word("BLANK")) { end(); appendblank(a); return; }
+    if (word("BLANK")) { end(); neterr = 0; soft = 1; appendblank(a); soft = 0; return; }
     skip(); if (!*p) { editing(1); return; }
     if (!word("FROM")) wrong(E_PHRASE, p);
     filename(file, "");
@@ -863,12 +876,14 @@ void append(void)
     clauses(); end();
     after(file, k ? ".txt" : ".dbf");
     if (readonly(a->file)) error(E_READONLY);
-    if (k) { tell(appendtext(file), " added"); return; }
+    if (k) { lockall(a); n = appendtext(file); giveback(); tell(n, " added"); return; }
     opentable(file, AREAS, (struct sym *)0);
+    lockall(a);
     select1(AREAS);
     map = (byte *)room1(FIELDS);
     for (k = 0; k < here->fields; k++) map[k] = fieldno(a, here->f[k].name);
     for (begin(ALL); another(); n++) { appendblank(a); copyfields(here, a, map); *a->buf = *here->buf; a->dirty = 1; }
+    giveback();
     select1(was);
     closearea(AREAS);
     tell(n, " added");
@@ -879,7 +894,8 @@ void screentidy(void);
 void tidy(int was)
 {
     screentidy(); usual(1);
-    busy = 0;
+    busy = 0; soft = 0; openas = 0;
+    giveback();
     sortdone();
     if (areas[AREAS] && areas[AREAS]->held) return;
     if (current == AREAS) select1(was);

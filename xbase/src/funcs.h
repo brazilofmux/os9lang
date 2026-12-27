@@ -10,5 +10,6 @@ F(ALIAS, "n") F(BOF, "") F(DBF, "") F(DELETED, "") F(EOF, "") F(FCOUNT, "") F(FI
 F(LUPDATE, "") F(RECCOUNT, "") F(RECNO, "") F(RECSIZE, "") F(SELECT, "x")
 F(DBFILTER, "") F(DBRELATION, "N") F(DBRSELECT, "N") F(INDEXKEY, "N") F(INDEXORD, "") F(NDX, "N")
 F(ACOPY, "XXnnn") F(ADEL, "XN") F(AFIELDS, "Xxxx") F(AFILL, "XXnn") F(AINS, "XN") F(ASCAN, "XXnn") F(ASORT, "Xnn")
+F(RLOCK, "") F(LOCK, "") F(FLOCK, "") F(NETERR, "")
 F(ERROR, "") F(LINENO, "") F(MESSAGE, "") F(PCOUNT, "") F(PROCLINE, "") F(PROCNAME, "") F(PROGRAM, "")
 F(COL, "") F(INKEY, "n") F(ISCOLOR, "") F(LASTKEY, "") F(MAXCOL, "") F(MAXROW, "") F(NEXTKEY, "") F(PCOL, "") F(PROW, "") F(READKEY, "") F(READVAR, "") F(ROW, "") F(MEMOLINE, "Xnn") F(MLCOUNT, "Xn") F(TRANSFORM, "XC") F(UPDATED, "")

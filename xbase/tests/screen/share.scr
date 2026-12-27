@@ -1,0 +1,405 @@
+== 1 cursor 8 13
+Record No.      1
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Field  up   down     |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|                  |Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+ITEM        item1
+QTY             10
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 7,12-19 8,12-17
+-- key 41
+== 2 cursor 8 14
+Record No.      1
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Field  up   down     |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|                  |Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+ITEM        Atem1
+QTY             10
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 7,12-19 8,12-17
+-- key 17
+== 3 cursor 3 6
+
+
+Item Atem1
+Qty      10
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 42
+== 4 cursor 3 7
+
+
+Item Btem1
+Qty      10
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 0D
+== 5 cursor 3 7
+                                       Changed by another. (press SPACE)
+
+Item Btem1
+Qty      10
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 20
+== 6 cursor 4 6
+
+
+Item Atem1
+Qty      77
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 35
+== 7 cursor 4 7
+
+
+Item Atem1
+Qty  5   77
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 17
+== 8 cursor 3 6
+
+
+Item item2
+Qty      20
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 43
+== 9 cursor 3 7
+
+
+Item Ctem2
+Qty      20
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 0D
+== 10 cursor 3 7
+                                       In use by another. (press SPACE)
+
+Item Ctem2
+Qty      20
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 20
+== 11 cursor 4 6
+
+
+Item item2
+Qty      20
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 2,5-12 3,5-10
+-- key 17
+== 12 cursor 9 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+ITEM---- QTY---
+item3        30
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |ST                     |Rec: 3/3           |      |
+
+                             View and edit fields.
+-- bright 8,0-7 8,9-14 21,0-79
+-- key 44
+== 13 cursor 9 2
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+ITEM---- QTY---
+Dtem3        30
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |ST                     |Rec: 3/3           |      |
+
+                             View and edit fields.
+-- bright 8,0-7 8,9-14 21,0-79
+-- key 0D
+== 14 cursor 9 10
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+ITEM---- QTY---
+Dtem3        30
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |ST                     |Rec: 3/3           |      |
+
+                             View and edit fields.
+-- bright 8,0-7 8,9-14 21,0-79
+-- key 15
+== 15 cursor 9 10
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+ITEM---- QTY---
+Dtem3        30
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |ST                     |Rec: 3/3           |   Del|
+
+                             View and edit fields.
+-- bright 8,0-7 8,9-14 21,0-79
+-- key 17

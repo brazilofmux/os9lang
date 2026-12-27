@@ -4,9 +4,11 @@
 #ifdef OS9
 #include <os9.h>
 #include <far.h>
+#include <errno.h>
 #else
 #include <fcntl.h>
 #include <unistd.h>
+#include <errno.h>
 #endif
 
 #define PIECE 2048
@@ -24,15 +26,19 @@ static char io[PIECE];
 
 /* ---------------------------------------------------------------- what the system does */
 #ifdef OS9
-static int rawopen(char *name, int how, int *path)      /* 0: to read, 1: and write, 2: a new one */
+#define SS_TICKS 0x10
+#define SS_LOCK 0x11
+/* 0: to read, 1: and write, 2: a new one, 4: as 1 and alone, 5: as 0 and alone. -1: another process has it */
+static int rawopen(char *name, int how, int *path)
 {
+    static char modes[] = { 1, 3, 3, 3, 0x43, 0x41 };
     struct registers r;
     char s[82];
 
     strcpy(s, name); strcat(s, "\n");
-    r.rg_x = (unsigned)s; r.rg_a = how ? 3 : 1; r.rg_b = 3;
+    r.rg_x = (unsigned)s; r.rg_a = modes[how]; r.rg_b = 3;
     if (how == 2) _os9(I_DELETE, &r), r.rg_x = (unsigned)s, r.rg_a = 3, r.rg_b = 0x1b;
-    if (_os9(how == 2 ? I_CREATE : I_OPEN, &r) < 0) return 0;
+    if (_os9(how == 2 ? I_CREATE : I_OPEN, &r) < 0) return errno == 253 ? -1 : 0;
     *path = r.rg_a;
     return 1;
 }
@@ -61,6 +67,17 @@ static int rawio(int path, i32 at, int n, int write)
     r.rg_a = path; r.rg_x = (unsigned)io; r.rg_y = n;
     return _os9(write ? I_WRITE : I_READ, &r) >= 0 && r.rg_y == n;
 }
+/* n characters from at on are ours now, 0: none any more. The path has one such place at a time; but reading and writing leaves all of the file,
+ * -1, locked. Another process has them: we wait so long, 1: not at all */
+static int rawlock(int path, i32 at, i32 n, int ticks)
+{
+    struct registers r;
+
+    r.rg_a = path; r.rg_b = SS_TICKS; r.rg_x = ticks; _os9(I_SETSTT, &r);
+    r.rg_a = path; r.rg_x = (unsigned)(at >> 16); r.rg_u = (unsigned)at; _os9(I_SEEK, &r);
+    r.rg_a = path; r.rg_b = SS_LOCK; r.rg_x = (unsigned)(n >> 16); r.rg_u = (unsigned)n;
+    return _os9(I_SETSTT, &r) >= 0;
+}
 #else
 static char *memory[PIECES + 16];
 static int nmemory = 0;
@@ -72,10 +89,28 @@ int faralloc(void)
 }
 void farget(int b, unsigned at, void *to, int n) { if (at + n > 8192) abort(); memcpy(to, memory[b - 1] + at, n); }
 void farput(int b, unsigned at, const void *from, int n) { if (at + n > 8192) abort(); memcpy(memory[b - 1] + at, from, n); }
+/* as NitrOS-9 does it. A byte far behind says who has the file open: each has a part of that lock, or one all of it */
+static int lock1(int path, int kind, off_t at, off_t n)
+{
+    struct flock l;
+
+    memset(&l, 0, sizeof l); l.l_type = kind; l.l_whence = SEEK_SET; l.l_start = at; l.l_len = n;
+    return fcntl(path, F_SETLK, &l) != -1 || errno == EBADF;
+}
 static int rawopen(char *name, int how, int *path)
 {
-    *path = open(name, how == 2 ? O_RDWR | O_CREAT | O_TRUNC : how ? O_RDWR : O_RDONLY, 0644);
-    return *path >= 0;
+    *path = open(name, how == 2 ? O_RDWR | O_CREAT : how && how != 5 ? O_RDWR : O_RDONLY, 0644);
+    if (*path < 0) return 0;
+    if (!lock1(*path, how == 2 || how >= 4 ? F_WRLCK : F_RDLCK, (off_t)1 << 40, 1)) { close(*path); return how == 2 ? 0 : -1; }
+    if (how == 2) return !ftruncate(*path, 0) && lock1(*path, F_RDLCK, (off_t)1 << 40, 1);
+    return 1;
+}
+static int rawlock(int path, i32 at, i32 n, int ticks)
+{
+    if (!n) return lock1(path, F_UNLCK, 0, (off_t)1 << 39);
+    if (n > 0) lock1(path, F_UNLCK, 0, (off_t)1 << 39);
+    while (!lock1(path, F_WRLCK, at, n < 0 ? (off_t)1 << 39 : n)) { if (--ticks <= 0) return 0; usleep(2000); }
+    return 1;
 }
 static void rawclose(int path) { close(path); }
 static i32 rawsize(int path) { return lseek(path, 0, SEEK_END); }
@@ -174,19 +209,48 @@ void initdisk(void) { memset(heads, NONE, sizeof heads); }
 
 int diskopen(char *name, int how)
 {
-    int f, path;
+    int f, path, k;
 
     for (f = 0; f < FILES && files[f].open; f++) ;
     if (f == FILES) error(E_FILES);
     files[f].readonly = 0;
-    if (!rawopen(name, how, &path)) {
-        if (how != 1 || !rawopen(name, 0, &path)) error(how == 2 ? E_CREATE : E_NOFILE);
-        files[f].readonly = 1;
+    k = how == 5 ? 1 : how;
+    if (!(k = rawopen(name, k, &path)) && how != 2) {
+        if (how == 5) {                 /* two may make it at the same time */
+            if ((k = rawopen(name, 2, &path)) <= 0 && (k = rawopen(name, 1, &path)) <= 0) error(E_CREATE);
+        } else {
+            k = rawopen(name, how == 4 ? 5 : 0, &path);
+            files[f].readonly = 1;
+        }
     }
+    if (k <= 0) error(k ? E_INUSE : how == 2 ? E_CREATE : E_NOFILE);
     files[f].path = path; files[f].last = NONE;
     files[f].size = files[f].disk = how == 2 ? 0L : rawsize(path);
     files[f].open = 1;
     return f;
+}
+
+/* ---------------------------------------------------------------- others have it open, too */
+int disklock(int f, i32 at, int ticks) { return rawlock(files[f].path, at < 0 ? 0L : at, at < 0 ? -1L : 1L, ticks); }
+void diskunlock(int f) { rawlock(files[f].path, 0L, 0L, 1); }
+void diskgrow(int f, i32 n)             /* so long at least. (It never gets shorter) */
+{
+    if (files[f].size >= n) return;
+    files[f].size = rawsize(files[f].path);
+    if (files[f].size < n) { if (!rawresize(files[f].path, n)) error(E_WRITE); files[f].size = n; }
+}
+void diskraw(int f, i32 at, char *to, int n)    /* what the disk has now */
+{
+    if (!rawio(files[f].path, at, n, 0)) error(E_READ);
+    memcpy(to, io, n);
+}
+void diskforget(int f)                  /* what we have of it is not true any more */
+{
+    int k;
+
+    for (k = 0; k < npieces; k++) if (pieces[k].file == f) unlink1(k);
+    files[f].last = NONE;
+    files[f].size = files[f].disk = rawsize(files[f].path);
 }
 
 i32 disksize(int f) { return files[f].size; }

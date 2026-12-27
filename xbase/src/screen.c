@@ -2,6 +2,7 @@
  * XBASE_KEYS=file what is on the screen goes to that file before each key, and the keys are what comes from the standard input */
 #include "xb.h"
 #include "screen.h"
+#include "table.h"
 #ifdef OS9
 #include <os9.h>
 #endif
@@ -353,6 +354,7 @@ int ready(int ticks)
     int k;
 
     if (nahead) { k = *typedahead & 255; memmove(typedahead, typedahead + 1, --nahead); return lastkey = k; }
+    if (gates && ticks) settle();       /* the others may use the tables now */
     k = thekey(ticks);
     if (k) lastkey = k;
     return k;

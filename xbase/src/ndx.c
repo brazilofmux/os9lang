@@ -514,6 +514,16 @@ void indexagain(struct area *a)
     home = old;
 }
 
+void indexfresh(struct ndx *x)
+{
+    char b[8];
+
+    if (px == x) px = 0;
+    x->at = 0; x->changed = 0;
+    diskread(x->file, 0L, b, 8);
+    x->root = get4(b); x->pages = get4(b + 4);
+}
+
 static struct ndx *newindex(char *name)
 {
     struct ndx *x = calloc(1, sizeof *x + strlen(name) + 1);
@@ -532,6 +542,7 @@ void indexopen(struct area *a, char *name)
 
     if (a->nix == INDEXES) error(E_FILES);
     theopen(name, -1);
+    GATE;
     keep(a);
     x = newindex(name);
     home = &now;

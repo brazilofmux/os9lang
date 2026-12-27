@@ -6,6 +6,7 @@ i32 sizeofmemo(struct value *v), inmemo(struct value *what, struct value *v);
 int memofunction(int f, struct value *a, int n);
 void openform(struct text *t, char *s);
 void restmemo(void), memotidy(void);
+void memoagain(struct area *a);
 void openmemo(struct area *a, int new1), zapmemo(struct area *a);
 void memofrom(struct area *a, int k, struct value *v), memostore(struct area *a, int k, char *s, int n);
 int memoload(struct area *a, int k, char *s, int max);

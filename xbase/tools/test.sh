@@ -8,14 +8,15 @@ cd "$(dirname "$0")/.." || exit 1; export HERE=$PWD
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; export W MallocNanoZone=0
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; export VCC INI FRAMES=${FRAMES:-12000}
 [ -f build/xbase ] && [ -f build/xbase.pc ] || { echo "build it first"; exit 1; }
-if [ $# = 0 ]; then set -- $(cd tests; ls *.prg *.inp | sed 's/\..*//'); fi
+if [ $# = 0 ]; then set -- $(cd tests; ls *.prg *.inp | sed 's/\..*//' | grep -v share); [ -z "$MAC" ] && grep -q "^RamSize=1" "$INI" || set -- "$@" share; fi       # (share: two at once need more than 512K)
 for n in "$@"; do mkdir "$W/$n"; for f in tests/$n.*; do [ -d "$f" ] && cp "$f"/* "$W/$n/" || cp "$f" "$W/$n/"; done; done
 [ -n "$RANDOM_FROM" ] && for i in $(seq 8); do n=random$i; mkdir "$W/$n"; python3 tools/randomexpr.py $((RANDOM_FROM+i-1)) 100 > "$W/$n/$n.prg"; (cd "$W/$n"; "$OLDPWD/build/xbase" $n > $n.exp 2>&1); set -- "$@" $n; done
 [ -n "$PROGRAMS_FROM" ] && for i in $(seq 8); do n=prog$i; mkdir "$W/$n"; python3 tools/randomprog.py $((PROGRAMS_FROM+i-1)) ${LINES1:-40} > "$W/$n/$n.prg"; set -- "$@" $n; done
 [ -n "$TABLES_FROM" ] && for i in $(seq 8); do n=tables$i; mkdir "$W/$n"; python3 tools/randomtable.py $((TABLES_FROM+i-1)) ${LINES1:-60} "$W/$n" > "$W/$n/$n.prg"; set -- "$@" $n; done
 [ -n "$INDEXES_FROM" ] && for i in $(seq 8); do n=indexes$i; mkdir "$W/$n"; python3 tools/randomindex.py $((INDEXES_FROM+i-1)) ${LINES1:-30} "$W/$n" > "$W/$n/$n.prg"; set -- "$@" $n; done
+mkdir "$W/bin"; printf '#!/bin/sh\np=$1; shift; exec "$W/$p" "$@"\n' > "$W/bin/crun"; chmod +x "$W/bin/crun"; export PATH="$W/bin:$PATH"; cp tests/share2.prg "$W/"     # (RUN crun xbase ...)
 cp build/xbase build/xbase.pc ../c/build/crun ../c/build/crunlib "$W/"
-one() { n=$1; cd "$W/$n" || exit; mkdir before after; ls *.dbf > /dev/null 2>&1 && cp *.dbf before/; ls *.dbt > /dev/null 2>&1 && cp *.dbt before/; ls *.frm > /dev/null 2>&1 && cp *.frm before/; ls *.lbl > /dev/null 2>&1 && cp *.lbl before/
+one() { n=$1; cd "$W/$n" || exit; mkdir before after; [ $n = share ] && cp ../share2.prg .; ls *.dbf > /dev/null 2>&1 && cp *.dbf before/; ls *.dbt > /dev/null 2>&1 && cp *.dbt before/; ls *.frm > /dev/null 2>&1 && cp *.frm before/; ls *.lbl > /dev/null 2>&1 && cp *.lbl before/
     if [ -f $n.prg ]; then perl -e "alarm 60; exec @ARGV" ../xbase $n > got0 2>&1; else ../xbase < $n.inp > got0 2>&1; fi; day() { sed -i.x 's/^\(Date of last update   : \).*/\1today/' $1; }; day got0
     [ -f $n.exp ] || cp got0 $n.exp                 # (random ones)
     cmp -s got0 $n.exp || { echo "FAIL  $n here: $(diff got0 $n.exp | head -6)"; exit; }

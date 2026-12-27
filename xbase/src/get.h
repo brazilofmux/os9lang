@@ -36,4 +36,6 @@ void help(int what);
 extern int (*memokey)(struct get *g);    /* what CTRL-HOME does in a memo field; 0: nothing. 1: it is changed */
 int memoof(struct get *g);               /* which field that is; -1: another */
 void editing(int how), browsing(void), insert(void);
+int mayedit(struct area *a);             /* 0: a shared record that another has, or has changed */
+void editlost(void);                     /* after an error */
 int form(char *file, struct field *f);

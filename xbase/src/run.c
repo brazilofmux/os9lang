@@ -300,7 +300,7 @@ void call(int f, int n)
         if (j != 'X' && (j == 'N' ? !NUMERIC(a + k) : a[k].t != j)) error(E_ARGUMENT);
     }
     sp = a; s = a->u.s; l = a->len;
-    if (here && here->stale && f >= F_ALIAS && f <= F_SELECT) resolve(here);
+    if (here && f >= F_ALIAS && f <= F_SELECT) { GATE; if (here->stale) resolve(here); }
     switch (f) {
     case F_ABS: if (a->t == 'N' ? a->u.l < 0 : a->u.d < 0.0) negate(a); break;
     case F_INT: truncate1(a); break;
@@ -482,7 +482,7 @@ void call(int f, int n)
         logical(exists(t));
         break;
     default:
-        if (!arrayfunction(f, a, n) && !progfunction(f, a, n)) screenfunction(f, a, n);
+        if (!sharefunction(f, a, n) && !arrayfunction(f, a, n) && !progfunction(f, a, n)) screenfunction(f, a, n);
         break;
     case F_VERSION: result("xBase 0.1", 9); break;
     }

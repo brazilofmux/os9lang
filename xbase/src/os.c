@@ -27,6 +27,7 @@ void initos(void)
     _os9(F_ICPT, &r);
 }
 
+void rest(int ticks) { struct registers r; r.rg_x = ticks; _os9(F_SLEEP, &r); }
 int pressed(void) { byte s = stop; stop = 0; return s; }
 void checkbreak(void) { if (stop) { stop = 0; if (set.escape) { swallow(); error(E_BREAK); } } }
 char *_sbrk(int n);
@@ -72,6 +73,7 @@ int setfolder(char *name)
 #include <time.h>
 #include <unistd.h>
 
+void rest(int ticks) { usleep(ticks * 2000); }
 byte terminal1;
 void scrolled(void);
 void initos(void) { terminal1 = isatty(0) && isatty(1); }

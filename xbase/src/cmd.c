@@ -9,7 +9,7 @@
 #include "form.h"
 #include "memo.h"
 
-struct settings set = { 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 50, 0, 2, 0, 1900 };
+struct settings set = { 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 50, 0, 2, 0, 1900 };
 char *theline, macros[LINE];
 static byte none;
 
@@ -207,7 +207,7 @@ static void await(void)
 
 static struct { char *name; byte *what; } flags[] = {
     { "TALK", &set.talk }, { "DELETED", &set.deleted }, { "HEADING", &set.heading }, { "FIXED", &set.fixed }, { "EXACT", &set.exact }, { "CENTURY", &set.century },
-    { "SAFETY", &set.safety }, { "BELL", &set.bell }, { "ESCAPE", &set.escape }, { "UNIQUE", &set.unique }, { "SOFTSEEK", &set.softseek },
+    { "EXCLUSIVE", &set.exclusive }, { "SAFETY", &set.safety }, { "BELL", &set.bell }, { "ESCAPE", &set.escape }, { "UNIQUE", &set.unique }, { "SOFTSEEK", &set.softseek },
     { "CONFIRM", &set.confirm }, { "INTENSITY", &set.intensity }, { "MENU", &set.menu }, { "SCOREBOARD", &set.scoreboard },
     { "STATUS", &set.status }, { "WRAP", &set.wrap },
     /* these are taken, and do nothing yet */
@@ -278,8 +278,9 @@ static void shell(void)
     char buf[40];
     int k;
 
-    settle(); cooked();
+    settle(); lend(0); cooked();
     k = system(p); typed(); row = rows - 1;
+    lend(1);
     if (k) { sprintf(buf, "Error #%d", k & 255); outs(buf); newline(); }
 }
 
@@ -292,24 +293,25 @@ int exists(char *file)
 }
 
 /* the memos that belong to a table: 1: it is one, and has some, or could have */
-static int memofile(char *to, char *table)
+static int memofile(char *to, char *table, char *ext)
 {
     char *q = strrchr(table, '.');
 
     if (!q || (strcmp(q, ".dbf") && strcmp(q, ".DBF"))) return 0;
     if (to != table) strcpy(to, table);
-    strcpy(to + (q - table), ".dbt");
+    strcpy(to + (q - table), ext);
     return 1;
 }
 
 static void erase(void)
 {
-    char f[80];
+    char f[80], t[80];
 
     filename(f, ""); end();
     theopen(f, -1);
     if (remove(f)) error(E_NOFILE);
-    if (memofile(f, f) && exists(f)) remove(f);
+    if (memofile(t, f, ".dbt") && exists(t)) remove(t);
+    if (memofile(t, f, ".lck") && exists(t)) remove(t);
 }
 
 static void renaming(void)
@@ -322,7 +324,7 @@ static void renaming(void)
     theopen(f, -1);
     if (!exists(f)) error(E_NOFILE);
     if (exists(t) || rename(f, t)) error(E_CREATE);
-    if (memofile(f, f) && memofile(t, t) && exists(f)) rename(f, t);
+    if (memofile(f, f, ".dbt") && memofile(t, t, ".dbt") && exists(f)) rename(f, t);
 }
 
 static char *verbs[] = {
@@ -438,6 +440,7 @@ int command1(char *line)
         else if (designs()) ;
         else wrong(E_PHRASE, p);
         break;
+    case V_UNLOCK: unlocking(); break;
     case V_REPORT: reporting(); break;
     case V_LABEL: labeling(); break;
     case V_EJECT: end(); eject(); break;
@@ -467,7 +470,7 @@ int command(char *line)
 
     home = &now;
     if (setjmp(now)) {
-        k = 2;
+        k = 2; if (failed == E_INUSE) neterr = 1;
         if (failed == E_UNWIND) { if (!pending) k = 0; pending = 1; }
         else report();
         letgo(0); freegets();

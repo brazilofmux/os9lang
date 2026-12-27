@@ -92,7 +92,7 @@ static unsigned emit(int what, int small, unsigned to, void *data, int n)
     if (all > WINDOW) error(E_LINE);
     if (OFFSET(ctop) + all > 8192 - HEAD) {     /* (there is always room for the 0) */
         if (OFFSET(ctop)) { h[0] = h[1] = 0; farput(BLOCK(ctop), OFFSET(ctop), h, 2); ctop = (ctop | 4095) + 1; }
-        if (!(ctop & 0xffffu)) error(E_BIG);
+        if (!(ctop & 0xffffu)) { ctop = 0xfffeu; error(E_BIG); }       /* (and again, if the line is tried in another way) */
     }
     if (!BLOCK(ctop) && !(BLOCK(ctop) = faralloc())) error(E_MEMORY);
     a = ctop;
@@ -820,6 +820,7 @@ static int step(int floor1)
     theline = p = badat = 0;
     frames[level].area = current;
     checkbreak();
+    if (gates && !--gates) { gates = 1; settle(); rest(1); }
     if (w[2] == S_LET || w[2] == S_STEP || w[2] == S_FOR) { s = symbolno(w[HEAD] << 8 | w[HEAD + 1]); at += 2; }
     switch (w[2]) {
     case S_TEXT: k = command1(t); return k == 4 ? retry(floor1) : k;
@@ -886,7 +887,7 @@ static int step(int floor1)
         else { run(at); if (!NUMERIC(sp)) error(E_NOTNUMERIC); truncate1(sp); skiprecords(needed(), sp->t == 'N' ? sp->u.l : 0L); }
         break;
     case S_GO: if (small) gobottom(needed()); else gotop(needed()); break;
-    case S_APPEND: appendblank(needed()); break;
+    case S_APPEND: needed(); neterr = 0; soft = 1; appendblank(here); soft = 0; break;
     case S_REPLACE: replace1(at, small); break;
     case S_SEQUENCE:
         if (nseq == 12) error(E_NESTED);
@@ -939,6 +940,11 @@ static int caught(int floor1)
         return k == 3 ? arrive(floor1) : k;
     }
     t = failed == E_BREAK ? onescape : onerror;
+    k = soft; soft = 0;
+    if (failed == E_INUSE && k) {       /* USE, APPEND BLANK: the program asks NETERR() */
+        neterr = 1;
+        if (!t) { tidy(frames[level].area); return 1; }
+    }
     if (t && !handling && failed != E_NESTED) {
         lasterror = failed; handling = 1;
         tidy(frames[level].area);

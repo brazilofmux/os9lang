@@ -236,6 +236,14 @@ void openmemo(struct area *a, int new1)
     size = (size + 511) >> 9;
     if (a->memonext < 1 || a->memonext < size) a->memonext = size > 0 ? size : 1;
 }
+void memoagain(struct area *a)          /* another process changed the file */
+{
+    char h[4];
+
+    known1.v.u.l = 0;
+    diskread(a->memofile, 0L, h, 4);
+    a->memonext = (i32)(h[3] & 255) << 24 | (i32)(h[2] & 255) << 16 | (i32)(h[1] & 255) << 8 | (h[0] & 255);
+}
 static void memohead(struct area *a)
 {
     char h[4];
@@ -273,7 +281,7 @@ static void start2(struct area *a, int k, i32 size, int keep1)
 
     if (readonly(a->file) || readonly(a->memofile)) error(E_READONLY);
     known1.v.u.l = 0;
-    load(a); getfield(a, k, &v); block = v.u.l;
+    load(a); mustown(a); getfield(a, k, &v); block = v.u.l;
     if (!size) { touch(a); memset(a->buf + f->at, ' ', f->len); a->dirty = a->changed = 1; return; }
     size = (size + 2 + 511) >> 9;
     if (!block || keep1 || block >= a->memonext || (v.u.l = sizeofmemo(&v) + 2, (v.u.l + 511) >> 9) < size) { block = a->memonext; a->memonext += size; }

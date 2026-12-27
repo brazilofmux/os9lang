@@ -33,6 +33,7 @@ void treeinsert(struct ndx *x, char *key, i32 rec), treeremove(struct ndx *x, ch
 void indexopen(struct area *a, char *name), indexnew(struct area *a, char *name, int unique), indexbuild(struct area *a, struct ndx *x);
 void indexsettle(struct ndx *x), indexclose(struct area *a);
 void indexagain(struct area *a);         /* all indexes from the records */
+void indexfresh(struct ndx *x);          /* another process changed it */
 void indexlost(struct area *a);          /* the last one is not open any more */
 void number8(struct value *v, char *to);
 extern int length1(byte *c);

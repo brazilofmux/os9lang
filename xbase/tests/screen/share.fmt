@@ -1,0 +1,2 @@
+@ 2, 0 say "Item" get item when other()
+@ 3, 0 say "Qty " get qty

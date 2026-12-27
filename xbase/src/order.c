@@ -48,6 +48,7 @@ void reindex(void)
     struct area *a = needed();
 
     if (!a->nix) error(E_NOTINDEXED);
+    alone(a);
     if (a->held) error(E_BUSY);
     indexagain(a);
     gotop(a);
@@ -296,6 +297,7 @@ void updating(void)
     lineend();
     if (random && !a->order) error(E_NOTINDEXED);
     if (readonly(a->file)) error(E_READONLY);
+    lockall(a);
     if (!random) gotop(a);
     for (gotop(b); !b->eof; nextrecord(b)) {
         checkbreak();
@@ -310,6 +312,7 @@ void updating(void)
         for (k = 0; k < m; k++) { sp = base; forgetchars(); putfield(a, t[k].k, run(t[k].at)); }
         done++;
     }
+    giveback();
     tell(done, " updated");
 }
 
@@ -388,6 +391,10 @@ void status(int stop)
         for (j = 0; j < a->nix; j++) {
             sprintf(buf, "%s Index file: %.70s  Key: %s%s", j + 1 == a->order ? "Master" : "      ", a->ix[j]->name, a->ix[j]->key->text, a->ix[j]->unique ? "  Unique" : "");
             outs(buf); newline();
+        }
+        if (a->shared) {
+            outs("Shared"); if (a->flocked) outs(", the file is locked"); else if (a->locked) { sprintf(buf, ", record %ld is locked", (long)a->locked); outs(buf); }
+            newline();
         }
         if (a->filter) { outs("Filter: "); outs(a->filter->text); newline(); }
         for (r = a->relations; r; r = r->next) { sprintf(buf, "Related into: %s  Relation: ", r->child->alias->name); outs(buf); outs(r->key->text); newline(); }

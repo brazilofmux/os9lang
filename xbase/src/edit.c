@@ -10,6 +10,27 @@ static int top1, bottom1;               /* the lines that the fields may have */
 static byte new1, any;                  /* a record that is not wanted yet; something was changed */
 static char *doing;
 
+/* A record of a shared table is locked when it is changed for the first time; that is only allowed as long as it is what is on the screen */
+static char *seen = 0;                  /* the record as it was shown, 0: this is a READ of a program, which locks what it needs */
+static byte ours = 0;                   /* the lock is from here */
+int mayedit(struct area *a)
+{
+    if (!a || !a->shared || !seen || a != here) return 1;
+    load(a);
+    if (owns(a)) return 1;
+    if (!lockrecord(a)) waitspace("In use by another. (press SPACE)", (struct get *)0);
+    else {
+        load(a);
+        ours = 1;
+        if (!memcmp(a->buf, seen, a->length)) return 1;
+        memcpy(seen, a->buf, a->length); unlock1(a);
+        waitspace("Changed by another. (press SPACE)", (struct get *)0);
+    }
+    return 0;
+}
+void editlost(void) { seen = 0; if (ours) { ours = 0; if (here) unlock1(here); } }
+static void left1(struct area *a) { if (ours) { ours = 0; keep(a); unlock1(a); } }
+
 #ifdef OS9
 #define OPENMEMO "Memo         CTRL-O "
 #else
@@ -78,6 +99,7 @@ static void heading(void)               /* EDIT: which record it is */
 static int mark2(int k)                 /* CTRL-U */
 {
     if (k != DELREC || new1) return 0;
+    if (!mayedit(here)) return 2;
     load(here); touch(here);
     *here->buf = *here->buf == '*' ? ' ' : '*';
     here->dirty = here->changed = 1; any = 1;
@@ -128,7 +150,10 @@ static int page(int f)
 }
 static int memo1(struct get *g)         /* CTRL-HOME in a memo field of EDIT */
 {
-    int k = editmemo(here, memoof(g));
+    int k;
+
+    if (!mayedit(here)) return 0;
+    k = editmemo(here, memoof(g));
 
     lines1(); names2(page1, 0); showbusy(); heading();
     return k;
@@ -182,7 +207,8 @@ void editing(int how)                   /* 0: EDIT, 1: APPEND */
     startat = 0;
     if (!format) { lines1(); redraw = heading; memokey = memo1; }
     for (;;) {
-        load(a); memcpy(was, a->buf, a->length);
+        left1(a);
+        load(a); memcpy(was, a->buf, a->length); seen = was;
         any = 0; startat = 0;
         k = record1();
         all |= any;
@@ -207,6 +233,7 @@ void editing(int how)                   /* 0: EDIT, 1: APPEND */
             if (new1 || a->eof) { if (!how) break; appendblank(a); new1 = 1; }
         }
     }
+    seen = 0; left1(a);
     free(was); redraw = 0; memokey = 0;
     ending(k, k == SAVE || (all && k != ESC));
     if (untouched == 2) readkey1(16);
@@ -366,11 +393,11 @@ void browsing(void)
     n = -1;                             /* the record that was has */
     for (;;) {
         go(a, recs[now1]); load(a);
-        if (n != now1) { memcpy(was, a->buf, a->length); any = 0; n = now1; }
+        if (n != now1) { left1(a); load(a); memcpy(was, a->buf, a->length); any = 0; n = now1; seen = was; }
         bar();
         { changed1 = 0; k = field1(cell(field2), s, mask, inbrowse); any |= changed1; if (a->f[field2].type == 'L' && *s == '?') quest = 1; }
         if (k == OPTIONS) {
-            if (editmemo(a, field2)) any = 1;
+            if (mayedit(a) && editmemo(a, field2)) any = 1;
             all |= any; m = now1;
             wipeall(); help(1); names();
             for (now1 = 0; now1 < nrecs; now1++) { go(a, recs[now1]); row1(); }
@@ -420,6 +447,7 @@ void browsing(void)
         if (r != recs[now1] || lost) n = -1;
     }
     r = recs[now1];
+    seen = 0; left1(a);
     new1 = 0; freegets(); free(was); redraw = 0; wordless = 0;
     go(a, r);
     ending(k, k == SAVE || (all && k != ESC));
@@ -441,6 +469,7 @@ void insert(void)                       /* INSERT [BLANK] [BEFORE] */
 
     if (word("BEFORE")) k = 1;
     lineend();
+    alone(here);
     if (readonly(here->file)) error(E_READONLY);
     r = here->eof || here->nix ? here->count + 1 : k ? here->rec : here->rec + 1;
     if (!blank1 && !screened) error(E_PHRASE);
