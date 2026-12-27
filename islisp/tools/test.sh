@@ -29,6 +29,7 @@ one() { n=$1; cd "$W/$n" || exit; n=${n%.c}
     cp -c "$(get VHDImage)" hd.vhd 2>/dev/null || cp "$(get VHDImage)" hd.vhd; cp "$(get 'Disk#0')" boot.dsk
     sed -e "s|^VHDImage=.*|VHDImage=$W/$1/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/$1/boot.dsk|" "$INI" > run.ini
     [ -f $n.lsp ] && { cp $n.lsp t; c="crun islisp t >x"; }; [ -f $n.inp ] && { cp $n.inp t; c="crun islisp <t >x"; }
+    f=$(sed -n '1s/.*(FRAMES=\([0-9]*\))$/\1/p' t); [ -n "$f" ] && FRAMES=$f         # it says so if it takes long
     [ $1 != $n ] && FRAMES=$((FRAMES * 2)) && c=$(printf 'crun islisp c >x\ncrun islisp t.o >x2')
     printf '%s\n' "$c" "echo done >y" > go
     podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS

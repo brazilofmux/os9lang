@@ -13,10 +13,10 @@ enum {
 /* the primitives (by number: run.c) that have codes; a jump first tests, and T or nil is made of it if it is wanted */
 byte codes[] = { O_CAR, O_CDR, O_CONS, O_JNEQ, O_JNIL, O_JNIL, O_JNPAIR, O_ADD, O_SUB, O_MUL, O_JNLT, O_JNGT, O_JNLE, O_JNGE, O_JNNE, O_DIV, O_MOD, O_SETCAR, O_SETCDR, O_ELT, O_AREF, O_SETELT, O_SETAREF };
 
-#define NAMED 13
+#define NAMED 15
 static val named[NAMED];                /* symbols that we need */
-enum { Y_REST, Y_LAMBDA, Y_UNQUOTE, Y_SPLICE, Y_SETFUN, Y_SETMACRO, Y_SETGLOBAL, Y_LIST, Y_APPEND, Y_MEMBER, Y_SETCONST, Y_HANDLER, Y_IGNORE };
-static char *names[] = { "&rest", "lambda", "unquote", "unquote-splicing", "%setfun", "%setmacro", "%setglobal", "cons", "%append", "member", "%setconst", "%handler", "%ignore" };
+enum { Y_REST, Y_LAMBDA, Y_UNQUOTE, Y_SPLICE, Y_SETFUN, Y_SETMACRO, Y_SETGLOBAL, Y_LIST, Y_APPEND, Y_MEMBER, Y_SETCONST, Y_HANDLER, Y_IGNORE, Y_VECTOR, Y_CONS };
+static char *names[] = { "&rest", "lambda", "unquote", "unquote-splicing", "%setfun", "%setmacro", "%setglobal", "%list", "%append", "member", "%setconst", "%handler", "%ignore", "%vector", "%cons" };
 
 static val list2(val a, val b) { return cons(a, cons(b, NIL)); }
 static val list3(val a, val b, val c) { return cons(a, list2(b, c)); }
@@ -195,22 +195,45 @@ static val let(val x, val env, val fn, int star)
     return node(N_LET, cons(vars, body(CDDR(x), new, fn)));
 }
 
-/* `x: a form that makes it */
+/* `x: a form that makes it: (%append (%list a b ...) spliced ... tail), flat, as C's stack is small */
+#define SOME 20                         /* the most in one %list */
+static val quote1(val x) { return list2(intern("quote", 5), x); }
+
 static val quasi(val x, int depth)
 {
-    val a;
+    val a, all = NIL, some = NIL, quasiquote = intern("quasiquote", 10);     /* both backwards */
+    int k, n = 0, fresh = 0;
 
-    if (!ISPAIR(x)) return list2(intern("quote", 5), x);
-    if (CAR(x) == named[Y_UNQUOTE]) {
-        if (depth == 1) return part(CDR(x));
-        return list3(named[Y_LIST], list2(intern("quote", 5), CAR(x)), quasi(CDR(x), depth - 1));
+    DEEP()
+    if (ISTYPE(x, T_VEC)) {             /* as the list of its elements */
+        for (a = NIL, k = INT(fetch(x, O_MORE)); k--; ) a = cons(element(x, k), a);
+        return list2(named[Y_VECTOR], quasi(a, depth));
     }
-    a = CAR(x);
-    if (a == intern("quasiquote", 10)) return list3(named[Y_LIST], list2(intern("quote", 5), a), quasi(CDR(x), depth + 1));
-    if (ISPAIR(a) && CAR(a) == named[Y_SPLICE] && depth == 1) return list3(named[Y_APPEND], part(CDR(a)), quasi(CDR(x), depth));
-    if (ISPAIR(a) && CAR(a) == named[Y_SPLICE]) a = list3(named[Y_LIST], list2(intern("quote", 5), CAR(a)), quasi(CDR(a), depth - 1));
-    else a = quasi(a, depth);
-    return list3(named[Y_LIST], a, quasi(CDR(x), depth));
+    for (; ISPAIR(x); x = CDR(x)) {
+        a = CAR(x);
+        if (a == named[Y_UNQUOTE] || a == quasiquote) break;            /* here, or as the tail: (a . ,b) is (a unquote b) */
+        fresh = 1;
+        if (count(all) > 40) all = cons(cons(named[Y_APPEND], reversed(all)), NIL);     /* a call has 50 arguments at most */
+        if (ISPAIR(a) && CAR(a) == named[Y_SPLICE] && depth == 1) {
+            if (n) all = cons(cons(named[Y_LIST], reversed(some)), all);
+            some = NIL; n = fresh = 0;
+            all = cons(part(CDR(a)), all);
+            continue;
+        }
+        if (ISPAIR(a) && CAR(a) == named[Y_SPLICE]) a = list3(named[Y_CONS], quote1(CAR(a)), quasi(CDR(a), depth - 1));
+        else a = quasi(a, depth);
+        if (n == SOME) { all = cons(cons(named[Y_LIST], reversed(some)), all); some = NIL; n = 0; }
+        some = cons(a, some); n++;
+    }
+    if (n) all = cons(cons(named[Y_LIST], reversed(some)), all);
+    if (!ISPAIR(x)) a = quote1(x);
+    else if (CAR(x) == quasiquote) a = list3(named[Y_CONS], quote1(CAR(x)), quasi(CDR(x), depth + 1));
+    else if (depth == 1) a = part(CDR(x));
+    else a = list3(named[Y_CONS], quote1(CAR(x)), quasi(CDR(x), depth - 1));
+    if (all == NIL) return a;
+    if (x == NIL && fresh) { if (CDR(all) == NIL) return CAR(all); }
+    else all = cons(a, all);
+    return cons(named[Y_APPEND], reversed(all));
 }
 
 static val quoted(val v) { return node(N_CONST, v); }

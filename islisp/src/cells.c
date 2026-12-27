@@ -295,6 +295,26 @@ static int blocks(int k) { int b, n; for (b = n = 0; b < 16; b++) if (kind[b] ==
  * collector ran does not get another block before it has run again */
 static int soon(int k) { return blocks(K_NONE) <= 4 && ncells[k] >= blocks(k) * 512u / step[k]; }
 
+/* Memory for block b of the cells: the system's, or when it has no more a block of the strings that is empty since they were moved together */
+static int memory(int b)
+{
+    if (!numbers[b]) numbers[b] = newblock();
+    if (!numbers[b] && nbigs && !usedof[nbigs - 1]) numbers[b] = bigs[--nbigs];
+    return numbers[b];
+}
+/* and for the strings: the system's, or one of the cells' that nobody needs now */
+static int another(void)
+{
+    int b, m;
+
+    if (nbigs == BIGS) return 0;
+    m = newblock();
+    for (b = 0; !m && b < 16; b++) if (!kind[b]) { m = numbers[b]; numbers[b] = 0; }
+    if (!m) return 0;
+    bigs[nbigs] = m; usedof[nbigs++] = 0;
+    return 1;
+}
+
 static int grow(int k)
 {
     unsigned p;
@@ -303,8 +323,7 @@ static int grow(int k)
     if (k == K_PAIR && blocks(K_NONE) == 1) return 0;   /* the last one is for the others: or else a list could be the end of all new names */
     for (b = 0; b < 16 && kind[b]; b++) ;
     if (b == 16) return 0;
-    if (!numbers[b]) numbers[b] = newblock();
-    if (!numbers[b]) return 0;
+    if (!memory(b)) return 0;
     for (p = 0; p < BLOCK; p += 128) putbig(numbers[b], p, none, 128);
     setkind(b, k);
     if (k == K_PAIR && !kept && !opened) keep(0);
@@ -336,7 +355,7 @@ val cell(int k)
     if (always && always < 3 && !chains[k]) gc(always > 1);
     if (!chains[k] && !more(k) && (soon(k) || !(grow(k) && more(k)))) {
         gc(0);
-        if (!more(k) && !(grow(k) && more(k)) && !(now.urgent && k == K_PAIR && last()))
+        if (!more(k) && !(grow(k) && more(k)) && (gc(1), !more(k)) && !(grow(k) && more(k)) && !(now.urgent && k == K_PAIR && last()))
             error(E_CELLS, UNBOUND);
     }
     v = chains[k];
@@ -375,7 +394,7 @@ val bigobject(int type, int small, val more, unsigned size)
     for (tries = 0; ; tries++) {
         for (k = lastbig; k < nbigs; k++) if (usedof[k] + size <= BLOCK) goto found;
         for (k = 0; k < lastbig; k++) if (usedof[k] + size <= BLOCK) goto found;
-        if (nbigs < BIGS && (bigs[nbigs] = newblock()) != 0) { k = nbigs++; goto found; }
+        if (another()) { k = nbigs - 1; goto found; }
         if (tries) error(E_ROOM, UNBOUND);
         gc(1);
     }

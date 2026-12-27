@@ -1,0 +1,71 @@
+ISLISP for NitrOS-9 Level 2 on the 6309
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
+80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+  islisp              the prompt; it takes some 5 seconds
+  islisp hello.lsp    runs a program
+
+At the prompt, what you type is compiled and runs at once:
+
+  > (defun square (x) (* x x))
+  > (square 123456789)
+  > (mapcar #'square '(1 2 3))
+
+After an error it goes on. The Break key stops a program. Ctrl and Break
+together, the end of a file, leaves. (load "zoo.lsp") reads a file.
+
+The examples: hello.lsp; queens.lsp; zoo.lsp, classes and conditions;
+words.lsp, which reads a file; draw.lsp, a picture that moves; tune.lsp, which
+plays; guess.lsp, which makes a program of its own.
+Your own program goes in a file; any editor will do, such as NitrOS-9's own:
+/dd/cmds/edit myprog.lsp
+Afterwards, "chx /dd/cmds" gives you the usual commands back.
+
+ISLISP is the small ISO standard Lisp, ISO/IEC 13816. All of it should be
+here: integers of any size, floats, characters, strings, vectors, arrays,
+closures, macros, classes with generic functions, conditions and handlers,
+streams, files, format. The draft of the standard is at http://islisp.info
+
+Beyond the standard:
+
+  (load "file")                runs a program from inside of another
+  (compile-file "x.lsp" "x.o") runs x.lsp and writes it compiled; "islisp x.o"
+                               or (load "x.o") starts much sooner
+  (save-image "x.img" f)       writes all that is there now. "islisp -i x.img"
+                               goes on from there: it calls the function f, or
+                               without one shows the prompt
+  (command-line)               the arguments after those, a list of strings
+  (gc)                         collects what nobody uses; it comes by itself
+
+Compiled files and images are only for the islisp that wrote them.
+
+Pictures: (gopen 320 16), or 320 4, 640 4, 640 2, opens a screen of so many
+dots and colours, 200 rows; a window must be free: /w. (gclose).
+x and y begin at the upper left, c is a colour:
+
+  (gclear c) (gdot x y c) (gpoint x y) (gline x1 y1 x2 y2 c)
+  (gbox x1 y1 x2 y2 c) (gfill x1 y1 x2 y2 c)
+  (gellipse x y rx ry c) (gdisk x y rx ry c) (gcircle x y r c)
+  (gpaint x y c border)        fills
+  (gget x y width height)      a piece of the picture, up to 2,000 bytes
+  (gput x y piece how)         how: 0 or nothing, 1 xor, 2 and, 3 or,
+                               4 all but colour 0
+  (gpalette c red green blue)  0 to 3 each
+  (gmove column row)           where the next text goes
+  (gcolor letters ground)
+  (gkey)                       a key that was hit, or nil
+  (gwait n)                    n sixtieths of a second
+
+Sound: (sound 440 500), half a second; (play "O3 L8 C D E"), notes as in
+BASIC's PLAY.
+
+There is room for some 24,000 pairs, or fewer and other things, and beside
+them for strings and vectors as far as memory goes.
+
+In CMDS: islisp runs islisp0 with crun, and that reads islisp.img, which has
+all that is built in. To install it on your own disk, copy CMDS to where your
+commands are.

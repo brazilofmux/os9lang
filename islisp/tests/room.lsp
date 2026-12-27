@@ -1,0 +1,7 @@
+; what strings had, cells get when it is free, and the other way. How much there is differs from machine to machine (FRAMES=40000)
+(defun fill (f) (let ((l nil) (n 0)) (block b (with-handler (lambda (c) (return-from b nil)) (while t (setq l (cons (funcall f) l)) (setq n (+ n 1))))) (setq l nil) n))
+(defun strings () (fill (lambda () (create-string 7000)))) (defun pairs () (fill (lambda () nil)))
+(defun near (a b) (< (abs (- a b)) (+ 2 (div (max a b) 4))))
+(defglobal s1 (strings)) (gc) (defglobal p1 (pairs)) (gc) (defglobal s2 (strings)) (gc) (defglobal p2 (pairs)) (gc)
+(print (list (> s1 12) (> p1 15000) (near s1 s2) (near p1 p2)))
+(if (not (and (> s1 12) (> p1 15000) (near s1 s2) (near p1 p2))) (print (list s1 p1 s2 p2)))

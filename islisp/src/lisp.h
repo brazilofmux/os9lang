@@ -217,7 +217,7 @@ void raise(int e, val a, val b);
 #define LEFT() ((unsigned)&l - *(unsigned *)5)         /* (l is a variable there) */
 #else
 extern char *cstack;
-#define DEEP() { char d; if (cstack - &d > 200000L) error(E_DEEP, UNBOUND); }
+#define DEEP() { char d; if (cstack - &d > 150000L) error(E_DEEP, UNBOUND); }
 #define LEFT() (200000L - (cstack - (char *)&l))
 #endif
 void initprims(int step);                /* all of these: 0: the roots; 1: what is there from the beginning, if no image has it; 2: the rest */
@@ -263,7 +263,7 @@ val element(val v, unsigned k), vectorof(val l), arrayof(int n, val x);
 int arraykind(val v);
 unsigned vectorlength(val v);
 val p_basicarrayp(int n), p_generalarrayp(int n), p_basicvectorp(int n), p_generalvectorp(int n), p_createarray(int n),
-    p_createvector(int n), p_vector(int n), p_aref(int n), p_garef(int n), p_setaref(int n), p_setgaref(int n), p_dimensions(int n),
+    p_createvector(int n), p_vector(int n), p_tovector(int n), p_aref(int n), p_garef(int n), p_setaref(int n), p_setgaref(int n), p_dimensions(int n),
     p_characterp(int n), p_chareq(int n), p_charne(int n), p_charlt(int n), p_chargt(int n), p_charle(int n), p_charge(int n),
     p_streq(int n), p_strne(int n), p_strlt(int n), p_strgt(int n), p_strle(int n), p_strge(int n), p_createstring(int n),
     p_stringappend(int n), p_charindex(int n), p_stringindex(int n), p_length(int n), p_elt(int n), p_setelt(int n), p_subseq(int n),

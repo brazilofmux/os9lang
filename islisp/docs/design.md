@@ -1,6 +1,6 @@
 # ISLISP: the design
 
-Steps 1 to 3 of 7 (see the end) are built: `tools/build.sh`, `tools/test.sh`. Two measurements were made before anything else, in VCC (2026-12-26), as
+All seven steps (see the end) are built: `tools/build.sh`, `tools/test.sh`, `tools/pictest.sh`. Two measurements were made before anything else, in VCC (2026-12-26), as
 everything rests on them; the figures of what is built are beside them.
 
 ISLISP is the small ISO Lisp (ISO/IEC 13816): functions and variables are apart, integers have any size, there are classes with
@@ -25,7 +25,8 @@ no pairs. One look there tells whether a value is a pair and where it is.
 - **What has a length** (strings, vectors, compiled functions, long integers) is in blocks of its own, as many as there are. Its object
   says where. Nobody else knows, so these can be moved together when room is short.
 
-With 512K NitrOS-9 has 408K free: the cells and more than 200K for the rest. A machine with 2 MB has a megabyte and more for strings and vectors,
+With 512K NitrOS-9 has 416K free. The program is larger than was planned, 183K; so some 160K are left when all 128K of cells are not in use, or 22 strings of 7,000 characters. What strings had
+and nobody uses any more goes to cells when they need it, and the other way. A machine with 2 MB has a megabyte and more for strings and vectors,
 but not more cells.
 
 **To reach a cell** its block goes into a window for a moment, by the MMU's register, with interrupts masked; the system never sees it, as with
@@ -117,7 +118,7 @@ when a code wants something slow, and is called again. Memory:
 - C uses cells by small routines in assembler (`car`, `cons`), which cost more than the machine's own codes. So what runs often is in the machine or
   in Lisp; C has what is long and rare.
 - The same C is built on the Mac, with the machine and the cells written in C again, simply. Values have 16 bits there, too, so both must print the same.
-- What is best written in Lisp is; it is compiled when we build, and `islisp` loads the blocks as they were (an image). `save-image` does that for a program.
+- What is best written in Lisp is; it is compiled when we build, and `islisp` loads the blocks as they were (an image, see below). `save-image` does that for a program.
 
 ## The collector
 
@@ -217,6 +218,25 @@ do not see that, because nothing moves then: `tests/moved.lsp`, and the random p
 Two faults that were found here were older. Pairs could take all blocks for cells, and then there was no room for a new symbol with 23,000 pairs free: now the collector runs before one of the
 last blocks is given away, and pairs never get the last. And `append` took anything as its last argument.
 
+## Images and compiled files
+
+- **An image** (`src/image.c`) is all cells and blocks in a file: which kinds the blocks have, C's variables that are values, the marks, what is marked, in pieces of 256 bytes, and
+  the strings and codes. Cells keep their numbers; only what has the number of a block of memory is corrected. It is the same file on the Mac and on the CoCo, and each reads the other's.
+  `islisp` begins with `islisp.img`, from where the commands are, 16K; without it, it makes all that anew. From a floppy the prompt is there after 5.2 seconds, 3.5 of them
+  for the program itself; without the image it was 7. C's `fread` was the slowest part of reading it, so the image has a buffer of its own.
+- `(save-image "x.img" f)` collects first. It is an error inside of a catch, a handler or a binding, as they are on the stack and that is not in the image. Files are closed in it.
+- A function's codes have 2,000 bytes at most, before as now; so has a form in a file.
+- **A compiled file**: `(compile-file "x.lsp" "x.o")` runs a program form by form, as `load` does, and writes the codes of each, with the constants by name: symbols, functions of
+  ours, classes. A symbol has a number in the file, so its name is there once. `load` knows such a file by its first byte. A file of 42 definitions takes 3 seconds instead of 17; to compile
+  it takes 32. A constant that is in two forms is two things afterwards, as in the text; classes that a macro puts into a program itself are looked up by name when it is loaded.
+- Both are only for the islisp that wrote them: they have a number that is made from the source.
+
+## Pictures and sound
+
+The functions of C's `graph.h` and `sound.h`, with their names (`src/draw.c`); a program that uses none of them pays 0.3 seconds at the start for the longer program. A piece of a picture is a string.
+Coordinates go from -8000 to 8000, all else must be right or it is an error. An error that ends a program closes the picture first, or nobody could read it; at the prompt it stays.
+`gpaint` needs 1,600 bytes from C, and gets the compiler's room for codes: from `malloc` they would be gone for C's stack for ever, and soon everything "goes too deep". A test found that.
+
 ## Is it right
 
 - The verification suite of the standard's working group, as Easy-ISLisp has it: some 9,600 checks. It stays outside this repository. All of it on the Mac, and in parts
@@ -229,11 +249,16 @@ last blocks is given away, and pairs never get the last. And `append` took anyth
   an error here: 9,649 checks are right, 350 differ, in the ways above; `stream`, `io`, `files` and `misc` all right. Left out are 8, with `sleep`, infinities and
   the like. Under NitrOS-9 each part gives what it gives on the Mac, but for the last digit of 35 results of `tan`, `sinh` and such. Its `$argc`, `$type` and `$predicate`, which
   Easy-ISLisp skips, were run on the Mac, too: 4,257 checks, 89 differ, mostly forms that were given something odd and names that were not defined.
+- In step 7 it turned out that two files of the suite, `unwind` and `arvyy`, had been read but their tests never started. Run as a whole, `unwind` was right; `arvyy` found that a quasiquote
+  did nothing inside of a vector. Now both are right, and a quasiquote makes one flat call instead of one inside of the other: 60 elements were too deep for C's stack.
 - Random programs (`tools/randomlisp.py`), whose results a separate evaluator in Python knows, on the CoCo and on the Mac; the collector running at every
   allocation, and moving everything each time.
 - Random programs with strings, vectors, arrays and lists that are in one another (`tools/randomseq.py`), in the same ways.
 - Random classes and generic functions (`tools/randomobj.py`): which methods run, in which order, and what is in the slots, as Python has it by the rules of the standard.
 - Random calls of `format` to strings and files (`tools/randomstream.py`), and what is read back.
+- Every program of the tests is also run by `compile-file`, and then what that wrote, on both; and without the image.
+- Pictures by chance (`tools/pictest.sh`): 8, dot for dot what C's library draws on the Mac. Sound was only called, and heard by nobody; C's tests have measured the same functions.
+- All tests with 512K, too, not only with 2 MB; and the disk was started and used as its readme says.
 - As always, no real machine until somebody tries.
 
 ## Steps
@@ -245,4 +270,4 @@ last blocks is given away, and pairs never get the last. And `append` took anyth
 4. (Done, 2026-12-26.) Integers of any size, floats, characters, strings, vectors, arrays, sequences.
 5. (Done, 2026-12-26.) Classes, generic functions, methods.
 6. (Done, 2026-12-26.) Streams, files, `format`. The whole suite.
-7. The image, `save-image`, compiled files; graphics and sound from C's library. The disk.
+7. (Done, 2026-12-26.) The image, `save-image`, compiled files; graphics and sound from C's library. The disk: `tools/release-islisp.sh`.

@@ -173,6 +173,7 @@ val p_vector(int n)
     for (k = 0; k < n; k++) putval(BLK(v), AT(v) + 2 * k, ARG(k));
     return v;
 }
+val p_tovector(int n) { return vectorof(ARG(0)); }     /* for a vector with a comma in it */
 /* the array is argument k, and the others after it say which element: its number */
 static unsigned which(int n, int k)
 {

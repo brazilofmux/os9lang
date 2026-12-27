@@ -1,0 +1,11 @@
+; ` in all its places
+(defglobal x '(2 3)) (defglobal y 5)
+(print `#(1 ,@x)) (print `#(1 ,y #(,y ,@x) "s" ,(+ y 1))) (print `(a #(,y) . ,y)) (print `#()) (print `#(,@x ,@x))
+(print `(1 `(2 ,(3 ,y)))) (print `#(1 `#(2 ,(3 ,y)))) (print `(1 ,@x . ,x)) (print `#2a((1 2) (3 4)))
+(defmacro table (&rest l) `',`#(,@l)) (print (table a b c)) (print (elt (table 1 2 3) 2))
+(defmacro long () `(quote ,(let ((l nil)) (for ((i 0 (+ i 1))) ((= i 300)) (setq l (cons i l))) l))) (print (length (long)))
+(print (length `(,y 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59)))
+(print (flet ((cons (a b) 'no) (list (&rest l) 'no) (append (&rest l) 'no)) `(1 ,y ,@x (,y . ,x) #(,y))))
+(defglobal big (let ((l nil)) (for ((i 0 (+ i 1))) ((= i 220)) (setq l (cons (list 'unquote 'y) (cons i l)))) l))
+(let ((v (eval (list 'quasiquote big)))) (print (list (length v) (elt v 0) (elt v 1) (elt v 438) (elt v 439))))
+(print `(1 2 ,@x 4 ,@x)) (print (eq (cdr (cdr `(1 ,@x))) (cdr x))) (print `(,@x)) (print `((,@x) . 7)) (print `(1 `(2 ,(3 ,@x) ,@(4 ,y)) ,y))
