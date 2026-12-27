@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-cp engine/single.asm tests/stest.asm "$W/"; python3 tests/single.py make "${1:-45000}" "$W/in"
+cp ../engine/single.asm tests/stest.asm "$W/"; python3 tests/single.py make "${1:-45000}" "$W/in"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; timeout 20 lwasm -3 -f os9 -o stest stest.asm || exit 1
     os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 copy stest d.dsk,stest; os9 attr -q -e -r -w -pe -pr d.dsk,stest; os9 copy in d.dsk,in' || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
