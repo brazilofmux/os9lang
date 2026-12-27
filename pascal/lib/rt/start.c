@@ -50,6 +50,10 @@ void p7_ioerr(void) { p7_end(errno); }
 /* case and mod: the program itself finds the error */
 void p7_err(int n) { _fail(n); }
 
+/* no constant of a case statement is the value; a pointer that is nil */
+void p7_caserr(void) { _fail(E_CASE); }
+void p7_nilerr(void) { _fail(4); }
+
 /* a mod b as ISO 7185 wants it: b must be positive, and the result is not negative */
 int p7_mod(int b, int a)
 {

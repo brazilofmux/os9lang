@@ -1477,7 +1477,7 @@ begin
             objmethod(f, x)
          end else begin
             gselectable(x);
-            x.adr := x.adr + flds[f].off;
+            gfield(x, flds[f].off);
             { of the structure it is a part of, not of those around
               that (ISO 6.6.3.3) }
             x.novar := (typs[x.typ].packd or flds[f].istag) and
@@ -2125,6 +2125,7 @@ begin
    if syms[s].cls = cfunc then str := istp(syms[s].typ);
    if str then gstrresult(rt);
    gspill(save, mark);
+   gcallbegin(s);
    n := 0;
    inmem := 0;
    if isself then begin
@@ -2242,7 +2243,8 @@ begin
    if via then
       gcallind(vt, save, mark)
    else if syms[s].isformal then
-      gcallformal(syms[s].lev, syms[s].adr, save, mark)
+      gcallformal(syms[s].lev, syms[s].adr, save, mark,
+                  (syms[s].cls = cfunc) and (syms[s].typ <> treal))
    else gcall(s, syms[s].lev + 1, save, mark);
    if str then begin
       x := rt;
@@ -4519,10 +4521,9 @@ begin
             until done;
             expect(scolon, 14);
             gjump(lnext);
-            glabel(lhit);
+            gcasehit(lhit);
             statement;
-            gjump(lend);
-            glabel(lnext);
+            gcasenext(lend, lnext);
             more := sy = ssemicolon;
             if more then begin
                getsym;
@@ -4533,6 +4534,7 @@ begin
                        turbo and (sy = selse)
          end
       until other or not more;
+      gcasemiss;
       if other then begin
          { the statements up to end, where no constant matched }
          getsym;
@@ -4552,7 +4554,7 @@ begin
       end;
       glabel(lend);
       expect(send, 23);
-      freereg(x.r);
+      gcaseend(x.r);
       casetop := first - 1
    end else if sy = sgoto then begin
       getsym;
@@ -4636,7 +4638,7 @@ begin
       labtop := labtop + 1;
       labs[labtop].num := ival;
       labs[labtop].lev := level;
-      labs[labtop].alab := gnewlabel;
+      labs[labtop].alab := gnewdecl(labtop);
       labs[labtop].defined := false;
       getsym;
       done := sy <> scomma;
@@ -5324,7 +5326,7 @@ begin
          body := true;
    if not body then begin
       if isfunc then s := enter(cfunc) else s := enter(cproc);
-      syms[s].adr := gnewlabel
+      syms[s].adr := gnewproc
    end;
    getsym;
    openscope;
@@ -5536,6 +5538,7 @@ begin
       closeseq
    end else begin
       expect(sbegin, 25);
+      gbodylabels(scopelab[scopetop], labtop);
       openseq;
       blockseq[level] := curseq;
       statement;

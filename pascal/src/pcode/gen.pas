@@ -122,6 +122,23 @@ begin
    gnewlabel := labcnt
 end;
 
+{ a number for a routine }
+function gnewproc: integer;
+begin
+   gnewproc := gnewlabel
+end;
+
+{ the label for labs[i], which is declared }
+function gnewdecl(i: integer): integer;
+begin
+   gnewdecl := gnewlabel
+end;
+
+{ the statements of the block with the labels labs[first..last] begin }
+procedure gbodylabels(first, last: integer);
+begin
+end;
+
 { the evaluation stack's height: a statement must leave it as it found
   it }
 function gregs: integer;
@@ -585,6 +602,30 @@ begin
    writeln(obj, ' ', v:1, ',L', lab:1)
 end;
 
+{ the statement for the constants before it, where the selector is still
+  on the stack }
+procedure gcasehit(lab: integer);
+begin
+   glabel(lab)
+end;
+
+{ and the end of that }
+procedure gcasenext(lend, lnext: integer);
+begin
+   gjump(lend);
+   glabel(lnext)
+end;
+
+{ none of the constants }
+procedure gcasemiss;
+begin
+end;
+
+procedure gcaseend(r: integer);
+begin
+   freereg(r)
+end;
+
 procedure gcaseerror;
 begin
    grterror(1)
@@ -680,6 +721,11 @@ procedure gaftercall(save, mark: integer);
 begin
    rh := save;
    depth := mark
+end;
+
+{ a call of s begins, before its arguments }
+procedure gcallbegin(s: integer);
+begin
 end;
 
 { call routine s, whose body is at level body }
@@ -1046,6 +1092,12 @@ begin
       x.mode := mind;
       x.adr := 0
    end
+end;
+
+{ x := its field at offset off }
+procedure gfield(var x: item; off: integer);
+begin
+   x.adr := x.adr + off
 end;
 
 { pack and unpack: the array packed to can be on the stack above the
@@ -1646,7 +1698,7 @@ begin
 end;
 
 { call the procedural parameter in slot adr of level l }
-procedure gcallformal(l, adr, save, mark: integer);
+procedure gcallformal(l, adr, save, mark: integer; word: boolean);
 begin
    if l = level then begin
       e1('ldl     ', adr + 2);

@@ -33,10 +33,14 @@ int p7_cidx(int hi, int lo, int i)
     return i - lo;
 }
 
-/* to a label of a procedure further out, whose frame has buf at its end: the files and copies of those that are left go */
+/* to a label of a procedure further out, whose frame has buf at its end: the files and copies of those that are left go. The program
+ * block's buf is not on the stack, but with the variables, below it: all procedures are left, then */
 void p7_goto(jmp_buf buf, int which)
 {
-    p7_closerng((char *)&buf, (char *)buf);
-    while (copies && (char *)copies->slot < (char *)buf) uncopy();
+    char *end = (char *)buf;
+
+    if (end < (char *)&buf) end = (char *)0xffff;
+    p7_closerng((char *)&buf, end);
+    while (copies && (char *)copies->slot < end) uncopy();
     longjmp(buf, which);
 }

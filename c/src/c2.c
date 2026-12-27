@@ -4,7 +4,7 @@
  * or three become one. ../../pascal/tools/pasm.py -C does the same; both must agree, byte for byte.
  * With NATIVE it is c2n: native.c makes 6309 code.   c2n [-f list] prog.p prog.o   (only what the list names)
  *
- * What c1 writes: ccP1, where the names begin (4 bytes); then operations, a byte and what ops.h says:
+ * What c1 writes: ccP1, where the names begin (4 bytes; $7FFFFFFF: that is in the last 4 of the file); then operations, a byte and what ops.h says:
  *   file name: where the next functions are   proc number, name   endp the frame's size   data kind number   byte count bytes   str number, count
  *   (2 bytes), bytes: more of a variable with strings   bss number size
  * and the names: how many numbers there are, the file's name, pub or ext, G or P, number, name.
@@ -800,6 +800,11 @@ int main(int argc, char *argv[])
     where = (long)get2() << 16;
     where |= get2() & 65535u;
     if (!where) fail("this file is not complete");
+    if (where == 0x7fffffffL) {                         /* from p7: it is at the end */
+        fseek(in, -4L, SEEK_END);
+        where = (long)get2() << 16;
+        where |= get2() & 65535u;
+    }
     fseek(in, where, SEEK_SET);
     names(1);
     fseek(in, 8L, SEEK_SET);
