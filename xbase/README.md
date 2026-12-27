@@ -1,7 +1,7 @@
 # xBase
 
-A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. The [design](docs/design.md) says what it will be; steps 1 to 5 of 7 are
-there: the prompt with expressions, variables and dates, tables in `.dbf` files as dBASE III writes them, programs, indexes in `.ndx` files, and screens. No memos or reports yet.
+A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. The [design](docs/design.md) says what it will be; steps 1 to 6 of 7 are
+there: the prompt with expressions, variables and dates, tables in `.dbf` files as dBASE III writes them, programs, indexes in `.ndx` files, screens, memos in `.dbt` files, reports and labels.
 
     . price = 19.99
              19.99
@@ -23,8 +23,14 @@ there: the prompt with expressions, variables and dates, tables in `.dbf` files 
   `APPEND BLANK`, `APPEND FROM`, `REPLACE`, `DELETE`, `RECALL`, `PACK`, `ZAP`, `COUNT`, `SUM`, `AVERAGE`, `COPY TO`, `COPY STRUCTURE`, `ERASE`, `RENAME`; with `ALL`, `NEXT`, `RECORD`, `REST`, `FOR`, `WHILE`.
 - **Order:** `INDEX ON ... TO ... UNIQUE`, `USE ... INDEX`, `SET INDEX TO`, `SET ORDER TO`, `REINDEX`, `SEEK`, `FIND`, `SET FILTER TO`, `SET RELATION TO ... INTO`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`, `DISPLAY STATUS`.
 - **Screens:** `@ row, column SAY ... GET ...` with `PICTURE`, `FUNCTION`, `RANGE`, `VALID`, `WHEN`, `MESSAGE`; `@ ... CLEAR`, `TO`, `BOX`, `PROMPT`; `READ`, `MENU TO`, `CLEAR GETS`, `KEYBOARD`, `SET FORMAT TO`;
-  `APPEND`, `EDIT`, `INSERT` and `BROWSE` to look at a table and change it, `CREATE name` with a form for the fields. No `BROWSE FIELDS` and no memos in them yet.
+  `APPEND`, `EDIT`, `INSERT` and `BROWSE` to look at a table and change it, `CREATE name` with a form for the fields. No `BROWSE FIELDS` yet.
   The arrows go from letter to letter and from field to field, with `SHIFT` up and down by pages, with `CTRL` by words; `CTRL-W` ends and keeps, `BREAK` leaves; the box on the screen says the rest.
+- **Memos:** fields of type `M`. `CTRL-O` (`CTRL-Home` on a PC) in such a field opens the text editor; `REPLACE note WITH ...`, `APPEND MEMO note FROM file`, `COPY MEMO note TO file`, `MEMOLINE()`, `MLCOUNT()`,
+  `SET MEMOWIDTH TO`; `LEN()`, `LEFT()`, `SUBSTR()`, `AT()`, `EMPTY()` and `$` take a memo of any length. As an ordinary text value it has at most 254 characters, in the editor 5,000.
+- **Paper and files:** `SET PRINT ON`, `SET DEVICE TO PRINT`, `EJECT`, `SET MARGIN TO`, `SET PRINTER TO file`; `TO PRINT` or `TO FILE name` behind `LIST`, `DISPLAY`, `TYPE`, `REPORT`, `LABEL`; `SET ALTERNATE TO file`, `SET CONSOLE OFF`;
+  `COPY TO` and `APPEND FROM` with `SDF` or `DELIMITED`; `TYPE`, `COPY FILE`, `MODIFY COMMAND` and `MODIFY FILE`. The printer is `/p`; a system without that device says so.
+- **Reports and labels:** `CREATE REPORT name`, `MODIFY REPORT name`: a form for the page and one for each column. `REPORT FORM name` prints it, with the scopes, `FOR`, `PLAIN`, `NOEJECT`, `SUMMARY`, `HEADING text`. The same with
+  `LABEL`, and `SAMPLE`. The files, `.frm` and `.lbl`, are those of dBASE III PLUS.
 - **`SET`:** `COLOR TO`, `CONFIRM`, `CURSOR`, `DELIMITERS`, `INTENSITY`, `MENU`, `MESSAGE TO`, `SCOREBOARD`, `STATUS`, `WRAP`, `CENTURY`, `DATE`, `DECIMALS`, `DEFAULT TO`, `DELETED`, `EPOCH`, `EXACT`, `FIXED`, `HEADING`, `SAFETY`, `SOFTSEEK`, `TALK`, `UNIQUE`.
 - **Functions:** see `src/funcs.h`. Four letters of a command or a function are enough.
 - `&name` puts what the variable has into the line, before it is read.
@@ -33,8 +39,10 @@ How to build and test it, after `../c/tools/build.sh`:
 
 - `tools/build.sh`: `build/xbase` for this computer, `build/xbase.pc` and `build/command` for the CoCo. There they are `xbase0` and `xbase` in `CMDS`, with `crun` and `crunlib` from C.
 - `tools/test.sh`: the programs in `tests/`, here and under NitrOS-9 in VCC. `RANDOM_FROM=1`: random ones, too; `TABLES_FROM=1`: random ones with tables; `PROGRAMS_FROM=1`: with loops and calls; `INDEXES_FROM=1`: with indexes.
+- `tools/memocheck.py TABLE.dbf`: looks at the memos of a table: blocks that are used twice, or have no end.
 - `tools/indexcheck.py FILE.ndx`: walks an index's tree and says if something is wrong with it.
 - `tools/dbase.sh 1 60`: random programs with indexes, compared with dBASE III PLUS in an emulator of a PC. It needs both; the script says how.
 - `tools/screentest.sh`: the programs in `tests/screen/` with their keys, on this computer; the screen before each key must be the one in `NAME.scr`.
 - `tools/dbasescreen.sh 1 50`: random programs with screens and random keys, compared with dBASE III PLUS key by key.
+- `tools/dbaseforms.sh report 1 50`, or `label`: random forms, printed here and by dBASE III PLUS.
 - `tools/oracle.sh tests/numbers.prg`, or with `RANDOM_FROM=1`: what Harbour says to the same program. It needs a container with Harbour, whose name is in `ORACLE`.

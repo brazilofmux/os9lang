@@ -227,6 +227,35 @@ with 512K and with 2 MB, ended with what the Mac shows. Not tried there: whole s
 
 Starting takes 0.7 seconds longer than before this step; programs without screens run as fast as they did. The program is 185K in seventeen pages, and some 12K are left for the text of variables (measured in the same way it was 15K after step 4).
 
+## How step 6 is made
+
+`text.c` has where else output goes and text files, `memo.c` memos, `word.c` the text editor, `form.c` the files `.frm` and `.lbl`, `report.c` `REPORT FORM` and `LABEL FORM`, `design.c` the forms to make them.
+
+- **Output** has one way: `out()` and `newline()`. A single byte says if there is more than the screen, so a program without paper hardly notices.
+- **Memos** are read from their file as they are needed, by a value that only knows where they begin. `REPLACE` uses the old place again if the new text fits; the editor always writes behind the end, so that `BREAK` in `EDIT` finds the old text.
+- **The editor** keeps the text as it is in the file and where each line on the screen begins; after a key only the lines that changed are written. A build with `-DCHECK` compares the screen with a new one after each key.
+- **Pages** of a report: a group wants room for 2 lines, or 5 if it has subgroups, a total for 2; the first record stays with the heading of its group; a page that is new is not left again before something is on it.
+  This was found with 960 reports made for the purpose.
+- **The forms** and the texts of `CREATE REPORT` and `CREATE LABEL` are our own.
+
+Compared with dBASE III PLUS 1.1: 320 random reports and 370 random label runs, all the same but for the last digit of some sums; dBASE prints the same as we do with files that our forms made (303 of 304, 160 of 160 labels). 640 random forms, typed
+key by key into our screens, gave files with exactly what was wanted. 32 random programs with memos against Harbour: what differs is one rule, below. The editor: 400 times 400 random keys against a new picture of the screen.
+
+Where we differ from dBASE, and mean to:
+
+- Numbers are rounded in decimal, halves away from zero; dBASE rounds what is binary, so `-3.25` with one decimal is `-3.2` there. The widths of numbers are Clipper's: `STR(qty)` is as wide as the field, not 10.
+- `SDF` and `DELIMITED`: `FOR` counts in `APPEND FROM`, too; a last line without an end is taken; dates and logical values are checked; no CTRL-Z at the end of files.
+- A memo that ends with a line end is not followed by an empty line in `LIST`.
+- If the headings of a report leave only three lines of a page or fewer, pages may break elsewhere.
+- Logical values may be groups and stand on labels.
+
+Harbour takes a word that ends exactly at the width of a line of a memo to the next line. We leave it, as dBASE does.
+
+On the CoCo in VCC, with 512K and with 2 MB: all of `tests/`; by hand a report and labels made in the forms and printed, the text editor, a memo in `EDIT`, and `/p` over the serial line that VCC emulates. Not tried: a real printer, a real CoCo,
+a disk that is full while a memo is written.
+
+The program is 237K in 22 pages. It starts a second later than after step 5, programs take 4 to 8 % longer, and some 10K are left for the text of variables (it was 12K).
+
 ## Memory
 
 The program is in pages outside the 64K. Inside are, at most 40K together: variables, the machine's stack, one record for each table that is open, the
@@ -250,7 +279,7 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 3. **Done.** Programs: `DO`, `IF`, `DO CASE`, `DO WHILE`, `FOR`, procedures, parameters, functions, `LOCAL`, arrays, macros, `ON ERROR`, `BEGIN SEQUENCE`.
 4. **Done.** Order: `INDEX`, `SEEK`, `SET RELATION`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`.
 5. **Done.** Screens: `@ ... SAY ... GET`, `READ`, pictures, `RANGE` and `VALID`, menus, `EDIT`, `BROWSE`, `APPEND`, and the form for `CREATE`.
-6. **Paper and the rest:** memos, `REPORT FORM`, `LABEL FORM`, `SET PRINT`, text files in and out, `RUN`.
+6. **Done.** Paper and the rest: memos, `REPORT FORM`, `LABEL FORM`, `SET PRINT`, text files in and out, `RUN`.
 7. **Sharing** with locks, disks to publish, examples.
 
-Since step 5 it is there for programs that need no paper and no memos.
+Since step 6 all of the language is there; what is left is for several users at once.
