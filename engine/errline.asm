@@ -1,5 +1,13 @@
 * shared by prun, brunlib (strs.asm) and crunlib (crunerr.asm): the line of run-time error ERRNO at IPSAV, found in the
 * P-code file, and its message; the program ends
+        ifdef   CC
+EHDR    equ     OUTBUF          (empty by now; WORK has more than the header)
+EBUF    equ     OUTBUF+32
+        sts     <LSP
+        else
+EHDR    equ     WORK
+EBUF    equ     WORK
+        endc
         ldb     <ERRNO
         pshs    b
         ldd     #0
@@ -15,24 +23,30 @@
         SYS     I$Open
         lbcs     re9
         pshs    a
-        ldx     #WORK           the header again
+        ldx     #EHDR           the header again
         ldy     #22
         SYS     I$Read
         lda     ,s
-        ldx     WORK+14
-        ldu     WORK+16
+        ldx     EHDR+14
+        ldu     EHDR+16
         SYS     I$Seek
         ldd     #5
-        muld    WORK+18
-        addw    WORK+16
-        adcd    WORK+14
+        muld    EHDR+18
+        addw    EHDR+16
+        adcd    EHDR+14
         std     <T1
         stw     <T2
-        ldu     WORK+18         the entries left
+        ifdef   CC
+re0     lda     ,s
+        ldx     EHDR+14
+        ldu     EHDR+16
+        SYS     I$Seek
+        endc
+        ldu     EHDR+18         the entries left
 re1     cmpu    #0
         beq     re8
         lda     ,s
-        ldx     #WORK
+        ldx     #EBUF
         ldy     #120            24 of them
         SYS     I$Read
         bcs     re8
@@ -76,6 +90,21 @@ re4     leax    5,x
         bra     re1
 re8     equ     *
         ifdef   CC
+        ldd     <LFOUND         the library has no lines: then who called it
+        bne     re8c
+        ldu     <EFR
+        cmpu    <STOP
+        bhs     re8c
+        ldd     2,u
+        suba    1,u
+        std     <T0
+        lda     ,u
+        sta     <PAGE
+        ldx     4,u
+        stx     <EFR
+        cmpr    u,x             (the frames go up)
+        bhi     re0
+re8c    equ     *
         ldb     <PICT
         beq     re8b
         leax    m_sel,pcr       (an error's text is not to be hidden; and once something is written
@@ -116,7 +145,7 @@ re8a    leax    m_line,pcr
         clr     1,s             one without a text
         endc
 re10    lda     ,s
-        ldx     #WORK
+        ldx     #EBUF
         ldy     #100
         SYS     I$ReadLn
         dec     1,s
@@ -126,21 +155,20 @@ re10    lda     ,s
         SYS     I$WritLn
 re9     ldb     #2
         ifdef   CC
-        lds     <STOP
-        leas    -2,s
+        lds     <LSP
         rts
         else
         lbra    oserr
         endc
         ifdef   CC
-* the messages, a line each, are after the lines; then the files' names. Number B: at X = WORK
+* the messages, a line each, are after the lines; then the files' names. Number B: at X = EBUF
 getmsg  pshs    b
         ldx     <T1
         ldu     <T2
         lda     3,s             the path
         SYS     I$Seek
 gm1     lda     3,s
-        ldx     #WORK
+        ldx     #EBUF
         ldy     #100
         SYS     I$ReadLn
         dec     ,s

@@ -260,3 +260,5 @@ strncmp 6
 strchr 4
 # numbers: what, two pointers, two ints; see crunlib.asm
 _num 10
+# run-time error n, in the line of who called the library
+_fail 2

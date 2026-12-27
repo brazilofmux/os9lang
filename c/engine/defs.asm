@@ -61,6 +61,8 @@ LFILE   rmb     2               an error's file
 FBLK    rmb     1               see fastmap: the block with our process descriptor
 FOFF    rmb     2               and where in it the blocks we have are; 0: ask the system
 PICT    rmb     1               a picture covers the terminal that errors go to (c/lib/window.c)
+EFR     rmb     2               U when an error came
+ATERR   rmb     2               a function that is called after one, or 0 (../../pascal/lib/rt.c)
 PMAP    equ     WORK+63         where each page is: its address's first byte, or 0. 64 pages and crunlib (PARMS follows)
 NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/native.c knows where, and
 *                               where PGW and HLIM are)
@@ -81,6 +83,9 @@ NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/
         endc
         ifne    PICT-$CA
         error   window.c has another PICT
+        endc
+        ifne    ATERR-$CD
+        error   pascal/lib/rt.c has another ATERR
         endc
         ifgt    .-NVEC
         error   the direct page is full

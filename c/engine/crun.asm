@@ -33,30 +33,41 @@ badzero ldb     #E.ZERO
 operr   sty     <IPSAV
 * run-time error B in the instruction before IPSAV: its line is found in the P-code file
 rterr   stb     <ERRNO
+        stu     <EFR
         lbsr    flush
-        lds     <STOP
-        clrd                    behind crunlib's page is what says where it was. It goes over the data, where
-        std     <STDOUT         this FILE was, too
         lda     #15             (if the program has all paths open there would be none for us)
         SYS     I$Close
-        lbsr    openlib
+        tfr     s,d             behind crunlib's page is what says where it was. It goes on the stack, if
+        subd    #ERRSIZE+64-256 there is room
+        cmpd    <HLIM
+        bhs     er2
+        lds     <STOP
+er2     lbsr    openlib
         bcs     noline
         ldx     #0
         ldu     #PGSIZE
         SYS     I$Seek
-        ldx     #DATA0
+        leas    -ERRSIZE,s
+        leax    ,s
         ldy     #ERRSIZE
         SYS     I$Read
         SYS     I$Close
-        ldx     #DATA0
+        leax    ,s
         ldd     ,x++
         cmpd    #'E*256+FVER
         bne     noline
         jsr     ,x
+aterr1  lds     <STOP           the program may want to close its files
+        ldx     #0
+        ldd     <ATERR
+        stx     <ATERR
+        tstd
+        lbne    o_calli
+        ldb     #2
         lbra    quit
 noline  leax    m_noln,pcr
-        ldb     #2
-        bra     bf2
+        bsr     say
+        bra     aterr1
 ovf     ldb     #E.OVF
         lbra    operr
 badnew  leax    m_new,pcr
@@ -64,17 +75,18 @@ badnew  leax    m_new,pcr
 badlib  leax    m_lib,pcr       (there is none, or it is of another version)
         bra     bf1
 badfile leax    m_bad,pcr
-bf1     ldb     #1
-bf2     pshs    b,x
+bf1     bsr     say
+        ldb     #1
+        bra     quit
+say     pshs    x
         leax    m_err,pcr
         ldy     #6
         lda     #2
         SYS     I$Write
-        ldx     1,s
+        puls    x
         ldy     #80
         SYS     I$WritLn
-        puls    b,x
-        bra     quit
+        rts
 m_err   fcc     "crun: "
 m_bad   fcc     "no program"
         fcb     13

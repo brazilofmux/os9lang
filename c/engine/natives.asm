@@ -45,6 +45,9 @@ r__files ldx    ,s
         stx     <ERRP
 rt0     clrd
         bra     rtres
+* _fail(int n)
+r__fail ldb     1,s
+        lbra    rterr
 * char *_params(void)
 r__params ldd   #PARMS
         bra     rtres
