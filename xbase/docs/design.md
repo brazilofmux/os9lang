@@ -282,4 +282,4 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 6. **Done.** Paper and the rest: memos, `REPORT FORM`, `LABEL FORM`, `SET PRINT`, text files in and out, `RUN`.
 7. **Sharing** with locks, disks to publish, examples.
 
-Since step 6 all of the language is there; what is left is for several users at once.
+After step 6 one user has what was planned, but for `STATIC`, `SUSPEND`, `ON KEY` and `BROWSE FIELDS`; step 7 is for several users at once.
