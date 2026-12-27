@@ -14,7 +14,7 @@ struct area {
     char *buf;                          /* the record, if loaded */
     char *sought;                       /* what LOCATE looked for */
     int block, moved; unsigned off;     /* where the record is in memory, if moved is that of disk.c */
-    byte eof, bof, found, loaded, dirty, changed, memo, stamp;
+    byte eof, bof, found, loaded, dirty, changed, memo, stamp, held;             /* held: by a command that calls a function (data.c) */
 };
 extern struct area *areas[], *here;
 extern int current;
@@ -34,7 +34,7 @@ void theopen(char *name, int k);
 byte *test(byte *c);
 
 /* data.c */
-void use(void), selecting(void), create(void), gorecord(void), skipping(void), locate(void), continue1(void), replace(void),
+void use(void), selecting(void), create(void), gorecord(void), skipping(void), locate(void), continue1(void), replace(void), replace1(int at, int n),
     mark1(int c1), pack(void), zap(void), count(void), sum(int average), list(int one, int stop), copy(void), append(void), tidy(int was);
 
 /* disk.c */

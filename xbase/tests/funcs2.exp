@@ -1,0 +1,20 @@
+
+         6
+Record#      n        m       half(n)
+      9      9     4.50          4.50
+     10     10     0.00          5.00
+     11     11     5.50          5.50
+     12     12     0.00          6.00
+
+        39.00
+Record#      n lookup(n)
+      1      1 T12
+      2      2 T11
+      3      3 T10
+
+         8 .T.          1
+Table is needed by a command that is not done.
+   ?
+use
+In CLOSES, line 66
+Called from FUNCS2, line 26

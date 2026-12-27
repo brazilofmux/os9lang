@@ -2,12 +2,14 @@
 #include "xb.h"
 #include "codes.h"
 #include "table.h"
+#include "prog.h"
 
-struct value stack[STACK], *sp = stack;
+struct value stack[STACK], *sp = stack, *base = stack;
+int ended;
 #define ROOM 2600
 static char chars[ROOM];                /* characters that belong to nobody: until the command is done */
-char *top = chars;
-void forgetchars(void) { top = chars; }
+char *top = chars, *topfloor = chars;
+void forgetchars(void) { top = topfloor; }
 
 char *room(int n)
 {
@@ -19,7 +21,9 @@ char *room(int n)
     return s;
 }
 
-static struct room { struct room *next; } *rooms = 0;
+struct room { struct room *next; };
+struct room *rooms = 0;
+struct room *roomfloor = 0;
 char *room1(int n)
 {
     struct room *r = malloc(sizeof *r + n);
@@ -28,7 +32,7 @@ char *room1(int n)
     r->next = rooms; rooms = r;
     return (char *)(r + 1);
 }
-void forgetroom(void) { struct room *r; while ((r = rooms) != 0) { rooms = r->next; free(r); } }
+void forgetroom(void) { struct room *r; while ((r = rooms) != roomfloor) { rooms = r->next; free(r); } }
 
 void result(char *s, int n) { sp->t = 'C'; sp->len = n; sp->dec = 0; sp->u.s = s; }
 static void logical(int b) { sp->t = 'L'; sp->len = sp->dec = 0; sp->u.l = b != 0; }
@@ -84,14 +88,20 @@ void plus(struct value *a, struct value *b, int minus)
     }
 }
 
-static int order(struct value *a, struct value *b)
+int order(struct value *a, struct value *b)
 {
     if (NUMERIC(a) && NUMERIC(b)) return compare(a, b);
-    if (a->t != b->t || a->t == 'U') error(E_TYPE);
+    if (a->t != b->t || a->t == 'U' || a->t == 'A') error(E_TYPE);
     if (a->t == 'C') return same(a, b, set.exact);
     return a->u.l < b->u.l ? -1 : a->u.l > b->u.l;
 }
 
+#define MANY 1000000000L
+#ifdef OS9
+#define GET(to, c) (to) = *(i32 *)(c)
+#else
+#define GET(to, c) memcpy(&(to), c, 4)
+#endif
 struct value *run(int at)
 {
     register byte *c = code + at;
@@ -103,6 +113,15 @@ struct value *run(int at)
         k = *c++;
         if (k <= K_IN && k) {
             b = sp--;
+            if (sp->t == 'N' && b->t == 'N' && sp->dec == b->dec && (k <= K_SUB || (k >= K_EQ && k <= K_GE))) {        /* as most are */
+                i32 x = sp->u.l, y = b->u.l;
+                if (k > K_SUB) {
+                    k = k == K_LT ? x < y : k == K_GT ? x > y : k == K_EQ ? x == y : k == K_LE ? x <= y : k == K_GE ? x >= y : x != y;
+                    sp->t = 'L'; sp->len = sp->dec = 0; sp->u.l = k;
+                    continue;
+                }
+                if (x < MANY && x > -MANY && y < MANY && y > -MANY) { sp->u.l = k == K_ADD ? x + y : x - y; sp->len = 0; continue; }
+            }
             switch (k) {
             case K_ADD: plus(sp, b, 0); continue;
             case K_SUB: plus(sp, b, 1); continue;
@@ -126,44 +145,50 @@ struct value *run(int at)
             }
         }
         switch (k) {
-        case K_END: return sp;
+        case K_END: ended = c - code; return sp;
         case K_NEG: if (!NUMERIC(sp)) error(E_TYPE); negate(sp); break;
         case K_PLUS: if (!NUMERIC(sp)) error(E_TYPE); break;
         case K_NOT: if (sp->t != 'L') error(E_TYPE); sp->u.l = !sp->u.l; break;
         case K_LOGICAL: if (sp->t != 'L') error(E_TYPE); break;
         case K_AND: case K_OR:
             if (sp->t != 'L') error(E_TYPE);
-            if ((sp->u.l != 0) == (k == K_OR)) c = code + (c[0] << 8 | c[1]); else { sp--; c += 2; }
+            if ((sp->u.l != 0) == (k == K_OR)) c += c[0] << 8 | c[1]; else { sp--; c += 2; }
             break;
         case K_ELSE:
             if (sp->t != 'L') error(E_TYPE);
             k = sp-- ->u.l != 0;
             if (k) { c += 2; break; }
-        case K_JUMP: c = code + (c[0] << 8 | c[1]); break;
+        case K_JUMP: c += c[0] << 8 | c[1]; break;
         case K_CALL: k = *c++; call(k, *c++); break;
+        case K_VALUE: break;
+        case K_USER: k = c[2]; callf(SYMBOL(c), k); c += 3; break;
+        case K_INDEX: k = *c++; b = sp - k; *b = *element(b, b + 1, k); sp = b; if (b->t == 'U') error(E_VARIABLE); break;
         case K_TEST: if (sp == stack + STACK - 1) error(E_DEEP); sp++; c = test(c); break;
         default:
             if (sp == stack + STACK - 1) error(E_DEEP);
             sp++; sp->len = sp->dec = 0;
             switch (k) {
-            case K_NUM: sp->t = 'N'; sp->dec = *c++; sp->len = *c++; memcpy(&sp->u.l, c, sizeof sp->u.l); c += sizeof sp->u.l; break;
+            case K_NUM: sp->t = 'N'; sp->dec = *c++; sp->len = *c++; GET(sp->u.l, c); c += sizeof sp->u.l; break;
             case K_DBL: sp->t = 'F'; sp->dec = *c++; sp->len = *c++; memcpy(&sp->u.d, c, sizeof sp->u.d); c += sizeof sp->u.d; break;
             case K_STR: k = *c++; result((char *)c, k); c += k; break;
             case K_TRUE: case K_FALSE: logical(k == K_TRUE); break;
             case K_FIELD:
                 {
-                    struct area *a = aliased(symbolno(c[0] << 8 | c[1]));
-                    c += 2; k = fieldno(a, symbolno(c[0] << 8 | c[1])); c += 2;
+                    struct area *a = aliased(SYMBOL(c));
+                    c += 2; k = fieldno(a, SYMBOL(c)); c += 2;
                     if (k < 0) { sp--; error(E_VARIABLE); }
                     getfield(a, k, sp);
                     break;
                 }
             case K_NAME:
-                if (here && (k = fieldno(here, symbolno(c[0] << 8 | c[1]))) >= 0) { c += 2; getfield(here, k, sp); break; }
+                v = SYMBOL(c)->v;
+                if (here && !(v && v->local) && (k = fieldno(here, SYMBOL(c))) >= 0) { c += 2; getfield(here, k, sp); break; }
             case K_VAR:
-                v = symbolno(c[0] << 8 | c[1])->v; c += 2;
-                if (!v) { sp--; error(E_VARIABLE); }
+                v = SYMBOL(c)->v; c += 2;
+                if (!v || v->v.t == 'U') { sp--; error(E_VARIABLE); }
                 *sp = v->v;
+                break;
+            case K_REF: v = known(SYMBOL(c)); c += 2; sp->t = 'R'; sp->u.v = v; break;
             }
         }
     }
@@ -191,13 +216,13 @@ char *fargs[] = {
     0
 };
 
-int findfunction(char *n)
+int findfunction(char *n, int whole)               /* whole: not one that is written with fewer letters */
 {
     int k, l = strlen(n);
 
     if (!strcmp(n, "IIF") || !strcmp(n, "IF")) return F_IIF;
     for (k = 0; k < FUNCS; k++) if (*fname[k] == *n && !strcmp(fname[k], n)) return k;
-    if (l >= 4) for (k = 0; k < FUNCS; k++) if (*fname[k] == *n && !strncmp(fname[k], n, l)) return k;
+    if (l >= 4 && !whole) for (k = 0; k < FUNCS; k++) if (*fname[k] == *n && !strncmp(fname[k], n, l)) return k;
     return F_NONE;
 }
 
@@ -214,6 +239,7 @@ static void type(struct value *a)
     char *b = badat;
 
     memcpy(line, a->u.s, a->len); line[a->len] = 0;
+    failed = E_NONE;
     home = &here;
     if (!setjmp(here)) {
         p = line;
@@ -223,6 +249,7 @@ static void type(struct value *a)
         if (t == 'F') t = 'N';
     }
     home = old; p = was; sp = s; mark(at); top = t0;
+    if (failed == E_UNWIND) error(E_UNWIND);
     t = t ? t : failed == E_VARIABLE ? 'U' : 0;
     failed = f; badat = b;
     s->u.s = room(2); *s->u.s = t; s->t = 'C'; s->len = 1;
@@ -256,6 +283,7 @@ void call(int f, int n)
     a = n ? sp - n + 1 : sp + 1; b = n > 1 ? a + 1 : 0; c = n > 2 ? a + 2 : 0;
     for (k = 0, form = fargs[f]; k < n; k++) {
         j = toupper(form[k]);
+        if (a[k].t == 'R' || (a[k].t == 'A' && f != F_LEN && f != F_EMPTY && (f < F_ACOPY || f > F_ASORT))) error(E_ARGUMENT);
         if (j != 'X' && (j == 'N' ? !NUMERIC(a + k) : a[k].t != j)) error(E_ARGUMENT);
     }
     sp = a; s = a->u.s; l = a->len;
@@ -273,7 +301,7 @@ void call(int f, int n)
         if (f == F_MAX ? k < 0 : k > 0) *a = *b;
         break;
     case F_ASC: whole(a, l ? (i32)(*s & 255) : 0L); break;
-    case F_LEN: whole(a, (i32)l); break;
+    case F_LEN: if (a->t == 'A') l = a->u.a->rows; else if (a->t != 'C') error(E_ARGUMENT); whole(a, (i32)l); break;
     case F_CHR: k = integer(a); t = room(1); *t = k; result(t, 1); break;
     case F_VAL:
         readnumber(s, l, a);            /* as wide, and with as many decimals, as there are characters for */
@@ -372,6 +400,7 @@ void call(int f, int n)
         break;
     case F_EMPTY:
         if (a->t == 'C') { while (l && (s[l - 1] == ' ' || (s[l - 1] >= 9 && s[l - 1] <= 13))) l--; logical(!l); }
+        else if (a->t == 'A') logical(0);
         else logical(a->t == 'F' ? a->u.d == 0.0 : a->u.l == 0);
         break;
     case F_TYPE: type(a); break;
@@ -421,6 +450,9 @@ void call(int f, int n)
     case F_FILE:
         t = room(l + 1); memcpy(t, s, l); t[l] = 0;
         logical(exists(t));
+        break;
+    default:
+        if (!arrayfunction(f, a, n)) progfunction(f, a, n);
         break;
     case F_VERSION: result("xBase 0.1", 9); break;
     }

@@ -8,11 +8,20 @@ int failed;
 char *badat;
 
 static char *texts[] = {
-#define E(n, s) s,
+#define E(n, s, k) s,
 #include "errors.h"
 #undef E
     0
 };
+
+static byte numbers[] = {
+#define E(n, s, k) k,
+#include "errors.h"
+#undef E
+    0
+};
+int errornumber(int e) { return numbers[e]; }
+char *errortext(int e) { return texts[e]; }
 
 void error(int e) { failed = e; badat = 0; longjmp(*home, 1); }
 void wrong(int e, char *at) { failed = e; badat = at; longjmp(*home, 1); }
@@ -57,11 +66,11 @@ void report(void)
 {
     int k;
 
+    if (failed == E_UNWIND) return;
     if (column > 0) newline();
     outs(texts[failed]); newline();
     if (failed != E_BREAK && theline) {
-        for (k = (badat ? badat : p) - theline; k > 0; k--) out(" ", 1);
-        outs("?"); newline();
+        if (badat || p) { for (k = (badat ? badat : p) - theline; k > 0; k--) out(" ", 1); outs("?"); newline(); }
         outs(theline); newline();
     }
     fflush(stdout);

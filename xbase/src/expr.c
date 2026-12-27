@@ -1,14 +1,17 @@
 /* Expressions become codes for the machine in run.c. There is no pass before: the line is read where p is */
 #include "xb.h"
 #include "codes.h"
+#include "table.h"
+#include "prog.h"
 
-#define CODE 900
 #define DEEP 24
 char *p;
-byte code[CODE];
-static int ncode, depth;
+byte code[CODE + WINDOW];
+int codefloor = 0;
+int ncode;
+static int depth;
 
-void forgetcode(void) { ncode = 0; }
+void forgetcode(void) { ncode = codefloor; }
 int mark(int at) { if (at >= 0) ncode = at; return ncode; }
 
 #define BLANKS while (*p == ' ') p++
@@ -53,7 +56,8 @@ int name(char *to)
 
 /* ---------------------------------------------------------------- names */
 #define SYMS 600
-static struct sym *syms[SYMS], *hash[32];
+struct sym *syms[SYMS];
+static struct sym *hash[32];
 int nsyms = 0;
 /* the number of each is behind it, so that codes can have it */
 struct numbered { struct sym s; int no; };
@@ -68,7 +72,7 @@ struct sym *symbol(char *n)
     h &= 31;
     for (s = hash[h]; s; s = s->next) if (!strcmp(s->name, n)) return s;
     if (nsyms == SYMS || !(s = malloc(sizeof(struct numbered)))) error(E_MEMORY);
-    strcpy(s->name, n); s->v = 0; s->stamp = 0; s->next = hash[h]; hash[h] = s;
+    strcpy(s->name, n); s->v = 0; s->stamp = 0; s->proc = 0; s->next = hash[h]; hash[h] = s;
     ((struct numbered *)s)->no = nsyms;
     syms[nsyms++] = s;
     return s;
@@ -77,7 +81,7 @@ struct sym *symbolno(int n) { return syms[n]; }
 void forgetfields(void) { int k; for (k = 0; k < nsyms; k++) syms[k]->stamp = 0; }
 
 /* ---------------------------------------------------------------- codes */
-static void put(int c)
+void put(int c)
 {
     if (ncode == CODE) wrong(E_DEEP, p);
     code[ncode++] = c;
@@ -89,7 +93,9 @@ static void puts2(char *s, int n)
     ncode += n;
 }
 static void put2(int k) { put(k >> 8); put(k); }
-static void land(int at) { code[at] = ncode >> 8; code[at + 1] = ncode; }
+void putsym(struct sym *s) { put2(((struct numbered *)s)->no); }
+void unput(int n) { ncode -= n; }
+static void land(int at) { int n = ncode - at; code[at] = n >> 8; code[at + 1] = n; }        /* (from there: codes may be moved) */
 static int jump(int c) { put(c); put2(0); return ncode - 2; }
 
 static void either(void);
@@ -110,10 +116,9 @@ static void closing(void)
 
 static void function(char *n, char *at)
 {
-    int f = findfunction(n), k = 0, a, b, most, least;
+    int f = findfunction(n, compiling || symbol(n)->proc), k = 0, a, b, most, least;
     char *s;
 
-    if (f == F_NONE) wrong(E_FUNCTION, at);
     p++;
     if (f == F_IIF) {                   /* only one of the two is worked out */
         either(); skip(); if (*p++ != ',') wrong(E_SYNTAX, p - 1);
@@ -131,16 +136,33 @@ static void function(char *n, char *at)
         p++;
     }
     closing();
+    if (f == F_NONE) {
+        if (!compiling && !find1(symbol(n), 1)) wrong(E_FUNCTION, at);
+        put(K_USER); put2(((struct numbered *)symbol(n))->no); put(k);
+        return;
+    }
     for (s = fargs[f], most = least = 0; *s; s++) { most++; if (isupper(*s)) least++; }
     if (k < least || k > most) wrong(E_COUNT, p);
     put(K_CALL); put(f); put(k);
 }
 
+/* what is between [ and ]: K_INDEX and how many */
+static int subscripts(void)
+{
+    int k = 0;
+
+    do { if (k) p++; either(); k++; skip(); } while (*p == ',' && k < 2);
+    if (*p != ']') wrong(E_SUBSCRIPT, p);
+    p++;
+    return K_INDEX << 8 | k;
+}
+int indexes(void) { depth = 0; p++; return subscripts() & 255; }
+
 static void primary(void)
 {
     struct value v;
     char n[NAME + 1], *q, end;
-    int c;
+    int c, k;
 
     BLANKS;
     if (++depth > DEEP) wrong(E_DEEP, p);
@@ -160,7 +182,15 @@ static void primary(void)
         if (p - q > LONGEST) wrong(E_LONG, p);
         put(K_STR); put(p - q); puts2(q, p - q);
         p++;
-    } else if (c == '(') { p++; either(); closing(); }
+    } else if (c == '(') {
+        k = ncode; p++; either(); closing();
+        if (ncode == k + 3 && (code[k] == K_NAME || code[k] == K_VAR)) put(K_VALUE);        /* DO f WITH (x) does not give x itself */
+    }
+    else if (c == '@') {
+        p++;
+        if (!name(n)) wrong(E_SYNTAX, p);
+        put(K_REF); put2(((struct numbered *)symbol(n))->no);
+    }
     else if (c == '.') {
         c = toupper(p[1] & 255);
         if (p[2] != '.' || !(c == 'T' || c == 'F' || c == 'Y' || c == 'N')) wrong(E_SYNTAX, p);
@@ -178,7 +208,11 @@ static void primary(void)
         }
         BLANKS;
         if (*p == '(' && c == K_NAME) function(n, q);
-        else { if (c != K_FIELD) put(c); put2(((struct numbered *)symbol(n))->no); }
+        else {
+            if (c != K_FIELD) put(*p == '[' ? K_VAR : c);
+            put2(((struct numbered *)symbol(n))->no);
+            if (*p == '[' && c != K_FIELD) { p++; put2(subscripts()); }
+        }
     }
     depth--;
 }

@@ -232,6 +232,7 @@ void closearea(int k)
     int bad = 0;
 
     if (!a) return;
+    if (a->held) error(E_BUSY);
     home = &now;
     if (!setjmp(now)) { keep(a); if (a->changed) header(a); disksettle(a->file); } else bad = failed;
     home = old;

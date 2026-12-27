@@ -32,7 +32,7 @@ special forms, conditions and handlers, integers of any size, floats, characters
 functions, streams, files, `format`, a garbage collector with 128K of cells; `compile-file`, `save-image`, pictures and sound.
 `tools/release-islisp.sh FOLDER` makes the disks, `islisp/disk.txt` is their readme. See its [design](islisp/docs/design.md).
 
-`xbase/` will be a database language as dBASE III PLUS had it; so far there are the prompt with expressions, variables and dates, and tables in `.dbf` files. See its [README](xbase/README.md) and [design](xbase/docs/design.md).
+`xbase/` will be a database language as dBASE III PLUS had it; so far there are the prompt with expressions, variables and dates, tables in `.dbf` files, and programs. See its [README](xbase/README.md) and [design](xbase/docs/design.md).
 
 It needs a 6309 and Level 2, where a process's data starts at address 0.
 

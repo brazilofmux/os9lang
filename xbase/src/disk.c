@@ -62,18 +62,16 @@ static int rawio(int path, i32 at, int n, int write)
     return _os9(write ? I_WRITE : I_READ, &r) >= 0 && r.rg_y == n;
 }
 #else
-static char *memory[PIECES];
+static char *memory[PIECES + 16];
 static int nmemory = 0;
-static int faralloc(void)
+int faralloc(void)
 {
-    int most = getenv("BLOCKS") ? atoi(getenv("BLOCKS")) : PIECES;      /* (for tests: a small cache) */
-
-    if (nmemory >= most) return 0;
-    memory[nmemory] = malloc(8192);
+    if (nmemory == PIECES + 16) return 0;
+    memory[nmemory] = calloc(1, 8192);
     return ++nmemory;
 }
 void farget(int b, unsigned at, void *to, int n) { if (at + n > 8192) abort(); memcpy(to, memory[b - 1] + at, n); }
-static void farput(int b, unsigned at, const void *from, int n) { if (at + n > 8192) abort(); memcpy(memory[b - 1] + at, from, n); }
+void farput(int b, unsigned at, const void *from, int n) { if (at + n > 8192) abort(); memcpy(memory[b - 1] + at, from, n); }
 static int rawopen(char *name, int how, int *path)
 {
     *path = open(name, how == 2 ? O_RDWR | O_CREAT | O_TRUNC : how ? O_RDWR : O_RDONLY, 0644);
@@ -123,6 +121,9 @@ static int place(void)
 {
     int b, k;
 
+#ifndef OS9
+    if (getenv("BLOCKS") && npieces / PER >= atoi(getenv("BLOCKS"))) full = 1;   /* (for tests: a small cache) */
+#endif
     if (!nfree && !full && npieces < PIECES) {
         b = faralloc();
         if (b) {

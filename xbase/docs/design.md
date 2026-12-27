@@ -68,7 +68,7 @@ A table of 1,000 records of 100 characters, read once, in seconds:
 - **`&name` is easy that way:** a line with a macro in it is kept as text, and compiled when it is reached. The same goes for an expression in a report's file.
 - **Names are looked up when the program runs,** as nobody knows earlier which table is open. A name's place in the table is remembered until another one is opened or
   selected, so that `LIST FOR` looks once and not for each record. A `LOCAL` is a place in the frame.
-- `DO name` compiles `name.prg` when it is needed, a file at a time. The codes stay in blocks outside the 64K, so the next `DO` finds them. Codes in a file come later, if
+- `DO name` compiles `name.prg` when it is needed, a file at a time. The codes stay in blocks outside the 64K until the prompt is back, so the next `DO` finds them. Codes in a file come later, if
   compiling turns out to be slow.
 - **The machine is written in C first.** Then what a condition over many records needs goes into 6309 assembler: codes, fields, comparisons. The C version stays, for the tests on
   the Mac, and both must give the same.
@@ -139,6 +139,27 @@ Not tried: a real CoCo, a file that dBASE itself wrote, and a disk that is full.
 
 `SUM` of two fields takes 12 ms for a record, `REPLACE ALL` of one 15 ms. The program is 82K in nine pages, and 12K are left for the text of variables with one table open.
 
+## How step 3 is made
+
+`prog.c` reads and runs programs, `vars.c` has the variables of each call, `array.c` the arrays.
+
+- **A file is read once,** into statements in blocks outside the 64K. `IF`, loops, calls, assignments, `?`, and `SKIP`, `GO`, `APPEND BLANK` and `REPLACE` without scope and conditions become codes.
+  All other commands stay as text and are compiled each time they run, as at the prompt; so is every line with a macro in it.
+- **Errors:** `IF`s and ends that do not match are found when the file is read, a mistake in an expression only when its line runs. An error names the line and the callers. At a terminal it asks whether
+  to cancel or to ignore. After `ON ERROR` the program goes on with the next statement; `RETRY` does the line again. `ERROR()` gives dBASE's numbers as far as we remember them, unchecked, and 201 and up for errors of our own.
+- **Arguments:** `DO p WITH x` gives `x` itself, `DO p WITH (x)` its value; a function gets values, and `@x` gives it `x` itself. A parameter that got nothing is undefined.
+- **Arrays** are shared by assignment and as arguments, as in Clipper.
+- `DO`s nest 24 deep at most.
+
+Where we differ from Harbour, and mean to: a macro sees a `LOCAL`; a function that returns nothing gives `.F.`, not `NIL`.
+
+Compared with Harbour: 198 random programs with nested loops, conditions, calls and sequences (`PROGRAMS_FROM=1 tools/oracle.sh`), all the same. The CoCo, with 512K and with 2 MB, prints
+what the Mac prints: the tests, and 32 such programs. What Harbour cannot be asked, `ON ERROR` and the messages, was only checked by reading what our own tests print.
+Not tried: a real CoCo, and a program that someone else wrote for dBASE.
+
+A loop of `DO WHILE`, `i = i + 1` and `ENDDO` takes 7 ms for each turn, a call of a small function in a `FOR` 26 ms, and a loop over a table with an `IF`, a sum and `SKIP` 19 ms for a record.
+The program is 108K in ten pages, and some 15K are left for the text of variables with one table open.
+
 ## Memory
 
 The program is in pages outside the 64K. Inside are, at most 40K together: variables, the machine's stack, one record for each table that is open, the
@@ -159,7 +180,7 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 1. **Done.** The prompt: expressions, `?`, variables, dates, the functions for them, `SET` for what is shown.
 2. **Done.** Tables: `CREATE` from a list of fields, `USE`, `LIST`, `DISPLAY`, `GO`, `SKIP`, `APPEND BLANK`, `REPLACE`, `DELETE`, `PACK`, `LOCATE`, `COUNT`, `SUM`, `COPY`, `APPEND FROM`; `FOR`, `WHILE` and
    the scopes; ten areas; the cache.
-3. **Programs:** `DO`, `IF`, `DO CASE`, `DO WHILE`, `FOR`, procedures, parameters, functions, `LOCAL`, arrays, macros, `ON ERROR`, `BEGIN SEQUENCE`.
+3. **Done.** Programs: `DO`, `IF`, `DO CASE`, `DO WHILE`, `FOR`, procedures, parameters, functions, `LOCAL`, arrays, macros, `ON ERROR`, `BEGIN SEQUENCE`.
 4. **Order:** `INDEX`, `SEEK`, `SET RELATION`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`.
 5. **Screens:** `@ ... SAY ... GET`, `READ`, pictures, `RANGE` and `VALID`, menus, `EDIT`, `BROWSE`, `APPEND`, and the form for `CREATE`.
 6. **Paper and the rest:** memos, `REPORT FORM`, `LABEL FORM`, `SET PRINT`, text files in and out, `RUN`.

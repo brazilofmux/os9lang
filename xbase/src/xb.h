@@ -18,21 +18,24 @@ typedef int i32;                        /* as large as on the CoCo, so that both
 #define NAME 10
 
 /* a value. 'N': a number, l is it without its point, dec how many decimals; 'F': one that does not fit, d is it, dec how many to
- * show. For both len is how wide to show it, 0: as wide as usual. 'C': len characters at s; 'D': l is the day's number, 0 for none; 'L': l is 1 or 0 */
+ * show. For both len is how wide to show it, 0: as wide as usual. 'C': len characters at s; 'D': l is the day's number, 0 for none; 'L': l is 1 or 0;
+ * 'A': an array; 'R': another variable, that is, a parameter that is the caller's; 'U': none yet */
 struct value {
     byte t, dec, len, pad;
-    union { i32 l; double d; char *s; } u;
+    union { i32 l; double d; char *s; struct array *a; struct var *v; } u;
 };
+struct array { int refs, rows, cols; struct value v[1]; };      /* cols is 0 if it has one dimension */
 #define NUMERIC(v) ((v)->t == 'N' || (v)->t == 'F')
 
-/* a name that was read once; v: the variable that has it now */
-/* and which field it is in the table with that stamp (table.c) */
-struct sym { struct sym *next; struct var *v; byte stamp, field; char name[NAME + 1]; };
-struct var { struct var *next; struct sym *name; byte scope; struct value v; };
+/* a name that was read once; v: the variable that has it now; which field it is in the table with that stamp (table.c); and
+ * where the procedure of that name is (prog.c) */
+struct sym { struct sym *next; struct var *v; byte stamp, field; unsigned proc; char name[NAME + 1]; };
+/* saved: which one had the name before. A variable belongs to the call that made it; those of level 0 are PUBLIC */
+struct var { struct var *next, *saved; struct sym *name; byte level, local; struct value v; };
 
-/* ---- errors: E(name, text) */
+/* ---- errors */
 enum {
-#define E(n, s) E_##n,
+#define E(n, s, k) E_##n,
 #include "errors.h"
 #undef E
     ERRORS
@@ -42,7 +45,9 @@ void wrong(int e, char *at);            /* the same, and where in the line */
 extern jmp_buf *home;                   /* where an error goes */
 extern int failed;
 extern char *badat;
-void report(void);                      /* says what it was */
+void report(void);                       /* says what it was */
+int errornumber(int e);
+char *errortext(int e);
 void checkbreak(void);
 
 /* ---- num.c */
@@ -83,34 +88,39 @@ int oneof(char **t);                    /* which of these is? -1: none */
 int name(char *to);
 struct sym *symbol(char *name);
 struct sym *symbolno(int n);
-extern int nsyms;
+extern int nsyms, codefloor, ncode;
+extern struct sym *syms[];
+#define SYMBOL(c) syms[(c)[0] << 8 | (c)[1]]   /* whose number is there */
+extern byte compiling;                  /* a program's lines: its functions may come later */
+#define CODE 900
+#define WINDOW 540                      /* the statement of a program that runs is behind the codes */
 void forgetfields(void);
+int indexes(void);                      /* the codes for [i, j], without an end: how many */
 int expression(void);                   /* compiles one: where its codes begin */
 void forgetcode(void);
 int mark(int at);                       /* the codes from at on are not needed any more; -1: how many there are */
 
 /* ---- run.c */
-extern struct value stack[], *sp;       /* sp is the top */
+extern struct value stack[], *sp, *base;       /* sp is the top, base where this command began */
 #define STACK 64
 struct value *run(int at);              /* the result is on the stack */
 struct value *eval(int type);           /* an expression that is next in the line; type: 0 or what it must be */
 char *room(int n);                      /* for characters, until the command is done */
-extern char *top;
+extern char *top, *topfloor;
 void forgetchars(void);
 char *room1(int n);                      /* the same, for what stays while records are gone through; 0: no room */
 void forgetroom(void);
+extern struct room *roomfloor, *rooms;
 void result(char *s, int n);            /* sp becomes that */
 void call(int f, int n);
 void plus(struct value *a, struct value *b, int minus);
+int order(struct value *a, struct value *b);
 int same(struct value *a, struct value *b, int exactly);        /* characters: -1, 0, 1 */
 
 /* ---- vars.c */
 void assign(struct sym *s, struct value *v);
 void variables(void), clearmemory(void);
 void display(int stop), release(void), save(void), restore(void);
-void drop(struct var *v);
-extern struct var *first;
-extern int nvars;
 
 /* ---- out.c, os */
 extern int column;                      /* -1: at the beginning of a line that is there already, as after Enter */
@@ -131,8 +141,10 @@ char *filename(char *to, char *ext);    /* the name of a file that is next in th
 /* ---- cmd.c */
 int exists(char *file), mayreplace(char *file);
 int command(char *line);                /* 0: that was QUIT */
-int runfile(char *name);
+int command1(char *line);
+char *expand(char *from, char *to, int raw);
+extern char macros[];                   /* a line with macros is there */
 
 /* what SET says */
-struct settings { byte deleted, heading, talk, fixed, exact, century, safety, bell, decimals, date; int epoch; };
+struct settings { byte escape, deleted, heading, talk, fixed, exact, century, safety, bell, decimals, date; int epoch; };
 extern struct settings set;

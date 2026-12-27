@@ -1,6 +1,7 @@
 /* xbase [program]: runs that; without one, the prompt */
 #include "xb.h"
 #include "table.h"
+#include "prog.h"
 
 void typed(void) { column = -1; }
 
@@ -15,7 +16,7 @@ int main(int argc, char **argv)
         home = &now; theline = 0;
         if (setjmp(now)) { report(); return 1; }
         theline = 0; p = argv[1]; filename(file, ".prg");
-        k = runfile(file);
+        k = runprogram(file, argc - 2, argv + 2);
         home = &now;
         if (setjmp(now)) { report(); return 1; }
         theline = 0; closeall();

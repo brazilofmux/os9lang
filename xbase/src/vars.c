@@ -1,47 +1,176 @@
 /* Memory variables. Characters of a value belong to its variable */
 #include "xb.h"
+#include "codes.h"
+#include "table.h"
+#include "prog.h"
 #define VARS 256
 
-struct var *first;
-static struct var *last;
-int nvars = 0;
+/* a name's variable is the one that counts now, so nobody has to look for it. Each has the one that it covers; that is back when
+ * the call that made it is over */
+static struct { struct var *first, *last; } chains[FRAMES + 1];
+int level = 0;
+static int nvars = 0;
 
-void drop(struct var *v)
+void freevalue(struct value *v)
 {
-    struct var **q;
+    int k, n;
+    struct array *a;
 
-    for (q = &first; *q != v; q = &(*q)->next) ;
-    *q = v->next;
-    if (last == v) for (last = first; last && last->next; last = last->next) ;
-    v->name->v = 0;
-    if (v->v.t == 'C') free(v->v.u.s);
-    free(v);
-    nvars--;
+    if (v->t == 'C') free(v->u.s);
+    else if (v->t == 'A' && !--(a = v->u.a)->refs) {
+        n = a->rows * (a->cols ? a->cols : 1);
+        for (k = 0; k < n; k++) freevalue(a->v + k);
+        free(a);
+    }
+    v->t = 'U';
 }
 
-void clearmemory(void) { while (first) drop(first); }
+void setvalue(struct value *to, struct value *from)
+{
+    char *t = 0;
+
+    if (from->t == 'C') {
+        t = malloc(from->len + 1);
+        if (!t) error(E_MEMORY);
+        memcpy(t, from->u.s, from->len);
+        t[from->len] = 0;
+    } else if (from->t == 'A') from->u.a->refs++;
+    else if (from->t == 'R') error(E_TYPE);
+    if (to->t == 'C' || to->t == 'A') freevalue(to);
+    *to = *from;
+    if (t) to->u.s = t;
+}
+
+struct var *bind(struct sym *s, int local)
+{
+    struct var *v;
+
+    for (v = chains[level].first; v; v = v->next) if (v->name == s) {
+        if (v->v.t == 'R') { v->v.t = 'U'; s->v = v; }
+        v->local = local;
+        return v;
+    }
+    if (nvars == VARS) error(E_SLOTS);
+    v = malloc(sizeof *v);
+    if (!v) error(E_MEMORY);
+    v->next = 0; v->name = s; v->saved = s->v; v->level = level; v->local = local; v->v.t = 'U'; v->v.len = v->v.dec = 0;
+    if (chains[level].last) chains[level].last->next = v; else chains[level].first = v;
+    chains[level].last = v; s->v = v; nvars++;
+    return v;
+}
+
+/* a parameter, as DO or a function was given it */
+void parameter(struct sym *s, struct var *v, int local)
+{
+    v->next = 0; v->name = s; v->saved = s->v; v->level = level; v->local = local;
+    if (chains[level].last) chains[level].last->next = v; else chains[level].first = v;
+    chains[level].last = v; nvars++;
+    s->v = v->v.t == 'R' ? v->v.u.v : v;
+}
+
+void leave(void)
+{
+    struct var *v, *w;
+
+    for (v = chains[level].first; v; v = w) {
+        w = v->next;
+        v->name->v = v->saved;
+        freevalue(&v->v); free(v);
+        nvars--;
+    }
+    chains[level].first = chains[level].last = 0;
+}
+
+void hide(int back)
+{
+    struct var *v;
+
+    for (v = chains[level].first; v; v = v->next) if (v->local) {
+        if (back) { v->saved = v->name->v; v->name->v = v->v.t == 'R' ? v->v.u.v : v; }
+        else v->name->v = v->saved;
+    }
+}
+
+/* it has no value any more; it goes away when no program runs, as a parameter of one might be it */
+static void drop(struct var *v) { freevalue(&v->v); }
+void sweep(void)
+{
+    struct var **q = &chains[0].first, *v;
+
+    chains[0].last = 0;
+    while ((v = *q) != 0) {
+        if (v->v.t == 'U') { *q = v->next; v->name->v = 0; free(v); nvars--; }
+        else { chains[0].last = v; q = &v->next; }
+    }
+}
+
+void clearmemory(void)
+{
+    int k;
+    struct var *v;
+
+    for (k = 0; k <= level; k++) for (v = chains[k].first; v; v = v->next) if (v->v.t != 'R') drop(v);
+    if (!running) sweep();
+}
 
 void assign(struct sym *s, struct value *a)
 {
-    struct var *v = s->v;
-    char *t = 0;
+    if (!s->v) bind(s, 0);
+    setvalue(&s->v->v, a);
+}
 
-    if (a->t == 'C') {
-        t = malloc(a->len + 1);
-        if (!t) error(E_MEMORY);
-        memcpy(t, a->u.s, a->len);
-        t[a->len] = 0;
-    }
-    if (!v) {
-        if (nvars == VARS) { if (t) free(t); error(E_SLOTS); }
-        v = malloc(sizeof *v);
-        if (!v) { if (t) free(t); error(E_MEMORY); }
-        v->next = 0; v->name = s; v->scope = 0;
-        if (last) last->next = v; else first = v;
-        last = v; s->v = v; nvars++;
-    } else if (v->v.t == 'C') free(v->v.u.s);
-    v->v = *a;
-    if (t) v->v.u.s = t;
+struct var *known(struct sym *s) { if (!s->v || s->v->v.t == 'U') error(E_VARIABLE); return s->v; }
+void setto(struct sym *s, struct value *e, struct value *v) { if (e) setvalue(e, v); else assign(s, v); }
+
+struct value *target(struct sym **s)
+{
+    char n[NAME + 1];
+    int k, at = mark(-1);
+    struct value *e;
+
+    if (!name(n)) wrong(E_SYNTAX, p);
+    *s = symbol(n);
+    skip();
+    if (*p != '[') return 0;
+    k = indexes(); put(K_END);
+    run(at); mark(at);
+    e = element(&known(*s)->v, sp - k + 1, k);
+    sp -= k;
+    skip();
+    return e;
+}
+
+/* name, name[rows], name[rows, columns], name = value, ... */
+void declare(int how)
+{
+    char n[NAME + 1];
+    struct sym *s;
+    struct value v;
+    struct var *w;
+    int k, at, was = level;
+
+    do {
+        if (*p == ',') p++;
+        if (!name(n)) wrong(E_SYNTAX, p);
+        s = symbol(n);
+        if (how == 'G') {
+            if (!s->v) { level = 0; w = bind(s, 0); level = was; } else w = s->v;       /* (if it is there already, it stays) */
+            if (w->v.t == 'U') { whole(&v, 0L); v.t = 'L'; setvalue(&w->v, &v); }
+        } else if (how != 'D' || !s->v) bind(s, how == 'L');
+        skip();
+        if (*p == '[') {
+            at = mark(-1); k = indexes(); put(K_END);
+            run(at); mark(at);
+            if (!NUMERIC(sp) || (k == 2 && !NUMERIC(sp - 1))) error(E_SUBSCRIPT);
+            newarray(&v, (i32)integer(sp - k + 1), k == 2 ? (i32)integer(sp) : 0L);
+            sp -= k;
+            setvalue(&s->v->v, &v);
+        } else if (*p == '=' || (*p == ':' && p[1] == '=')) {
+            p += *p == ':' ? 2 : 1;
+            setvalue(&s->v->v, run(expression())); sp--;
+        }
+        skip();
+    } while (*p == ',');
 }
 
 /* ALL [LIKE x | EXCEPT x]: * and ? are allowed there */
@@ -72,13 +201,13 @@ static int meant(struct var *v) { return how == 0 || fits(form, v->name->name) =
 
 void release(void)
 {
-    struct var *v, *w;
+    struct var *v;
     struct sym *s;
     char n[NAME + 1];
 
-    if (word("ALL")) {
+    if (word("ALL")) {                  /* those of this call */
         which();
-        for (v = first; v; v = w) { w = v->next; if (meant(v)) drop(v); }
+        for (v = chains[level].first; v; v = v->next) if (v->v.t != 'R' && meant(v)) drop(v);
         return;
     }
     do {
@@ -94,20 +223,25 @@ void display(int stop)
 {
     char buf[300];
     struct var *v;
-    int bytes = 0, lines = 0;
+    struct value *a;
+    int bytes = 0, lines = 0, k;
 
-    for (v = first; v; v = v->next) {
+    for (k = 0; k <= level; k++) for (v = chains[k].first; v; v = v->next) {
         checkbreak();
+        a = v->v.t == 'R' ? &v->v.u.v->v : &v->v;
+        if (a->t == 'U') continue;
         if (stop && ++lines == 20) { outs("Press any key to continue..."); getkey(); newline(); lines = 0; }
-        sprintf(buf, "%-11s pub   %c  ", v->name->name, v->v.t == 'F' ? 'N' : v->v.t);
+        sprintf(buf, "%-11s %-4s  %c  ", v->name->name, v->local ? "loc" : k ? "priv" : "pub", a->t == 'F' ? 'N' : a->t);
         outs(buf);
-        if (v->v.t == 'C') { outs("\""); out(v->v.u.s, v->v.len); outs("\""); bytes += v->v.len + 2; }
+        if (a->t == 'C') { outs("\""); out(a->u.s, a->len); outs("\""); bytes += a->len + 2; }
+        else if (a->t == 'A') { sprintf(buf, a->u.a->cols ? "[%d,%d]" : "[%d]", a->u.a->rows, a->u.a->cols); outs(buf); }
         else {
-            show(&v->v);
-            if (v->v.t == 'L') bytes += 2;
+            show(a);
+            if (a->t == 'L') bytes += 2;
             else bytes += 9;
-            if (NUMERIC(&v->v)) { outs("  ("); writenumber(&v->v, 20, 8, buf); outs(buf); outs(")"); }
+            if (NUMERIC(a)) { outs("  ("); writenumber(a, 20, 8, buf); outs(buf); outs(")"); }
         }
+        if (v->name->v != v && v->v.t != 'R') outs("  (hidden)");
         newline();
     }
     sprintf(buf, "%5d variables defined, %8d bytes used", nvars, bytes); outs(buf); newline();
@@ -127,9 +261,10 @@ void save(void)
 {
     char head[32], file[80], buf[8];
     struct var *v;
+    struct value *a;
     FILE *f;
     double d;
-    int n;
+    int n, k;
 
     how = 0;
     if (word("ALL")) which();
@@ -139,17 +274,18 @@ void save(void)
     skip(); if (*p) error(E_PHRASE);
     if (!mayreplace(file)) return;
     if (!(f = fopen(file, "wb"))) error(E_CREATE);
-    for (v = first; v; v = v->next) {
-        if (!meant(v)) continue;
+    for (k = 0; k <= level; k++) for (v = chains[k].first; v; v = v->next) {
+        a = v->v.t == 'R' ? &v->v.u.v->v : &v->v;
+        if (!meant(v) || a->t == 'U' || a->t == 'A' || !v->name->v || &v->name->v->v != a) continue;
         memset(head, 0, 32);
         strcpy(head, v->name->name);
-        head[11] = (v->v.t == 'F' ? 'N' : v->v.t) | 0x80;
-        n = v->v.t == 'C' ? v->v.len + 1 : NUMERIC(&v->v) ? v->v.len ? v->v.len : width(&v->v) : 1;
-        head[16] = n; head[17] = v->v.t == 'C' ? n >> 8 : NUMERIC(&v->v) ? v->v.dec : 0;
+        head[11] = (a->t == 'F' ? 'N' : a->t) | 0x80;
+        n = a->t == 'C' ? a->len + 1 : NUMERIC(a) ? a->len ? a->len : width(a) : 1;
+        head[16] = n; head[17] = a->t == 'C' ? n >> 8 : NUMERIC(a) ? a->dec : 0;
         fwrite(head, 1, 32, f);
-        if (v->v.t == 'C') fwrite(v->v.u.s, 1, n, f);
-        else if (v->v.t == 'L') putc((int)v->v.u.l, f);
-        else { d = v->v.t == 'D' ? (double)v->v.u.l : real(&v->v); turned(&d, buf); fwrite(buf, 1, 8, f); }
+        if (a->t == 'C') fwrite(a->u.s, 1, n, f);
+        else if (a->t == 'L') putc((int)a->u.l, f);
+        else { d = a->t == 'D' ? (double)a->u.l : real(a); turned(&d, buf); fwrite(buf, 1, 8, f); }
     }
     putc(0x1a, f);
     n = ferror(f);

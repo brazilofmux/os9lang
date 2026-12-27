@@ -1,0 +1,10 @@
+DOs nested too deep.
+do deep
+In DEEP, line 1
+Called from DEEP, line 1
+Called from DEEP, line 1
+Called from DEEP, line 1
+Called from DEEP, line 1
+...
+Called from DEEP, line 1
+Called from TOODEEP, line 1

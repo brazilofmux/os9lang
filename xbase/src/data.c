@@ -2,13 +2,46 @@
 #include "xb.h"
 #include "table.h"
 #include "codes.h"
+#include "prog.h"
 
 /* ---------------------------------------------------------------- which records: ALL, NEXT n, RECORD n, REST; FOR, WHILE */
 static struct { byte scope, begun; i32 n; int whether, as_long; char *text, *end; } c;
 enum { NOTHING, ALL, NEXT, RECORD, REST };
 static char *scopes[] = { "ALL", "NEXT", "RECORD", "REST", "FOR", "WHILE", 0 };
 
+static struct quick { byte op, number, units, point, len, skip; int at, field, next; char *text; } quicks[8];       /* see test() */
 static int nquicks;
+static byte busy = 0;                   /* a command goes through records */
+
+/* what it needs, while a function is called; the tables must stay open then */
+struct scan { int current; byte nquicks; char c[sizeof c], quicks[sizeof quicks]; };
+char *scansave(void)
+{
+    struct scan *s;
+    int k;
+
+    if (!busy) return 0;
+    s = (struct scan *)room1(sizeof *s);
+    memcpy(s->c, &c, sizeof c); memcpy(s->quicks, quicks, sizeof quicks);
+    s->current = current; s->nquicks = nquicks;
+    for (k = 0; k <= AREAS; k++) if (areas[k] && !areas[k]->held) areas[k]->held = running + 1;
+    busy = 0;
+    return (char *)s;
+}
+void scanback(char *t)
+{
+    struct scan *s = (struct scan *)t;
+
+    busy = 0;
+    if (!s) return;
+    memcpy(&c, s->c, sizeof c); memcpy(quicks, s->quicks, sizeof quicks);
+    nquicks = s->nquicks; select1(s->current);
+    letgo(running + 1);
+    busy = 1;
+}
+/* what commands at depth d or deeper held is free */
+void letgo(int d) { int k; for (k = 0; k <= AREAS; k++) if (areas[k] && areas[k]->held >= d) areas[k]->held = 0; }
+
 static void noclauses(void) { nquicks = 0; c.scope = c.begun = 0; c.whether = c.as_long = -1; c.text = 0; }
 
 /* those that are next; they may be before other parts of a command and behind them */
@@ -37,7 +70,6 @@ static void clauses(void)
 
 /* A field compared with a constant, as most conditions are: that is done with the record's own text. The code stays behind it, for
  * records where that is not possible: a number below 0, a blank one or one that is not written as we do it */
-static struct quick { byte op, number, units, point, len, skip; int at, field, next; char *text; } quicks[8];
 
 byte *test(byte *c)                     /* where it goes on */
 {
@@ -76,6 +108,21 @@ slow:
     return c + 2;
 }
 
+/* how long an instruction is */
+static int length1(byte *c)
+{
+    switch (*c) {
+    case K_NUM: return 3 + sizeof(i32);
+    case K_DBL: return 3 + sizeof(double);
+    case K_STR: return c[1] + 2;
+    case K_VAR: case K_NAME: case K_AND: case K_OR: case K_ELSE: case K_JUMP: case K_CALL: case K_REF: return 3;
+    case K_FIELD: return 5;
+    case K_USER: return 4;
+    case K_INDEX: return 2;
+    }
+    return 1;
+}
+
 static void quicken(int at)
 {
     byte *c, *e, *was;
@@ -87,17 +134,13 @@ static void quicken(int at)
     if (at < 0) return;
     for (c = code + at; *c != K_END; ) {
         was = c;
+        if (*c != K_NAME && *c != K_TEST) { c += length1(c); continue; }
         switch (*c++) {
-        case K_NUM: c += 2 + sizeof v.u.l; break;
-        case K_DBL: c += 2 + sizeof v.u.d; break;
-        case K_STR: c += *c + 1; break;
-        case K_VAR: case K_AND: case K_OR: case K_ELSE: case K_JUMP: case K_CALL: c += 2; break;
-        case K_FIELD: c += 4; break;
         case K_TEST: c = code + quicks[*c].next; break;
         case K_NAME:
             k = fieldno(here, symbolno(c[0] << 8 | c[1]));
             c += 2;
-            if (k < 0 || nquicks == 8) break;
+            if (k < 0 || nquicks == 8 || (symbolno(c[-2] << 8 | c[-1])->v && symbolno(c[-2] << 8 | c[-1])->v->local)) break;
             q = quicks + nquicks; f = here->f + k;
             q->field = k; q->at = f->at;
             if (*c == K_STR && f->type == 'C') {
@@ -128,7 +171,7 @@ static int true1(int at)
 {
     struct value *v;
 
-    sp = stack; forgetchars();
+    sp = base; forgetchars();
     v = run(at);
     if (v->t != 'L') error(E_NOTLOGICAL);
     return v->u.l != 0;
@@ -141,6 +184,7 @@ static void begin(int otherwise)
 
     skip(); if (*p) wrong(E_PHRASE, p);
     quicken(c.whether); quicken(c.as_long);
+    busy = 1;
     if (!c.scope) c.scope = c.as_long >= 0 ? REST : c.whether >= 0 ? ALL : otherwise;
     if (c.scope == ALL) gotop(a);
     if (c.scope == RECORD) { if (c.n < 1 || c.n > a->count) error(E_RANGE); go(a, c.n); }
@@ -149,7 +193,7 @@ static void begin(int otherwise)
 }
 
 /* to the next one, if there is one. NEXT n ends on the last one that it had */
-static int another(void)
+static int another1(void)
 {
     for (;;) {
         if (c.n < 0) return 0;
@@ -163,6 +207,8 @@ static int another(void)
         if (c.whether < 0 || true1(c.whether)) return 1;
     }
 }
+
+static int another(void) { return another1() ? 1 : (busy = 0); }
 
 static void tell(i32 n, char *what)
 {
@@ -423,10 +469,32 @@ void replace(void)
     clauses();
     for (begin(NOTHING); another(); done++)
         for (k = 0; k < m; k++) {
-            sp = stack; forgetchars();
+            sp = base; forgetchars();
             putfield(t[k].a, t[k].k, run(t[k].at));
         }
     tell(done, " replaced");
+}
+
+/* the same without scope and conditions, from codes: a field and what it gets, n times */
+void replace1(int at, int n)
+{
+    struct area *a = needed();
+    int f, k, i;
+
+    for (k = 0, i = at; k < n; k++) {   /* all of them must be there before one is changed */
+        if (fieldno(a, SYMBOL(code + i)) < 0) error(E_FIELD);
+        if (n > 1) for (i += 2; code[i] != K_END; ) i += length1(code + i);
+        i++;
+    }
+    if (a->eof) return;
+    busy = 1;
+    for (k = 0; k < n; k++) {
+        f = fieldno(a, SYMBOL(code + at));
+        sp = base; forgetchars();
+        putfield(a, f, run(at + 2));
+        at = ended;
+    }
+    busy = 0;
 }
 
 /* DELETE, RECALL */
@@ -549,7 +617,7 @@ void sum(int average)
     for (k = 0; k < m; k++) whole(&t[k].v, 0L);
     for (begin(ALL); another(); n++)
         for (k = 0; k < m; k++) {
-            sp = stack; forgetchars();
+            sp = base; forgetchars();
             if (t[k].at < 0) getfield(a, t[k].field, &v); else v = *run(t[k].at);
             if (!NUMERIC(&v)) error(E_NOTNUMERIC);
             add(&t[k].v, &v, 0);
@@ -630,7 +698,7 @@ void list(int one, int stop)            /* one: DISPLAY, without a scope the cur
             newline();
             if (set.heading) outs(off ? "" : "Record# ");
             for (k = 0; k < m; k++) {
-                sp = stack; forgetchars();
+                sp = base; forgetchars();
                 if (t[k].at < 0) getfield(a, k, &v); else v = *run(t[k].at);
                 w = v.t == 'C' ? v.len : v.t == 'M' ? 4 : text(&v, buf);
                 t[k].right = NUMERIC(&v);
@@ -648,7 +716,7 @@ void list(int one, int stop)            /* one: DISPLAY, without a scope the cur
         if (!off) { sprintf(buf, "%7ld ", (long)a->rec); outs(buf); }
         out(*a->buf == '*' ? "*" : " ", 1);
         for (k = 0; k < m; k++) {
-            sp = stack; forgetchars();
+            sp = base; forgetchars();
             if (k) out(" ", 1);
             if (t[k].at < 0) getfield(a, k, &v); else v = *run(t[k].at);
             if (v.t == 'C') { out(v.u.s, v.len); w = v.len; }
@@ -775,6 +843,8 @@ void append(void)
 /* after an error the other table of COPY and APPEND is still there */
 void tidy(int was)
 {
+    busy = 0;
+    if (areas[AREAS] && areas[AREAS]->held) return;
     if (current == AREAS) select1(was);
     if (areas[AREAS]) closearea(AREAS);
 }

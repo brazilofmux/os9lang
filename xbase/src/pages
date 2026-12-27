@@ -1,8 +1,10 @@
-page call error integer number2 plus room round1 whole
-page append appendblank at copy copyfields decimal digits diskpeek diskread diskwrite find go keep pack piece putfield readonly select1 text up width writenumber
-page create daynumber dayof diskopen disksize header initdisk layout low maketable mayreplace newarea now opentable rawopen rawsize readdate readint setlow theopen today types
-page add align another checkbreak compare count divide fieldno forgetchars getfield load logical more multiply negate nextrecord order real replace result run symbolno test true1
-page disktrim function1 number power shorten truncate1 zap
-page assign assignment binary both clauses closing constant dotted either end eval expression filename findfunction function jump land mark name needed negation newline noclauses oneof operator out primary put put2 puts2 query readnumber show skip symbol talk type unary word
-page atclause begin continue1 gotop hidden list locate mark1 modulo newfields outs quicken remainder1 rescale room1 sum to wrong
-page closeall closearea command command1 diskclose disksettle expand forgetcode forgetroom freearea gorecord initos main place rawclose rawio rawresize readline1 runfile same setting skipping skiprecords store tell tidy unlink1 use writepiece
+page call function1 room round1 truncate1 whole
+page add align another another1 checkbreak compare count divide eval fieldno forgetchars getfield logical more multiply negate nextrecord order real replace result run same symbolno targetof true1
+page append appendblank at atclause diskopen diskread disksize diskwrite filename freearea go gotop hidden keep layout locate low maketable opentable pack piece rawsize setalias theopen
+page assign bind decimal digits element enter execute fetch find forgetcode freeargs hide integer known leaveframe newline number2 out outs parameter plus query roomtop setto setvalue show step tell text up width writenumber
+page closeall closearea copy copyfields diskclose diskpeek disktrim load mark1 mayreplace modulo newarea newfields putfield rawopen rawresize readonly remainder1 rescale select1 sum test unlink1
+page calling forward list newarray shorten zap
+page aim argument begin1 callf check compile deep end1 error fileline find1 freevalue land1 leap leave macro mark newarg rawline readline1 runprogram safe scanback scansave statement trying type unput withcodes
+page create daynumber dayof declare disksettle header initdisk initos loadfile main now number power rawclose rawio readdate setlow today types writepiece
+page assignment begin command1 continue1 expand forgetroom gorecord names needed place quicken setting skipping skiprecords store talk target use
+page binary both clauses closing constant dotted either emit end expression findfunction function indexes jump land let name negation noclauses oneof openends operator primary put put2 puts2 putsym readint readnumber room1 showing skip subscripts symbol to unary word wrong

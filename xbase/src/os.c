@@ -26,7 +26,9 @@ void initos(void)
     _os9(F_ICPT, &r);
 }
 
-void checkbreak(void) { if (stop) { stop = 0; error(E_BREAK); } }
+void checkbreak(void) { if (stop) { stop = 0; if (set.escape) error(E_BREAK); } }
+char *_sbrk(int n);
+int deep(void) { char c; return &c - _sbrk(0) < 2600; }
 
 /* a line from the terminal, or the file that is there instead. -2: Break */
 int getline1(char *to, int n)
@@ -83,6 +85,7 @@ int setfolder(char *name)
 byte terminal1;
 void initos(void) { terminal1 = isatty(0) && isatty(1); }
 void checkbreak(void) { }
+int deep(void) { return 0; }
 int getline1(char *to, int n)
 {
     fflush(stdout);

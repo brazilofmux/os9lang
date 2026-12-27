@@ -1,0 +1,29 @@
+
+Hello, World
+        42
+one.prg, called by ONE
+         2
+trap:          9 Data type mismatch.
+after
+trap:         12 Variable not found.
+after bad
+trap:        201 Division by zero.
+trap:          1 File does not exist.
+try          1
+10 / 4 =          2.50
+said by ON ERROR        209 IF, DO, FOR and their ends do not match.
+said by ON ERROR          1 File does not exist.
+said by ON ERROR         11 Invalid function argument.
+said by ON ERROR         52 No database is in USE.
+said by ON ERROR          9 Data type mismatch.
+not here
+said by ON ERROR          9 Data type mismatch.
+not here
+Variable not found.
+return q + nothing
+In LEVEL2, line 53
+Called from INNER, line 49
+Called from INNER, line 47
+Called from INNER, line 47
+Called from INNER, line 47
+Called from ERRORS, line 32
