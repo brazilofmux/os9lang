@@ -132,6 +132,9 @@ re8a    leax    m_line,pcr
         bsr    errmsg
         ifdef   CC
         ldb     1,s
+        subb    #MAXOWN         Pascal's are here, not in each program
+        bhs     own
+        ldb     1,s
         bsr     getmsg
         else
         ldx     <T1             the messages, a line each, after the lines
@@ -151,6 +154,9 @@ re10    lda     ,s
         dec     1,s
         bpl     re10
         endc
+        ifdef   CC
+said    equ     *
+        endc
         lda     #2
         SYS     I$WritLn
 re9     ldb     #2
@@ -161,6 +167,15 @@ re9     ldb     #2
         lbra    oserr
         endc
         ifdef   CC
+own     leax    m_own,pcr
+ow1     decb
+        bmi     ow3
+ow2     lda     ,x+
+        cmpa    #13
+        bne     ow2
+        bra     ow1
+ow3     ldy     #100
+        bra     said
 * the messages, a line each, are after the lines; then the files' names. Number B: at X = EBUF
 getmsg  pshs    b
         ldx     <T1

@@ -182,7 +182,7 @@ static void publish(int k, int number, char *s)
     struct name **n = find(s);
 
     if (*n) {
-        if (files[k].islib && !files[(*n)->file].islib) return;         /* the program has its own */
+        if (files[k].islib && files[k].f != files[(*n)->file].f) return;        /* the program, or a library before this, has its own */
         fail("defined twice:", s);
     }
     *n = (struct name *)keep(sizeof(struct name) + (unsigned)strlen(s));

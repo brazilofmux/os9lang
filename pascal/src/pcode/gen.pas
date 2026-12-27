@@ -713,6 +713,7 @@ end;
 { a function's result: the call left it on the stack }
 procedure gresult(var x: item);
 begin
+   if isreal(x) then writeln(obj, '*r') else writeln(obj, '*i');
    if isreal(x) then gpush(4) else gpush(1);
    x.r := rh;
    x.mode := mreg;
@@ -1654,6 +1655,7 @@ begin
       e2('ldx     ', level - l, adr + 2);
       e2('ldx     ', level - l, adr)
    end;
+   writeln(obj, '*a ', 2 * (rh - save):1);  { for ../tools/tocrun.py }
    e0('calli   ');
    gaftercall(save, mark)
 end;

@@ -94,7 +94,7 @@ NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/
 * tools/build.sh stops if the instructions, the layout of memory or crunlib are others than versions.txt has for these numbers
 FVER    equ     '5              programs: '3 is C 0.1 to 0.5, ISLISP 0.1 and 0.2, xBase 0.1; '4 is xBase 0.2 and os9lang 0.2 and 0.3
 LIBVER  equ     1               crunlib's first word
-ERRSIZE equ     400             at most: what is behind its page (crunerr.asm)
+ERRSIZE equ     1100            at most: what is behind its page (crunerr.asm)
 E.ZERO  equ     3
 E.OVF   equ     6
 E.INT   equ     7

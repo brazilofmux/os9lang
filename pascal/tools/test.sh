@@ -2,15 +2,23 @@
 # Compile tests/*/NAME.pas and run them under NitrOS-9 in VCC, headless, all
 # in one session; the output must be NAME.exp16 or, without one, NAME.exp.
 #   tools/test.sh [NAME ...]      (KEEP=folder keeps everything)
+# RUN=crun: on C's engine, in native code, with the runtime of lib/rt (tocrun.py; ../docs/one-runner.md); RUN=crunp: in P-code. Half
+# of the tests at a time, or the disk is full: PART=1/2 and PART=2/2
 # A NAME.err is what the compiler must say instead.  EXTRA=folder has more.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i" "$W/x"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-run=; bad=0; good=0; skip=
+run=; bad=0; good=0; skip=; k=0
+case $RUN in '') RUN=prun; eng=build/prun;; crunp|crun) c2=c2n; [ $RUN = crunp ] && c2=c2; RUN=crun; eng="../c/build/crun ../c/build/crunlib";; esac
+assemble() {
+    if [ $RUN = prun ]; then python3 tools/pasm.py "$1" "$2"
+    else python3 tools/tocrun.py "$1" "$1.2" "$3" && ../c/build/$c2 "$1.2" "$1.o" && ../c/build/c3 "$1.o" build/p7lib ../c/build/clib "$2"; fi
+}
 [ -f build/prun ] || { echo "build it first"; exit 1; }
 for f in tests/{m1,m1err,m2,m2err,m3,m3err,l1,l1err,ext,p6309}/*.pas ${EXTRA:+"$EXTRA"/*.pas}; do
     n=$(basename "$f" .pas); e=${f%.pas}
     [ $# -gt 0 ] && { case " $* " in *" $n "*) ;; *) continue;; esac; }
+    [ -n "$PART" ] && { k=$((k+1)); [ $((k % ${PART#*/} + 1)) = ${PART%/*} ] || continue; }
     [ -f "$e.pas16" ] && f=$e.pas16
     build/p7 "$f" "$W/$n.p" > "$W/$n.msg" 2>&1
     if [ -f "$e.err" ]; then
@@ -18,7 +26,7 @@ for f in tests/{m1,m1err,m2,m2err,m3,m3err,l1,l1err,ext,p6309}/*.pas ${EXTRA:+"$
         elif grep -q "not supported by this target" "$W/$n.msg"; then skip="$skip $n(not supported by this target)"
         else echo "FAIL  $n: $(head -1 "$W/$n.msg")"; bad=$((bad+1)); fi; continue
     fi
-    if ! python3 tools/pasm.py "$W/$n.p" "$W/o/$n" > "$W/$n.pasm" 2>&1; then
+    if ! assemble "$W/$n.p" "$W/o/$n" "$(basename "$f")" > "$W/$n.pasm" 2>&1; then
         if [ -s "$W/$n.msg" ]; then skip="$skip $n($(tail -1 "$W/$n.msg" | sed 's/p7: line [0-9]*: //'))"
         else echo "FAIL  $n: $(tail -1 "$W/$n.pasm")"; bad=$((bad+1)); fi; continue; fi
     run="$run $n"
@@ -27,12 +35,12 @@ done
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
-cp build/prun "$W/"
+cp $eng "$W/"
 { for n in $run; do i=; [ -f "$W/x/$n.inp" ] && i="$W/x/$n.inp"; [ -n "$i" ] && cp "$i" "$W/i/$n.i"
-       echo "prun $n ${i:+<$n.i }>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
+       echo "$RUN $n ${i:+<$n.i }>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
-    os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; os9 copy prun d1.dsk,CMDS/prun
-    os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/prun; os9 copy -l go d1.dsk,go
+    os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; for f in prun crun crunlib; do [ -f $f ] && os9 copy $f d1.dsk,CMDS/$f &&
+    os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
     for f in o/*; do os9 copy $f d1.dsk,$(basename $f); done
     for f in i/*; do [ -f $f ] && os9 copy -l $f d1.dsk,$(basename $f); done; true' || exit 1
 p() { printf '~%.0s' $(seq "$1"); }
@@ -56,6 +64,7 @@ EOF
 [ -f "$W/r/done.x" ] || { echo "the session did not finish"; sed '/^ *$/d' "$W/screen" | tail -12; }
 for n in $run; do
     x="$W/x/$n.exp"
+    [ $RUN = crun ] && [ -f "$W/r/$n.e" ] && sed 's/^crun: .* line \([0-9]*\): /p7: run-time error at line \1: /; s/: out of range/: value out of range/' "$W/r/$n.e" > "$W/e" && cp "$W/e" "$W/r/$n.e"
     { cat "$W/r/$n.x" 2>/dev/null; cat "$W/r/$n.s"; } > "$W/r/$n.got"
     t=; [ -f "$W/x/$n.rte" ] && t="$W/x/$n.rte"
     if cmp -s "$W/r/$n.got" "$x" && { [ -z "$t" ] || cmp -s "$W/r/$n.e" "$t"; }; then good=$((good+1)); else bad=$((bad+1)); echo "FAIL  $n  $(head -1 "$W/r/$n.e" 2>/dev/null)"; [ -n "$V" ] && diff "$x" "$W/r/$n.got" | head -${V}; fi
