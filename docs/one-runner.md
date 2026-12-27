@@ -1,0 +1,61 @@
+# One runner for all?
+
+A study, 2026-12-27. Nothing of it is built. C, ISLISP and xBase run on `crun`; Pascal has `prun`, BASIC `brun`. Could `crun` run those, too?
+
+## What they share
+
+The start, the pages, the jump table and much arithmetic are the same source, in `engine/`. Of the instructions, by name:
+
+| | |
+|---|---|
+| in all three | 57 |
+| only in Pascal and BASIC | 31 |
+| only in C and one of the two | 4 |
+| only in Pascal | 33 |
+| only in BASIC | 30 |
+| only in C | 65, and those of its second table |
+
+A table has room for 128, `crun` uses 126, and it has 3 bytes left of 7,680; `brun` has none. So adding all instructions to one runner is impossible. That is not needed, either.
+
+## Pascal: change what the compiler writes, not the runner
+
+`p7` and `c1` write nearly the same language for their assemblers. A script of 150 lines turned `p7`'s output into what `c2` reads; a small runtime was written in C. Four programs then ran on `crun` as it is, with the
+right results. What fits without effort: a routine of the runtime gets its arguments in the order in which C passes them; both have 16-bit integers and IEEE reals of 8 bytes; the frames differ by one byte. A routine inside another gets the
+frame around it as one more argument.
+
+The profit is `c2n`: it makes native code of the same input. Seconds in VCC, for the whole program:
+
+| | `prun` | `crun`, P-code | `crun`, native |
+|---|---|---|---|
+| sieve, 10 times | 48.0 | 71.2 | 16.1 |
+| quicksort, a routine inside another, `var` | 50.0 | 69.7 | 23.0 |
+| `fib(22)` | 14.4 | 12.0 | 6.7 |
+| 8 queens with sets | 39.8 | 58.4 | 27.6 |
+
+Indexes and `nil` are checked in all columns. Not in the prototype, but in `prun`: overflow of `+` and `-`, the ranges of sets and of `for`, and `mod` as ISO wants it for negative numbers.
+
+- As P-code Pascal would be up to half slower than now, as an index needs four instructions for its check. Without checks it is 55.7 and 58.9: an instruction for an index could not bring more than that. So P-code on `crun` is only
+  for what is seldom run; native code is the point.
+- Native code takes about a third more room than P-code (quicksort 2,194 bytes for 1,649, with the lists for the linker).
+- `crun` would need: sums that find an overflow, an index with its check, and a way for the library to report an error with its line. Perhaps 60 to 100 bytes (a guess). They are there if what finds the line of an error (257 bytes) moves into a
+  file of its own, as BASIC did.
+- With two codes left in the table, one instruction must lead to several, as `lop` does.
+- Then Pascal also gets C's linker, so programs of several files, and could call C's library: pictures, sound, NitrOS-9's calls.
+
+What is left to do for it: a new end of `p7` (`src/pcode/gen.pas`, 2,200 lines, or a translator behind it), the runtime (files, sets, conversions: 2,800 bytes of `prun` and 3K for reals), and `basic`, which is a Pascal program and uses twelve routines of
+`prun` that no other has.
+
+## BASIC: later, if at all
+
+`brun` has 3,200 bytes that are BASIC's own: numbers, strings that move, their temporary ones, `ON ERROR`, programs in memory that stop and go on for `basic`. `brunlib` has 53K more. It has nothing to gain by another runner of P-code. Native code could be worth
+it, but strings, errors and pages of `brunlib` would all have to be known to `c2n`.
+
+## In which order
+
+1. Room in `crun`: the finding of lines moves out. The versions stay as they are.
+2. The instructions for checks, in `crun` and `c2n`; a new version of programs.
+3. The runtime, in C and assembler, tested by itself.
+4. `p7` for `crun`, beside the one for `prun`, until all tests of Pascal pass with both and it is nowhere slower.
+5. Only then `basic` and the end of `prun`.
+
+If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` could check sums and indexes.

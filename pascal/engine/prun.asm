@@ -561,6 +561,17 @@ r_in    puls    x               in(e, set)
 r_schk  ldd     #0              schk(set, lo, hi)
 sc1     std     <T1
         ldx     4,s
+        bitb    #7
+        bne     sc3
+        lsrb                    a byte without elements is passed over
+        lsrb
+        lsrb
+        tst     b,x
+        bne     sc3
+        ldd     <T1
+        addd    #8
+        bra     sc4
+sc3     ldb     <T1+1
         lbsr    bitof
         anda    ,x
         beq     sc2
@@ -571,7 +582,7 @@ sc1     std     <T1
         lbgt    badelt
 sc2     ldd     <T1
         incd
-        cmpd    #256
+sc4     cmpd    #256
         bne     sc1
         lbra    drop6
 * scmp(a, b, n): below, at or above 0
@@ -586,8 +597,8 @@ sm1     lda     ,x+
         bne     sm2
         decw
         bne     sm1
-        bra     no
-sm2     bhi     yes
+        lbra    no
+sm2     lbhi    yes
         ldd     #-1
         lbra    rtres
 
