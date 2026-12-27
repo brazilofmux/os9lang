@@ -1,0 +1,48 @@
+xBase for NitrOS-9 Level 2 on the 6309
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
+80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+  xbase               the prompt; it takes some 5 seconds
+  xbase club          runs the program club.prg
+
+It is a database language as dBASE III PLUS was, with much of what Clipper
+added to it. The tables (.dbf), memos (.dbt), indexes (.ndx), reports (.frm)
+and labels (.lbl) are those of dBASE III PLUS. At the prompt:
+
+  . use members index members
+  . list for city = "London"
+  . seek "ADA"
+  . edit
+  . browse
+  . report form members
+  . create pets (name C 12, legs N 2, born D, note M)
+  . append
+
+"create pets" alone shows a form for the fields. "modify command myprog" is
+an editor for programs, "do myprog" runs one. "modify report members" shows
+how a report is made. QUIT ends xBase.
+
+The keys: arrows; Enter; CTRL-W ends and keeps; BREAK leaves; CTRL-U marks a
+record as deleted; CTRL-O opens a memo. The box on the screen says the rest.
+
+The examples: hello; club, the members of a club, with a menu, a form and a
+report (run it first: it makes the table members); biorhythm, three curves;
+shared, one counter for two windows.
+
+Printing goes to /p. Several users at one table: SET EXCLUSIVE OFF, RLOCK(),
+FLOCK(), UNLOCK, NETERR(). Two xBases at once need more than 512K.
+
+All commands and functions, and where it differs from dBASE, are in the
+README and the design on the web page above. Not there yet: STATIC, SUSPEND,
+ON KEY, BROWSE FIELDS.
+
+In CMDS: xbase runs xbase0 with crun, which needs crunlib. To install it on
+your own disk, copy CMDS to where your commands are; crun and crunlib are the
+same as those of C 0.5 and ISLISP 0.2.
+
+This is a first version. It was tested in an emulator (VCC), not yet on a real
+CoCo. Keep copies of tables that matter to you.

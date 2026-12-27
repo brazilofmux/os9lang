@@ -59,8 +59,7 @@ A table of 1,000 records of 100 characters, read once, in seconds:
 - What was changed is written when its place is needed, when a file is closed, and before the program waits for a key. So at the prompt the disk is always up to date,
   and turning the machine off there loses nothing. While a command runs it can, as with any program.
 - NitrOS-9 gives a process 16 open files, 3 of them for keyboard and screen. That leaves 13 for tables, memos, indexes and programs; dBASE III had 15 in all.
-- **Other processes:** a table is opened for us alone at first (`SET EXCLUSIVE ON`). Sharing needs `RLOCK()` and `FLOCK()` and a cache that forgets. NitrOS-9 locks what
-  is read from a file that is open for writing, by itself; how that fits together is to be tried before it is designed.
+- **Other processes:** a table is opened for us alone at first (`SET EXCLUSIVE ON`). For sharing see "How step 7 is made".
 
 ## Running commands
 
@@ -256,6 +255,34 @@ a disk that is full while a memo is written.
 
 The program is 237K in 22 pages. It starts a second later than after step 5, programs take 4 to 8 % longer, and some 10K are left for the text of variables (it was 12K).
 
+## How step 7 is made
+
+**Tables for several processes** are in `share.c`. What NitrOS-9 6309 Level 2 does was tried first, with two processes:
+
+- Reading through a path that is open for writing locks what was read, until the next access. A path has one lock. Reading through a path that is open only for reading locks nothing, but is refused where another has a lock.
+- `SS.Lock` for the whole file stays while the path reads, writes and makes the file longer. Length 0 gives it back. With `SS.Ticks` 1 a refusal (252) comes at once, else after that time.
+- All locks behind the end of a file count as the same one, so dBASE's way on a PC, locks far behind the end, does not work.
+- Opening a file for oneself alone (mode $40) is refused if anybody has it open, but does not keep out those who come later.
+- Two paths of one process do not lock out each other. A file that is open cannot be deleted. The locks of a process that ends are gone.
+
+So:
+
+- **The gate:** who works with a shared table locks all of the `.dbf`, until a key is waited for, or for 100 statements of a program. That way everybody sees a table, its indexes and its memos only as they are when a command is done.
+  All shared tables that a process has open are locked together or not at all, so two processes cannot wait for each other. Who does not get them within 15 seconds or so gets error 108.
+- **The cache forgets:** four bytes in the header, from 16 on, which dBASE keeps for networks, count the changes. If the number is another one when the gate opens, all pieces of that table are read anew.
+- **`RLOCK()` and `FLOCK()`** lock a byte for each record, or all of it, in a file of its own, `name.lck`. So a record that is locked can still be read. The file stays when the table is closed; `ERASE` takes it along.
+- **Alone** means open for oneself and locked. During `RUN` the lock is given back, so that another program can read or copy the table; a bit in the header keeps other xBases out. If the owner is gone, the bit is ignored.
+- **`EDIT` and `BROWSE`** lock a record when it is changed for the first time, and only if it is still what the screen shows. If not, the change is refused and the new values are shown.
+
+The rules are Clipper's, tried with Harbour: any attempt to lock gives up the lock before it, unless one has the whole file; a refused `USE` or `APPEND BLANK` sets `NETERR()` and the program goes on. With `ON ERROR` that is called, as in dBASE.
+From dBASE is that commands for many records lock the file by themselves; Clipper wants an `FLOCK()` first.
+
+Tested on the Mac with 4 and 6 processes at a time (`tools/sharetest.sh`): all changes of all processes are in the table, both trees and the memos are in order, and no command ever saw half of another one. Two mistakes that were put in on purpose
+were found by it. On the CoCo in VCC with 2 MB: the same with two processes, whose new records came mixed. Not tried there: more than two, `EDIT` and `BROWSE` with somebody else at the same table, a second terminal.
+With 512K the second xBase does not fit.
+
+Programs that share nothing take at most 3 % longer than after step 6 (one test in each statement); the start and the memory for variables are as they were. The program is 245K.
+
 ## Memory
 
 The program is in pages outside the 64K. Inside are, at most 40K together: variables, the machine's stack, one record for each table that is open, the
@@ -280,6 +307,6 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 4. **Done.** Order: `INDEX`, `SEEK`, `SET RELATION`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`.
 5. **Done.** Screens: `@ ... SAY ... GET`, `READ`, pictures, `RANGE` and `VALID`, menus, `EDIT`, `BROWSE`, `APPEND`, and the form for `CREATE`.
 6. **Done.** Paper and the rest: memos, `REPORT FORM`, `LABEL FORM`, `SET PRINT`, text files in and out, `RUN`.
-7. **Sharing** with locks, disks to publish, examples.
+7. **Done.** Sharing with locks, disks to publish, examples.
 
-After step 6 one user has what was planned, but for `STATIC`, `SUSPEND`, `ON KEY` and `BROWSE FIELDS`; step 7 is for several users at once.
+What is left out for now: `STATIC`, `SUSPEND`, `ON KEY` and `BROWSE FIELDS`.

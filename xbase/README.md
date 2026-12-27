@@ -1,7 +1,7 @@
 # xBase
 
-A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. The [design](docs/design.md) says what it will be; steps 1 to 6 of 7 are
-there: the prompt with expressions, variables and dates, tables in `.dbf` files as dBASE III writes them, programs, indexes in `.ndx` files, screens, memos in `.dbt` files, reports and labels.
+A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. The [design](docs/design.md) says how it is made. All seven steps of it are
+there: the prompt with expressions, variables and dates, tables in `.dbf` files as dBASE III writes them, programs, indexes in `.ndx` files, screens, memos in `.dbt` files, reports and labels, and tables that several processes use at once.
 
     . price = 19.99
              19.99
@@ -32,13 +32,18 @@ there: the prompt with expressions, variables and dates, tables in `.dbf` files 
 - **Reports and labels:** `CREATE REPORT name`, `MODIFY REPORT name`: a form for the page and one for each column. `REPORT FORM name` prints it, with the scopes, `FOR`, `PLAIN`, `NOEJECT`, `SUMMARY`, `HEADING text`. The same with
   `LABEL`, and `SAMPLE`. The files, `.frm` and `.lbl`, are those of dBASE III PLUS.
 - **`SET`:** `COLOR TO`, `CONFIRM`, `CURSOR`, `DELIMITERS`, `INTENSITY`, `MENU`, `MESSAGE TO`, `SCOREBOARD`, `STATUS`, `WRAP`, `CENTURY`, `DATE`, `DECIMALS`, `DEFAULT TO`, `DELETED`, `EPOCH`, `EXACT`, `FIXED`, `HEADING`, `SAFETY`, `SOFTSEEK`, `TALK`, `UNIQUE`.
+- **Several users:** `SET EXCLUSIVE OFF`, or `USE name SHARED`: a table that more than one xBase has open at once. `RLOCK()` (or `LOCK()`) for a record, `FLOCK()` for the file, `UNLOCK`, `UNLOCK ALL`, `NETERR()`.
+  What is not locked cannot be changed (error 130); `APPEND BLANK` locks the new record; `REPLACE ALL`, `DELETE FOR ...`, `APPEND FROM`, `UPDATE` lock the file while they run; `EDIT` and `BROWSE` lock a record when it is
+  changed for the first time. `PACK`, `ZAP`, `REINDEX` and `INSERT` need the table alone. Two at once need more than 512K.
 - **Functions:** see `src/funcs.h`. Four letters of a command or a function are enough.
+- **Examples** are in `examples/`; `disk.txt` is the text on the disk that `../tools/release-xbase.sh FOLDER` makes. `examples/members.frm` is a report made with `tools/forms.py`.
 - `&name` puts what the variable has into the line, before it is read.
 
 How to build and test it, after `../c/tools/build.sh`:
 
 - `tools/build.sh`: `build/xbase` for this computer, `build/xbase.pc` and `build/command` for the CoCo. There they are `xbase0` and `xbase` in `CMDS`, with `crun` and `crunlib` from C.
 - `tools/test.sh`: the programs in `tests/`, here and under NitrOS-9 in VCC. `RANDOM_FROM=1`: random ones, too; `TABLES_FROM=1`: random ones with tables; `PROGRAMS_FROM=1`: with loops and calls; `INDEXES_FROM=1`: with indexes.
+- `tools/sharetest.sh 1 24 4 3000`: random programs, four at a time, that change one table. What they say they did must be in it.
 - `tools/memocheck.py TABLE.dbf`: looks at the memos of a table: blocks that are used twice, or have no end.
 - `tools/indexcheck.py FILE.ndx`: walks an index's tree and says if something is wrong with it.
 - `tools/dbase.sh 1 60`: random programs with indexes, compared with dBASE III PLUS in an emulator of a PC. It needs both; the script says how.
