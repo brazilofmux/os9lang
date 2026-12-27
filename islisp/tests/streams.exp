@@ -1,0 +1,60 @@
+("ax\"y\"
+b" "10010110 755 FACE -5 -202 Z" "1.0 1.234" "a
+b         c d~")
+"100000000000000000000 10000000000000000000000000000000000000000 1000000000000000000000000000000000000000000000 -C9F2C9CD04674EDEA40000000"
+hello
+     there
+(this is)
+7
+("This is" #\a an (example 1 2) #\x " y" end nil)
+(#\T 1 nil 3 0 "TXXs is")
+(t nil 28 t t #<class <stream>> #<stream>)
+nil
+(200 nil)
+not a stream: 1
+#<class <domain-error>>
+this stream is not for input
+#<class <domain-error>>
+format does not know a directive in: "~Z"
+#<class <program-error>>
+abcnot an integer: a
+#<class <domain-error>>
+too little for the directives of: "~A"
+#<class <program-error>>
+x 1 b ~Z ~
+#<class <simple-error>>
+the file ends within a list
+#<class <end-of-stream>>
+this is the end of the stream
+#<class <end-of-stream>>
+cannot open: "nofile"
+#<class <stream-error>>
+this stream is closed
+#<class <stream-error>>
+this stream has characters, not bytes
+#<class <domain-error>>
+"go 5"
+2690
+""
+"\"seen\"
+5"
+5000
+(7140 (119 "a b" 178.5))
+11864
+(129 1976 1976)
+this stream is closed
+#<class <stream-error>>
+this stream is closed
+#<class <stream-error>>
+this stream is not for input
+not a symbol: 5
+(nil t nil #<class <domain-error>> #<class <domain-error>>)
+not a pair: 1
+#<class <domain-error>>
+half
+not an integer: two
+"one~     x
+"
+(nil nil (1 2 3) (1 2 . 5) (1 2 3))
+not a list: 5
+#<class <domain-error>>

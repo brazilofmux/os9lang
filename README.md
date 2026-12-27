@@ -27,9 +27,9 @@ for small memory. In order: a Forth, Pascal P-code, a BASIC, and C.
 
 `pascal/` is the Pascal, `basic/` the BASIC, `c/` the C, which compiles itself on the CoCo, and `engine/` what
 their P-code engines share. Each has a README of its own.
-`islisp/` will be an ISLISP: a prompt that compiles what is typed. Five of seven steps are there: functions, closures, macros, all
+`islisp/` will be an ISLISP: a prompt that compiles what is typed. Six of seven steps are there: functions, closures, macros, all
 forms for control, conditions and handlers, dynamic variables, tail calls, lists,
-integers of any size, floats, characters, strings, vectors, arrays, classes, generic functions, the garbage collector. See its [design](islisp/docs/design.md).
+integers of any size, floats, characters, strings, vectors, arrays, classes, generic functions, streams, files, the garbage collector. See its [design](islisp/docs/design.md).
 
 It needs a 6309 and Level 2, where a process's data starts at address 0.
 

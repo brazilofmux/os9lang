@@ -101,11 +101,11 @@ static int signaled(val c)
 /* the end of an error that no handler took */
 static void unhandled(val c, int returned)
 {
-    fflush(stdout);
-    printf("error: ");
-    if (classof(c) == builtinof(classof(c))) report(c, stdout); else reportuser(c);
-    if (returned) printf("; and its handler returned");
-    printf("\n");
+    screen();
+    outs("error: ");
+    if (classof(c) == builtinof(classof(c))) report(c); else { reportuser(c); screen(); }
+    if (returned) outs("; and its handler returned");
+    outc('\n'); shown();
     quit(0, NIL);
 }
 
@@ -117,7 +117,7 @@ void raise(int e, val a, val b)
     val c, l;
 
     quiet = idle = 0;
-    if (k == C_OBJECT) { fflush(stdout); printf("error: %s\n", buf); quit(0, NIL); }     /* Break: no handler can stop it */
+    if (k == C_OBJECT) { screen(); outs("error: "); outs(buf); outc('\n'); shown(); quit(0, NIL); }     /* Break: no handler can stop it */
     if (b == UNBOUND) b = NUM(t & 255);
     if (k == C_STORAGE) {
         c = spare;
@@ -350,7 +350,7 @@ static val p_stringp(int n) { return TRUTH(ISTYPE(ARG(0), T_STR)); }
 static val p_functionp(int n) { int t = ISOBJ(ARG(0)) ? TYPE(ARG(0)) : 0; return TRUTH(t == T_CODE || t == T_CLO || t == T_PRIM || t == T_GENERIC); }
 static val p_reverse(int n) { val v, r = NIL; for (v = ARG(0); v != NIL; v = CDR(v)) r = cons(CAR(pair(v)), r); return r; }
 static val p_nreverse(int n) { val v = ARG(0), r = NIL, x; while (v != NIL) { x = CDR(pair(v)); store(v, 1, r); r = v; v = x; } return r; }
-static val p_append(int n)
+static val p_append1(int n)              /* for the backquote: what comes last can be anything */
 {
     val r, v, first = NIL, last = NIL, x;
     int k;
@@ -365,6 +365,11 @@ static val p_append(int n)
     if (last == NIL) return r;
     store(last, 1, r);
     return first;
+}
+static val p_append(int n)
+{
+    if (n && *g.sp != NIL && !ISPAIR(*g.sp)) error(E_LIST, *g.sp);
+    return p_append1(n);
 }
 val passon(val f, int n)                  /* a primitive's result: what f gives for the n arguments that are on the stack instead of its own */
 {
@@ -394,8 +399,6 @@ static val p_apply(int n)
     again = 1;
     return NIL;
 }
-static val p_print(int n) { print(ARG(0), stdout, 1); putchar('\n'); return ARG(0); }
-static val p_princ(int n) { print(ARG(0), stdout, 0); return ARG(0); }
 static val p_eval(int n) { return eval(ARG(0)); }
 static val p_gc(int n) { quiet = 1; gc(1); quiet = 0; return NUM(gcs); }
 static val p_always(int n) { always = INT(ARG(0)); return NIL; }
@@ -462,15 +465,12 @@ void constantly(val s);
 static val p_setconst(int n) { store(ARG(0), S_VALUE, ARG(1)); constantly(ARG(0)); return ARG(0); }
 static val p_load(int n)
 {
-    char name[64];
-    val v = ARG(0);
+    char name[NAMELONG];
     FILE *f;
 
-    if (!ISTYPE(v, T_STR) || INT(fetch(v, O_MORE)) > 63) error(E_FILENAME, v);
-    getbig(fetch(v, O_BLOCK) >> 8, fetch(v, O_PLACE), name, INT(fetch(v, O_MORE)));
-    name[INT(fetch(v, O_MORE))] = 0;
+    filename(ARG(0), name);
     f = fopen(name, "r");
-    if (!f) error(E_OPEN, v);
+    if (!f) error(E_OPEN, ARG(0));
     load(f, 0);
     fclose(f);
     return T;
@@ -511,12 +511,15 @@ static val signal1(val c, val cont, int n)
 static val p_signal(int n) { return signal1(ARG(0), ARG(1), n); }
 static val p_cerror(int n)
 {
-    val v = NIL;
+    val v = NIL, c, s;
     int k;
 
     for (k = 0; k < 2; k++) if (!ISTYPE(ARG(k), T_STR)) error(E_STRING, ARG(k));
     for (k = n; k > 2; k--) v = cons(ARG(k - 1), v);
-    return signal1(condition(C_SIMPLE, 0, ARG(1), v), ARG(0), n);
+    c = condition(C_SIMPLE, 0, ARG(1), v);
+    s = stringstream();                 /* how to continue: that can have directives, too */
+    outto(s); formatted(ARG(0), (val *)0, 0, v); outend();
+    return signal1(c, taken(s), n);
 }
 static val p_continue(int n)
 {
@@ -529,7 +532,7 @@ static val p_continue(int n)
 }
 static val p_continuable(int n) { return CAR(CDR(CDR(parts(ARG(0))))); }
 static val p_report(int n)              /* report-condition as it is without methods of others */
-{ parts(ARG(0)); report(ARG(0), stdout); return ARG(0); }
+{ parts(ARG(0)); output(ARG(1)); report(ARG(0)); outend(); return ARG(0); }
 static val p_handler(int n)             /* the handlers with one more */
 {
     if (!p_functionp(1) || n != 1) error(E_FUNCTION, ARG(0));
@@ -599,6 +602,7 @@ int classof(val v)
     case T_CLASS: return fetch(v, O_WHAT) & 255 || below(fetch(v, O_PLACE), C_SERIOUS) ? C_STDCLASS : C_BUILTIN;    /* (conditions can be created) */
     case T_INST: return classnumber(CAR(fetch(v, O_MORE)));
     case T_GENERIC: return C_STDGENERIC;
+    case T_STREAM: return C_STREAM;
     case T_PRIM: if (prims[fetch(v, O_PLACE)].f == p_create) return C_STDGENERIC;
     }
     return C_FUNCTION;

@@ -2,8 +2,8 @@
 # Build ISLISP: build/islisp for this computer, with model.c for the machine, and build/islisp.pc for the CoCo: C's P-code, made
 # by our C (build that first), with machine.asm in it
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
-rm -f build/islisp build/islisp.pc build/machine build/texts build/bigs build/*.o
-S="cells run num seq objects read print compile main"
+rm -f build/islisp build/islisp.pc build/machine build/texts1 build/texts2 build/bigs build/*.o
+S="cells run num seq objects read print stream compile main"
 m=; for f in $S model; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-unused-parameter -Wno-comment -Wno-empty-body -Wno-implicit-fallthrough -Wno-sign-compare -Wno-deprecated-declarations -g -O1 \
     -fsanitize=address,undefined -fno-sanitize-recover=all -o build/islisp $m || exit 1
@@ -12,13 +12,16 @@ import re
 o = re.findall(r"OP\((\w+), \d\)", open("src/ops.h").read())
 w = open("build/ops.inc", "w")
 for n in o: w.write(("ops" if n == o[0] else "") + "\tfdb\to_%s-ops\n" % n.lower())
-x = open("build/texts.inc", "w"); t = []; no = {}
+t = []; no = {}
 for m in re.finditer(r'^([ECSPFL])\((.*)\)$', open("src/texts.h").read(), re.M):
     s = re.search(r'"(.*)"', m[2]); a = [v.strip() for v in (m[2][:s.start()] + m[2][s.end():]).split(",") if v.strip()]
     if m[1] == "C": no["C_" + a[0]] = len(no)
     t.append((s[1], {"E": a[1:3], "C": a[1:] + ["0"], "S": a, "P": a[:2], "F": ["0", "0"], "L": ["0", "0"]}[m[1]]))
-x.write("texts\n" + "".join("\tfdb\tt%d-texts\n" % i for i in range(len(t))))
+first = sum(m[1] in "ECS" for m in re.finditer(r'^([ECSPFL])\(', open("src/texts.h").read(), re.M)); x = 0
 for i, (s, ab) in enumerate(t):
+    if i in (0, first):
+        x = open("build/texts%d.inc" % (1 + (i > 0)), "w")
+        x.write("texts\n" + "".join("\tfdb\tt%d-texts\n" % j for j in (range(first) if i == 0 else range(first, len(t)))))
     x.write("t%d\tfcb\t" % i + ",".join(str(no.get(v, v)) for v in ab) + "\n" + "".join("\tfcb\t%d\n" % ord(c) for c in s) + "\tfcb\t0\n")
 p = [m[1] for m in re.finditer(r'^P\("([^"]*)"', open("src/texts.h").read(), re.M)]
 for n, s in ("ELT", "elt"), ("AREF", "aref"), ("SETELT", "set-elt"), ("SETAREF", "set-aref"): w.write("PR_%s\tequ\t%d\n" % (n, p.index(s)))
@@ -27,8 +30,9 @@ w.write("opsend\tequ\t*\n" + "".join("OP_%s\tequ\t%d\n" % (n, k) for k, n in enu
 EOF
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     cd /w/islisp/build && lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -l -o machine ../src/machine.asm > machine.lst
-    lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -o texts ../src/texts.asm
+    lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -o texts1 ../src/texts.asm
+    lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -D SECOND=1 -I . -I ../../c/engine -I ../../engine -o texts2 ../src/texts.asm
     lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -o bigs ../src/bigs.asm'
-[ -s build/machine ] && python3 $C/tools/asmobj.py lm build/machine build/lm.o && python3 $C/tools/asmobj.py text build/texts build/text.o && python3 $C/tools/asmobj.py big build/bigs build/big.o || exit 1
+[ -s build/machine ] && python3 $C/tools/asmobj.py lm build/machine build/lm.o && python3 $C/tools/asmobj.py text1 build/texts1 build/text1.o && python3 $C/tools/asmobj.py text2 build/texts2 build/text2.o && python3 $C/tools/asmobj.py big build/bigs build/big.o || exit 1
 o=; for f in $S os9; do $C/build/c1 -DOS9 -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
-$C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o build/lm.o build/text.o build/big.o $C/build/clib build/islisp.pc && ls -l build/islisp.pc
+$C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o build/lm.o build/text1.o build/text2.o build/big.o $C/build/clib build/islisp.pc && ls -l build/islisp.pc

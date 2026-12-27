@@ -1,0 +1,6 @@
+(defun show (l) (let ((s (create-string-output-stream))) (mapc (lambda (x) (format s "~A ~S ~10T~D~%" (car x) (cdr x) 12)) l) (get-output-stream-string s)))
+(for ((i 0 (+ i 1))) ((= i 10)) (show '((a . "one") (b . 2.5) ((c d) . #\x))))
+(with-open-output-file (o "/tmp/pages.tmp") (for ((i 0 (+ i 1))) ((= i 30)) (format o "(line ~D \"text\" ~X)~%" i i)))
+(print (with-open-input-file (f "/tmp/pages.tmp") (let ((n 0) (x nil)) (while (setq x (read f nil)) (setq n (+ n (car (cdr x))))) n)))
+(print (with-open-input-file (f "/tmp/pages.tmp") (let ((n 0) (x nil)) (while (setq x (read-line f nil)) (setq n (+ n (length x)))) n)))
+(print (with-open-input-file (f "/tmp/pages.tmp") (let ((n 0) (x nil)) (while (setq x (read-char f nil)) (if (eql x #\e) (setq n (+ n 1)))) n)))

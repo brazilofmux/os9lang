@@ -507,13 +507,40 @@ static int figureout(val v, char *buf)
     sprintf(buf, "%s%d", b.neg ? "-" : "", R[k]);
     return k + 1;
 }
-void printnumber(val v, FILE *f)
+void printnumber(val v)
 {
     char buf[40];
     int k = figureout(v, buf);
 
-    fputs(buf, f);
-    if (k) for (; k < ROOM; k++) fprintf(f, "%04d", R[k]);
+    outs(buf);
+    if (k) for (; k < ROOM; k++) { sprintf(buf, "%04d", R[k]); outs(buf); }
+}
+
+/* v in another radix: as many figures at a time as a digit has room for */
+void printradix(val v, int radix)
+{
+    char buf[17];
+    int n, k, j, m, each = 1;
+    digit unit = radix;
+    struct big b;
+
+    if (radix == 10) { printnumber(v); return; }
+    while (unit <= 32767 / radix) { unit *= radix; each++; }
+    open1(&b, v);
+    read1(&b, 0, n = b.n, R);
+    if (b.neg) outc('-');
+    if (!n) outc('0');
+    for (k = ROOM; n; ) {
+        if (k <= n) error(E_HUGE, UNBOUND);
+        m = big(3, R, R, n, unit, 0);
+        while (n && !R[n - 1]) n--;
+        R[--k] = m;
+    }
+    for (m = 0; k < ROOM; k++, m = 1) {         /* m: zeros in front are written, too */
+        for (unit = R[k], j = each; j; unit /= radix) { n = unit % radix; buf[--j] = n < 10 ? n + '0' : n - 10 + 'A'; }
+        for (; j < each - 1 && !m && buf[j] == '0'; j++) ;
+        for (; j < each; j++) outc(buf[j]);
+    }
 }
 val numberstring(val v)
 {

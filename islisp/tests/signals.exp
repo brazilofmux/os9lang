@@ -45,7 +45,7 @@
 > error: A bad problem.
 > error: this class cannot be created from: #<class <integer>>
 > error: there is no value after: x
-> error:  of ~ 
+> error: ~D of ~ ~A
 > error: not a string: 5
 > error: this cannot be continued: #<domain-error>
 > error: not a function: 5

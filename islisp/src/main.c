@@ -24,6 +24,7 @@ int main(int argc, char **argv)
     initobjects();
     initcompile();
     initnumbers();
+    initstreams();
     if (setjmp(top)) {                  /* after an error */
         for (; in; in = in->old) if (in->f && in->f != stdin) fclose(in->f);
         if (!prompt) { freeblocks(); return 1; }
@@ -37,6 +38,7 @@ int main(int argc, char **argv)
         load(f, 0);
         fclose(f);
     }
+    outend();
     freeblocks();
     return 0;
 }

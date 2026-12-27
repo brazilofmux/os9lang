@@ -7,11 +7,19 @@ val eof;
 static val quote, function, quasi, unq, splice;
 static char token[256];
 struct input *in;                       /* what is read, a line or a part of one at a time. After its end EOF comes again and again */
+/* A stream is read character by character, since others read on where this ends: after it, the last one can go back */
 #define GET() (*in->at ? (byte)*in->at++ : more())
 #define BACK() (in->at--)
 
 static int more(void)
 {
+    int c;
+
+    if (in->s != NIL) {
+        c = inch(in->s);
+        *in->buf = c == EOF ? 0 : c; in->buf[1] = 0; in->at = in->buf + 1;
+        return c;
+    }
     if (!in->f || !fgets(in->buf, LINE, in->f)) {
         if (g.stop) { g.stop = 0; if (in->f) clearerr(in->f); error(E_BREAK, UNBOUND); }
         *in->buf = in->buf[1] = 0; in->at = in->buf + 1; return EOF; }
@@ -22,6 +30,8 @@ static int more(void)
 /* what a character is: 1 blank, 2 ends a token, 3 blank and that, 4 a large letter, 8 a digit */
 static byte what[256];
 #define IS(c, k) (what[(byte)(c)] & (k))
+
+static void unfinished(int e) { error(e, in->s == NIL ? UNBOUND : in->s); }
 
 static int next(void)                /* what is not blank or comment */
 {
@@ -48,7 +58,7 @@ static val readone(void)
 {
     val v = readany();
 
-    if (v == eof) error(E_ENDFORM, UNBOUND);
+    if (v == eof) unfinished(E_ENDFORM);
     if (v == dot || v == closing) error(E_DOT, UNBOUND);
     return v;
 }
@@ -61,7 +71,7 @@ static val readlist(void)
 
     for (;;) {
         v = readany();
-        if (v == eof) error(E_ENDLIST, UNBOUND);
+        if (v == eof) unfinished(E_ENDLIST);
         if (v == closing) return first;
         if (v == dot) {
             if (last == NIL) error(E_NOTHING, UNBOUND);
@@ -105,7 +115,7 @@ static val atom(int c, int n)
             exact = 1;
             while ((c = GET()) != '|') {
                 if (c == '\\') c = GET();
-                if (c == EOF) error(E_ENDBARS, UNBOUND);
+                if (c == EOF) unfinished(E_ENDBARS);
                 if (n == 127) error(E_TOKEN, UNBOUND);
                 token[n++] = c;
             }
@@ -113,7 +123,7 @@ static val atom(int c, int n)
         }
         if (c == EOF || IS(c, 2)) break;
         if (n == 120 && !exact && lexeme(token, n) == 1) return longone(c, n);
-        if (c == '\\') { exact = 1; c = GET(); if (c == EOF) error(E_ENDBARS, UNBOUND); }
+        if (c == '\\') { exact = 1; c = GET(); if (c == EOF) unfinished(E_ENDBARS); }
         else if (IS(c, 4)) c += 'a' - 'A';
         if (n == 127) error(E_TOKEN, UNBOUND);
         token[n++] = c;
@@ -133,11 +143,11 @@ static val readstring(void)
 
     while ((c = GET()) != '"') {
         if (c == '\\') c = GET();
-        if (c == EOF) error(E_ENDSTRING, UNBOUND);
-        if (n == 255) error(E_LONG, UNBOUND);
-        token[n++] = c;
+        if (c == EOF) unfinished(E_ENDSTRING);
+        if (n == 2000) error(E_LONG, UNBOUND);
+        code[n++] = c;                  /* (no code is made while something is read) */
     }
-    return string(token, n);
+    return string((char *)code, n);
 }
 
 /* a list without a point */
@@ -147,7 +157,7 @@ static val readchar(void)
 {
     int c = GET(), n = 0;
 
-    if (c == EOF) error(E_ENDFORM, UNBOUND);
+    if (c == EOF) unfinished(E_ENDFORM);
     do {
         if (n && IS(c, 4)) c += 'a' - 'A';
         if (n < 20) token[n++] = c;
@@ -202,6 +212,19 @@ val readform(void)
     val v = readany();
 
     if (v == closing || v == dot) error(E_DOT, UNBOUND);
+    return v;
+}
+
+val readfrom(val s)
+{
+    struct input new;
+    val v;
+
+    new.old = in; in = &new;
+    new.f = 0; new.s = s; new.at = new.buf; *new.buf = 0;
+    v = readform();
+    if (*new.at) uninch(s, (byte)*new.at);
+    in = new.old;
     return v;
 }
 

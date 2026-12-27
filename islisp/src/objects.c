@@ -383,7 +383,7 @@ val p_defmethod(int n)                  /* (%defmethod name (qualifier arguments
 val p_genericp(int n) { return TRUTH(below(classof(ARG(0)), C_GENERIC)); }
 
 /* what a condition of a class that is not built in says */
-void reportuser(val c) { push(c); push(NIL); apply(reporting, 2); }
+void reportuser(val c) { push(c); push(p_stdout(0)); apply(reporting, 2); }
 
 static val oursystem(char *name, int k, val f)
 {

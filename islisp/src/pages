@@ -1,12 +1,13 @@
-page initprims p_sin text
-page callof flag funcname global list2 setting special toolarge
-page bigobject cons fl intern isboxed length lm naming node object rest rootof setfun string symbol variable vectorlength
-page bring builtin clear constant drop freeblocks gen gencall genconst hop land leave op p_createstring p_setfun put put2 quit settle slot test unhandled
-page apply call callgeneric cell effective given initcompile invoke methods more p_apply p_callnext p_init p_mapc p_mapcar p_methods passon primitive push roots run slotfunction
-page above addmethod below condition defclass forget generic grow initcells initobjects isconstant keep keyword main nearer newblock newname oursystem p_defgeneric rank readchar room room8 setkind spelled sum
-page append1 classargument classnamed classobject figureout fixed larger merged nameclass notbelow num1 p_defclass p_defmethod p_sqrt p_vector printnumber quotient1 quotients report thegeneric
-page array callable classnumber classof closecorner eql eval forform further genfunction inlisp list load mapped p_assoc p_createarray p_floor p_heads p_mapinto p_quotient raise reversed setf signaled written
-page aclass arraykind defgeneric divided element equal method ndims p_convert p_elt p_equal p_put p_setaref p_setelt p_setglobal p_step root sequence setelement
-page among atom baseof below0 digitof elements figured figures initmachine initread lexeme name next nofigures number odd p_print p_stringindex prefixed print readany readform readlist readone readstring
-page arith big constantly exactly expo floated floats flonum initnumbers integer integral lengthof longof made natural numeric open1 p_aref p_arr p_length p_subseq product read1 real row short1 which whole
-page args body builtinof character compared copied expand filled found inside lambda let list3 named1 newstring p_charindex p_create p_streq p_stringappend part quoted rawvector real1 setter str strings strlength theclass
+page callof global odd shown special
+page bigobject cons copied fl intern isboxed length list2 lm node object quoted rest rootof setfun string symbol variable
+page bring clear constant drop fixed gen gencall genconst hop land mark op opened p_close p_openin put put2 settle slot test unmark
+page arraykind atom baseof blocks cell digitof element figured figures flonum initcompile initmachine integer lengthof lexeme made more next nofigures number p_elt p_getstring p_length p_step rawvector readany readform readfrom readlist readone readstring real roots sequence soon stream stringstream vectorlength
+page arith array big called expo floated floats form initstreams integral list3 longof natural ndims numeric open1 p_aref p_arr p_createarray p_setaref p_sin product read1 row short1 which withfile
+page aclass among constantly daysecond defclass defgeneric freeblocks given initnumbers initread isconstant keep leave main p_init report room8 setf signaled
+page addmethod append1 below0 classargument classnumber clocks ended forform generic initobjects merged nameclass oursystem p_defclass p_defgeneric p_defmethod p_floor p_setglobal p_vector readchar reversed sum thegeneric
+page above below callable classof effective exactly further grow initcells inlisp mapped newblock notbelow p_convert p_create p_equal p_mapc p_mapinto p_sqrt rank room setkind taken theclass thestream toolarge unhandled written
+page character classnamed classobject compared condition equal filename forget found initprims larger newstring openfile p_charindex p_createstring p_openout p_streq p_stringappend p_stringindex p_subseq prefixed quotient1 quotients str strings strlength
+page builtin builtinof divided filled nearer p_setfun raise real1 root
+page apply call callgeneric check eql inch input invoke list methods outend output outto p_apply p_assoc p_callnext p_eql p_heads p_mapcar p_methods p_print p_put p_read p_readchar p_readline p_setelt p_stdout p_stringout passon primitive push quit run setelement slotfunction turn
+page deliver done elements failed figureout formatted name outc outs p_format print printnumber printradix screen setter tab whole
+page args body closecorner eval expand fenced flag funcname genfunction inside keyword lambda let load method named1 naming newname num1 p_quotient part setting spelled

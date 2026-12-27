@@ -43,9 +43,9 @@
 (defclass <my-error> (<error>) ((why :reader why :initarg why)))
 (defclass <my-domain> (<domain-error>) ((more :accessor more :initform 'more)))
 (print (block b (with-handler (lambda (c) (return-from b (list c (why c) (instancep c (class <error>)) (instancep c (class <serious-condition>))))) (signal-condition (create (class <my-error>) 'why "because") nil))))
-(let ((c (create (class <my-domain>) 'object 3 'expected-class (class <string>)))) (print (list (domain-error-object c) (domain-error-expected-class c) (more c))) (report-condition c nil) (print 'said))
+(let ((c (create (class <my-domain>) 'object 3 'expected-class (class <string>)))) (print (list (domain-error-object c) (domain-error-expected-class c) (more c))) (report-condition c (standard-output)) (print 'said))
 (defmethod report-condition ((c <my-error>) s) (princ "mine: ") (princ (why c)) c)
-(report-condition (create (class <my-error>) 'why "why not") nil) (print 'said)
+(report-condition (create (class <my-error>) 'why "why not") (standard-output)) (print 'said)
 (print (with-handler (lambda (c) (continue-condition c (why c))) (signal-condition (create (class <my-error>) 'why 12) t)))
 ; setf functions; deep recursion through generic functions
 (defgeneric (setf second) (v l)) (defmethod (setf second) (v (l <cons>)) (set-car v (cdr l)))

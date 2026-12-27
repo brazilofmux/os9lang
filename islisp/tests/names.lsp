@@ -1,0 +1,13 @@
+; pairs that are thrown away must not take the room of names, floats and objects
+(defglobal keep nil)
+(defun junk (n) (while (> n 0) (list 1 2 3 4 5 6 7 8 9 10) (if (= (mod n 200) 0) (setq keep (cons n keep))) (setq n (- n 1))))
+(junk 5000)
+(defglobal names nil)
+(for ((i 0 (+ i 1))) ((= i 500)) (setq names (cons (gensym) names)))
+(defglobal floats nil)
+(for ((i 0 (+ i 1))) ((= i 700)) (setq floats (cons (* i 1.5) floats)))
+(junk 3000)
+(defglobal strings nil)
+(for ((i 0 (+ i 1))) ((= i 900)) (setq strings (cons (create-string 3 #\a) strings)))
+(junk 3000)
+(print (list (length names) (length floats) (car floats) (length strings) (length keep)))

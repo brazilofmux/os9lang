@@ -8,7 +8,7 @@
 #define BIGS 100
 byte kind[16];
 byte numbers[16];                       /* the blocks of memory */
-static byte *marks;                    /* a bit for each cell */
+byte *marks;                    /* a bit for each cell */
 static byte step[KINDS] = { 1, 1, 4, 2, 2 };    /* cells for one */
 /* some free cells, linked by their second word; pairs: g.free, for the machine. It knows chains[K_OBJ], too, and the kinds: they are in the
  * page of its table */
@@ -27,7 +27,7 @@ static byte bigs[BIGS];                 /* the blocks with strings and such */
 static unsigned used[BIGS];
 static int nbigs = 0, lastbig = 0;
 static val table[64];                   /* the symbols by name */
-static struct { val *v; int n; } root[18];
+static struct { val *v; int n; } root[21];
 static int nroots = 0;
 static jmp_buf regs;                    /* (static: what is in it is a root) */
 
@@ -45,8 +45,7 @@ void roots(val *v, int n)
 #define STACKSTEP 2
 #endif
 static struct marker m;
-#define ismarked(v) (marks[(v) >> 4] & bits[(v) >> 1 & 7])
-static byte bits[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+byte bits[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
 
 static void mark(val v)
 {
@@ -237,6 +236,7 @@ void gc(int dopack)
             mark((val)((i << 3 | k) << 1));
         }
     }
+    unused();
     g.free = 0;
     for (k = 0; k < KINDS; k++) { chains[k] = 0; nextfree[k] = 0; ncells[k] = 0; }
     for (k = 0; k < 16; k++) if (kind[k] && !(was && (was - marks) >> 8 == k)) {  /* a block without any can be for others */
@@ -273,11 +273,18 @@ static int more(int k)
     return b;
 }
 
+static int blocks(int k) { int b, n; for (b = n = 0; b < 16; b++) if (kind[b] == k) n++; return n; }
+
+/* A block belongs to a kind of cells until none of them is in use, and that can be never. So when few are left, a kind that got many cells since the
+ * collector ran does not get another block before it has run again */
+static int soon(int k) { return blocks(K_NONE) <= 4 && ncells[k] >= blocks(k) * 512u / step[k]; }
+
 static int grow(int k)
 {
     unsigned p;
     int b;
 
+    if (k == K_PAIR && blocks(K_NONE) == 1) return 0;   /* the last one is for the others: or else a list could be the end of all new names */
     for (b = 0; b < 16 && kind[b]; b++) ;
     if (b == 16) return 0;
     if (!numbers[b]) numbers[b] = newblock();
@@ -311,7 +318,7 @@ val cell(int k)
     if (always == 3 && !chains[k]) { if (!chance(6)) gc(0); else if (!chance(6)) grow(k); }     /* (now and then) */
 #endif
     if (always && always < 3 && !chains[k]) gc(always > 1);
-    if (!chains[k] && !more(k) && !(grow(k) && more(k))) {
+    if (!chains[k] && !more(k) && (soon(k) || !(grow(k) && more(k)))) {
         gc(0);
         if (!more(k) && !(grow(k) && more(k)) && !(now.urgent && k == K_PAIR && last()))
             error(E_CELLS, UNBOUND);
@@ -430,7 +437,7 @@ void initcells(void)
     val v;
 
     memset(chains, 0, KINDS * sizeof(val)); memset(&KINDOF(0), 0, 16);
-    marks = room(4096); m.marks = marks; m.kind = kind;
+    marks = room(4096); memset(marks, 0, 4096); m.marks = marks; m.kind = kind;
     m.waiting = room(200 * sizeof(val)); m.end = m.waiting + 200;
     stack = room(STACK * sizeof(val));
     g.any = (byte *)room(512) + 128; g.pairs = g.any + 256;

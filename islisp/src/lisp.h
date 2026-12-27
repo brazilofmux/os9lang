@@ -76,7 +76,7 @@ void freeblocks(void);
 enum { S_NAME, S_VALUE, S_FUN, S_PLIST, S_WHAT, S_BLOCK, S_PLACE, S_NEXT };
 /* an object's: its type << 8 and something small; its block << 8; where it is there; one more */
 enum { O_WHAT, O_BLOCK, O_PLACE, O_MORE };
-enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS, T_LONG, T_BIG, T_VEC, T_ARRAY, T_GENERIC, T_SLOT };
+enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS, T_LONG, T_BIG, T_VEC, T_ARRAY, T_GENERIC, T_SLOT, T_STREAM };
 #define TYPE(v) (fetch(v, O_WHAT) >> 8)
 #define ISTYPE(v, t) (ISOBJ(v) && TYPE(v) == (t))
 /* T_INST: (class . what it has); a class is NUM(its number), if it is one of texts.h. A condition: (class a b continuable), and the small thing is
@@ -101,10 +101,18 @@ void initcells(void);
 void *room(unsigned n);                 /* memory, for ever */
 void roots(val *v, int n);              /* here are values, too */
 extern unsigned ncells[KINDS], gcs;
+extern byte *marks, bits[8];             /* a bit for each cell */
+#define ismarked(v) (marks[(v) >> 4] & bits[(v) >> 1 & 7])
 extern byte always;                     /* 1: collect at each allocation: for tests */
 
 /* the texts: see texts.h. text copies the nth, and gives its two numbers, << 8 and + */
+#ifdef OS9
+int text1(int n, char *to), text2(int n, char *to);
+#define text(n, to) textof(n, to)
+int textof(int n, char *to);
+#else
 int text(int n, char *to);
+#endif
 enum {
 #define E(name, class, expected, text) E_##name,
 #include "texts.h"
@@ -183,7 +191,7 @@ enum { M_DEAD, M_EXIT, M_PROTECT, M_BIND, M_SIGNAL };   /* M_DEAD was M_EXIT, bu
 #define MARK 5
 
 #define LINE 128
-struct input { FILE *f; struct input *old; char *at; char buf[LINE]; };
+struct input { FILE *f; val s; struct input *old; char *at; char buf[LINE]; };
 
 /* run.c */
 struct scope { val blocks, tags, funs; int fence; byte urgent, next; };      /* the compiler's: what an exit out of a macro must bring back */
@@ -230,7 +238,7 @@ double fl(val v);
 long longof(val v);
 val numberstring(val v), tofloat(val v);
 int numeric(val v), integral(val v), eql(val a, val b);
-void printnumber(val v, FILE *f);
+void printnumber(val v), printradix(val v, int radix);
 int lexeme(char *s, int n);             /* is this a number's text? 1: an integer's, 2: a float's */
 val number(char *s, int n);             /* then this is what it says */
 int digitof(int c);
@@ -256,6 +264,23 @@ val p_basicarrayp(int n), p_generalarrayp(int n), p_basicvectorp(int n), p_gener
     p_mapinto(int n), p_mapcar(int n), p_mapc(int n), p_mapcan(int n), p_maplist(int n), p_mapl(int n), p_mapcon(int n), p_heads(int n), p_step(int n), p_put(int n),
     p_listp(int n), p_identity(int n), p_createlist(int n), p_assoc(int n), p_equal(int n), p_assure(int n), p_convert(int n);
 
+/* stream.c */
+#define NAMELONG 64
+extern val standard[3];
+void screen(void), shown(void), typed(void), outto(val s), outc(int c), outs(char *s), outend(void), unused(void), uninch(val s, int c),
+    filename(val v, char *name), formatted(val s, val *next, int n, val l), initstreams(void);
+int inch(val s);
+val output(val s), stringstream(void), taken(val s), readfrom(val s);
+val p_read(int n), p_readchar(int n), p_preview(int n), p_readbyte(int n), p_readline(int n), p_ready(int n), p_stringin(int n), p_stringout(int n),
+    p_getstring(int n), p_openin(int n), p_openout(int n), p_openio(int n), p_close(int n), p_finish(int n), p_writebyte(int n), p_position(int n),
+    p_setposition(int n), p_probe(int n), p_filelength(int n), p_streamp(int n), p_openp(int n), p_inputp(int n), p_outputp(int n), p_stdin(int n),
+    p_stdout(int n), p_stderr(int n), p_standard(int n), p_print(int n), p_princ(int n), p_formatchar(int n), p_formatfloat(int n),
+    p_formatfresh(int n), p_formatinteger(int n), p_formatobject(int n), p_formattab(int n), p_format(int n), p_universal(int n), p_ticks(int n),
+    p_units(int n);
+/* os9.c, model.c */
+int ready(FILE *f), terminal(void);     /* is there something to read? Does somebody type? */
+void clocks(byte *t);
+
 /* objects.c */
 int builtinof(int k), classnumber(val v), issystem(val f), spelled(val s, int from, int n);
 val classname(val c), classvalue(int k), slotfunction(val f, int n), condition(int k, int e, val a, val b), inlisp(int k);
@@ -267,10 +292,10 @@ val p_defclass(int n), p_create(int n), p_init(int n), p_methods(int n), p_calln
 extern val eof;
 extern struct input *in;
 val readform(void);
-void print(val v, FILE *f, int quote);
+void print(val v, int quote);
 val eval(val form);
 val original(val v);                    /* the name of a dynamic variable, v is the symbol with its value; or v */
-void report(val c, FILE *f);            /* what a condition says */
+void report(val c);            /* what a condition says */
 extern val handlers;                    /* the symbol whose value is the list of handlers, the active one first */
 val load(FILE *f, int prompt);
 val written(int n);

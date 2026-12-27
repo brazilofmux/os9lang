@@ -16,7 +16,7 @@ byte codes[] = { O_CAR, O_CDR, O_CONS, O_JNEQ, O_JNIL, O_JNIL, O_JNPAIR, O_ADD, 
 #define NAMED 13
 static val named[NAMED];                /* symbols that we need */
 enum { Y_REST, Y_LAMBDA, Y_UNQUOTE, Y_SPLICE, Y_SETFUN, Y_SETMACRO, Y_SETGLOBAL, Y_LIST, Y_APPEND, Y_MEMBER, Y_SETCONST, Y_HANDLER, Y_IGNORE };
-static char *names[] = { "&rest", "lambda", "unquote", "unquote-splicing", "%setfun", "%setmacro", "%setglobal", "cons", "append", "member", "%setconst", "%handler", "%ignore" };
+static char *names[] = { "&rest", "lambda", "unquote", "unquote-splicing", "%setfun", "%setmacro", "%setglobal", "cons", "%append", "member", "%setconst", "%handler", "%ignore" };
 
 static val list2(val a, val b) { return cons(a, cons(b, NIL)); }
 static val list3(val a, val b, val c) { return cons(a, list2(b, c)); }
@@ -108,7 +108,7 @@ static val named1(val s, val v, val env, val old)
 
 static val part(val l) { if (!ISPAIR(l)) bad(E_MISSING); return CAR(l); }
 
-static val expand(val x, val env, val fn);
+static val expand(val x, val env, val fn), withfile(val x, int k);
 
 static val reversed(val l) { val r = NIL; for (; ISPAIR(l); l = CDR(l)) r = cons(CAR(l), r); return r; }
 
@@ -659,6 +659,12 @@ static val special(int k, val x, val env, val fn)
         a = node(N_DYNLET, cons(a, fenced(CDR(x), env, fn)));
         a = node(N_CATCH, cons(node(N_LOC, b), a));
         return node(N_LET, cons(cons(cons(b, node(N_CALL, cons(named[Y_IGNORE], NIL))), NIL), a));
+    case F_STDIN: case F_STDOUT: case F_STDERR:
+        if (n < 2) break;
+        a = list3(intern("%standard", 9), quoted(NUM(k - F_STDIN)), expand(CADR(x), env, fn));
+        a = cons(cons(standard[k - F_STDIN], node(N_CALL, a)), NIL);
+        return node(N_DYNLET, cons(a, fenced(CDDR(x), env, fn)));
+    case F_WITHIN: case F_WITHOUT: case F_WITHIO: if (n < 2) break; return expand(withfile(x, k - F_WITHIN), env, fn);
     case F_SETF: if (n != 3) break; return setf(x, env, fn);
     case F_FLET: case F_LABELS: if (n < 2) break; return functions(x, env, fn, k == F_LABELS);
     case F_CASE: case F_CASEUSING:
@@ -721,6 +727,22 @@ static val sum(int k, val l, val fn)
     x = CAR(l);
     for (v = CDR(l); v != NIL; v = CDR(v)) x = node(N_OP, cons(NUM(k), list2(x, CAR(v))));
     return vars == NIL ? x : node(N_LET, cons(reversed(vars), x));
+}
+
+/* (with-open-..-file (name file [class]) form ...): the stream is in a variable without a name, too, so that it is closed whatever the program does
+ * with its own; and what opens and closes it are the functions themselves */
+static val form(char *s) { return intern(s, strlen(s)); }
+static val called(char *f, val args) { return cons(form("funcall"), cons(list2(form("quote"), fetch(form(f), S_FUN)), args)); }
+static val withfile(val x, int k)
+{
+    static char *open[] = { "open-input-file", "open-output-file", "open-io-file" };
+    val s = symbol(), b = CADR(x), l;
+
+    if (length(b) < 2 || length(b) > 3) bad(E_BINDING);
+    if (!ISSYM(CAR(b))) error(E_SYMBOL, CAR(b));
+    l = list3(form("unwind-protect"), cons(form("progn"), CDDR(x)), called("close", cons(s, NIL)));
+    l = list3(form("let"), cons(list2(CAR(b), s), NIL), l);
+    return list3(form("let"), cons(list2(s, called(open[k], CDR(b))), NIL), l);
 }
 
 static val expand(val x, val env, val fn)
@@ -1140,7 +1162,7 @@ val written(int n)
     val v;
 
     new.old = in; in = &new;
-    new.f = 0; *new.buf = 0;
+    new.f = 0; new.s = NIL; *new.buf = 0;
     text(n, buf); new.at = buf;
     v = readform();
     in = new.old;
@@ -1153,14 +1175,15 @@ val load(FILE *f, int prompt)
     struct input new;
 
     new.old = in; in = &new;
-    new.f = f; new.at = new.buf; *new.buf = 0;
+    new.f = f; new.s = NIL; new.at = new.buf; *new.buf = 0;
     for (;;) {
-        if (prompt) { printf("> "); fflush(stdout); }
+        if (prompt) { screen(); outs("> "); shown(); }
         now.urgent = 1;
         v = readform();
+        if (prompt) typed();
         if (v == eof) { in = new.old; return T; }
         v = eval(v);
-        if (prompt) { print(v, stdout, 1); putchar('\n'); }
+        if (prompt) { screen(); print(v, 1); outc('\n'); outend(); }
     }
 }
 

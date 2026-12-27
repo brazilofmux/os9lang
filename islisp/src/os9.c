@@ -24,6 +24,27 @@ void freeblocks(void)
     while (n) { r.rg_b = 1; r.rg_x = ours[--n]; _os9(F_DELRAM, &r); }
 }
 
+int textof(int n, char *to) { return n < TX_PRIM ? text1(n, to) : text2(n - TX_PRIM, to); }
+
+int ready(FILE *f)
+{
+    struct registers r;
+
+    if (f->_flag & _IN && f->_n) return 1;
+    r.rg_a = f->_path; r.rg_b = SS_READY;
+    return _os9(I_GETSTT, &r) >= 0;
+}
+int terminal(void) { return (stdin->_flag & stdout->_flag & _LINE) != 0; }
+
+/* the time is in the first block of memory, at $28; with a clock that counts down */
+void clocks(byte *t)
+{
+    byte b[8];
+
+    do { getbig(0, 0x28, t, 8); getbig(0, 0x28, b, 8); } while (b[5] != t[5]);
+    t[6] = t[7] && t[6] <= t[7] ? (t[7] - t[6]) * 60 / t[7] : 0;
+}
+
 /* a signal: inc g.stop; rti */
 static byte signal[4] = { 0x7c, 0, 0, 0x3b };
 

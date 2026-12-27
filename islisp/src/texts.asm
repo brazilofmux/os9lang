@@ -1,4 +1,5 @@
-* int text(int n, char *to): copies text n of texts.h, and gives its two numbers. A native function, as machine.asm
+* int text1(int n, char *to), text2: copies text n of texts.h, and gives its two numbers. A native function, as machine.asm. One has the texts of
+* errors, classes and slots, the other (SECOND) the rest: a page has no room for all
 CC      equ     1
         include defs.asm
         org     0
@@ -19,4 +20,8 @@ copy    lda     ,x+
         puls    d
         puls    u
         jmp     <NVEC+9
-        include texts.inc
+        ifdef   SECOND
+        include texts2.inc
+        else
+        include texts1.inc
+        endc

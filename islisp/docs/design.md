@@ -75,8 +75,6 @@ How step 3 is made:
   nothing of the program's memory.
 - When memory is full there is one condition that was made at the start. When the stack is full a handler has 200 words more.
 - BREAK is no condition: it ends a program whatever handlers there are, but the cleanup forms run.
-- There until step 6: `report-condition` as it is without methods always writes to
-  the screen, and the string that says how to continue is not put through `format`.
 
 A trial machine with 13 codes, functions found by way of their symbol, all checked: `(fib 20)` 7.3 seconds, which is 600 cycles for each call with its comparison and
 three sums. That is half as fast as C's P-code, which checks nothing. It reads two cells for each call, the symbol and the function object; with
@@ -201,18 +199,41 @@ Floats are `double` by the routines of `crunlib`, printed with as few digits as 
 One fault that was found here had been there for long: after strings and codes were moved together, closures still had the old place of their code. Tests that collect from the start
 do not see that, because nothing moves then: `tests/moved.lsp`, and the random programs now throw things away first.
 
+## Streams
+
+- All that is written goes through one buffer in C, which knows the column; then to the file, or to the string stream's pieces of 64 characters.
+- The prompt and unhandled errors write to the screen, whatever `with-standard-output` says.
+- Seven files can be open at once, each takes 257 bytes that C's stack does not have then. A stream that nobody has any more is closed by the collector, and when no place is left
+  the collector runs.
+- The only elements are characters and bytes of 8 bits. The three streams of the beginning cannot be closed.
+- `open-output-file` makes a new file, `open-io-file` takes the one that is there. A file's name has 63 characters at most, a string in a program 2,000.
+- On the CoCo a line of 12 characters takes 35 ms to `format`, 34 to `read`, 20 to `read-line`, and 37 to `read-char` one by one.
+- After something was typed at the prompt, input functions begin with the next line.
+- `~D` and the others are errors with the wrong thing, or with none; but in the text of a condition they are written as they are, as there must be no error in telling of one.
+- An integer with more than some 3,000 figures can be too long for the radixes from 33 to 36.
+- `get-internal-real-time` counts 60ths of a second since the start, from the system's clock; `get-internal-run-time` is the same, as NitrOS-9 does not say what a process used.
+  `get-universal-time` is the time that the clock was set to, with no time zone.
+
+Two faults that were found here were older. Pairs could take all blocks for cells, and then there was no room for a new symbol with 23,000 pairs free: now the collector runs before one of the
+last blocks is given away, and pairs never get the last. And `append` took anything as its last argument.
+
 ## Is it right
 
 - The verification suite of the standard's working group, as Easy-ISLisp has it: some 9,600 checks. It stays outside this repository. All of it on the Mac, and in parts
   at the same time in VCC. A part that we leave out is named here.
 - What of that suite needs only steps 1 and 2 was tried: `block`, `control`, `cond`, `formeval`, `unwind`, `macro`, `list`, `pred`, `symbol`. After step 4 also
   `char`, `string`, `array`, `vector`, `seq`, `declare`, `number`. What differs: a million elements do not fit; `(convert nil <string>)` is "nil" here, not "NIL"; and some
-  errors have another class. After step 5 `object` and `ilos`: what differs there is streams, class names that only Easy-ISLisp has, and that it does not let
+  errors have another class, or floats that are too small are 0 without one. After step 5 `object` and `ilos`: what differs there is class names that only Easy-ISLisp has, and that it does not let
   a program `create` conditions.
+- After step 6 all of its parts but those for Easy-ISLisp's own libraries and Unicode (`elixir`, `hiroi`, `matrix`, `noble`, `unicode`) and the `stress` programs, which only end without
+  an error here: 9,649 checks are right, 350 differ, in the ways above; `stream`, `io`, `files` and `misc` all right. Left out are 8, with `sleep`, infinities and
+  the like. Under NitrOS-9 each part gives what it gives on the Mac, but for the last digit of 35 results of `tan`, `sinh` and such. Its `$argc`, `$type` and `$predicate`, which
+  Easy-ISLisp skips, were run on the Mac, too: 4,257 checks, 89 differ, mostly forms that were given something odd and names that were not defined.
 - Random programs (`tools/randomlisp.py`), whose results a separate evaluator in Python knows, on the CoCo and on the Mac; the collector running at every
   allocation, and moving everything each time.
 - Random programs with strings, vectors, arrays and lists that are in one another (`tools/randomseq.py`), in the same ways.
 - Random classes and generic functions (`tools/randomobj.py`): which methods run, in which order, and what is in the slots, as Python has it by the rules of the standard.
+- Random calls of `format` to strings and files (`tools/randomstream.py`), and what is read back.
 - As always, no real machine until somebody tries.
 
 ## Steps
@@ -223,5 +244,5 @@ do not see that, because nothing moves then: `tests/moved.lsp`, and the random p
 3. (Done, 2026-12-26.) Conditions and handlers; errors with their classes. The prompt lives on after any of them.
 4. (Done, 2026-12-26.) Integers of any size, floats, characters, strings, vectors, arrays, sequences.
 5. (Done, 2026-12-26.) Classes, generic functions, methods.
-6. Streams, files, `format`. The whole suite.
+6. (Done, 2026-12-26.) Streams, files, `format`. The whole suite.
 7. The image, `save-image`, compiled files; graphics and sound from C's library. The disk.

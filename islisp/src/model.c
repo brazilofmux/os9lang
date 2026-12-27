@@ -121,7 +121,7 @@ static void children(val v)
             if (p < 4 || getval(b, p - 4) != v) break;
             for (; n; n--, p += 2) later(getval(b, p));
         }
-        if (w == T_CODE || w == T_CLO || w == T_MACRO || w == T_INST || w == T_ARRAY || w == T_CLASS || w == T_GENERIC || w == T_SLOT) later(fetch(v, O_MORE));
+        if (w == T_CODE || w == T_CLO || w == T_MACRO || w == T_INST || w == T_ARRAY || w == T_CLASS || w >= T_GENERIC) later(fetch(v, O_MORE));
         break;
     }
 }
@@ -286,4 +286,20 @@ digit big(int op, digit *r, digit *a, int n, digit d, digit c)
     case 3: x = (unsigned long)c << 16 | r[n - 1]; r[n - 1] = x / d; c = x % d; break;
     }
     return c;
+}
+
+#include <time.h>
+#include <unistd.h>
+#include <poll.h>
+int ready(FILE *f) { struct pollfd p; p.fd = fileno(f); p.events = POLLIN; return !isatty(p.fd) || poll(&p, 1, 0) > 0; }
+int terminal(void) { return isatty(0) && isatty(1); }
+void clocks(byte *t)
+{
+    struct timespec s;
+    struct tm *m;
+
+    clock_gettime(CLOCK_REALTIME, &s);
+    m = localtime(&s.tv_sec);
+    t[0] = m->tm_year; t[1] = m->tm_mon + 1; t[2] = m->tm_mday; t[3] = m->tm_hour; t[4] = m->tm_min; t[5] = m->tm_sec;
+    t[6] = s.tv_nsec / 16666667;
 }
