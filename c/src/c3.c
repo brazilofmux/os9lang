@@ -14,6 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef OS9
+#include <os9.h>
+#endif
 
 typedef unsigned char uchar;
 
@@ -45,6 +48,7 @@ enum {
 #define PAGES 64
 #define FILES 60
 #define HASH 32
+#define HEADS 128
 
 /* FAR: another number is meant; NATIVE: the engine's function, by a pointer to it; LOST: not found */
 enum { NONE, FUNC, DATA, ROOM, FAR, NATIVE, LOST };
@@ -139,11 +143,84 @@ static char *keep(unsigned size)
     return p;
 }
 
+/* What is read: the last sectors stay here, as the same places are wanted more than once, and going to one that is here takes
+ * no call of the system. The first is the one that is read now, from rp to rend */
+#define SECTORS 6
+static struct sector { FILE *f; long at; int n; uchar *b; } sectors[SECTORS];
+static uchar *rp = 0, *rend = 0;
+static FILE *nowin = 0;         /* the file that was read last, and where it is */
+static long nowat = 0;
+
+/* what f has at at, up to 256 bytes: how many */
+static int fetch(FILE *f, long at, uchar *b)
+{
+#ifdef OS9
+    struct registers r;             /* fread would take each byte by itself */
+
+    if (nowin != f || nowat != at) {
+        r.rg_a = f->_path; r.rg_x = at >> 16; r.rg_u = (unsigned)at;
+        if (_os9(I_SEEK, &r) < 0) return 0;
+    }
+    r.rg_a = f->_path; r.rg_x = (unsigned)b; r.rg_y = 256;
+    return _os9(I_READ, &r) < 0 ? 0 : r.rg_y;
+#else
+    if (nowin != f || nowat != at) fseek(f, at, SEEK_SET);
+    return fread(b, 1, 256, f);
+#endif
+}
+
+/* that sector of f, to be read from its byte k */
+static void sector(FILE *f, long at, int k)
+{
+    struct sector s;
+    int i, j;
+
+    for (i = 0; i < SECTORS - 1 && (sectors[i].f != f || sectors[i].at != at); i++) ;
+    s = sectors[i];
+    for (j = i; j > 0; j--) sectors[j] = sectors[j - 1];
+    if (s.f != f || s.at != at) {
+        if (!s.b) s.b = (uchar *)room(256);
+        s.f = f;
+        s.at = at;
+        s.n = fetch(f, at, s.b);
+        nowin = f;
+        nowat = at + 256;
+    }
+    sectors[0] = s;
+    rp = s.b + k;
+    rend = s.b + s.n;
+    if (rp > rend) rp = rend;
+}
+
+static void go(FILE *f, long at)
+{
+    sector(f, at & ~255L, (int)at & 255);
+}
+
+/* files were closed: others may have their places */
+static void forget(void)
+{
+    int k;
+
+    for (k = 0; k < SECTORS; k++) sectors[k].f = 0;
+    nowin = 0;
+    rp = rend = 0;
+}
+
+static int nextsector(void)
+{
+    if (sectors[0].n == 256) sector(sectors[0].f, sectors[0].at + 256, 0);
+    if (rp == rend) fail("a file ends too early", 0);
+    return *rp++;
+}
+
+#define get() (rp < rend ? *rp++ : nextsector())
+
 static int get2(void)
 {
-    int v = getc(in);
+    int v = get();
 
-    return (v & 255) << 8 | (getc(in) & 255);
+    return v << 8 | get();
 }
 
 static long get4(void)
@@ -198,37 +275,43 @@ static char *wanted;            /* all these names */
 static unsigned nwanted = 0;
 
 /* Which files of the libraries are needed? The others' tables would only take room. Here is each name that is asked for,
- * after a byte that most others differ in */
+ * after the place + 1 of the one before it with the same hash, 2 bytes */
 static uchar *asked, *lastasked;
+static unsigned heads[HEADS];
 
 static int isasked(char *s, int add)
 {
     char *q;
     uchar *p;
-    unsigned c = 0;
+    unsigned c = 0, k;
 
     for (q = s; *q; q++) c = c * 3 + *q;
-    c = (c & 127) + 1;
-    for (p = asked; p < lastasked; p += strlen((char *)p) + 1) if (*p++ == c && strcmp((char *)p, s) == 0) return 1;
+    c &= HEADS - 1;
+    for (k = heads[c]; k; k = p[0] << 8 | p[1]) {
+        p = asked + k - 1;
+        if (strcmp((char *)p + 2, s) == 0) return 1;
+    }
     if (add) {
-        *lastasked++ = c;
-        strcpy((char *)lastasked, s);
-        lastasked += strlen(s) + 1;
+        lastasked[0] = heads[c] >> 8;
+        lastasked[1] = heads[c];
+        heads[c] = lastasked - asked + 1;
+        strcpy((char *)lastasked + 2, s);
+        lastasked += strlen(s) + 3;
     }
     return 0;
 }
 
 static void gets0(char *s)
 {
-    while ((*s++ = getc(in)) != 0) ;
+    while ((*s++ = get()) != 0) ;
 }
 
 /* the file that begins at place at of in: its index; how long the names are that it asks for */
 static unsigned header(long at, char *name)
 {
-    fseek(in, at, SEEK_SET);
+    go(in, at);
     if (get2() != ('c' << 8 | 'c') || get2() != ('O' << 8 | '1')) fail("this is not from c2:", name);
-    fseek(in, get4() + at, SEEK_SET);
+    go(in, get4() + at);
     get4();
     return get2();
 }
@@ -240,7 +323,7 @@ static void tonames(void)
     char s[128];
 
     while (get2()) {
-        c = getc(in) & 15; get2();
+        c = get() & 15; get2();
         if (c == ROOM) continue;
         get4(); get4();
         for (i = get2(); i; i--) get2();
@@ -269,18 +352,18 @@ static void fromlib(struct lib *l)
     char s[128];
 
     in = l->f;
-    fseek(in, 4L, SEEK_SET);
+    go(in, 4L);
     count = get2(); size = (count + 7) / 8;
     at = 8 + 4L * count + get2();
     memset(set, 0, sizeof set);
-    fseek(in, 8 + 4L * count, SEEK_SET);
+    go(in, 8 + 4L * count);
     for (k = 0; k < count; k++) {
-        fread(one, 1, size, in);
+        for (i = 0; i < size; i++) one[i] = get();
         for (take = 0; gets0(s), s[0]; ) if (!take && isasked(s, 0)) take = 1;
         if (take) for (i = 0; i < size; i++) set[i] |= one[i];
         while (gets0(s), s[0]) if (take) isasked(s, 1);
     }
-    fseek(in, 8L, SEEK_SET);
+    go(in, 8L);
     for (k = 0; k < count; k++) {
         if (set[k >> 3] & 1 << (k & 7)) add(in, l->name, at, 1);
         at += get4();
@@ -294,13 +377,13 @@ static void choose(void)
     char s[128];
 
     for (k = 0; k < nfiles; k++) { in = files[k].f; n += 2 * header(0L, files[k].name); }
-    for (k = 0; k < nlibs; k++) { in = libs[k].f; fseek(in, 6L, SEEK_SET); n += 2 * get2(); }
+    for (k = 0; k < nlibs; k++) { in = libs[k].f; go(in, 6L); n += 2 * get2(); }
     lastasked = asked = (uchar *)room(n);
     isasked("_start", 1);
     for (k = 0; k < nfiles; k++) {
         in = files[k].f;
         header(0L, files[k].name); tonames();
-        while ((c = getc(in)) != 0) { get2(); gets0(s); if (c != 'P' && c != 'F') isasked(s, 1); }
+        while ((c = get()) != 0) { get2(); gets0(s); if (c != 'P' && c != 'F') isasked(s, 1); }
     }
     for (k = 0; k < nlibs; k++) fromlib(&libs[k]);
     free(asked);
@@ -314,9 +397,9 @@ static void tables(void)
 
     for (k = 0; k < nfiles; k++) {
         in = files[k].f;
-        fseek(in, files[k].at, SEEK_SET);
+        go(in, files[k].at);
         if (get2() != ('c' << 8 | 'c') || get2() != ('O' << 8 | '1')) fail("this is not from c2:", files[k].name);
-        fseek(in, files[k].index = get4() + files[k].at, SEEK_SET);
+        go(in, files[k].index = get4() + files[k].at);
         n += get2(); d += get2(); w += get2();
     }
     if (sizeof(int) == 2 && (n > 65535u / sizeof(struct thing) || d > 32767)) fail("the program is too large", 0);
@@ -358,12 +441,12 @@ static void readindex(int k)
 
     in = files[k].f;
     files[k].base = base;
-    fseek(in, files[k].index, SEEK_SET);
+    go(in, files[k].index);
     nthings += get2(); get4();
     while ((c = get2()) != 0) {
         t = things + base + c;
         t->file = k;
-        t->kind = getc(in);
+        t->kind = get();
         t->flag = t->kind & 48;
         t->kind &= 15;
         t->size = get2();
@@ -375,7 +458,7 @@ static void readindex(int k)
         t->refs = nneeds;
         for (i = 0; i < t->nneeds; i++) needs[nneeds++] = base + get2();
         if (t->kind != FUNC) continue;
-        for (i = 0; (s[i] = getc(in)) != 0; i++) ;
+        for (i = 0; (s[i] = get()) != 0; i++) ;
 #ifndef OS9
         if (getenv("C3MAP")) mapname(t - things, s);
 #endif
@@ -390,10 +473,10 @@ static void readindex(int k)
             break;
         }
     }
-    while ((c = getc(in)) != 0) {
+    while ((c = get()) != 0) {
         i = base + get2();
         t = things + i;
-        for (i = 0; (s[i] = getc(in)) != 0; i++) ;
+        for (i = 0; (s[i] = get()) != 0; i++) ;
         if (c == 'F') {
             if (files[k].islib || nsrc == SRCS) continue;
             if (t == things + base) files[k].src = nsrc;
@@ -417,6 +500,7 @@ static void openfile(char *name)
 
     in = fopen(name, "rb");
     if (!in) fail("cannot open", name);
+    go(in, 0L);
     k = get2() == ('c' << 8 | 'c') ? get2() : 0;
     if (k == ('O' << 8 | '1')) { add(in, name, 0L, 0); return; }
     if (k == ('L' << 8 | '1')) fail("this library is of an older c3:", name);
@@ -563,40 +647,41 @@ static void copy(struct thing *t)
 {
     int k, n, v, w, base = files[t->file].base;
     unsigned at = 0, next;
-    char buf[128];
 
     in = files[t->file].f;
     if (t->nref) {
         if (t->nref > MAXR) fail("too many references in one place", 0);
-        fseek(in, t->where + t->size, SEEK_SET);
+        go(in, t->where + t->size);
         for (k = 0; k < t->nref; k++) { reloff[k] = get2(); relto[k] = final(base + get2()); }
     }
-    fseek(in, t->where, SEEK_SET);
+    go(in, t->where);
     if (t->kind == FUNC) {
         next = get2();
         if (next > deepest) deepest = next;
-        fseek(in, t->where, SEEK_SET);
+        go(in, t->where);
     }
     for (k = 0; k <= t->nref; k++) {
         next = k < t->nref ? reloff[k] & (t->kind == FUNC ? 0x3fff : 0x7fff) : t->size;
         while (at < next) {
-            n = next - at < sizeof buf ? next - at : sizeof buf;
-            if (fread(buf, 1, n, in) != n) fail("cannot read", files[t->file].name);
-            fwrite(buf, 1, n, out);
+            if (rp == rend) { nextsector(); rp--; }
+            n = rend - rp;
+            if (n > next - at) n = next - at;
+            fwrite(rp, 1, n, out);
+            rp += n;
             at += n;
         }
         if (k == t->nref) break;
         v = relto[k];
         if (t->kind == FUNC && (reloff[k] & 0x4000)) {          /* native code calls: jsr <, page, place */
-            n = getc(in); w = getc(in);
-            getc(in); get2();
+            n = get(); w = get();
+            get(); get2();
             if ((things[v].flag & 32) && ((things[v].flag & 8) || (things[v].page == t->page && !(t->flag & 8)))) {   /* or pshs d, lbsr */
                 put2(0x3406); putc(0x17, out);
                 put2(things[v].addr + 5 - (t->addr + at + 5));
             } else { putc(n, out); putc(w, out); putfar(&things[v]); }
             at += 5;
         } else if (reloff[k] & 0x8000u) { get2(); put2(things[v].pointer); at += 2; }
-        else if (things[v].kind == FUNC) { getc(in); get2(); putfar(&things[v]); at += 3; }
+        else if (things[v].kind == FUNC) { get(); get2(); putfar(&things[v]); at += 3; }
         else { w = get2(); put2(w + things[v].addr & 65535u); at += 2; }
     }
 }
@@ -643,13 +728,14 @@ static void library(char *name, char **argv, int argc)
         in = fopen(argv[k], "rb");
         if (!in) fail("cannot open", argv[k]);
         header(0L, argv[k]); tonames();
-        while ((c = getc(in)) != 0) {
+        while ((c = get()) != 0) {
             get2();
             if (p - text > TEXT - 140) fail("the library is too large", 0);
             *p = c; gets0(p + 1);
             if (c != 'F') p += strlen(p) + 1;
         }
         fclose(in);
+        forget();
         *p++ = 'N'; *p++ = 0;
     }
     *p = 'E';
@@ -750,7 +836,7 @@ int main(int argc, char *argv[])
     for (t = things; t < end; t++) {
         if (!(t->flag & 1) || (t->kind != FUNC && t->kind != DATA) || !t->nref) continue;
         in = files[t->file].f;
-        fseek(in, t->where + t->size, SEEK_SET);
+        go(in, t->where + t->size);
         for (k = 0; k < t->nref; k++) {
             p = get2();
             mem = get2();
@@ -798,7 +884,7 @@ int main(int argc, char *argv[])
             if (t->page != p && !(t->flag & 8)) continue;
             if (t->kind == NATIVE || files[t->file].islib) { putc(p, out); put2(t->addr + 2); put2(0); lines++; continue; }
             in = files[t->file].f;
-            fseek(in, t->where + t->size + 4L * t->nref, SEEK_SET);
+            go(in, t->where + t->size + 4L * t->nref);
             f = files[t->file].src;
             for (k = 0; k < t->nlin; k++) {
                 v = get2(); w = get2();

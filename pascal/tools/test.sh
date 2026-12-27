@@ -13,7 +13,7 @@ p7=p7n; case $RUN in crunt|crunpt) p7=p7; RUN=${RUN%t};; ''|prun) p7=p7;; esac  
 case $RUN in ''|prun) RUN=prun; eng=build/prun;; crunp|crun) c2=c2n; [ $RUN = crunp ] && c2=c2; RUN=crun; eng="../c/build/crun ../c/build/crunlib";; esac
 assemble() {
     if [ $RUN = prun ]; then python3 tools/pasm.py "$1" "$2"
-    else [ $p7 = p7n ] && mv "$1" "$1.2" || python3 tools/tocrun.py "$1" "$1.2" "$3" && ../c/build/$c2 "$1.2" "$1.o" && ../c/build/c3 "$1.o" build/p7lib ../c/build/clib "$2"; fi
+    else [ $p7 = p7n ] && mv "$1" "$1.2" || python3 tools/tocrun.py "$1" "$1.2" "$3" && ../c/build/$c2 "$1.2" "$1.o" && ../c/build/c3 "$1.o" build/p7lib "$2"; fi
 }
 [ -f build/prun ] || { echo "build it first"; exit 1; }
 for f in tests/{m1,m1err,m2,m2err,m3,m3err,l1,l1err,ext,p6309}/*.pas ${EXTRA:+"$EXTRA"/*.pas}; do
