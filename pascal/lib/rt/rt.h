@@ -31,7 +31,11 @@ int _fail(int n);               /* the engine's: a run-time error where the prog
 int _flush(FILE *f);
 int _put(const char *s, int n, FILE *f);
 
+/* the engine's, too: the file that is flushed before an error's message */
+#define STDOUT (*(FILE **)0x43)
+
 void p7_end(int status);
+void p7_empty(int path);
 void p7_ioerr(void);
 void *p7_new(int n);
 struct file *p7_wfile(struct file *f);
@@ -50,3 +54,4 @@ void p7_there(struct file *f);
 int p7_peek(struct file *f);
 void p7_blanks(struct file *f);
 extern struct file *p7_open;    /* the open files */
+extern uchar p7_catch, p7_sig[4];       /* signals are kept in p7_sig: see basic.c */

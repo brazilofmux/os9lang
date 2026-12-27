@@ -7,13 +7,14 @@ mkdir -p "$1" && OUT=$(cd "$1" && pwd) && cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 ok() { n=$1; shift; "$@" > "$W/log.$n" 2>&1 || { cat "$W/log.$n"; echo "release-all: $n failed"; touch "$W/bad"; }; }
 crunside() { ok c c/tools/build.sh; ok islisp islisp/tools/build.sh & ok xbase xbase/tools/build.sh & wait; }
-prunside() { ok pascal pascal/tools/build.sh; ok basic basic/tools/build.sh; }
+prunside() { ok pascal pascal/tools/build.sh; }
 forthside() { ok forth tools/build.sh; ok fdisk tools/disk.sh "$W/forth.dsk"; }
 crunside & prunside & forthside & wait
 ok rt pascal/tools/rt.sh        # (needs both)
+ok basic basic/tools/build.sh   # (needs that)
 [ -e "$W/bad" ] && exit 1
 mkdir -p "$W/1/CMDS" "$W/1/CC" "$W/2/CMDS" "$W/3/CMDS" "$W/3/CC"; a=$W/1; b=$W/2; c=$W/3; P=pascal/build; B=basic/build
-for d in $a $b; do cp c/build/crun c/build/crunlib $P/prun "$d/CMDS/"; cp LICENSE "$d/license"; done
+for d in $a $b; do cp c/build/crun c/build/crunlib "$d/CMDS/"; cp LICENSE "$d/license"; done; cp $P/prun "$a/CMDS/"
 cp c/build/cc "$a/CMDS/"; for p in c1 c2 c2n c3 cc0; do cp c/build/$p.pc "$a/CMDS/$p"; done; cp c/include/*.h c/build/clib "$a/CC/"
 cp $P/pc "$a/CMDS/"; cp $P/p7.pc "$a/CMDS/p7"; cp $P/pasm.pc "$a/CMDS/p7asm"; cp $P/reals "$a/CMDS/p7reals"; tr '\n' '\r' < $P/mathlib.p > "$a/CMDS/p7math"
 cp islisp/build/command "$a/CMDS/islisp"; cp islisp/build/islisp.pc "$a/CMDS/islisp0"; cp islisp/build/islisp.img "$a/CMDS/"

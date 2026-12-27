@@ -188,6 +188,7 @@ F.SIZE  equ     6
 F.FLAG  equ     8
 MODE    equ     10
 STATE   equ     11
+SIZE    equ     12
 EOLN    equ     14
 LAST    equ     15
 PFLAG   equ     17
@@ -229,6 +230,21 @@ SLOW    macro
         bne     slow
         ldb     #13
         endc
+        ifdef   F_put           put(f)
+        ldx     6,u
+        lda     MODE,x
+        cmpa    #2
+        bne     slow
+        tst     LAST,x          (does f^ have a value)
+        beq     slow
+        lda     PFLAG,x
+        bita    #FTEXT
+        bne     pt1
+        ldd     SIZE,x
+        cmpd    #1
+        bne     slow
+pt1     ldb     ELT+1,x
+        endc
         ifdef   ONE
         lda     F.FLAG,x
         bita    #FOUT           (then something is in the buffer, and it can take more)
@@ -244,6 +260,9 @@ ou1     ldw     F.N,x
         stw     F.N,x
         addw    F.BUF,x
         stb     -1,w
+        ifdef   F_put
+        clr     LAST,x
+        endc
         jmp     <NVEC+6
         endc
         ifdef   F_wrc
@@ -251,6 +270,10 @@ slow    SLOW    3
         jmp     <NVEC+6
         endc
         ifdef   F_wln
+slow    SLOW    1
+        jmp     <NVEC+6
+        endc
+        ifdef   F_put
 slow    SLOW    1
         jmp     <NVEC+6
         endc
@@ -386,6 +409,21 @@ slow    SLOW    3
         jmp     <NVEC+6
         endc
 
+* the next byte of a file of bytes, not text, into B, A is 0; to \1 if that is not simple
+GETBYTE macro
+        ldd     SIZE,x
+        decd
+        bne     \1
+        ldd     F.N,x
+        beq     \1
+        decd
+        std     F.N,x
+        ldy     F.P,x
+        clra
+        ldb     ,y+
+        sty     F.P,x
+        endm
+
 * f^ there, unless it is the end; to more if that is not simple
 GETONE  macro
         ldx     6,u
@@ -396,7 +434,11 @@ GETONE  macro
         bne     fi9
         lda     PFLAG,x
         bita    #FTEXT
+        ifdef   BYTES
+        beq     fi5
+        else
         beq     more
+        endc
         ldd     F.N,x
         beq     more
         decd
@@ -416,6 +458,12 @@ fi2     ldb     #32
 fi3     std     EOLN,x          (and LAST)
         lda     #1
         sta     STATE,x
+        ifdef   BYTES
+        bra     fi9
+fi5     GETBYTE more
+        std     ELT,x
+        inc     STATE,x
+        endc
 fi9     equ     *
         endm
 
@@ -423,6 +471,32 @@ fi9     equ     *
         GETONE
         jmp     <NVEC+6
 more    SLOW    1
+        jmp     <NVEC+6
+        endc
+
+        ifdef   F_fbuf          fbuf(f): f^'s place
+        GETONE
+fb1     leax    ELT,x
+        tfr     x,d
+        jmp     <NVEC+9
+more    lda     MODE,x
+        cmpa    #2
+        bne     slow
+        lda     #1              it is being given a value
+        sta     LAST,x
+        bra     fb1
+slow    SLOW    1
+        jmp     <NVEC+9
+        endc
+
+        ifdef   F_get           get(f)
+        ldx     6,u
+        ldd     MODE,x          (and STATE)
+        cmpd    #$101
+        bne     slow
+        clr     STATE,x
+        jmp     <NVEC+6
+slow    SLOW    1
         jmp     <NVEC+6
         endc
 
@@ -477,7 +551,7 @@ more    SLOW    1
         jmp     <NVEC+9
 rd1     lda     PFLAG,x
         bita    #FTEXT
-        beq     slow
+        beq     rd3
         ldd     F.N,x
         beq     slow
         decd
@@ -494,6 +568,8 @@ rd1     lda     PFLAG,x
 rd2     ldd     #$101
         std     EOLN,x
         ldd     #32
+        jmp     <NVEC+9
+rd3     GETBYTE slow
         jmp     <NVEC+9
 slow    SLOW    1
         jmp     <NVEC+9

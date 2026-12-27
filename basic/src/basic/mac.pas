@@ -1,4 +1,4 @@
-{ The routines of prun for blocks of memory, for Free Pascal }
+{ The routines for blocks of memory, for Free Pascal }
 type
    macblock = array [0..8191] of char;
 var

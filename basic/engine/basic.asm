@@ -1,5 +1,5 @@
-* basic [file]: type and run BASIC. It becomes prun with basic1, which is in the execution
-* directory, as prun, brun and brunlib are.
+* basic [file]: type and run BASIC. It becomes crun with basic1, which is in the execution
+* directory, as crun, brun and brunlib are.
         nam     basic
         ttl     BASIC: type and run
 F$Exit  equ     $06
@@ -13,7 +13,7 @@ line    rmb     200
 stack   rmb     200
 data    equ     .
 name    fcs     /basic/
-prun    fcc     "prun"
+crun    fcc     "crun"
         fcb     13
 what    fcc     "@basic1 "
 start   leay    line,u
@@ -39,7 +39,7 @@ s3      puls    u
         pshs    u
         subd    ,s++
         tfr     d,y
-        leax    prun,pcr
+        leax    crun,pcr
         lda     #$11
         clrb
         SYS     F$Chain

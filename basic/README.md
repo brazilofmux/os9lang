@@ -27,10 +27,10 @@ or `basic`, and there `LOAD prog`, `RUN`, `LIST`, lines with numbers, or stateme
   files, `engine/extra.asm` `PRINT USING`, `engine/graph.asm` and `engine/graph2.asm` graphics, `engine/music.asm` sound, with `engine/far.asm` for large arrays.
 - The command `bc` is `../pascal/engine/pc.asm`, as Pascal's `pc` is.
 
-`../tools/release-basic.sh FOLDER` makes the disks. `tools/build.sh` builds it, after Pascal. `tools/test.sh` runs the tests under
+`../tools/release-basic.sh FOLDER` makes the disks. `tools/build.sh` builds it, after C, Pascal and `../pascal/tools/rt.sh`: `bc`, `bcasm` and `basic` are Pascal programs for C's `crun`. `tools/test.sh` runs the tests under
 NitrOS-9 in the VCC emulator; `tools/selftest.sh` checks that the compiler and the
 assembler write the same on the CoCo as here; `tools/bctest.sh` tries the command `bc`; `tools/pictest.sh` compares pictures; `tools/single.sh` checks the arithmetic of SINGLE;
-`tools/pages.sh` finds which routines of the two should share a page of code.
+`tools/pages.sh` finds which routines of `bc`, `bcasm` or `basic` should share a page of code. Those in `*.native` are native code.
 For `basic` (`src/basic.pas` and `src/basic/`, put together with parts of `bc.pas`): `tools/basictest.sh` types commands, loads and runs the tests, and tries Break, on the CoCo; `tests/edits.py SEED SESSIONS FILE.bas ...` edits programs at random and
 compares what its line compiler makes with `bc`; `tools/linetest.sh` does that on the CoCo; `LINES1=1 tools/test.sh` runs the tests
 as that compiler makes them, and `MEM=1` from memory.

@@ -36,11 +36,11 @@ session() { # NUMBER TEST ...
     local d="$W/s$1"; shift; rm -rf "$d"; mkdir -p "$d/o" "$d/r"
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
-    cp build/brun build/brunlib ../pascal/build/prun "$d/"; cp build/runner.pc "$d/runner"; for n in "$@"; do cp "$W/o/$n" "$d/o/"; [ -f "$W/x/$n.in" ] && tr "\n" "\r" < "$W/x/$n.in" > "$d/o/$n.in"; done
-    { for n in "$@"; do i=; [ -f "$W/x/$n.in" ] && i="<$n.in "; if [ -n "$MEM" ]; then echo "prun runner $n @brunlib $i>$n.x >>$n.e"; else echo "brun $n $i>$n.x >>$n.e"; fi; done; echo "echo all done >done.x"; } > "$d/go"
+    cp build/brun build/brunlib ../c/build/crun ../c/build/crunlib "$d/"; cp build/runner.pc "$d/runner"; for n in "$@"; do cp "$W/o/$n" "$d/o/"; [ -f "$W/x/$n.in" ] && tr "\n" "\r" < "$W/x/$n.in" > "$d/o/$n.in"; done
+    { for n in "$@"; do i=; [ -f "$W/x/$n.in" ] && i="<$n.in "; if [ -n "$MEM" ]; then echo "crun runner $n @brunlib $i>$n.x >>$n.e"; else echo "brun $n $i>$n.x >>$n.e"; fi; done; echo "echo all done >done.x"; } > "$d/go"
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
         os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; os9 copy brun d1.dsk,CMDS/brun
-        os9 copy brunlib d1.dsk,CMDS/brunlib; os9 copy prun d1.dsk,CMDS/prun; os9 copy runner d1.dsk,runner; for f in brun brunlib prun; do os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
+        os9 copy brunlib d1.dsk,CMDS/brunlib; os9 copy crun d1.dsk,CMDS/crun; os9 copy crunlib d1.dsk,CMDS/crunlib; os9 copy runner d1.dsk,runner; for f in brun brunlib crun crunlib; do os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
         for f in o/*; do os9 copy $f d1.dsk,$(basename $f); done; true' || return
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 110 \
         "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-$([ -n "$MEM" ] && echo 90000 || echo 65000)}" "DOS

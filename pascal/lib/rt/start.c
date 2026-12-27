@@ -2,8 +2,7 @@
 #include "rt.h"
 #include <os9.h>
 
-/* the engine's: the file that is flushed before an error's message, and what is called after that */
-#define STDOUT (*(FILE **)0x43)
+/* the engine's: what is called after an error's message */
 #define ATERR (*(void (**)(void))0xcd)
 
 int _files(FILE *f, int *e);
@@ -12,6 +11,7 @@ int main(void);
 
 int errno;
 struct file *p7_open;
+uchar p7_catch, p7_sig[4];
 
 void _start(void)
 {
@@ -44,8 +44,12 @@ void p7_end(int status)
 void p7_done(void) { p7_end(0); }
 void p7_halt(int n) { p7_end(n); }
 
-/* the system could not read or write: its error ends the program */
-void p7_ioerr(void) { p7_end(errno); }
+/* the system could not read or write: its error ends the program. But a signal that basic.c catches is no error */
+void p7_ioerr(void)
+{
+    if (!p7_catch || errno > 3) p7_end(errno);
+    STDOUT->_flag &= ~_ERR;
+}
 
 /* case and mod: the program itself finds the error */
 void p7_err(int n) { _fail(n); }

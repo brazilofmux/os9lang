@@ -1,10 +1,14 @@
-page error letter digit look suffix word lit run number dotted next typeof newlabel emit3 emit emitw op0 rt op1 opg addrat global opl place literal nostring strop operator numop isfn nextpar procof calling form settle loadas load change shortest convert narrow toint opat load1 fetchat fetch exact numeric ready open close argument valued integral primary signed binding level expr enter ending equals out printed passed near selects
-page seen entry sizeof size storage local newvar newplace variable fop holder looktype wider putat put binary realarg times newbound room element locate pushed value storeto plain length gotten powers goal valuefor assign go fors one kinds stringto values inputs access wide
-page wkey based linekey target dest touch opposite under widen comma onstr strfunc act condition inside alike jump returned stm ifs nexts whiles wend dos loops exits compare cases endselect swaps filename named midset ends mark statements compileline tabline restoreline
-page ubelow uadd lop fields fitsadd fold invoke called channel byformat resumes otherwise opens where getput locked options negate nothing copied undefined datafrom flush newpage endpage define join delete1 lastline
-page message declares address dop bytes ongo three defs known astype bound dims consts lines fielded widths begins valueof forget deffn labelled digits loadline1
-page rtg sngarg bounds actual func towards written afield filein seeks locates calls tables optable specs putplace jumps list pageword
-page mainb numbered direct1 startline taken compileall haveprog directdone funcall formatted onerror datas isword randomize procedures words clear characters recover into made try con zero izero single ref procline empty restart getline blanks1 adigit lineval entered sure maygo nothing1 aname range startrun wordis command hello goodbye
-page wadd result typed lab count shorten final aroom getb getw getitem further normal cons stands special instruction decode fixat outside defat goes shared others encode assemble dropped stacks closed nospace startload
-page bytesof hdput wordof hdget puthead gethead atcode attext atdat atnest recsize loadline kind mine farcall restores prescan two has freejoined blockfor rro gone bit state keep blockof replayed lineat enterline jfind putword space tabled needs finds statements1 part walk begun alone along places ending1 putdata broken progress advance settled
-page freshline tell leaves filenum shape temp unended justify chan endif closes renames erases finish params endproc shares full anear fill oserror loaded putline save haslib wentwrong launch finished outcome dropkept endchild dropheld directgo
+page goodbye nothing1
+page binary change con cons convert emit emitw exact finished fop form freshline getitem literal load loadas narrow nostring numop op0 op1 operator ready rt settle shortest special storeto strop
+page blockof command compileall enterline flushed lineval loadline1 maygo p7_osio procline putline replayed startload
+page along aname clear define flush haveprog lastline launch newpage p7_fopen p7_outs p7_wait part places startrun walk wordis
+page empty endpage freejoined join optable outcome p7_outsslow restart tables
+page aroom defat encode final fixat haslib one others outside p7_cmdline shorten
+page assign calling declares dest element emit3 enter entry fetchat fors holder ifs integral isfn linekey lit newlabel newplace newvar nextpar number ongo opg opl p7_runit place pushed put seen size sizeof storage target times valued valuefor
+page characters hello p7_wln p7_wrs specs words
+page assemble bytesof count decode getb getw global instruction into izero jumps lab near needs opat p7_wrsslow pageword putat puthead putplace putword shared stands try two uadd ubelow wadd
+page _far adigit advance atcode atdat atnest attext bit blanks1 blockfor broken closed entered fill finds gethead getline gone has hdget hdput jfind keep kind lineat loadline main p7_blkfree p7_blkget p7_blknew p7_blkput p7_breaks progress recsize rro settled space state strfunc taken wordof
+page addrat argument begun binding close condition digit distant equals expr far goal inside jump kinds known level load1 locate look looktype next numeric open p7_scmp p7_stkleft primary procof signed sngarg suffix typeof value variable wider word
+page bound bytes dims large loaded newbound p7_goon p7_init room stacks sure
+page list p7_myid putdata range
+page _start compileline copied dropkept endchild ending ends func inputs mark nexts out p7_in p7_wrc prescan printed statements stm stringto toint touch values

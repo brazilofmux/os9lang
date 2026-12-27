@@ -5,7 +5,7 @@
 * and p7reals are in the execution directory, with prun.
 *
 * With BASIC defined it is bc prog: prog.bas into prog, for brun. The compiler is
-* bc1 there, the assembler bcasm; prun runs both. Between them are two files,
+* bc1 there, the assembler bcasm; crun runs both. Between them are two files,
 * prog.p and prog.q.
         ifdef   BASIC
         nam     bc
@@ -46,7 +46,11 @@ usage   fcc     "Usage: pc prog     compiles prog.pas into prog, for prun"
         endc
         fcb     13
 ulen    equ     *-usage
+        ifdef   BASIC
+prun    fcc     "crun"
+        else
 prun    fcc     "prun"
+        endc
         fcb     13
 * the command lines: 1 stands for the name
         ifdef   BASIC

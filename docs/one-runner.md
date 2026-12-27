@@ -89,6 +89,20 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
    A limit: `c2n` on the CoCo takes 1,500 instructions for one routine. The largest in the examples and tests has 1,327, but some in random
    programs have 2,000 and more, and so have three of `p7`'s own, so `p7` for `crun` is compiled here, not there. In P-code a routine must fit in a page of 7.5K
    as with `prun`, whose P-code is denser, so one that just fits there may be refused.
-5. Only then `basic` and the end of `prun`.
+5. Only then `basic` and the end of `prun`. *`basic`, 27 December 2026*: it, `bc` and `bcasm` are compiled by `p7n` and run on `crun`. `prun`'s twelve
+   routines for `basic` are now 1,400 bytes of the runtime (`pascal/lib/rt/basic.c`), so `crun` did not have to change. The tests give what
+   they gave before, and `bc` and `bcasm` write the same files on the CoCo as here for all 149. Seconds, on the emulator, for a game of 211 lines:
+
+   | | `prun` | `crun`, partly native |
+   |---|---|---|
+   | `basic`: start | 3.9 | 4.2 |
+   | `LOAD` | 98.8 | 43.4 |
+   | `LOAD`, `RUN`, a new `DIM`, `RUN` | 201.8 | 89.9 |
+   | `bc`'s compiler | 63.0 | 30.3 |
+   | its assembler | 13.0 | 9.9 |
+
+   The price is memory: `basic` takes 4 or 5 blocks more, so on 512K the very largest programs (more than 50K of text) do not run from `basic` any more.
+   Pascal's files got faster on the way: the usual cases of `f^`, `get` and `put` are short machine code.
+   `prun` is now only for Pascal's own P-code, `pc` and `prun prog`.
 
 If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` checks sums and indexes.

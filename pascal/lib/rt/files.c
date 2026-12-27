@@ -108,7 +108,7 @@ static char *word(int k)
 }
 
 /* path's file, which is at its beginning, gets size 0. (It must be there first: RBF can lose track of its sector otherwise) */
-static void empty(int path)
+void p7_empty(int path)
 {
     r.rg_u = 0;
     os9(I_SEEK, path, 0, 0);
@@ -161,7 +161,7 @@ static void ready(struct file *f, int size, int text, int writing)
         unlist(f);
         if (writing) {                          /* the owner's to read and write, others' to read */
             if (os9(I_CREATE, 2, 0x0b, name) >= 0) path = r.rg_a;
-            else if (errno == EEXIST && os9(I_OPEN, 2, 0, name) >= 0) empty(path = r.rg_a);
+            else if (errno == EEXIST && os9(I_OPEN, 2, 0, name) >= 0) p7_empty(path = r.rg_a);
         } else if (os9(I_OPEN, *name == '@' ? 5 : 1, 0, *name == '@' ? name + 1 : name) >= 0) path = r.rg_a;
         if (path < 0) _fail(E_CANNOT);
         onpath(f, path);
@@ -177,7 +177,7 @@ static void ready(struct file *f, int size, int text, int writing)
         } else {
             if (f->mode == 2 && _flush(&f->f)) p7_ioerr();
             r.rg_u = 0;
-            if (writing) empty(f->f._path);
+            if (writing) p7_empty(f->f._path);
             else if (os9(I_SEEK, f->f._path, 0, 0) < 0) p7_ioerr();
         }
     }

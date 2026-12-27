@@ -17,11 +17,11 @@ for f in "$@"; do
     fi; done
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 session() { # NUMBER
-    local d="$W/$1" names; names=$(cd "$d/s" && ls | sed 's/\.[a-z]*$//' | sort -u); cp build/bc.pc "$d/bc"; cp build/bcasm.pc "$d/bcasm"; cp ../pascal/build/prun "$d/"
-    { for n in $names; do [ -f "$d/s/$n.bas" ] && echo "prun bc $n.bas $n.p $n.q >$n.m"
-        [ -f "$W/p/$n.a" ] && echo "prun bcasm $n.p $n.q $n.x >$n.a"; done; echo "echo all done >done.x"; } > "$d/go"
+    local d="$W/$1" names; names=$(cd "$d/s" && ls | sed 's/\.[a-z]*$//' | sort -u); cp build/bc.pc "$d/bc"; cp build/bcasm.pc "$d/bcasm"; cp ../c/build/crun ../c/build/crunlib "$d/"
+    { for n in $names; do [ -f "$d/s/$n.bas" ] && echo "crun bc $n.bas $n.p $n.q >$n.m"
+        [ -f "$W/p/$n.a" ] && echo "crun bcasm $n.p $n.q $n.x >$n.a"; done; echo "echo all done >done.x"; } > "$d/go"
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
-        os9 copy prun d.dsk,CMDS/prun; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/prun; os9 copy bc d.dsk,bc; os9 copy bcasm d.dsk,bcasm; os9 copy -l go d.dsk,go
+        for f in crun crunlib; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy bc d.dsk,bc; os9 copy bcasm d.dsk,bcasm; os9 copy -l go d.dsk,go
         for f in s/*; do case $f in *.bas) os9 copy -l $f d.dsk,$(basename $f);; *) os9 copy $f d.dsk,$(basename $f);; esac; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"

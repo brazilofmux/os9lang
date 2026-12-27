@@ -32,7 +32,7 @@ fixed places there, so making one takes no time. The caller pushes the
 arguments, and `ret` takes them away.
 
 A routine declared `external` (with `{$E+}`) is one of the engine's own: a call of it is `rt` and its
-name (`blknew` to `myid` in `engine/pcode.txt`; `prun.asm` says what each does). Its arguments are on the stack, the last one on top, and it takes them away. An element of a packed array may be a `var` argument here. `basic/tests/runner.pas`
+name (`blknew` to `myid` in `engine/pcode.txt`; `prun.asm` says what each does. `basic` used them; it runs on `crun` now, with `lib/rt/basic.c`). Its arguments are on the stack, the last one on top, and it takes them away. An element of a packed array may be a `var` argument here. `basic/tests/runner.pas`
 has all that are meant for that.
 
 ## Pages

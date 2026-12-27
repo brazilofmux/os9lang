@@ -1,4 +1,4 @@
-{ blocks of memory: routines of prun }
+{ blocks of memory: routines of ../../../pascal/lib/rt/basic.c }
 function blknew(n: integer): integer; external;
 procedure blkfree(b, n: integer); external;
 procedure blkget(b, o: integer; var into: char; i, n: integer); external;

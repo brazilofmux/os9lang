@@ -1,7 +1,7 @@
 #!/bin/bash
 # basic on the (emulated) CoCo: each test program is loaded, run and must print its .exp; and
 # tests/prompt/disk/*.bas are what is typed there, with what must be seen in *.exp. A line's number is as tests/number.py gives it.
-#   tools/basictest.sh [NAME ...]    JOBS=8 sessions at once, FRAMES=90000 each at most, KEEP=folder, V=n shows n lines
+#   tools/basictest.sh [NAME ...]    JOBS=8 sessions at once, FRAMES=90000 each at most, KEEP=folder, V=n shows n lines; RAM=1: with 512K
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/f" "$W/x"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; run=; skip=; long=; typed=
@@ -10,8 +10,6 @@ for f in tests/s[1-9]*/*.bas ${EXTRA:+"$EXTRA"/*.bas}; do
     python3 tests/number.py "$f" > "$W/f/$n.bas" 2> /dev/null || { skip="$skip $n"; continue; }
     [ $(wc -l < "$W/f/$n.bas") -gt 450 ] && { long="$long $n"; continue; }
     python3 tests/number.py "$f" "$e.exp" > "$W/x/$n"; run="$run $n"
-    # (basic's compiler has less memory than bc)
-    [ "$n" = errdeep ] && printf 'line 2: line too complex\n1 error(s)\n' > "$W/x/$n"
 done
 for f in tests/prompt/*.txt; do n=$(basename "$f" .txt); [ $# = 0 ] || case " $* " in *" $n "*) ;; *) continue;; esac; typed="$typed $n"; done
 [ -n "$skip" ] && echo "not run, their numbers are not in order:$skip"
@@ -41,27 +39,28 @@ $(p 9)system
 ~y"
 }
 session() { # NUMBER TEST ...
-    local d="$W/s$1"; shift; rm -rf "$d"; mkdir -p "$d/f" "$d/c"; cp ../pascal/build/prun build/brun build/brunlib "$d/c/"; cp build/basiccmd "$d/c/basic"; cp build/basic.pc "$d/c/basic1"
+    local d="$W/s$1"; shift; rm -rf "$d"; mkdir -p "$d/f" "$d/c"; cp ../c/build/crun ../c/build/crunlib build/brun build/brunlib "$d/c/"; cp build/basiccmd "$d/c/basic"; cp build/basic.pc "$d/c/basic1"
     for n in "$@"; do [ -f "$n" ] || [ "$1" = keys ] && continue; cp "$W/f/$n.bas" "$d/f/"; i=$(ls tests/s*/"$n".in "$EXTRA/$n.in" 2>/dev/null | head -1)
         printf 'new\n1 print "==%s"\nrun\nnew\ny\nload %s\nrun\n' "$n" "$n" >> "$d/script"; [ -n "$i" ] && cat "$i" >> "$d/script"; done
     printf "new\nsystem\n" >> "$d/script"; [ -f "$1" ] && { cp "$1" "$d/script"; cp tests/prompt/disk/*.bas "$d/f/"; }
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 copy -l script d.dsk,script
         for f in c/*; do os9 copy $f d.dsk,CMDS/${f#c/}; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/${f#c/}; done; for f in f/*; do [ ! -f $f ] || os9 copy -l $f d.dsk,${f#f/}; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
-    sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
+    sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" -e "s|^RamSize=.*|RamSize=${RAM:-2}|" "$INI" > "$d/run.ini"
     [ -n "$KEEP" ] && cp "$d/d.dsk" "$d/d0.dsk"      # (as it was, to run it again)
-    keys="basic <script >out >>out.e"; last=/dd/cmds/mfree; [ "$1" = keys ] && keys=$(typed "$2") && last=
+    keys="basic <script >out >>out.e"; last=/dd/cmds/mfree; WAIT=600; [ "$1" = keys ] && WAIT=60; [ "$1" = keys ] && keys=$(typed "$2") && last=
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 170 "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-130000}" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/merge /dd/sys/stdfonts
 $(p 4)/dd/cmds/mfree
 $(p 4)$keys
-$(p 60)$last
-$(p 60)echo all done >done.x
+$(p ${WAIT:-60})$last
+$(p ${WAIT:-60})echo all done >done.x
 " > "$d/log" 2>&1; rm -f "$d/hd.vhd"
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; for f in out out.e done.x; do os9 copy -l d.dsk,$f $f; done' > /dev/null 2>&1
 }
+# (WAIT: what is typed while a program shows its picture is lost, so these two come late)
 # (a program that looks for keys eats the script: that one is last, in a session of its own)
 case " $run " in *" screen "*) alone=screen; run="${run/ screen/}";; esac
 all="$*"; set -- $run; JOBS=${JOBS:-8}; [ $# -lt "$JOBS" ] && JOBS=$#

@@ -8,10 +8,10 @@ VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; JOBS=${
 python3 tests/edits.py make "$seed" "$W/all" "$@" || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 session() { # NUMBER
-    local d="$W/s$1"; rm -rf "$d"; mkdir -p "$d"; cp ../pascal/build/prun build/lines.pc "$d/"; : > "$d/go"
-    for f in "$W"/all/i*; do n=${f##*/i}; [ $((n % JOBS)) = "$1" ] || continue; cp "$f" "$d/i$n"; echo "prun lines.pc o$n <i$n >m$n" >> "$d/go"; done
+    local d="$W/s$1"; rm -rf "$d"; mkdir -p "$d"; cp ../c/build/crun ../c/build/crunlib build/lines.pc "$d/"; : > "$d/go"
+    for f in "$W"/all/i*; do n=${f##*/i}; [ $((n % JOBS)) = "$1" ] || continue; cp "$f" "$d/i$n"; echo "crun lines.pc o$n <i$n >m$n" >> "$d/go"; done
     echo "echo all done >done.x" >> "$d/go"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 copy prun d.dsk,CMDS/prun; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/prun
+    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; for f in crun crunlib; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done
         os9 copy lines.pc d.dsk,lines.pc; for f in go i*; do os9 copy -l $f d.dsk,$f; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"

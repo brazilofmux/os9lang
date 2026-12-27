@@ -263,13 +263,13 @@ Not as in QBasic: `USING "#"; 100000` prints `%1E+05`; QBasic's `%1E+00` is a bu
   time is in memory: up to 5,600 words of instructions, 560 labels, 440 lines, which all of the
   92 games below keep to. A larger one is refused, with a message.
 - **`bc prog`** compiles and assembles `prog.bas`, and `brun prog` runs it. Times on the
-  CoCo, from the emulator: 27 lines take 6 seconds to compile and 9 to assemble, a game
-  of 210 dense lines 62 and 95.
-- **Pages.** The compiler has 7 pages of code, of which 2 are mapped at a time, and a change
+  CoCo, from the emulator: a game of 211 dense lines takes 30 seconds to compile and 10 to assemble. (63 and 13 with
+  `prun`, which ran them until December 2026.)
+- **Pages.** The compiler and the assembler are programs for `crun`, P-code but for the routines in `src/bc.native` and
+  `src/asm/bcasm.native`: those that take nearly all of the time. The compiler has 8 pages of code, of which 2 are mapped at a time, and a change
   takes about 2,600 cycles. So `src/bc.pages` and `src/asm/bcasm.pages` say which
   routines share a page. `tools/pages.sh` finds that out: it counts the changes on the
-  way through some programs, and looks for the layout with the fewest. For that game it
-  was 14,095 changes before and 774 after. When a routine that is called often is new, do it again.
+  way through some programs, and looks for the layout with the fewest. When a routine that is called often is new, do it again.
 
 ## Between the compiler and the assembler
 
@@ -310,7 +310,7 @@ loops and GOSUBs 24.9 as before. (With no fusing at all: 65.0 and 25.1.) So each
 assembled by itself, with long branches, and programs under `basic` are as fast as from `bc`.
 
 **Two programs.** `basic` is the editor, the compiler and an assembler for a line, in Pascal,
-run by `prun`. `RUN` starts `brun` as its child. The code is in blocks of memory that
+run by C's `crun`. `RUN` starts `brun` as its child. The code is in blocks of memory that
 `basic` owns; the child gets their numbers and maps them, so nothing goes by way of the
 disk. This works, and the blocks stay ours when the child ends (tried with two small
 programs). `brunlib` is loaded once, by `basic`, and shared the same way. Starting `brun`
@@ -331,29 +331,28 @@ way): `brun *NNNN` has the number of a block, four digits of 4 bits + $40. In th
 | 256 | the static data |
 
 The error is 255 for a signal, as Break, 253 if the place is that of the next instruction, and 254 for `STOP`. `brun` has no lines and no messages then: `basic` tells what went wrong; the messages are at 6,144 in
-`brunlib`'s last part. On the other side `prun` has
+`brunlib`'s last part. On the other side `../pascal/lib/rt/basic.c` has
 `blknew`, `blkfree`, `blkget`, `blkput`, `runit`, `goon` and `myid`, which a Pascal program declares as
-`external`. The block that was used last stays in a window. For the prompt there are `osio`, `fopen`, `breaks`,
-`cmdline` and `stkleft` too: files whose errors do not end the program, and signals.
+`external`. They copy as C's `farget` does: the block is in the place of a page for 64 bytes at a time. For the prompt there are `osio`, `fopen`, `breaks`,
+`cmdline` and `stkleft` too: files whose errors do not end the program, and signals. (`prun` has them too, from the time when it ran `basic`; nothing uses them there now.)
 
 **Memory**, in blocks of 8K. NitrOS-9 leaves about 50 of a 512K machine's (measured, with one
 screen); the rest is an estimate:
 
 | | blocks |
 |---|---|
-| `basic`: 5 of data, 1 engine, about 11 of code | 17 |
+| `basic`: 5 of data, 1 engine, 14 of code, 1 `crunlib` | 21 |
 | the lines, their text and code | up to 8 |
 | `brunlib` | 7 |
 | `brun` and the program's variables | 6 |
 | the joined code | up to 6 |
 
-That is 44 at the most, also between runs, as `brun` just stays; a statement without a number takes one more while it runs. It fits, but
+That is 48 at the most, also between runs, as `brun` just stays; a statement without a number takes one more while it runs. That fits for nearly all programs, but
 with little to spare, so memory is asked for as it is needed, and a second screen or a RAM disk may be
 too much for the largest programs.
 
 The compiler's data and two windows for code leave no room for a third in its 64K. So the
-store is reached by routines that copy: some bytes from a page, or to it, through the window
-that the next page change would take anyway.
+store is reached by routines that copy some bytes from a page, or to it.
 
 **A line in the store** has its number, text, code, the places in the code that `RUN` must
 fill in (branches to lines, and its own places in the page), and what it depended on. That is one of three
@@ -378,13 +377,14 @@ a file's lines by 10 if none has a number; if some have, the others get the one 
 as it goes, but says nothing of mistakes: a line may use a SUB that comes later. A line that begins a SUB
 or a FUNCTION is not compiled when it is typed, nor are those after it, until `RUN` has compiled all.
 Break ends a program, with its line, or `LOAD`, `RUN`'s compiling, `LIST`; `basic` stays. If the terminal last had to do
-with `basic`, the signal comes there, and `prun` sends it on. If memory runs out the program stays as it was.
-An expression with more than 12 parentheses, or 10 functions, in each other is too complex here: the stack must not run out, as that
+with `basic`, the signal comes there, and it sends it on. If memory runs out the program stays as it was.
+An expression with more than 50 parentheses, or 38 functions, in each other is too complex here: the stack must not run out, as that
 would end `basic`.
 
-Measured, for the game of 119 lines: `LOAD` 37 seconds, the first `RUN` 4, the next one, with nothing changed, less than half a
-second; all lines compiled again, after a new `DIM`, about 35. The largest program, 450 long lines, takes 47 of the 52 blocks
-that a 512K machine has free, and runs there.
+Measured, for a game of 211 dense lines: `LOAD` 43 seconds, the first `RUN` 5, and all lines compiled again, after a new `DIM`, 42.
+(With `prun`, until December 2026, it was 99, 7 and 96.) The 103 routines that are most worth it are native code, `src/basic/basic.native`; that costs
+two pages. All in all `basic` takes 4 or 5 blocks more than it did with `prun`. On a 512K machine a program of 440 lines and 50K still
+runs, as text; one of 57K, which did before, loads, but then `brun` has no memory left. It says so, and the program stays.
 
 *How it is built* (`src/basic.pas`, `src/basic/`). The compiler is `bc`'s own source: parts of it between
 `{<name}` and `{name>}` are replaced by `basic`'s (`tools/parts.py`). A line's P-code stays in memory, is
@@ -415,9 +415,8 @@ arrays are where they were. The next `RUN`, or statement, wakes the same `brun`.
 
 Measured (emulated): `PRINT X` a third of a second, a `GOSUB` into a program of 120 lines 1.3 seconds.
 
-The signal can come between `prun`'s look for one and its `F$Wait`; then it would wait for ever. So the signal
-handler looks where it interrupted, and sends `prun` back to look again. An interrupt just after the
-SWI2 of `F$Wait`, before the system masks them, is the same thing with one more frame on the stack.
+The signal can come between `basic`'s look for one and its `F$Wait`; then it would wait for ever. So it looks with
+interrupts masked, and calls the system like that (`../pascal/lib/rt/wait.asm`).
 
 ## OS-9
 
@@ -556,7 +555,7 @@ Each ends with something that runs on the CoCo.
    needs the array's `DIM` before it, and so does passing `A()`.
 5. **Done.** `bc` on the CoCo, and a disk.
 6. `basic`: type and run. In this order:
-   1. **Done.** `brun` runs a program from blocks that it is given; `prun` has the routines
+   1. **Done.** `brun` runs a program from blocks that it is given; `basic`'s engine has the routines
       that copy to and from blocks, for `basic`. (`brun` has 146 bytes left of its 7,680, since what finds an error's line in a file is in `brunlib`.)
    2. **Done.** The compiler takes one line at a time from the store; the assembler for a line; joining.
       Checked against `bc` with random editing, on the Mac and on the CoCo. (`build/lines` is a test program for it.)

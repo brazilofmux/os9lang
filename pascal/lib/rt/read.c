@@ -49,7 +49,7 @@ void p7_there(struct file *f)
     if (f->state == 2) _fail(E_PASTEND);
 }
 
-void *p7_fbuf(struct file *f)
+void *p7_fbufslow(struct file *f)
 {
     if (f->mode == 1) p7_fill(f); else if (f->mode == 2) f->last = 1;    /* it is being given a value */
     return f->elt.b;
@@ -63,7 +63,7 @@ int p7_eofslow(struct file *f)
 }
 
 int p7_eolnslow(struct file *f) { p7_there(f); return f->eoln; }
-void p7_get(struct file *f) { p7_there(f); f->state = 0; }
+void p7_getslow(struct file *f) { p7_there(f); f->state = 0; }
 int p7_rdcslow(struct file *f) { p7_there(f); f->state = 0; return f->elt.w; }
 void p7_rdln(struct file *f) { do { p7_there(f); f->state = 0; } while (!f->eoln); }
 

@@ -69,7 +69,7 @@ void p7_wrcslow(struct file *f, int w, int c)
 void p7_wlnslow(struct file *f) { if (f->mode != 2) _fail(E_NOWRITE); p7_out(f, '\n'); }
 void p7_page(struct file *f) { p7_out(p7_wfile(f), 12); }
 
-void p7_put(struct file *f)
+void p7_putslow(struct file *f)
 {
     p7_wfile(f);
     if (!f->last) _fail(E_PUT);

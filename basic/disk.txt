@@ -24,10 +24,10 @@ Or type programs in and run them:
   SYSTEM           back to NitrOS-9
 
 A mistake in a line shows when you type it; the line stays, and you can type it
-again. LOAD takes a while, as it compiles: 40 seconds for 120 lines. RUN
+again. LOAD takes a while, as it compiles: 40 seconds for 200 lines. RUN
 then takes a few seconds. Lines without numbers get them. At most
 450 lines; use bc for more. On a 512K machine a large program needs nearly
-all the memory.
+all the memory; one of more than 50K may not run from basic there.
 
 Without a number a statement is done at once: PRINT 2/3, or X = 5, or
 GOSUB 100. After STOP, Break or an error, look at the variables and change
@@ -65,6 +65,7 @@ not in them. Arrays of numbers, records and STRING * n that do not fit there get
 memory of their own: on a 512K machine up to some 360K. Arrays of other strings
 have to fit. A program can have 700 names and line numbers.
 
-In CMDS: basic runs basic1 with prun, and brun for your program. bc runs bc1, the compiler, and bcasm, the assembler, with prun.
+In CMDS: basic runs basic1 with crun, and brun for your program. bc runs bc1, the
+compiler, and bcasm, the assembler, with crun. crunlib belongs to crun.
 A finished program needs only brun and brunlib, which must be together.
 Programs compiled with version 0.3 or before must be compiled again.
