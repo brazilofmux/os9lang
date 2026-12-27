@@ -1,0 +1,78 @@
+there is no picture: gopen makes one #<class <control-error>>
+no
+nil
+too small or too large: 2 #<class <domain-error>>
+no
+too small or too large: 16 #<class <domain-error>>
+no
+too small or too large: 4 #<class <domain-error>>
+no
+not an integer: "320" #<class <domain-error>>
+no
+t
+(5 0 nil 0 nil)
+(t t)
+(5 0 5 0)
+(5 0)
+not a piece of a picture like this: "abc" #<class <domain-error>>
+no
+not a string: a #<class <domain-error>>
+no
+#<class <domain-error>>
+too small or too large: 5 #<class <domain-error>>
+no
+#<class <domain-error>>
+too small or too large: 11 #<class <domain-error>>
+no
+too large: 200 #<class <program-error>>
+no
+too small or too large: -1 #<class <domain-error>>
+no
+too small or too large: 0 #<class <domain-error>>
+no
+too small or too large: 16 #<class <domain-error>>
+no
+not an integer: 1.0 #<class <domain-error>>
+no
+too small or too large: 9000 #<class <domain-error>>
+no
+too small or too large: 100000 #<class <domain-error>>
+no
+too small or too large: 1000000000000000000000000000000 #<class <domain-error>>
+no
+too small or too large: -1 #<class <domain-error>>
+no
+too small or too large: 1001 #<class <domain-error>>
+no
+too small or too large: 4 #<class <domain-error>>
+no
+nil
+too small or too large: 40 #<class <domain-error>>
+no
+too small or too large: 25 #<class <domain-error>>
+no
+nil
+nil
+(t 4 0)
+#<class <domain-error>>
+too small or too large: 2 #<class <domain-error>>
+no
+1
+nil
+there is no picture: gopen makes one #<class <control-error>>
+no
+nil
+nil
+too small or too large: 10 #<class <domain-error>>
+no
+nil
+too small or too large: 10001 #<class <domain-error>>
+no
+(t nil nil t)
+not a string: 5 #<class <domain-error>>
+no
+a wrong number of arguments for: #<function gdot> #<class <program-error>>
+no
+100
+picture
+error: not a pair: the-end

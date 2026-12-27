@@ -514,7 +514,7 @@ val p_format(int n)
 /* ------------------------------------------------------------------ the time */
 static long start;                      /* day and second */
 static int startday;
-static long last = 0, late = 0;
+static long last = 1, late = 0;          /* (of p_ticks) */
 
 static long daysecond(int *day, int *part)      /* the second of the day; the day since 1900; how many 60ths of a second */
 {

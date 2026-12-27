@@ -309,3 +309,11 @@ FILE *beside(char *name)
 
     return fopen(p ? p : name, "r");
 }
+
+/* what of C's pictures and sound ../../c/tools/gmodel.c does not have; there gkey writes the picture and ends the program: so does this one if GPICTURE is set */
+extern int gwidth, gpicture(void);
+void gclose(void) { gwidth = 0; }
+int gkey(void) { return gwidth && getenv("GPICTURE") ? gpicture() : -1; }
+void gmove(int column, int row) { (void)column; (void)row; }
+void gcolor(int letters, int ground) { (void)letters; (void)ground; }
+int _spare(void) { return 1; }

@@ -101,6 +101,7 @@ static int signaled(val c)
 /* the end of an error that no handler took */
 static void unhandled(val c, int returned)
 {
+    if (!prompting) gclose();           /* or else nobody would see it */
     screen();
     outs("error: ");
     if (classof(c) == builtinof(classof(c))) report(c); else { reportuser(c); screen(); }
@@ -117,7 +118,7 @@ void raise(int e, val a, val b)
     val c, l;
 
     quiet = idle = 0;
-    if (k == C_OBJECT) { screen(); outs("error: "); outs(buf); outc('\n'); shown(); quit(0, NIL); }     /* Break: no handler can stop it */
+    if (k == C_OBJECT) { if (!prompting) gclose(); screen(); outs("error: "); outs(buf); outc('\n'); shown(); quit(0, NIL); }     /* Break: no handler can stop it */
     if (b == UNBOUND) b = NUM(t & 255);
     if (k == C_STORAGE) {
         c = spare;

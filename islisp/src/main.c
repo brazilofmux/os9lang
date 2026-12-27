@@ -44,9 +44,10 @@ static int begin(char *image)
 }
 
 /* islisp [-i image] [file ...] */
+byte prompting = 0;
 int main(int argc, char **argv)
 {
-    int k, prompt, bad = 0;
+    int k, bad = 0;
     char *image = 0;
     FILE *f;
 #ifndef OS9
@@ -54,20 +55,20 @@ int main(int argc, char **argv)
 #endif
 
     if (argc > 2 && !strcmp(argv[1], "-i")) { image = argv[2]; argv += 2; argc -= 2; }
-    prompt = argc < 2;
+    prompting = argc < 2;
     line = argv + argc;
     initmachine();
     initcells();
     if (!begin(image)) { freeblocks(); return 1; }
-    if (startup != NIL) { line = argv + 1; prompt = 0; }
+    if (startup != NIL) { line = argv + 1; prompting = 0; }
     if (setjmp(top)) {                  /* after an error */
         for (; in; in = in->old) if (in->f && in->f != stdin) fclose(in->f);
-        if (!prompt) { freeblocks(); return 1; }
+        if (!prompting) { freeblocks(); return 1; }
     }
     g.sp = stack + STACK; g.u = 0; g.blk = 0; g.marks = 0;
     forget();
     if (startup != NIL) { now.urgent = 0; apply(startup, 0); }
-    else if (prompt) load(stdin, 1);
+    else if (prompting) load(stdin, 1);
     else for (k = 1; k < argc; k++) {
         f = fopen(argv[k], "r");
         if (!f) { fprintf(stderr, "islisp: cannot open %s\n", argv[k]); bad = 1; break; }

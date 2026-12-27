@@ -236,7 +236,8 @@ unsigned big(int op, digit *r, digit *a, int n, digit d, digit c);
 #else
 digit big(int op, digit *r, digit *a, int n, digit d, digit c);
 #endif
-extern byte *code;                      /* compile.c: its room for codes, 2,000 bytes */
+extern byte *code;                      /* compile.c: its room for codes */
+#define CODES 2000
 val arith(int op, val a, val b);
 val integer(long x);
 double fl(val v);
@@ -300,6 +301,9 @@ val made(int neg, int n), rawvector(unsigned n), classobject(val k), primitive1(
 int iscompiled(FILE *f);
 FILE *bytefile(val s);
 val p_write(int n), p_compile(int n), p_compilefile(int n), flonum(double x);
+val p_draw(int n);
+void gclose(void);
+extern byte prompting;                  /* main.c: errors do not end it */
 FILE *beside(char *name);               /* os9.c: a file where the commands are */
 
 /* objects.c */

@@ -2,12 +2,14 @@
 # Build ISLISP: build/islisp for this computer, with model.c for the machine, and build/islisp.pc for the CoCo: C's P-code, made
 # by our C (build that first), with machine.asm in it
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
-rm -f build/islisp build/islisp.pc build/machine build/texts1 build/texts2 build/bigs build/*.o
-S="cells run num seq objects read print stream image compile main"
+rm -f build/islisp build/islisp.pc build/machine build/texts1 build/texts2 build/bigs build/*.o build/*.mo
+S="cells run num seq objects read print stream image draw compile main"
 N=$(cat src/*.[ch] | cksum | awk '{ print $1 % 32000 + 1 }')      # an image is only for the islisp that made it
 m=; for f in $S model; do m="$m src/$f.c"; done
+mkdir -p build/inc; cp $C/include/graph.h $C/include/sound.h $C/lib/gfx.h build/inc/        # (not all: the others are the CoCo's)
+for f in lib/graph lib/sound tools/gmodel; do clang -w -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Dgkey=gpicture -Ibuild/inc -c -o build/m_${f#*/}.mo $C/$f.c || exit 1; done
 clang -std=c89 -Wall -Wextra -Wno-unused-parameter -Wno-comment -Wno-empty-body -Wno-implicit-fallthrough -Wno-sign-compare -Wno-deprecated-declarations -g -O1 \
-    -fsanitize=address,undefined -fno-sanitize-recover=all -DBUILD=$N -o build/islisp $m || exit 1
+    -fsanitize=address,undefined -fno-sanitize-recover=all -DBUILD=$N -Ibuild/inc -o build/islisp $m build/m_*.mo || exit 1
 rm -f build/islisp.img; ISLISP=/none build/islisp src/first.lsp && [ -s build/islisp.img ] || exit 1
 python3 - <<'EOF' || exit 1
 import re

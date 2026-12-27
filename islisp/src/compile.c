@@ -785,7 +785,6 @@ static val expand(val x, val env, val fn)
 }
 
 /* ------------------------------------------------------------------ codes */
-#define CODES 2000
 #define CONSTS 150
 byte *code;
 static int here = 0;                    /* functions within functions: each begins where the one around it is */

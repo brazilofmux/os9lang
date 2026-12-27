@@ -16,7 +16,8 @@ static NO void put(int k) { if (!f) f = fopen(getenv("TRACE"), "wb"); putc(k >> 
 NO void __cyg_profile_func_enter(void *a, void *b) { int k = idof(a); st[++d] = k; put(k); }
 NO void __cyg_profile_func_exit(void *a, void *b) { d--; if (d > 0) put(st[d]); }
 C
-cc -O3 -o "$T/pages" ../basic/tools/pages.c -lm && clang -w -O0 -DBUILD=$(cat src/*.[ch] | cksum | awk '{ print $1 % 32000 + 1 }') -finstrument-functions -o "$T/tr" src/{cells,run,num,seq,objects,read,print,stream,image,compile,main,model}.c "$T/hook.c" || exit 1
+for f in lib/graph lib/sound tools/gmodel; do clang -w -O0 -finstrument-functions -Dgkey=gpicture -Ibuild/inc -c -o "$T/m_${f#*/}.o" ../c/$f.c || exit 1; done
+cc -O3 -o "$T/pages" ../basic/tools/pages.c -lm && clang -w -O0 -DBUILD=$(cat src/*.[ch] | cksum | awk '{ print $1 % 32000 + 1 }') -Ibuild/inc -finstrument-functions -o "$T/tr" src/{cells,run,num,seq,objects,read,print,stream,image,draw,compile,main,model}.c "$T/hook.c" "$T"/m_*.o || exit 1
 for p in tests/pages/*.lsp; do TRACE="$T/$(basename $p .lsp).t" "$T/tr" $p 2> "$T/$(basename $p .lsp).i" > /dev/null; done
 python3 - "$T" $N <<'E2' || exit 1
 import glob, re, sys
@@ -30,7 +31,7 @@ def sizes(f):                                   # of the functions, from what c2
         if kind & 15 == 1: e = b.index(0, i); r[b[i:e].decode()] = size; i = e + 1
     return r
 size = {}
-for f in glob.glob("build/*.o"): size.update(sizes(f))
+for f in glob.glob("build/*.o") + ["../c/build/l_graphn.o"]: size.update(sizes(f))
 ids = {t[:-2]: {int(m[1]): m[2] for m in re.finditer(r"@(\d+) (\S+)", open(t[:-1] + "i", errors="replace").read())} for t in glob.glob(T + "/*.t")}
 own = {n for d in ids.values() for n in d.values()}
 names = sorted(n for n in size if n in own or n == "lm"); num = {n: i + 1 for i, n in enumerate(names)}
