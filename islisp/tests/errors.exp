@@ -7,14 +7,14 @@
 > error: the stack is full
 > error: there is no variable: abc
 > error: not a variable and a form in: (let ((x)) 1)
-> error: integers beyond 16383 are not there yet
-> error: integers beyond 16383 are not there yet
-> error: integers beyond 16383 are not there yet
+> 32000
+> 40000
+> 16384
 > error: there is a . or ) too many
 > (1 . 2)
 > error: there is too much after a .
 > error: not a function: 7
-> error: integers beyond 16383 are not there yet
+> 20008
 > error: a wrong number of arguments for: #<function cons>
 > error: a wrong number of arguments for: #<function k>
 > error: a wrong number of arguments for: #<function k>

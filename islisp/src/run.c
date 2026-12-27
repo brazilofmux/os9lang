@@ -165,7 +165,7 @@ static val function(int k)
 }
 
 /* an error in a op b: its condition has the function, and the two */
-static void wrong(int e, int op, val a, val b)
+void wrong(int e, int op, val a, val b)
 {
     int k;
 
@@ -173,33 +173,13 @@ static void wrong(int e, int op, val a, val b)
     a = cons(a, cons(b, NIL));
     raise(e, function(k), a);
 }
-
-/* a op b, when they are not two small integers with a small result */
-static val arith(int op, val a, val b)
+void wrongp(int e, int n)
 {
-    long x, y, r = 0;
+    val v = NIL;
+    int k = g.place, j;
 
-    if (!ISNUM(a)) error(E_NUMBER, a);
-    if (!ISNUM(b)) error(E_NUMBER, b);
-    x = INT(a); y = INT(b);
-    switch (op) {
-    case O_ADD: r = x + y; break;
-    case O_SUB: r = x - y; break;
-    case O_MUL: r = x * y; break;
-    case O_DIV: case O_MOD:
-        if (!y) wrong(E_DIVISION, op, a, b);
-        r = x / y; x = x % y;
-        if (x && (x < 0) != (y < 0)) { r--; x += y; }   /* down, not to 0 */
-        if (op == O_MOD) r = x;
-        break;
-    case O_JNLT: return x < y ? T : NIL;
-    case O_JNGT: return x > y ? T : NIL;
-    case O_JNLE: return x <= y ? T : NIL;
-    case O_JNGE: return x >= y ? T : NIL;
-    case O_JNNE: return x == y ? T : NIL;
-    }
-    if (!FITS(r)) wrong(E_LARGE, op, a, b);
-    return NUM((int)r);
+    for (j = n; j; j--) v = cons(ARG(j - 1), v);
+    raise(e, function(k), v);
 }
 
 static byte again;                      /* a primitive wants g.acc called, with g.n arguments */
@@ -335,12 +315,12 @@ val apply(val f, int n)
 }
 
 /* ------------------------------------------------------------------ primitives */
-#define TRUTH(x) ((x) ? T : NIL)
 static val pair(val v) { if (!ISPAIR(v)) error(E_PAIR, v); return v; }
 static val p_car(int n) { return CAR(pair(ARG(0))); }
 static val p_cdr(int n) { return CDR(pair(ARG(0))); }
 static val p_cons(int n) { return cons(ARG(0), ARG(1)); }
 static val p_eq(int n) { return TRUTH(ARG(0) == ARG(1)); }
+static val p_eql(int n) { return TRUTH(eql(ARG(0), ARG(1))); }
 static val p_null(int n) { return TRUTH(ARG(0) == NIL); }
 static val p_consp(int n) { return TRUTH(ISPAIR(ARG(0))); }
 static val fold(int n, int op, val v)
@@ -348,7 +328,7 @@ static val fold(int n, int op, val v)
     int k;
 
     if (n) v = ARG(0);
-    if (n == 1 && !ISNUM(v)) error(E_NUMBER, v);
+    if (n == 1 && !numeric(v)) error(E_NUMBER, v);
     for (k = 1; k < n; k++) v = arith(op, v, ARG(k));
     return v;
 }
@@ -366,7 +346,6 @@ static val p_list(int n) { val v = NIL; int k; for (k = n; k; k--) v = cons(ARG(
 static val p_setcar(int n) { store(pair(ARG(1)), 0, ARG(0)); return ARG(0); }
 static val p_setcdr(int n) { store(pair(ARG(1)), 1, ARG(0)); return ARG(0); }
 static val p_symbolp(int n) { return TRUTH(ISSYM(ARG(0))); }
-static val p_integerp(int n) { return TRUTH(ISNUM(ARG(0))); }
 static val p_stringp(int n) { return TRUTH(ISTYPE(ARG(0), T_STR)); }
 static val p_functionp(int n) { int t = ISOBJ(ARG(0)) ? TYPE(ARG(0)) : 0; return TRUTH(t == T_CODE || t == T_CLO || t == T_PRIM); }
 static val p_length(int n)
@@ -378,8 +357,7 @@ static val p_length(int n)
     k = count(v);
     while (ISPAIR(v)) v = CDR(v);
     if (v != NIL) error(E_SEQUENCE, ARG(0));
-    if (!FITS(k)) error(E_LARGE, UNBOUND);
-    return NUM(k);
+    return integer(k);
 }
 static val p_reverse(int n) { val v, r = NIL; for (v = ARG(0); v != NIL; v = CDR(v)) r = cons(CAR(pair(v)), r); return r; }
 static val p_nreverse(int n) { val v = ARG(0), r = NIL, x; while (v != NIL) { x = CDR(pair(v)); store(v, 1, r); r = v; v = x; } return r; }
@@ -476,7 +454,7 @@ static val p_member(int n)
 {
     val l;
 
-    for (l = ARG(1); l != NIL && CAR(pair(l)) != ARG(0); l = CDR(l)) ;
+    for (l = ARG(1); l != NIL && !eql(CAR(pair(l)), ARG(0)); l = CDR(l)) ;
     return l;
 }
 static val p_setglobal(int n) { store(ARG(0), S_VALUE, ARG(1)); return ARG(0); }
@@ -591,9 +569,11 @@ static int classof(val v)
     switch (KIND(v)) {
     case K_PAIR: return C_CONS;
     case K_SYM: return v == NIL ? C_NULL : C_SYMBOL;
+    case K_FLO: return C_FLOAT;
     }
     switch (TYPE(v)) {
     case T_STR: return C_STRING;
+    case T_LONG: case T_BIG: return C_INTEGER;
     case T_CLASS: return C_BUILTIN;
     case T_INST: return INT(CAR(fetch(v, O_MORE)));
     }

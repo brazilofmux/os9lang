@@ -46,6 +46,8 @@ val pairof(val a, val d)
     return v;
 }
 
+void twoflos(val a, val b, double *x) { x[0] = fl(a); x[1] = fl(b); }
+val newflo(double *x) { return 0; }
 val assq(val x, val l) { for (; l != NIL; l = CDR(l)) if (CAR(CAR(l)) == x) return CAR(l); return NIL; }
 int count(val l) { int n = 0; for (; ISPAIR(l); l = CDR(l)) n++; return n; }
 
@@ -250,4 +252,17 @@ int machine(void)
         default: fprintf(stderr, "model: code %d\n", op); abort();
         }
     }
+}
+
+digit big(int op, digit *r, digit *a, int n, digit d, digit c)
+{
+    unsigned long x;
+
+    for (; n; n--) switch (op) {
+    case 0: x = (unsigned long)*a++ * d + *r + c; *r++ = x; c = x >> 16; break;
+    case 1: x = (unsigned long)*a++ * d + c; c = (x >> 16) + (*r < (x & 0xffff)); *r++ -= x; break;
+    case 2: x = (unsigned long)*a++ * d + c; *r++ = x; c = x >> 16; break;
+    case 3: x = (unsigned long)c << 16 | r[n - 1]; r[n - 1] = x / d; c = x % d; break;
+    }
+    return c;
 }

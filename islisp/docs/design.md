@@ -21,7 +21,7 @@ no pairs. One look there tells whether a value is a pair and where it is.
 - **A pair** is one cell, two values, nothing else: a list of 1,000 takes 4K.
 - **A symbol** is 4 cells: name, function, value, properties; and what a call wants to know of the function (see below).
 - **A float** is 2 cells, a `double`.
-- **All else** is 2 cells: what it is, and up to 6 bytes. Integers up to 48 bits are there entirely; a character is one of 256 fixed ones.
+- **All else** is 2 cells: what it is, and up to 6 bytes. Integers with 31 bits and a sign are there entirely; a character is one of 256 fixed ones.
 - **What has a length** (strings, vectors, compiled functions, long integers) is in blocks of its own, as many as there are. Its object
   says where. Nobody else knows, so these can be moved together when room is short.
 
@@ -47,7 +47,7 @@ beside it, so what is typed and what is loaded behave the same. A macro is run w
 
 - D has the top of the stack, S the rest, U the frame, Y the next code; E is the page of the table, which leaves F for a cell's block.
 - The code of the running function has a window, its constants before it. A call into another block changes that window as `crun` changes pages.
-- Integers are added and compared in the codes; anything that is not two small integers without overflow goes to a routine.
+- Integers are added and compared in the codes; up to 31 bits and a sign without leaving the machine; what is longer, and floats, go to a routine.
 - A variable that a closure takes along and that is set again is in a cell of its own; other variables are copied into the closure. The compiler knows which is which.
 - A call at a function's end takes the place of its caller's frame, so a loop can be written as a recursion.
 - `block`, `catch`, `tagbody`, `unwind-protect`, `dynamic-let` and, later, handlers are marks on the stack, in a chain.
@@ -140,7 +140,24 @@ another kind of cell only when it is empty. After memory was full of pairs, a pr
 
 ## Numbers
 
-Small integers, then up to 48 bits in the object, then any size. Floats are `double` by the routines of `crunlib`, printed with as few digits as read back the same.
+- **An integer** is a value itself up to 14 bits and a sign, an object up to 31, and longer ones have digits of 16 bits in a block, up to 800 of them: 3,800
+  figures, so 1000! can be had. Each integer has one form only, the shortest. A longer one is a `<storage-exhausted>`.
+- Long division is Knuth's algorithm D. The loops over the digits are machine code, `src/bigs.asm`.
+- **Comparing** an integer with a float is exact, nothing is rounded. A long integer as a float, and quotients and roots of long integers, are rounded once (below
+  2.2e-308 maybe twice, then the last bit can be wrong).
+- `(quotient 10 5)` and `(sqrt 4)` are integers, when they are exact. What is too large for a float is a `<floating-point-overflow>`; what is too small is 0, no error.
+- There is no -0.0, as in our C. `exp`, `sin` and so on are those of C's `math.h`: the last figure can be wrong.
+
+Measured as above, with the loop around it:
+
+| | ms |
+|---|---|
+| `(+ y y)`, the result beyond 16,383 | 1.2 |
+| `(* y y)`, floats | 5.7 |
+| 200!, 375 figures | 2,800 |
+| printing them | 1,000 |
+
+Floats are `double` by the routines of `crunlib`, printed with as few digits as read back the same.
 
 ## Is it right
 
@@ -157,7 +174,7 @@ Small integers, then up to 48 bits in the object, then any size. Floats are `dou
    Then times: `fib`, `tak`, queens, sorting a list, the collector. If a design figure is wrong, it is changed here.
 2. (Done, 2026-12-26.) All special forms but those of steps 3 and 5, macros, dynamic variables, non-local exits, tail calls.
 3. (Done, 2026-12-26.) Conditions and handlers; errors with their classes. The prompt lives on after any of them.
-4. Integers of any size, floats, characters, strings, vectors, arrays, sequences.
+4. (Numbers done, 2026-12-26.) Integers of any size, floats, characters, strings, vectors, arrays, sequences.
 5. Classes, generic functions, methods.
 6. Streams, files, `format`. The whole suite.
 7. The image, `save-image`, compiled files; graphics and sound from C's library. The disk.

@@ -319,6 +319,7 @@ static val functions(val x, val env, val fn, int labels)
 static val cases(val l, val key, val pred, val env, val fn)
 {
     val c, k, test = NIL, v;
+    int n;
 
     if (l == NIL) return quoted(NIL);
     c = part(l);
@@ -326,7 +327,9 @@ static val cases(val l, val key, val pred, val env, val fn)
     if (k == T ? CDR(l) != NIL : length(k) < 0) bad(E_KEYS);
     if (k == T) return body(CDR(c), env, fn);
     v = node(N_LOC, key);
-    if (pred == NIL && length(k) > 2) test = node(N_CALL, cons(named[Y_MEMBER], list2(v, quoted(k))));
+    n = length(k);
+    for (c = k; c != NIL; c = CDR(c)) if (!ISNUM(CAR(c)) && numeric(CAR(c))) n = 9;     /* (eq is not enough) */
+    if (pred == NIL && n > 2) test = node(N_CALL, cons(named[Y_MEMBER], list2(v, quoted(k))));
     else for (k = reversed(k); k != NIL; k = CDR(k)) {
         c = quoted(CAR(k));
         c = pred == NIL ? node(N_OP, cons(NUM(P_EQ), list2(v, c))) : node(N_CALLF, list3(node(N_LOC, pred), v, c));
@@ -589,7 +592,7 @@ static val expand(val x, val env, val fn)
 /* ------------------------------------------------------------------ codes */
 #define CODES 2000
 #define CONSTS 150
-static byte *code;
+byte *code;
 static int here = 0;                    /* functions within functions: each begins where the one around it is */
 static val *consts;
 static int firstconst = 0, nconsts = 0;

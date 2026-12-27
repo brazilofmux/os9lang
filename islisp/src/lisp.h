@@ -29,7 +29,7 @@ struct marker { byte *marks; val *waiting, *end; byte *kind; int lost; };
 /* machine.asm, or model.c. Word w of the cells of v. pairof is 0 if there are no free cells at hand */
 #ifdef OS9
 int lm(int what, ...);                  /* all of it is one function; L_ and so on: machine.asm knows */
-enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND };
+enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO };
 #define fetch(v, w) (val)lm(L_FETCH, v, w)
 #define store(v, w, x) lm(L_STORE, v, w, x)
 #define getval(b, p) (val)lm(L_GETVAL, b, p)
@@ -42,6 +42,8 @@ enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, 
 #define count(l) lm(L_COUNT, l)
 #define find(v, h, s, n) (val)lm(L_FIND, v, h, s, n)
 #define sweep(s) lm(L_SWEEP, s)
+#define twoflos(a, b, x) lm(L_TWOFLOS, a, b, x)
+#define newflo(x) (val)lm(L_NEWFLO, x)
 #define markall(m, from, to, step) lm(L_MARK, m, from, to, step)
 #else
 val fetch(val v, int w);
@@ -56,6 +58,8 @@ val assq(val x, val l);                 /* the pair in the list l (of pairs) tha
 val find(val v, unsigned h, char *s, int n);    /* the symbol with this name and hash, in the chain that begins with v, or nil */
 int count(val l);                       /* the pairs of a list */
 void sweep(struct sweep *s);
+void twoflos(val a, val b, double *x);  /* two floats, to x[0] and x[1] */
+val newflo(double *x);                  /* 0 if there is no free cell at hand */
 void markall(struct marker *m, void *from, void *to, int step);
 #endif
 #define CAR(v) fetch(v, 0)
@@ -67,11 +71,12 @@ void freeblocks(void);
 enum { S_NAME, S_VALUE, S_FUN, S_PLIST, S_WHAT, S_BLOCK, S_PLACE, S_NEXT };
 /* an object's: its type << 8 and something small; its block << 8; where it is there; one more */
 enum { O_WHAT, O_BLOCK, O_PLACE, O_MORE };
-enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS };
+enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS, T_LONG, T_BIG };
 #define TYPE(v) (fetch(v, O_WHAT) >> 8)
 #define ISTYPE(v, t) (ISOBJ(v) && TYPE(v) == (t))
 /* T_INST: (class . what it has); a class is NUM(its number), if it is one of texts.h. A condition: (class a b continuable), and the small thing is
  * the error's number, or 0. T_CLASS: its number is in O_PLACE */
+/* T_LONG, T_BIG, and K_FLO: see num.c */
 /* T_CODE and T_CLO: the small thing is how many arguments, + 128 if the last is the rest */
 #define REST 128
 
@@ -82,6 +87,8 @@ val bigobject(int type, int small, val more, unsigned size);    /* with size byt
 val string(char *s, int n);
 val intern(char *s, int n);
 val symbol(void);
+val cell(int k);
+extern byte numbers[16];               /* the blocks of the cells */
 void setfun(val sym, val f);
 void gc(int pack);
 void initcells(void);
@@ -186,6 +193,33 @@ void initprims(void);
 struct prim { byte min, max; val (*f)(int n); };
 extern struct prim prims[];
 extern byte codes[];                    /* compile.c: the codes for the first ones */
+void wrong(int e, int op, val a, val b);        /* an error in a op b */
+void wrongp(int e, int n);              /* in the primitive that runs, with its n arguments */
+#define TRUTH(x) ((x) ? T : NIL)
+
+/* num.c */
+typedef unsigned short digit;
+#ifdef OS9
+unsigned big(int op, digit *r, digit *a, int n, digit d, digit c);
+#else
+digit big(int op, digit *r, digit *a, int n, digit d, digit c);
+#endif
+extern byte *code;                      /* compile.c: its room for codes, 2,000 bytes */
+val arith(int op, val a, val b);
+val integer(long x);
+double fl(val v);
+int numeric(val v), integral(val v), eql(val a, val b);
+void printnumber(val v, FILE *f);
+int lexeme(char *s, int n);             /* is this a number's text? 1: an integer's, 2: a float's */
+val number(char *s, int n);             /* then this is what it says */
+int digitof(int c);
+void nofigures(void), figures(char *s, int n, int base);        /* one that is long, in parts */
+val figured(int neg);
+void initnumbers(void);
+val p_differ(int n), p_numberp(int n), p_integerp(int n), p_floatp(int n), p_float(int n), p_parsenumber(int n), p_abs(int n), p_max(int n),
+    p_min(int n), p_quotient(int n), p_reciprocal(int n), p_floor(int n), p_ceiling(int n), p_truncate(int n), p_round(int n),
+    p_gcd(int n), p_lcm(int n), p_isqrt(int n), p_sqrt(int n), p_expt(int n), p_exp(int n), p_log(int n), p_sin(int n), p_cos(int n),
+    p_tan(int n), p_atan(int n), p_sinh(int n), p_cosh(int n), p_tanh(int n), p_atanh(int n), p_atan2(int n);
 val classnamed(val s);
 
 /* read.c, print.c, compile.c */

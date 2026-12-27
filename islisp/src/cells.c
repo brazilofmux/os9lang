@@ -7,10 +7,19 @@
 #define PERBLOCK 2048                   /* cells */
 #define BIGS 100
 byte kind[16];
-static byte numbers[16];                /* the blocks of memory */
+byte numbers[16];                       /* the blocks of memory */
 static byte *marks;                    /* a bit for each cell */
 static byte step[KINDS] = { 1, 1, 4, 2, 2 };    /* cells for one */
-static val chain[KINDS];                /* some free ones, linked by their second word; pairs: g.free, for the machine */
+/* some free cells, linked by their second word; pairs: g.free, for the machine. It knows chains[K_OBJ], too, and the kinds: they are in the
+ * page of its table */
+#ifdef OS9
+#define chains ((val *)(g.tpg << 8 | 240))
+#define KINDOF(b) ((byte *)(g.tpg << 8 | 224))[b]
+#else
+static val chains[KINDS];
+static byte kindof[16];
+#define KINDOF(b) kindof[b]
+#endif
 static unsigned nextfree[KINDS];        /* where the search for more goes on: a cell's number */
 unsigned ncells[KINDS], gcs = 0;
 byte always = 0;
@@ -184,7 +193,7 @@ static void setkind(int b, int k)
 {
     int i;
 
-    kind[b] = k;
+    kind[b] = KINDOF(b) = k;
     for (i = b * 16; i < b * 16 + 16; i++) {
         g.any[(signed char)i] = k == K_NONE ? 0 : numbers[b];
         g.pairs[(signed char)i] = k == K_PAIR ? numbers[b] : 0;
@@ -227,7 +236,7 @@ void gc(int dopack)
         }
     }
     g.free = 0;
-    for (k = 0; k < KINDS; k++) { chain[k] = 0; nextfree[k] = 0; ncells[k] = 0; }
+    for (k = 0; k < KINDS; k++) { chains[k] = 0; nextfree[k] = 0; ncells[k] = 0; }
     for (k = 0; k < 16; k++) if (kind[k] && !(was && (was - marks) >> 8 == k)) {  /* a block without any can be for others */
         c = marks + k * 256;
         for (i = 0; i < 256 && !c[i]; i++) ;
@@ -251,13 +260,13 @@ static int more(int k)
 #ifndef OS9
     if (always == 3) want = 1 + chance(9);
 #endif
-    s.want = want; s.marks = marks; s.pairs = k == K_PAIR; s.step = step[k] * 2; s.chain = chain[k];
+    s.want = want; s.marks = marks; s.pairs = k == K_PAIR; s.step = step[k] * 2; s.chain = chains[k];
     for (b = nextfree[k] >> 11; b < 16 && s.want; b++, nextfree[k] = b << 11) if (kind[b] == k) {
         s.v = nextfree[k] << 1; s.end = (b << 12) + 4095;
         sweep(&s);
         if (!s.want) { nextfree[k] = (s.v & 4095) ? s.v >> 1 : (b + 1) << 11; break; }
     }
-    chain[k] = s.chain;
+    chains[k] = s.chain;
     ncells[k] += b = want - s.want;
     return b;
 }
@@ -291,23 +300,23 @@ static int last(void)                   /* now they are needed */
 }
 void closecorner(void) { if (opened) gc(0); }       /* before a program runs: it may not have the rest of them */
 
-static val cell(int k)
+val cell(int k)
 {
     val v;
 
-    if (k == K_PAIR) { chain[k] = g.free; g.free = 0; }
+    if (k == K_PAIR) { chains[k] = g.free; g.free = 0; }
 #ifndef OS9
-    if (always == 3 && !chain[k]) { if (!chance(6)) gc(0); else if (!chance(6)) grow(k); }     /* (now and then) */
+    if (always == 3 && !chains[k]) { if (!chance(6)) gc(0); else if (!chance(6)) grow(k); }     /* (now and then) */
 #endif
-    if (always && always < 3 && !chain[k]) gc(always > 1);
-    if (!chain[k] && !more(k) && !(grow(k) && more(k))) {
+    if (always && always < 3 && !chains[k]) gc(always > 1);
+    if (!chains[k] && !more(k) && !(grow(k) && more(k))) {
         gc(0);
         if (!more(k) && !(grow(k) && more(k)) && !(now.urgent && k == K_PAIR && last()))
             error(E_CELLS, UNBOUND);
     }
-    v = chain[k];
-    chain[k] = fetch(v, 1);
-    if (k == K_PAIR) g.free = chain[k];
+    v = chains[k];
+    chains[k] = fetch(v, 1);
+    if (k == K_PAIR) g.free = chains[k];
     return v;
 }
 
@@ -418,6 +427,7 @@ void initcells(void)
 {
     val v;
 
+    memset(chains, 0, KINDS * sizeof(val)); memset(&KINDOF(0), 0, 16);
     marks = room(4096); m.marks = marks; m.kind = kind;
     m.waiting = room(200 * sizeof(val)); m.end = m.waiting + 200;
     stack = room(STACK * sizeof(val));
@@ -427,7 +437,7 @@ void initcells(void)
     g.sp = stack + STACK; g.u = 0; g.blk = 0; g.acc = g.more = NIL;
     if (!grow(K_SYM) || !more(K_SYM)) { fprintf(stderr, "islisp: there is no memory\n"); exit(1); }
     /* the first three: the chain has the last on top */
-    chain[K_SYM] = 0; nextfree[K_SYM] = 12;
+    chains[K_SYM] = 0; nextfree[K_SYM] = 12;
     for (v = NIL; v <= UNBOUND; v += 8) { store(v, S_VALUE, UNBOUND); store(v, S_FUN, UNBOUND); }
     store(NIL, S_NAME, string("nil", 3)); store(T, S_NAME, string("t", 1)); store(UNBOUND, S_NAME, string("#<unbound>", 10));
     store(NIL, S_VALUE, NIL); store(T, S_VALUE, T);

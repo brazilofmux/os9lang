@@ -22,6 +22,7 @@ int main(int argc, char **argv)
     initread();
     initprims();
     initcompile();
+    initnumbers();
     if (setjmp(top)) {                  /* after an error */
         for (; in; in = in->old) if (in->f != stdin) fclose(in->f);
         if (!prompt) { freeblocks(); return 1; }

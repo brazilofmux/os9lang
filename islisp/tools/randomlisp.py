@@ -6,7 +6,7 @@ R = random.Random(int(sys.argv[1])); N = int(sys.argv[2]) if len(sys.argv) > 2 e
 class Bad(Exception): pass
 LO, HI = -16384, 16383
 def num(n):
-    if not LO <= n <= HI: err("<arithmetic-error>")
+    if n.bit_length() > 9000: raise Bad
     return n
 class Fn:
     def __init__(s, params, rest, body, env): s.p, s.r, s.b, s.e = params, rest, body, env
@@ -223,6 +223,7 @@ def ev(x, e):
     if o == "consp": return True if isinstance(w[0], tuple) else None
     if o == "eq":
         if isinstance(w[0], (tuple, Fn, Cond)) or isinstance(w[1], (tuple, Fn, Cond)): raise Bad
+        if any(type(y) is int and not LO <= y <= HI for y in w): raise Bad
         return True if type(w[0]) is type(w[1]) and w[0] == w[1] else None
     if o == "list":
         l = None
@@ -263,7 +264,7 @@ def new():
 def const():
     k = R.random()
     if k < .6: return R.randrange(-9, 30)
-    if k < .7: return R.choice([LO, HI, 128, -129, 255, 1000, -300])
+    if k < .7: return R.choice([LO, HI, 40000, -70000, 2 ** 31 - 1, 10 ** 12, 128, -129, 255, 1000, -300])
     if k < .8: return None
     if k < .9: return True
     return ("quote", (R.randrange(9), (True, (R.randrange(9), None))))
@@ -277,7 +278,7 @@ def gen(d, vs, fs):         # vs: the variables that are there; fs: those with f
     if k == "block":
         b = "b%d" % R.randrange(9); return ("block", b) + around([("return-from", b)], some)
     if k == "ignore": return ("ignore-errors",) + some() + ((("error", '"x"'),) if R.random() < .2 else ())
-    if k == "error": return R.choice([lambda: ("error", '"x"'), lambda: (R.choice(["car", "cdr"]), g()), lambda: ("div", g(), 0), lambda: ("+", g(), ("quote", (1, None))), lambda: ("funcall", g()), lambda: ("*", 9999, 99)])()
+    if k == "error": return R.choice([lambda: ("error", '"x"'), lambda: (R.choice(["car", "cdr"]), g()), lambda: ("div", g(), 0), lambda: ("+", g(), ("quote", (1, None))), lambda: ("funcall", g())])()
     if k == "cerror": return ("cerror", '"go on"', '"y"')
     if k == "handler":
         c, b = new(), "b%d" % R.randrange(9); w = vs + [c]
@@ -366,7 +367,7 @@ def gen(d, vs, fs):         # vs: the variables that are there; fs: those with f
     return g()
 G = ["g1", "g2", "g3"]
 print("(defun check (n a b) (if (same a b) nil (progn (print (list 'wrong n a b)))))")
-print("(defun same (a b) (cond ((eq a b) t) ((and (consp a) (consp b)) (and (same (car a) (car b)) (same (cdr a) (cdr b))))))")
+print("(defun same (a b) (cond ((eql a b) t) ((and (consp a) (consp b)) (and (same (car a) (car b)) (same (cdr a) (cdr b))))))")
 for v in "d1", "d2": dyn[v] = 0; print("(defdynamic %s 0)" % v)
 for v in G: glob[v] = 1; print("(defglobal %s 1)" % v)
 def clean(v): return not isinstance(v, (Fn, Cond)) and (not isinstance(v, tuple) or (clean(v[0]) and clean(v[1])))

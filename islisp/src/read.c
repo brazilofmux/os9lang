@@ -75,10 +75,30 @@ static val readlist(void)
     }
 }
 
-static val atom(int c)
+/* an integer that is longer than token: its first part is there, up to n */
+static val longone(int c, int n)
 {
-    int n = 0, k, exact = 0;
-    long v = 0;
+    int base = 10, k = 0, neg;
+
+    if (*token == '#') { base = token[1] == 'x' ? 16 : token[1] == 'o' ? 8 : 2; k = 2; }
+    neg = token[k] == '-';
+    if (neg || token[k] == '+') k++;
+    nofigures();
+    figures(token + k, n - k, base);
+    for (n = 0; c != EOF && !IS(c, 2); c = GET()) {
+        if (digitof(c) >= base) error(E_TOKEN, UNBOUND);
+        token[n++] = c;
+        if (n == 120) { figures(token, n, base); n = 0; }
+    }
+    if (c != EOF) BACK();
+    figures(token, n, base);
+    return figured(neg);
+}
+
+/* a symbol or a number, from c on; n characters are in token */
+static val atom(int c, int n)
+{
+    int exact = 0;
 
     for (;; c = GET()) {
         if (c == '|') {
@@ -86,26 +106,25 @@ static val atom(int c)
             while ((c = GET()) != '|') {
                 if (c == '\\') c = GET();
                 if (c == EOF) error(E_ENDBARS, UNBOUND);
-                if (n < 127) token[n++] = c;
+                if (n == 127) error(E_TOKEN, UNBOUND);
+                token[n++] = c;
             }
             continue;
         }
         if (c == EOF || IS(c, 2)) break;
-        if (c == '\\') { exact = 1; c = GET(); }
+        if (n == 120 && !exact && lexeme(token, n) == 1) return longone(c, n);
+        if (c == '\\') { exact = 1; c = GET(); if (c == EOF) error(E_ENDBARS, UNBOUND); }
         else if (IS(c, 4)) c += 'a' - 'A';
-        if (n < 127) token[n++] = c;
+        if (n == 127) error(E_TOKEN, UNBOUND);
+        token[n++] = c;
     }
     if (c != EOF) BACK();
     token[n] = 0;
     if (exact) return intern(token, n);
     if (n == 1 && *token == '.') return dot;
-    k = *token == '-' || *token == '+';
-    if (!token[k]) return intern(token, n);
-    for (; IS(token[k], 8); k++) if (v < 100000L) v = v * 10 + token[k] - '0';
-    if (token[k]) return intern(token, n);
-    if (*token == '-') v = -v;
-    if (!FITS(v)) error(E_LARGE, UNBOUND);
-    return NUM((int)v);
+    if (lexeme(token, n)) return number(token, n);
+    if (*token == '#') error(E_HASH, UNBOUND);
+    return intern(token, n);
 }
 
 static val readstring(void)
@@ -143,9 +162,10 @@ static val readany(void)
     case '#':
         c = GET();
         if (c == '\'') return prefixed(function);
+        if (strchr("bBoOxX", c) && c) { *token = '#'; return atom(c, 1); }
         error(E_HASH, UNBOUND);
     }
-    return atom(c);
+    return atom(c, 0);
 }
 
 val readform(void)

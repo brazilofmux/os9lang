@@ -27,10 +27,7 @@ static int odd(val v)
     if (!n || n > 127) return 1;
     getbig(fetch(v, O_BLOCK) >> 8, fetch(v, O_PLACE), buf, n);
     for (k = 0; k < n; k++) if (isupper(buf[k]) || isspace(buf[k]) || strchr("()\"';,`|\\", buf[k])) return 1;
-    k = *buf == '-' || *buf == '+';
-    if (k == n) return 0;
-    while (k < n && isdigit(buf[k])) k++;
-    return k == n || (n == 1 && *buf == '.');
+    return *buf == '#' || lexeme(buf, n) || (n == 1 && *buf == '.');
 }
 
 void print(val v, FILE *f, int quote)
@@ -41,6 +38,7 @@ void print(val v, FILE *f, int quote)
     DEEP()
     if (ISNUM(v)) { fprintf(f, "%d", INT(v)); return; }
     switch (KIND(v)) {
+    case K_FLO: printnumber(v, f); return;
     case K_SYM:
         w = fetch(v, S_NAME);
         if (w == NIL) { fprintf(f, "#:g%u", v); return; }
@@ -60,6 +58,7 @@ void print(val v, FILE *f, int quote)
         return;
     case K_OBJ:
         switch (TYPE(v)) {
+        case T_LONG: case T_BIG: printnumber(v, f); return;
         case T_STR:
             if (quote) putc('"', f);
             name(v, f, quote ? '"' : 0);
@@ -113,5 +112,5 @@ void report(val c, FILE *f)
     if (k == C_SIMPLE && ISTYPE(a, T_STR)) { formatted(f, a, CAR(CDR(CDR(l)))); return; }
     text(e ? e : TX_CLASS + k, buf);
     fputs(buf, f);
-    if (a != UNBOUND && k != C_ARITH && k != C_DIV0) { fputs(": ", f); print(a, f, 1); }
+    if (a != UNBOUND && k != C_ARITH && k != C_DIV0 && k != C_OVERFLOW) { fputs(": ", f); print(a, f, 1); }
 }

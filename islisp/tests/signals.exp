@@ -4,7 +4,7 @@
 > class-name-of
 > (#<class <domain-error>> #<class <domain-error>> #<class <division-by-zero>> #<class <undefined-function>> #<class <unbound-variable>>)
 > (#<class <unbound-variable>> #<class <undefined-entity>> #<class <control-error>> #<class <simple-error>> #<class <program-error>>)
-> (#<class <program-error>> #<class <program-error>> #<class <stream-error>> #<class <program-error>> #<class <arithmetic-error>>)
+> (#<class <program-error>> #<class <program-error>> #<class <stream-error>> #<class <program-error>> #<class <integer>>)
 > (#<function div> (7 0) nil)
 > (a #<class <number>>)
 > (nofun function)

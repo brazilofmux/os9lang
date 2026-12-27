@@ -68,6 +68,10 @@ T_MACRO equ     6
 T_INST  equ     8
 K_SYM   equ     2
 K_OBJ   equ     3
+T_LONG  equ     10
+KINDSAT equ     224             in the page of the table: the kind of each block,
+FREEOBJ equ     246             some free objects
+FREEFLO equ     248             and floats
 UNBOUND equ     16
 R_STOP  equ     0
 R_CALL  equ     1
@@ -122,7 +126,7 @@ LEAVE   macro
         ldd     b,x
         jmp     d,x
 whats   fdb     l_fetch-whats,l_store-whats,l_getv-whats,l_putv-whats,l_getb-whats,l_putb-whats,l_init-whats
-        fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats
+        fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats,l_two-whats,l_newf-whats
 * ------------------------------------------------------------------ cells for C: 8,u and on are the arguments
 * X: where word 10,u of cell 8,u is; F: its block
 cell    ldd     8,u
@@ -273,6 +277,33 @@ l_cons  ldd     <GFREE
         stw     <GFREE
         ldd     <TT
         bra     in8
+* the floats 8,u and 10,u to the double at 12,u and the one after it
+l_two   ldy     12,u
+        ldd     8,u
+        lbsr    cell1
+        ldw     #8
+        tfm     x+,y+
+        ldd     10,u
+        lbsr    cell1
+        ldw     #8
+        tfm     x+,y+
+        lbra    l_back
+* a cell with the double at 8,u; 0 if none is at hand
+l_newf  lda     <GTPG
+        ldb     #FREEFLO
+        tfr     d,x
+        ldd     ,x
+        beq     in8
+        std     <TT
+        tfr     x,y
+        lbsr    cell1
+        ldd     2,x
+        std     ,y
+        ldy     8,u
+        ldw     #8
+        tfm     y+,x+
+        ldd     <TT
+        lbra    l_back
 * the pair in the list 10,u that begins with 8,u, or nil. (No other pairs are in it, and it ends with nil)
 l_assq  ldd     10,u
 as1     std     <MX
@@ -827,9 +858,9 @@ ak8     leay    2,y
 ak7     pshs    d
         ldd     -2,y
         incd
-        ldf     #ADDCODE
-        stf     <GMODE
-        LEAVE   R_ARITH
+        std     <TT
+        ldb     #OP_ADD
+        bra     slowop
 o_add   std     <TT
         andb    1,s
         lsrb
@@ -852,9 +883,132 @@ o_sub   std     <TT
         NEXT
 slowtt  ldb     -1,y
         lsrb                    (the code / 2)
-        stb     <GMODE
-        ldd     <TT
+slowop  stb     <GMODE
+        cmpb    #OP_JNLT
+        blo     toc
+        cmpb    #OP_SUB
+        bls     long
+toc     ldd     <TT
         LEAVE   R_ARITH
+* with 31 bits and a sign we do it here, if a free object is at hand
+long    ldd     ,s
+        bsr     toq
+        bcs     toc
+        stq     <CB
+        ldd     <TT
+        bsr     toq
+        bcs     toc
+        stq     <MWAIT
+        ldb     <GMODE
+        cmpb    #OP_ADD
+        beq     lgadd
+        cmpb    #OP_SUB
+        beq     lgsub
+        ldw     <CB+2           which is less: 1, 2: they are the same, 4
+        subw    <MWAIT+2
+        ldd     <CB
+        sbcd    <MWAIT
+        blt     lg1
+        bne     lg4
+        tstw
+        bne     lg4
+        ldb     #2
+        bra     lg5
+lg1     ldb     #1
+        bra     lg5
+lg4     ldb     #4
+lg5     lda     <GMODE
+        leax    lgmask-OP_JNLT,pcr
+        lde     <GTPG
+        leas    2,s
+        bitb    a,x
+        beq     lg6
+        leay    2,y
+        NEXT
+lg6     ldd     ,y
+        leay    d,y
+        NEXT
+lgmask  fcb     1,4,3,6,2       JNLT JNGT JNLE JNGE JNNE
+lgadd   ldq     <CB
+        addw    <MWAIT+2
+        adcd    <MWAIT
+        bvs     toc
+        bra     lgres
+lgsub   ldq     <CB
+        subw    <MWAIT+2
+        sbcd    <MWAIT
+        bvs     toc
+lgres   stq     <CB             the result
+        addw    #$4000
+        adcd    #0
+        bne     lgbig
+        tstw
+        bmi     lgbig
+        ldd     <CB+2
+        lsld
+        incd
+lgend   leas    2,s
+        lde     <GTPG
+        NEXT
+lgbig   ldd     <CB             - 2 to the 31 is not one of these
+        cmpd    #$8000
+        bne     lg7
+        ldd     <CB+2
+        beq     toc
+lg7     lda     <GTPG
+        ldb     #FREEOBJ
+        tfr     d,x
+        ldd     ,x
+        beq     toc
+        std     <TT             (b is not needed any more)
+        pshs    x
+        FAR
+        ldw     2,x
+        ldd     #T_LONG*256
+        std     ,x
+        clrd
+        std     2,x
+        ldd     <CB
+        std     4,x
+        ldd     <CB+2
+        std     6,x
+        ON
+        puls    x
+        stw     ,x
+        ldd     <TT
+        bra     lgend
+* the integer D as Q; C: it is something else
+toq     bitb    #1
+        beq     tq1
+        asrd
+        tfr     d,w
+        sexw
+        andcc   #$FE
+        rts
+tq1     std     <TX
+        lsra
+        lsra
+        lsra
+        lsra
+        adda    #KINDSAT
+        tfr     a,b
+        lda     <GTPG
+        tfr     d,x
+        ldb     ,x
+        cmpb    #K_OBJ
+        bne     tq9
+        ldd     <TX
+        FAR
+        lda     ,x
+        cmpa    #T_LONG
+        bne     tq8
+        ldq     4,x
+        ON
+        andcc   #$FE
+        rts
+tq8     ON
+tq9     orcc    #1
+        rts
 o_mul   std     <TT
         andb    1,s
         lsrb
@@ -876,8 +1030,12 @@ mu1     tstd
         leas    2,s
         lde     <GTPG
         NEXT
-mu9     lde     <GTPG
-        bra     slowtt
+mu9     ldb     #OP_MUL
+        stb     <GMODE
+        ldd     <TT
+        asrd
+        muld    <TU
+        bra     lgres
 * / and what is left, down and not to 0: W and D
 divide  ldd     <TT
         asrd

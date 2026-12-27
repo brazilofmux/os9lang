@@ -1,0 +1,7 @@
+(defun f (n) (let ((x nil) (y 20000)) (while (> n 0) (setq x (+ y y)) (setq x (- x 7)) (setq n (- n 1)))))
+(f 60)
+(defun g (n) (let ((x nil) (y 1.5)) (while (> n 0) (setq x (* y y)) (setq x (+ x 1)) (< x y) (setq n (- n 1)))))
+(g 60)
+(defun fact (n) (if (= n 0) 1 (* n (fact (- n 1)))))
+(print (div (fact 30) (fact 28)))
+(print (list 1.5 (quotient 1 3) (sqrt 2) (sin 1.0) (floor 2.5) 100000))

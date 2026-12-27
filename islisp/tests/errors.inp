@@ -2,7 +2,7 @@
 (car 5) 7
 (foo)
 (foo 1 2)
-(defun k (x) (k (+ x 1)))
+(defun k (x) (if (> x 20000) x (k (+ x 9))))
 (defun l (x) (+ 1 (l x)))
 (l 1)
 abc
