@@ -3,7 +3,7 @@ error         52 No database is in USE.
 error         52 No database is in USE.
 error         26 Database is not indexed.
 error          9 Data type mismatch.
-error        215 No such index is open.
+error        106 No such index is open.
 error          1 File does not exist.
          0          6
 i1.ndx | city emp.dbf

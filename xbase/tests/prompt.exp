@@ -22,7 +22,7 @@ YES         pub   L  .T.
 . Syntax error.
      ?
 ? 5 +
-. Unbalanced parentheses.
+. Unbalanced parenthesis.
         ?
 ? (1 + 2
 . Invalid function name.

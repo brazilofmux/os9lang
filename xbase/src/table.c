@@ -415,7 +415,8 @@ static void header(struct area *a)
     int d[3];
 
     dayof(today(), d);
-    h[0] = a->memo ? 0x83 : 3; h[1] = d[0] - 1900; h[2] = d[1]; h[3] = d[2];
+    h[0] = a->memo ? 0x83 : 3; h[1] = d[0] % 100;    /* (dBASE takes no file with a year above 99) */
+    h[2] = d[1]; h[3] = d[2];
     setlow(h + 4, (unsigned)(a->count & 0xffff)); setlow(h + 6, (unsigned)(a->count >> 16));
     diskwrite(a->file, 0L, h, 8);
     diskwrite(a->file, a->head + a->count * a->length, &end, 1);
@@ -544,7 +545,7 @@ void opentable(char *name, int k, struct sym *alias)
         a->file = f; a->head = i;
         a->count = low(h + 4) | (i32)low(h + 6) << 16;
         i = low(h + 10);
-        a->updated = daynumber(1900 + (h[1] & 255), h[2], h[3]);
+        a->updated = daynumber((h[1] & 255) + ((h[1] & 255) < 80 ? 2000 : 1900), h[2], h[3]);       /* 126 for 2026: written by others */
         for (; a->got < fields; a->got++) {
             struct field *x = a->f + a->got;
             diskread(f, 32L + 32 * a->got, h, 32);

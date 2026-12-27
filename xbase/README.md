@@ -31,4 +31,5 @@ How to build and test it, after `../c/tools/build.sh`:
 - `tools/build.sh`: `build/xbase` for this computer, `build/xbase.pc` and `build/command` for the CoCo. There they are `xbase0` and `xbase` in `CMDS`, with `crun` and `crunlib` from C.
 - `tools/test.sh`: the programs in `tests/`, here and under NitrOS-9 in VCC. `RANDOM_FROM=1`: random ones, too; `TABLES_FROM=1`: random ones with tables; `PROGRAMS_FROM=1`: with loops and calls; `INDEXES_FROM=1`: with indexes.
 - `tools/indexcheck.py FILE.ndx`: walks an index's tree and says if something is wrong with it.
+- `tools/dbase.sh 1 60`: random programs with indexes, compared with dBASE III PLUS in an emulator of a PC. It needs both; the script says how.
 - `tools/oracle.sh tests/numbers.prg`, or with `RANDOM_FROM=1`: what Harbour says to the same program. It needs a container with Harbour, whose name is in `ORACLE`.

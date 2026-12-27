@@ -164,7 +164,7 @@ The program is 108K in ten pages, and some 15K are left for the text of variable
 
 `ndx.c` has the trees, `sort.c` sorts, `order.c` has the commands; `table.c` moves in the order of an index and brings indexes up to date.
 
-- **`.ndx` files** are laid out as dBASE III's: pages of 512 bytes, keys of at most 100 characters, a number or a date as a `double`. We went by descriptions of the format, not by a file from dBASE.
+- **`.ndx` files** are laid out as dBASE III's: pages of 512 bytes, keys of at most 100 characters, a number or a date as a `double`. An empty date comes last in an index, as with dBASE (in `SORT` it comes first).
 - **A key changes** when the record is left, not at each `REPLACE`: a new record that gets its fields one by one goes into the tree once. A changed key goes behind those that are the same, as in Clipper.
 - **Taking keys out** joins pages that would be left without one. Pages that are free are used again while the file is open; after that only `REINDEX` gets them back.
 - **Making an index** sorts the keys first, as many as there is memory for at once, then runs from a file `xbsort.tmp`, that is mostly in the cache; the tree is built from below, with pages 7/8 full. `SORT` uses the same sorter.
@@ -184,7 +184,16 @@ Where we differ from Harbour, and mean to:
 Compared with Harbour: 224 random programs of 40 to 45 commands, with up to 300 records and keys of 6 to 95 characters, 36 of them with a cache of 8K (`INDEXES_FROM=1 tools/oracle.sh`): what they print and the
 tables that they leave. All that still differs is `EOF()`, `BOF()` and the related table while there is no record to be seen: about one program in ten gets there. With us both stay true then, also after `SEEK` (see step 2). Every index that was left passed `tools/indexcheck.py`, trees of up to 5 levels. One table of 20,000 records with keys of 95 characters was indexed and sorted on
 the Mac and compared with Python's order. The CoCo, with 512K and with 2 MB, prints what the Mac prints and leaves the same tables and the same indexes, byte for byte: the tests, and 32 of these programs.
-Not tried: a real CoCo, an `.ndx` file made by dBASE or ours in dBASE, and a disk that gets full while a tree changes.
+
+Compared with dBASE III PLUS 1.1 itself, in an emulator of a PC (`tools/dbase.sh 1 60`, `tools/dbase.sh 100 220 60`): 181 random programs, what they print, the tables and every index, entry by entry. It found two mistakes: dBASE refused our tables, as the
+year in their first bytes was 126 and it takes none above 99, and an empty date came first in an index. Now 142 are the same in all. The others differ in what we mean to do as Clipper does (`SORT` and `TOTAL` with deleted records and blank numbers), or where dBASE
+loses its place after `SET ORDER`, or shows a deleted record of a related table in spite of `SET DELETED ON`. dBASE finds its way in our `.ndx` files and changes them, and we in its files.
+
+- With `SET ORDER TO 0` dBASE does not keep its open indexes up, and a new record is not in a `UNIQUE` one. With us both are.
+- dBASE does not find a key that is longer than the field; we cut it, as Clipper does.
+- The numbers of `ERROR()` are those of dBASE's own list of messages, where it has such an error.
+
+Not tried: a real CoCo, and a disk that gets full while a tree changes.
 
 With 1,000 records of 100 characters `INDEX ON` a name takes 23 seconds, on a number 31, `SORT` 48. `SEEK` takes 65 ms, `COUNT` in the order of an index 6 ms a record, `APPEND BLANK` and `REPLACE` with two indexes 150 ms.
 The program is 143K in fourteen pages, and some 13K are left for the text of variables with one table open.
@@ -200,7 +209,7 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 - **Harbour** runs the same programs on the Mac and must print the same, for all that Clipper has: expressions, functions, `STR()`, `TRANSFORM()`, order of
   records, and the `.dbf` files, compared byte for byte but for the date in them. Each difference is looked at; one that is wanted is written down here.
 - What only the prompt of dBASE has (`LIST`'s and `DISPLAY`'s layout, `SET TALK`) Harbour does not show. There we go by the manuals, and say so.
-- `.ndx` files: Harbour has another format, so the order of records is compared, and a checker of our own walks the tree.
+- **dBASE III PLUS 1.1** in an emulator of a PC runs programs with indexes; the `.ndx` files are compared, too. A checker of our own walks each tree.
 - The Mac version runs with C's checks for memory on. The CoCo version runs the same tests in VCC, with 512K and with 2 MB. Screens are compared as pictures.
 - No program or text of others goes into this repository.
 

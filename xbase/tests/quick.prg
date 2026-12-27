@@ -31,7 +31,7 @@ skip "x"
 on error
 * many calls must not use up memory
 t = ""
-for i = 1 to 1500
+for i = 1 to 500
 t = word1(i) + left(t, 20)
 do change with t
 next

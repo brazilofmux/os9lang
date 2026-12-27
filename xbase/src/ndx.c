@@ -106,6 +106,7 @@ static int against(struct ndx *x, char *key, char *e, int n)
 /* the key for that value */
 void keyvalue(struct ndx *x, struct value *v, char *to)
 {
+    struct value d;
     int n;
 
     if (NUMERIC(v) ? x->type != 'N' : v->t != x->type) error(E_TYPE);
@@ -114,6 +115,7 @@ void keyvalue(struct ndx *x, struct value *v, char *to)
         memcpy(to, v->u.s, n);
         if (n < x->len) memset(to + n, ' ', x->len - n);
     } else if (v->t == 'L') *to = v->u.l ? 'T' : 'F';
+    else if (v->t == 'D' && !v->u.l) { d.t = 'F'; d.u.d = 1e100; number8(&d, to); }     /* empty: the last one, as in dBASE's indexes (but not in SORT) */
     else number8(v, to);
 }
 void keyof(struct area *a, struct ndx *x, char *to)

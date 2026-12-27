@@ -23,7 +23,7 @@ Field  Field Name  Type       Width    Dec
                                      ?
 replace name with "Cy", age with 1000
 .       1 record replaced
-. Not a field of the table.
+. Field not found.
                ?
 replace nothing with 1
 . Data type mismatch.
