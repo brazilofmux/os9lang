@@ -1,17 +1,22 @@
-page call modulo names number2 number8 real room typed upto wrong
-page argument below compare element fieldno getfield integer load logical multiply negate order query resolve result run same test
-page allowed atcommand blank1 comma coordinate ending field1 formatpage heading insertmark key leaving message1 newfields picture reading ready record1 room1 screenfunction sortend thekey
-page assign begin checkbreak enter execute exists fetch forgetroom freeargs hide indexsettle initscreen inrange known leaveframe mark2 mayreplace moved1 needed newline out parameter plus scansave setvalue show sortnext step symbolno truncate1 waitspace
-page atclause close1 cursor decimal declare digits freeprompts number rawresize readnumber setformat store takeback text totalling up width writedate writenumber zap
-page await calling colour1 continue1 copy copyfields disktrim filename indexnew indexopen keepcode kept1 main newindex pack putin rawsize use
-page after aliased assignment command1 compile earlier end1 expand forgetcode forward let lines1 loadfile mark runat runkept seeking showing sort1 subscripts target targetof trying withcodes
-page another another1 ask bind clauses count daynumber dayof forgetchars length1 nextrecord read1 readdate readkey1 replace replace1 settle sum talk tell2 toindex treestep true1 typeof1
-page add aim align bell blanks cell disksize divide emit fileline land1 leap light macro more part place put1 rawline readline1 remainder1 rescale round1 show1 statement whole wide wipe
-page bar browsing editing free1 function1 inbrowse low move1 newarray quicken selecting setorder setting unrelate
-page against aside blankfield byindex colour descend diskclose down formatted get4 getvalue gotop hidden indexlist page plain rawclose rows1 setget shorten showget store1 textof there treeend treefind treeinsert treeremove treesame treeseek
-page all1 append appendblank at check cooked diskpeek diskread diskwrite error find follow1 go header keep keyof keyvalue now piece putfield putpage rawio readonly rekey related seek setlow sorting sortput tell today touch wipeall
-page back box closeall closearea diskopen disksettle freearea indexclose initos inplaces later locate maketable maskof numeral power rawopen says select1 unlink1 writepiece
-page binary both callfile closing constant dotted edit1 either end ended1 eval expression findfunction function indexes jump land lineend name negation noclauses often oneof openends operator primary put put2 puts2 putsym skip symbol to unary word
-page arrayfunction before create freegets freelist functions getline1 getof indexagain initdisk mark1 menuto newget progfunction readint relate row1 sortbegin unput where
-page above begin1 callf deep fieldlist find1 form freevalue indexbuild indexing leave newarg newpage number3 runprogram safe scanback set4 setto turned
-page fieldline help insert layout linewrong list newarea opentable outs reaches setalias skiprecords sortdone theopen type types
+page call fitted modulo openends real remainder1 room room4 same
+page add aliased align aschars compare element fieldno forgetchars getfield integer load logical more order parameter plus resolve result run true1 whole
+page atcommand coordinate ended2 labeling leap low2 mode number readkey1 rowout sortdone start2 takeback takecolumn target upto
+page begin calling daynumber flushothers header labelline list memo1 newcolumn now quicken readdate selecting setlow sizeofmemo sortbegin today treeend truncate1
+page against aside callfile descend diskpeek diskread diskwrite down editmemo get4 getof keep lines1 names2 newget number8 page piece putpage readnumber rekey seek sorting there treeremove treesame treeseek treestep
+page another another1 assign below checkbreak count dayof execute fetch forgetroom freeargs getline1 known moved1 needed newline nextrecord openform otherspage out outs rawresize restmemo seeking setorder setvalue show sortput step store symbolno toindex
+page append bind command1 copyfields designs ended1 expand filename forgetcode initscreen noclauses read1 tell textform totalling
+page closeall closearea closeothers continue1 cooked divide inbrowse indexagain initos main memofunction multiply negate nextchar part1 rawclose rescale round1 select1 sum theopen typing usual whole1 wholeout yesin
+page comma declare designlabel flush1 forgetunits form freeprompts heading kept1 labelleft mark2 openmemo put3 reaches showmemo writelbl wrong
+page aim box callf check closealternate compile deep end1 enter fileline find1 freevalue hide leave leaveframe low macro memohead message newarg query rawline readline1 safe scanback scansave statement withcodes zapmemo
+page addlines addplace at3 blanks cell changed2 edittext emit ending exists fieldline flushline following freegets freelist insertmark joined lengthof light line1 lines names newfields part place preview put1 room1 row1 set4 showplace thetext treefind turned wide wipe
+page above addyes bar begin1 browsing create drawcolumn indexbuild land1 message1 number2 readint sortnext zap
+page appendblank at byindex follow1 go gotop hidden insert keyof keyvalue layout length1 maketable mark move1 often pack putfield readonly related replace1 runat runkept setalias touch tried trying type1
+page cursor decimal digits freearea help indexing inplaces inrange mark1 middle modifyfile needscreen newpage putin replace targetof text treeinsert up width wipeall writedate writenumber
+page charat close1 columnleft columns disksize functions keysline lineof memoload nextof opentable opentext progfunction reporting setformat talk types
+page argument atclause away back before designreport disksettle indexopen indexsettle keepcode leaving locate memofrom nameof newindex rawio setothers setting writefrm writepiece
+page formatted maskof more1 now1 numeral plain readlbl reportleft setget showbusy store1 typeof1
+page arrayfunction ask blankfield disktrim echoed editing erase error field1 fieldlist getvalue later memoof newarray reading readtext record1 says showget space1 textof use where
+page await colour colour1 drawreport guarded linewrong newsheet number3 picture readfrm relate screenfunction settle setto shorten sort1 total type typed unput
+page assignment binary clauses closing compiled constant end end2 eval expression findfunction function high2 initdisk jump land let lineend loadfile memostore name oneof operator primary put put2 puts2 putsym runprogram showing skip symbol unary whereto word
+page addnumber after all1 allowed bell blank1 diskclose earlier edit1 find forward free1 indexes key mayreplace memofile numberin power ready row2 rows1 setlines setnumber settext sheet show1 sortend tell2 thekey unlink1
+page both complete copy diskopen dotted either formatpage function1 indexclose indexlist indexnew menuto negation newarea rawopen rawsize skiprecords subscripts test to unrelate waitspace

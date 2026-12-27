@@ -7,6 +7,9 @@ struct frm {
     struct { char *expr, *header; int width, dec; byte total, number; } c[COLUMNS];
 };
 void readfrm(char *file, struct frm *f);
+void writefrm(char *file, struct frm *f, char **texts);  /* title, group, subgroup, their headings, then two for each column */
+int compiled(char *s);                  /* report.c */
 #define LABELLINES 16
 struct lbl { char line[LABELLINES][61]; int height, width, left, between, spaces, across; };
-void readlbl(char *file, struct lbl *l);
+void readlbl(char *file, struct lbl *l), writelbl(char *file, struct lbl *l);
+void designreport(void), designlabel(void);     /* design.c */

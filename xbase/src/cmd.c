@@ -6,6 +6,7 @@
 #include "screen.h"
 #include "get.h"
 #include "text.h"
+#include "form.h"
 #include "memo.h"
 
 struct settings set = { 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 50, 0, 2, 0, 1900 };
@@ -339,6 +340,18 @@ enum {
 
 int isverb(char *line) { p = line; return oneof(verbs) >= 0; }
 
+/* CREATE, MODIFY: a report or a label? (There may be a table that is called so) */
+static int designs(void)
+{
+    char *was = p;
+    int k = word("REPORT") ? 1 : word("LABEL") ? 2 : 0;
+
+    skip();
+    if (!k || !*p || *p == '(' || *p == '.') { p = was; return 0; }
+    if (k == 1) designreport(); else designlabel();
+    return 1;
+}
+
 /* 1; 0: that was QUIT, 2: CANCEL, 4: RETRY */
 int command1(char *line)
 {
@@ -402,7 +415,7 @@ int command1(char *line)
         if (word("ALTERNATE")) { end(); closealternate(); break; }
         if (word("INDEXES")) { end(); indexclose(needed()); break; }
         if (!word("ALL")) word("DATABASES"); end(); closeall(); break;
-    case V_CREATE: create(); break;
+    case V_CREATE: if (!designs()) create(); break;
     case V_GO: case V_GOTO: gorecord(); break;
     case V_SKIP: skipping(); break;
     case V_LOCATE: locate(); break;
@@ -422,6 +435,7 @@ int command1(char *line)
     case V_MODIFY:
         if (word("COMMAND")) modifyfile((char *)0, ".prg");
         else if (word("FILE")) modifyfile((char *)0, ".txt");
+        else if (designs()) ;
         else wrong(E_PHRASE, p);
         break;
     case V_REPORT: reporting(); break;

@@ -19,7 +19,6 @@ static char *doing;
 void help(int browse)                   /* 0: a record, 1: BROWSE, 2: a text */
 {
     static char *lines[] = {
-        "+==================+=====================+==============+====================+",
 #ifdef OS9
         "|Letter   <-   ->  |Field  up   down     |Letter  CTRL-G|Insert       CTRL-V |",
         "|Word  CTRL <- ->  |Page  SHIFT up down  |Before SHIFT< |Save, end    CTRL-W |",
@@ -29,12 +28,14 @@ void help(int browse)                   /* 0: a record, 1: BROWSE, 2: a text */
         "|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |",
         "|                  |Help         F1      |Rest    CTRL-Y|Leave as was    Esc |",
 #endif
-        "|                  |                     |Record  CTRL-U|                    |",
-        "+==================+=====================+==============+====================+" };
+        "|                  |                     |Record  CTRL-U|                    |" };
+    char s[80];
     int k;
 
     if (!set.menu) return;
-    for (k = 0; k < 6; k++) put1(k + 1, 0, lines[k], 78, 0);
+    memset(s, '=', 78); s[0] = s[19] = s[41] = s[56] = s[77] = '+';
+    put1(1, 0, s, 78, 0); put1(6, 0, s, 78, 0);
+    for (k = 0; k < 4; k++) put1(k + 2, 0, lines[k], 78, 0);
     if (browse == 2) {
         put1(2, 20, "Line  up   down      ", 21, 0); put1(4, 1, "Line   CTRL-Z, B  ", 18, 0); put1(4, 20, "                     ", 21, 0);
         put1(5, 42, "              ", 14, 0);

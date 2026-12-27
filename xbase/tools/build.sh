@@ -2,7 +2,7 @@
 # Build xBase: build/xbase for this computer, and build/xbase.pc for the CoCo: C's P-code, made by our C (build that first)
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
 rm -f build/xbase build/xbase.pc build/command build/*.o
-S="num text memo form report date vars expr run out cmd disk table ndx sort data order array prog pict screen get word edit main os"
+S="num text memo form report date vars expr run out cmd disk table ndx sort data order array prog pict screen get word edit design main os"
 m=; for f in $S; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-unused-parameter -Wno-comment -Wno-empty-body -Wno-implicit-fallthrough -Wno-misleading-indentation -Wno-sign-compare -Wno-dangling-else -Wno-deprecated-declarations -g -O1 \
     -fsanitize=address,undefined -fno-sanitize-recover=all -o build/xbase $m || exit 1

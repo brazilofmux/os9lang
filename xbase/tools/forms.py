@@ -28,3 +28,23 @@ def dbf(fn,fields,recs,ver=3):
     h+=b"\r\0"
     for r in recs: h+=(b"*" if r[0]=="*" else b" ")+b"".join(x.encode("latin1").ljust(f[2]) if f[1] not in "NM" else x.encode().rjust(f[2]) for f,x in zip(fields,r[1:]))
     open(fn,"wb").write(h+b"\x1a")
+
+def low(b,k): return b[k]|b[k+1]<<8
+def readform(fn):
+    """what is in a file, .frm or .lbl, so that two can be compared"""
+    b=open(fn,"rb").read()
+    if len(b)==1034: return [low(b,61+2*i) for i in range(6)],[b[73+60*i:133+60*i].rstrip(b" \0").decode() for i in range(16)]
+    T=lambda k: "" if k>54 else b[224+low(b,114+2*k):].split(b"\0")[0].decode().rstrip(";")
+    q=1964; n=low(b,q+18)
+    c=[(T(low(b,1664+12*i+8)),T(low(b,1664+12*i+10)),low(b,1664+12*i),low(b,1664+12*i+6),chr(b[1664+12*i+5])) for i in range(1,n+1)]
+    return c,[T(low(b,q+2*i)) for i in range(5)],[low(b,q+10+2*i) for i in range(4)],b[q+20:q+23].decode(),b[q+23]
+def typed(fn):
+    """the keys that make this file in the empty form of CREATE REPORT, CREATE LABEL"""
+    D="\x18"; f=readform(fn); num=lambda n,w: str(n)+("" if len(str(n))==w else D)
+    if len(f)==2:
+        n=f[0]; k="".join(num(n[i],3) for i in range(6))
+        return k+"".join(x+(D if len(x)<60 else "") for x in f[1][:n[0]])+"\x17"
+    c,t,n,o,opt=f; yes=lambda x: "Y" if x else "N"; four=lambda s: "".join(x+D for x in (s.split(";")+["","",""])[:4])
+    k=four(t[0])+"".join(num(x,3) for x in n)+o[0]+o[1]+yes(opt&4)+yes(not opt&1)+yes(opt&2)+t[1]+D+t[3]+D+o[2]+t[2]+D+t[4]+"\x03"
+    for e,h,w,d,tot in c: k+=e+D+four(h)+num(w,3)+num(d,2)+tot
+    return k+"\x17"

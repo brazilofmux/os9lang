@@ -59,3 +59,58 @@ void readlbl(char *file, struct lbl *l)
     if (l->height < 1 || l->height > LABELLINES || l->width < 1 || l->width > 120 || l->across < 1 || l->across > 15 || l->left < 0 || l->left > 250
         || l->between < 0 || l->between > 16 || l->spaces < 0 || l->spaces > 120) error(E_FORM);
 }
+
+static void high2(char *s, int n) { s[0] = n; s[1] = n >> 8; }
+
+static void wholeout(char *file, char *b, int n)
+{
+    FILE *f;
+    int bad;
+
+    f = fopen(file, "w");
+    if (!f) { free(b); error(E_CREATE); }
+    bad = fwrite(b, 1, n, f) < n;
+    if (fclose(f)) bad = 1;
+    free(b);
+    if (bad) error(E_WRITE);
+}
+
+void writefrm(char *file, struct frm *f, char **texts)
+{
+    char *b = calloc(1990, 1), *q;
+    int k, n, used = 0, at = 0;
+    int which[5 + 2 * COLUMNS];
+
+    if (!b) error(E_MEMORY);
+    for (k = 0; k < 5 + 2 * f->n; k++) {
+        which[k] = -1;
+        n = strlen(texts[k]) + 1;
+        if (n == 1 || used + n > 1440) continue;
+        high2(b + 4 + 2 * at, n); high2(b + 114 + 2 * at, used);
+        memcpy(b + 224 + used, texts[k], n); used += n; which[k] = at++;
+    }
+    high2(b, 2); high2(b + 2, used); high2(b + 1988, 2);
+    for (k = 0; k < f->n; k++) {
+        q = b + 1664 + 12 * (k + 1);
+        high2(q, f->c[k].width); q[2] = 1; q[5] = f->c[k].total ? 'Y' : 'N'; high2(q + 6, f->c[k].dec);
+        high2(q + 8, which[5 + 2 * k]); high2(q + 10, which[6 + 2 * k]);
+    }
+    q = b + 1964;
+    for (k = 0; k < 5; k++) high2(q + 2 * k, which[k]);
+    high2(q + 10, f->width); high2(q + 12, f->lines); high2(q + 14, f->left); high2(q + 16, f->right); high2(q + 18, f->n);
+    q[20] = f->spaced ? 'Y' : 'N'; q[21] = f->summary ? 'Y' : 'N'; q[22] = f->eject ? 'Y' : 'N'; q[23] = f->noeject | f->after << 1 | f->plain << 2;
+    wholeout(file, b, 1990);
+}
+
+void writelbl(char *file, struct lbl *l)
+{
+    char *b = malloc(1034);
+    int k;
+
+    if (!b) error(E_MEMORY);
+    memset(b, ' ', 1034);
+    for (k = 0; k < LABELLINES; k++) memcpy(b + 73 + 60 * k, l->line[k], strlen(l->line[k]));
+    high2(b + 61, l->height); high2(b + 63, l->width); high2(b + 65, l->left); high2(b + 67, l->between); high2(b + 69, l->spaces); high2(b + 71, l->across);
+    b[0] = b[1033] = 2;
+    wholeout(file, b, 1034);
+}
