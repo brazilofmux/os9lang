@@ -3,7 +3,7 @@
 # by our C (build that first), with machine.asm in it
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
 rm -f build/islisp build/islisp.pc build/machine build/texts build/bigs build/*.o
-S="cells run num seq read print compile main"
+S="cells run num seq objects read print compile main"
 m=; for f in $S model; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-unused-parameter -Wno-comment -Wno-empty-body -Wno-implicit-fallthrough -Wno-sign-compare -Wno-deprecated-declarations -g -O1 \
     -fsanitize=address,undefined -fno-sanitize-recover=all -o build/islisp $m || exit 1
@@ -22,6 +22,7 @@ for i, (s, ab) in enumerate(t):
     x.write("t%d\tfcb\t" % i + ",".join(str(no.get(v, v)) for v in ab) + "\n" + "".join("\tfcb\t%d\n" % ord(c) for c in s) + "\tfcb\t0\n")
 p = [m[1] for m in re.finditer(r'^P\("([^"]*)"', open("src/texts.h").read(), re.M)]
 for n, s in ("ELT", "elt"), ("AREF", "aref"), ("SETELT", "set-elt"), ("SETAREF", "set-aref"): w.write("PR_%s\tequ\t%d\n" % (n, p.index(s)))
+w.write("CL_INT\tequ\t%d\nCL_CONS\tequ\t%d\n" % (2 * no["C_INTEGER"] + 1, 2 * no["C_CONS"] + 1))
 w.write("opsend\tequ\t*\n" + "".join("OP_%s\tequ\t%d\n" % (n, k) for k, n in enumerate(o)))
 EOF
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '

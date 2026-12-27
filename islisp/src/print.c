@@ -109,8 +109,20 @@ void print(val v, FILE *f, int quote)
             return;
         case T_PRIM: text(TX_PRIM + fetch(v, O_PLACE), buf); fprintf(f, "#<function %s>", buf); return;
         case T_MACRO: fputs("#<macro>", f); return;
-        case T_CLASS: text(TX_CLASS + fetch(v, O_PLACE), buf); fprintf(f, "#<class %s>", buf); return;
-        case T_INST: text(TX_CLASS + INT(CAR(fetch(v, O_MORE))), buf); fprintf(f, "#%s", buf); return;
+        case T_CLASS:
+            if (fetch(v, O_WHAT) & 255) { fputs("#<class ", f); print(classname(v), f, 1); putc('>', f); return; }
+            text(TX_CLASS + fetch(v, O_PLACE), buf); fprintf(f, "#<class %s>", buf);
+            return;
+        case T_INST:
+            w = CAR(fetch(v, O_MORE));
+            if (!ISNUM(w)) { fputs("#<a ", f); print(classname(w), f, 1); putc('>', f); return; }
+            text(TX_CLASS + INT(w), buf); fprintf(f, "#%s", buf);
+            return;
+        case T_GENERIC:
+            fputs("#<generic-function ", f);
+            print(CAR(CDR(CDR(CDR(fetch(v, O_MORE))))), f, 1);
+            putc('>', f);
+            return;
         }
     }
     fprintf(f, "#<%x>", v);
@@ -143,10 +155,10 @@ void report(val c, FILE *f)
 {
     char buf[TEXT];
     val l = fetch(c, O_MORE), a = CAR(CDR(l));
-    int e = fetch(c, O_WHAT) & 255, k = INT(CAR(l));
+    int e = fetch(c, O_WHAT) & 255, k = builtinof(classof(c));
 
-    if (k == C_SIMPLE && ISTYPE(a, T_STR)) { formatted(f, a, CAR(CDR(CDR(l)))); return; }
-    text(e ? e : TX_CLASS + k, buf);
-    fputs(buf, f);
+    if (below(k, C_SIMPLE) && ISTYPE(a, T_STR)) { formatted(f, a, CAR(CDR(CDR(l)))); return; }
+    if (k != classof(c)) print(classname(CAR(l)), f, 0);
+    else { text(e ? e : TX_CLASS + k, buf); fputs(buf, f); }
     if (a != UNBOUND && k != C_ARITH && k != C_DIV0 && k != C_OVERFLOW) { fputs(": ", f); print(a, f, 1); }
 }

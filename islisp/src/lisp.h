@@ -32,7 +32,7 @@ struct marker { byte *marks; val *waiting, *end; byte *kind; int lost; };
 /* machine.asm, or model.c. Word w of the cells of v. pairof is 0 if there are no free cells at hand */
 #ifdef OS9
 int lm(int what, ...);                  /* all of it is one function; L_ and so on: machine.asm knows */
-enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO, L_SPOT };
+enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO, L_SPOT, L_SLOT };
 #define fetch(v, w) (val)lm(L_FETCH, v, w)
 #define store(v, w, x) lm(L_STORE, v, w, x)
 #define getval(b, p) (val)lm(L_GETVAL, b, p)
@@ -47,6 +47,7 @@ enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, 
 #define sweep(s) lm(L_SWEEP, s)
 #define twoflos(a, b, x) lm(L_TWOFLOS, a, b, x)
 #define newflo(x) (val)lm(L_NEWFLO, x)
+#define slotof(v, s) (val)lm(L_SLOT, v, s)
 #define markall(m, from, to, step) lm(L_MARK, m, from, to, step)
 #else
 val fetch(val v, int w);
@@ -62,6 +63,7 @@ val find(val v, unsigned h, char *s, int n);    /* the symbol with this name and
 int count(val l);                       /* the pairs of a list */
 void sweep(struct sweep *s);
 void twoflos(val a, val b, double *x);  /* two floats, to x[0] and x[1] */
+val slotof(val v, val s);               /* the pair that has the value of slot s of the instance v, or nil */
 val newflo(double *x);                  /* 0 if there is no free cell at hand */
 void markall(struct marker *m, void *from, void *to, int step);
 #endif
@@ -74,11 +76,12 @@ void freeblocks(void);
 enum { S_NAME, S_VALUE, S_FUN, S_PLIST, S_WHAT, S_BLOCK, S_PLACE, S_NEXT };
 /* an object's: its type << 8 and something small; its block << 8; where it is there; one more */
 enum { O_WHAT, O_BLOCK, O_PLACE, O_MORE };
-enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS, T_LONG, T_BIG, T_VEC, T_ARRAY };
+enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS, T_LONG, T_BIG, T_VEC, T_ARRAY, T_GENERIC, T_SLOT };
 #define TYPE(v) (fetch(v, O_WHAT) >> 8)
 #define ISTYPE(v, t) (ISOBJ(v) && TYPE(v) == (t))
 /* T_INST: (class . what it has); a class is NUM(its number), if it is one of texts.h. A condition: (class a b continuable), and the small thing is
- * the error's number, or 0. T_CLASS: its number is in O_PLACE */
+ * the error's number, or 0. T_CLASS: the small thing is 0, and its number is in O_PLACE; or see objects.c, for T_GENERIC and T_SLOT, too. In C a class
+ * is an int: its number, or its object, which is larger */
 /* T_LONG, T_BIG, and K_FLO: see num.c; T_STR, T_VEC, T_ARRAY: seq.c */
 /* T_CODE and T_CLO: the small thing is how many arguments, + 128 if the last is the rest */
 #define REST 128
@@ -183,7 +186,7 @@ enum { M_DEAD, M_EXIT, M_PROTECT, M_BIND, M_SIGNAL };   /* M_DEAD was M_EXIT, bu
 struct input { FILE *f; struct input *old; char *at; char buf[LINE]; };
 
 /* run.c */
-struct scope { val blocks, tags, funs; int fence; byte urgent; };      /* the compiler's: what an exit out of a macro must bring back */
+struct scope { val blocks, tags, funs; int fence; byte urgent, next; };      /* the compiler's: what an exit out of a macro must bring back */
 extern struct scope now;
 /* each time that C calls Lisp. from: from there to the level before, C's stack may have values that are needed; 0: it has none */
 struct level { jmp_buf b; struct level *old; val *u; struct scope then; struct input *in; char *from; };
@@ -252,6 +255,13 @@ val p_basicarrayp(int n), p_generalarrayp(int n), p_basicvectorp(int n), p_gener
     p_stringappend(int n), p_charindex(int n), p_stringindex(int n), p_length(int n), p_elt(int n), p_setelt(int n), p_subseq(int n),
     p_mapinto(int n), p_mapcar(int n), p_mapc(int n), p_mapcan(int n), p_maplist(int n), p_mapl(int n), p_mapcon(int n), p_heads(int n), p_step(int n), p_put(int n),
     p_listp(int n), p_identity(int n), p_createlist(int n), p_assoc(int n), p_equal(int n), p_assure(int n), p_convert(int n);
+
+/* objects.c */
+int builtinof(int k), classnumber(val v), issystem(val f), spelled(val s, int from, int n);
+val classname(val c), classvalue(int k), slotfunction(val f, int n), condition(int k, int e, val a, val b), inlisp(int k);
+void callgeneric(val f, int n), reportuser(val c), nameclass(val s, val c), initobjects(void);
+val p_defclass(int n), p_create(int n), p_init(int n), p_methods(int n), p_callnext(int n), p_nextp(int n), p_defgeneric(int n), p_defmethod(int n),
+    p_genericp(int n);
 
 /* read.c, print.c, compile.c */
 extern val eof;

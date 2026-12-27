@@ -27,7 +27,7 @@ static byte bigs[BIGS];                 /* the blocks with strings and such */
 static unsigned used[BIGS];
 static int nbigs = 0, lastbig = 0;
 static val table[64];                   /* the symbols by name */
-static struct { val *v; int n; } root[14];
+static struct { val *v; int n; } root[18];
 static int nroots = 0;
 static jmp_buf regs;                    /* (static: what is in it is a root) */
 
@@ -145,7 +145,9 @@ static void pack(void)
         if (!marks[n >> 3]) { n = (n | 7) - 1; continue; }
         if (ismarked(v) && TYPE(v) == T_CLO) {
             p = fetch(v, O_MORE);
-            if (!ISPAIR(p) || !ISOBJ(p = CAR(p))) continue;     /* it was free, and only some word looks like it */
+            if (!ISPAIR(p)) continue;
+            p = CAR(p);
+            if (!ISOBJ(p)) continue;        /* it was free, and only some word looks like it */
             store(v, O_BLOCK, fetch(p, O_BLOCK)); store(v, O_PLACE, fetch(p, O_PLACE));
         }
     }

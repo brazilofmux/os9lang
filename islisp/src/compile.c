@@ -138,7 +138,8 @@ static val args(val l, val env, val fn)
     return first;
 }
 
-static val lambda(val params, val forms1, val env, val fn)
+/* hidden: nil, or a variable more, the last. If it is not wanted (now.next) it is not there */
+static val lambda(val params, val forms1, val env, val fn, val hidden)
 {
     val f, vars = NIL, last = NIL, p, x, v, old = env;
     int n = 0, rest = 0;
@@ -158,8 +159,20 @@ static val lambda(val params, val forms1, val env, val fn)
         n++;
     }
     if (n > 50) bad(E_VARS);
+    p = last;
+    if (hidden != NIL) {
+        v = variable(NIL, f);
+        env = cons(cons(hidden, v), env);
+        x = cons(v, NIL);
+        if (last == NIL) vars = x; else store(last, 1, x);
+    }
     store(f, 0, vars);
     x = body(forms1, env, f);
+    if (hidden != NIL) {
+        if (now.next) { n++; rest = 0; }
+        else if (p == NIL) store(f, 0, NIL);
+        else store(p, 1, NIL);
+    }
     store(CDDR(CDR(f)), 0, x);
     store(CDDR(CDR(f)), 1, NUM(n | rest));
     return node(N_LAMBDA, f);
@@ -298,7 +311,7 @@ static val functions(val x, val env, val fn, int labels)
         v = variable(NIL, fn);
         new = named1(CAR(b), v, new, was);
         if (labels) { f = quoted(NIL); sets = cons(cons(v, b), sets); }
-        else f = lambda(CADR(b), CDDR(b), env, fn);
+        else f = lambda(CADR(b), CDDR(b), env, fn, NIL);
         vars = cons(cons(v, f), vars);
     }
     now.funs = new;
@@ -307,7 +320,7 @@ static val functions(val x, val env, val fn, int labels)
     for (l = sets; l != NIL; l = CDR(l)) {
         b = CAR(l);
         flag(CAR(b), ASSIGNED);
-        f = lambda(CADR(CDR(b)), CDDR(CDR(b)), env, fn);
+        f = lambda(CADR(CDR(b)), CDDR(CDR(b)), env, fn, NIL);
         v = cons(node(N_SETL, cons(CAR(b), f)), v);
     }
     now.funs = was;
@@ -373,24 +386,31 @@ static val macro(val x)                 /* what a macro makes of form x */
     return apply(fetch(fetch(CAR(x), S_FUN), O_MORE), n);
 }
 
+static val setter(val s, int prim)      /* the name of the function for (setf (s x)): set-s if s is built in, or else (setf s) */
+{
+    val w = fetch(s, S_NAME);
+    char buf[LINE];
+    int n = INT(fetch(w, O_MORE)), k = prim ? 4 : 6;
+
+    if (n > LINE - 10) bad(E_PLACE);
+    strcpy(buf, prim ? "set-" : "(setf ");
+    getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), buf + k, n);
+    n += k;
+    if (!prim) buf[n++] = ')';
+    return intern(buf, n);
+}
+
 static val setf(val x, val env, val fn)
 {
-    val p = CADR(x), a, w, l;
-    char buf[LINE];
-    int n;
+    val p = CADR(x), a, l;
 
     if (!ISPAIR(p)) return setting(p, expand(CAR(CDDR(x)), env, fn), env, fn);
     a = CAR(p);
     if (!ISSYM(a)) bad(E_PLACE);
     if (assq(a, now.funs) == NIL && fetch(a, S_WHAT) >> 8 == T_MACRO) return expand(list3(CAR(x), macro(p), CAR(CDDR(x))), env, fn);
     if (fetch(a, S_WHAT) == (T_SPECIAL << 8 | F_DYNAMIC) && length(p) == 2) return expand(list3(intern("set-dynamic", 11), CAR(CDDR(x)), part(CDR(p))), env, fn);
-    /* (f x): the function set-f if f is built in, or else (setf f) */
-    w = fetch(a, S_NAME); n = INT(fetch(w, O_MORE));
-    if (n > LINE - 10) bad(E_PLACE);
-    if (fetch(a, S_WHAT) >> 8 == T_PRIM) { strcpy(buf, "set-"); getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), buf + 4, n); n += 4; }
-    else { strcpy(buf, "(setf "); getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), buf + 6, n); n += 6; buf[n++] = ')'; }
     l = cons(CAR(CDDR(x)), CDR(p));
-    return expand(cons(intern(buf, n), l), env, fn);
+    return expand(cons(setter(a, fetch(a, S_WHAT) >> 8 == T_PRIM), l), env, fn);
 }
 
 static val aclass(val s)
@@ -399,6 +419,133 @@ static val aclass(val s)
 
     if (c == NIL) error(E_NOCLASS, s);
     return c;
+}
+
+/* ------------------------------------------------------------------ defclass, defgeneric, defmethod: calls of %defclass and so on (objects.c) */
+static void newname(val s)
+{
+    naming(s, 1);
+    if (fetch(s, S_WHAT) >> 8 == T_SPECIAL) bad(E_SPECIAL);
+}
+static val funcname(val s)              /* of a generic function: s or (setf s) */
+{
+    if (ISPAIR(s) && length(s) == 2 && ISSYM(CAR(s)) && fetch(CAR(s), S_WHAT) == (T_SPECIAL << 8 | F_SETF)) { newname(CADR(s)); return setter(CADR(s), 0); }
+    newname(s);
+    return s;
+}
+static int keyword(val s, int from, int n) { return spelled(s, TX_LISP + from, n); }
+static int isconstant(val x) { return ISPAIR(x) ? CAR(x) == intern("quote", 5) && length(x) == 2 : !ISSYM(x) || x == NIL || x == T; }
+
+static val defclass(val x, val env, val fn)
+{
+    val first, last, l, s, a, v, names = NIL, initarg, init, funs, abstract = UNBOUND;
+    int k;
+
+    newname(CADR(x));
+    l = CDDR(x);
+    if (length(CAR(l)) < 0 || length(CADR(l)) < 0) bad(E_FORM);
+    for (s = CDDR(l); s != NIL; s = CDR(s)) {
+        a = part(s);
+        if (length(a) != 2) bad(E_OPTION);
+        v = CADR(a);
+        switch (keyword(CAR(a), L_KMETACLASS, 2)) {
+        case 0: a = classnamed(v); if (a == NIL || theclass(a) != C_STDCLASS) bad(E_OPTION); break;
+        case 1: if ((v != NIL && v != T) || (abstract != UNBOUND && abstract != v)) bad(E_OPTION); abstract = v; break;
+        default: bad(E_OPTION);
+        }
+    }
+    last = cons(quoted(abstract == T ? T : NIL), NIL);
+    first = cons(quoted(CADR(x)), cons(quoted(CAR(l)), last));
+    for (l = CADR(l); l != NIL; l = CDR(l)) {
+        formerror = x;
+        s = CAR(l);
+        if (!ISPAIR(s)) s = cons(s, NIL);
+        naming(CAR(s), 0);
+        for (a = names; a != NIL; a = CDR(a)) if (CAR(a) == CAR(s)) bad(E_TWICE);
+        names = cons(CAR(s), names);
+        initarg = init = funs = NIL;
+        for (a = CDR(s); a != NIL; a = CDDR(a)) {
+            formerror = x;
+            if (length(a) < 2) bad(E_OPTION);
+            v = CADR(a);
+            switch (k = keyword(CAR(a), L_KREADER, 6)) {
+            case 0: case 1: case 2: newname(v); funs = cons(cons(NUM(k), v), funs); break;
+            case 3: newname(v); funs = cons(cons(NUM(0), v), cons(cons(NUM(1), setter(v, 0)), funs)); break;
+            case 4: naming(v, 1); if (initarg != NIL) bad(E_TWICE); initarg = cons(v, NIL); break;
+            case 5:
+                if (init != NIL) bad(E_TWICE);
+                if (isconstant(v)) init = quoted(cons(ISPAIR(v) ? CADR(v) : v, NIL));
+                else init = lambda(NIL, cons(v, NIL), env, fn, NIL);
+                break;
+            default: bad(E_OPTION);
+            }
+        }
+        v = cons(init == NIL ? quoted(NIL) : init, NIL);
+        store(last, 1, cons(quoted(cons(CAR(s), cons(initarg, funs))), v));
+        last = v;
+    }
+    return node(N_CALL, cons(intern("%defclass", 9), first));
+}
+
+/* l: (qualifier ... arguments form ...), for the generic function s */
+static val method(val s, val l, val env, val fn)
+{
+    val params = NIL, last = NIL, classes = NIL, plast = NIL, was = now.funs, hidden, p, x, f, v, whole = formerror;
+    int k = 0, n = 0, next = now.next;
+
+    for (; ISPAIR(l) && !ISPAIR(CAR(l)) && CAR(l) != NIL; l = CDR(l)) {
+        if (k || (k = keyword(CAR(l), L_KBEFORE, 3) + 1) == 0) bad(E_OPTION);
+    }
+    for (p = part(l); p != NIL; p = CDR(p)) {
+        x = part(p); v = NUM(C_OBJECT);
+        if (ISPAIR(x)) { if (n & REST || length(x) != 2) bad(E_VARNAME); v = CADR(x); x = CAR(x); }
+        if (x == named[Y_REST] || x == intern(":rest", 5)) n |= REST;
+        else if (!(n & REST)) {
+            n++;
+            v = cons(v, NIL);
+            if (last == NIL) classes = v; else store(last, 1, v);
+            last = v;
+        }
+        v = cons(x, NIL);
+        if (plast == NIL) params = v; else store(plast, 1, v);
+        plast = v;
+    }
+    hidden = symbol();
+    now.funs = cons(cons(intern("next-method-p", 13), cons(T, cons(intern("%nextp", 6), hidden))), was);
+    now.funs = cons(cons(intern("call-next-method", 16), cons(T, cons(intern("%callnext", 9), hidden))), now.funs);
+    now.next = 0;
+    f = lambda(params, CDR(l), env, fn, hidden);
+    v = cons(NUM(k), cons(NUM(n), cons(now.next ? NUM(n) : NIL, classes)));
+    now.next = next; now.funs = was; formerror = whole;
+    return node(N_CALL, cons(intern("%defmethod", 10), cons(quoted(s), list2(quoted(v), f))));
+}
+
+static val defgeneric(val x, val env, val fn)
+{
+    val s = funcname(CADR(x)), l, o, v, comb = UNBOUND, class = NIL, forms = cons(quoted(CADR(x)), NIL), f;
+    int k;
+
+    f = CDR(lambda(CAR(CDDR(x)), NIL, env, fn, NIL));
+    for (l = reversed(CDR(CDDR(x))); l != NIL; l = CDR(l)) {
+        o = CAR(l);
+        formerror = x;
+        if (!ISPAIR(o)) bad(E_OPTION);
+        k = keyword(CAR(o), L_KMETHOD, 3);
+        if (k == 0) { forms = cons(method(s, CDR(o), env, fn), forms); continue; }
+        if (k < 0 || length(o) != 2) bad(E_OPTION);
+        v = CADR(o);
+        if (k == 1) {
+            if (comb != UNBOUND || (v != NIL && keyword(v, L_KSTANDARD, 2) < 0)) bad(E_OPTION);
+            comb = TRUTH(v != NIL);
+        } else {
+            if (class != NIL) bad(E_OPTION);
+            class = classnamed(v);
+            if (class == NIL || theclass(class) != C_STDGENERIC) bad(E_OPTION);
+        }
+    }
+    k = F_COUNT(f); if (k & REST) k--;  /* (without the rest) */
+    v = list3(quoted(s), quoted(NUM(k)), quoted(comb == NIL ? NIL : T));
+    return node(N_SEQ, cons(node(N_CALL, cons(intern("%defgeneric", 11), v)), forms));
 }
 
 static val special(int k, val x, val env, val fn)
@@ -419,13 +566,17 @@ static val special(int k, val x, val env, val fn)
         if (n != 3) break;
         b = expand(CAR(CDDR(x)), env, fn);
         return setting(CADR(x), b, env, fn);
-    case F_LAMBDA: if (n < 2) break; return lambda(CADR(x), CDDR(x), env, fn);
+    case F_LAMBDA: if (n < 2) break; return lambda(CADR(x), CDDR(x), env, fn, NIL);
     case F_FUNCTION:
         if (n != 2) break;
         a = CADR(x);
         if (ISPAIR(a) && CAR(a) == named[Y_LAMBDA]) return expand(a, env, fn);
         if (!ISSYM(a)) break;
         b = assq(a, now.funs);
+        if (b != NIL && CAR(CDR(b)) == T) {
+            b = CDDR(b); now.next = 1;
+            return expand(list3(named[Y_LAMBDA], NIL, list2(CAR(b), CDR(b))), env, fn);
+        }
         if (b != NIL) return node(N_LOC, inside(CDR(b), fn));
         if (fetch(a, S_FUN) != UNBOUND && TYPE(fetch(a, S_FUN)) == T_PRIM) return quoted(fetch(a, S_FUN));
         return node(N_CALL, cons(intern("%function", 9), cons(quoted(a), NIL)));
@@ -434,7 +585,7 @@ static val special(int k, val x, val env, val fn)
         if (fetch(CADR(x), S_WHAT) >> 8 == T_SPECIAL) bad(E_SPECIAL);
         naming(CADR(x), 1);
         a = CDDR(x);
-        a = lambda(CAR(a), CDR(a), env, fn);
+        a = lambda(CAR(a), CDR(a), env, fn, NIL);
         return callof(k == F_DEFUN ? Y_SETFUN : Y_SETMACRO, quoted(CADR(x)), a);
     case F_DEFGLOBAL:
         if (n != 3 || !ISSYM(CADR(x))) break;
@@ -490,7 +641,14 @@ static val special(int k, val x, val env, val fn)
         return node(N_PROTECT, cons(a, fenced(CDDR(x), env, fn)));
     case F_CLASS:
         if (n != 2) break;
-        return quoted(aclass(CADR(x)));
+        a = classnamed(CADR(x));        /* (it can come later) */
+        return a != NIL ? quoted(a) : node(N_CALL, cons(intern("%class", 6), cons(quoted(CADR(x)), NIL)));
+    case F_DEFCLASS: if (n < 4) break; return defclass(x, env, fn);
+    case F_DEFGENERIC: if (n < 3) break; return defgeneric(x, env, fn);
+    case F_DEFMETHOD:
+        if (n < 3) break;
+        a = funcname(CADR(x));
+        return node(N_SEQ, list2(method(a, CDDR(x), env, fn), quoted(CADR(x))));
     case F_HANDLER:
         if (n < 2) break;
         a = cons(cons(handlers, node(N_CALL, list2(named[Y_HANDLER], expand(CADR(x), env, fn)))), NIL);
@@ -584,6 +742,7 @@ static val expand(val x, val env, val fn)
     if (!ISSYM(a)) bad(E_FORMNAME);
     w = fetch(a, S_WHAT);
     if (now.funs != NIL && w >> 8 != T_SPECIAL && (b = assq(a, now.funs)) != NIL) {
+        if (CAR(CDR(b)) == T) { b = CDDR(b); now.next = 1; return expand(cons(CAR(b), cons(CDR(b), CDR(x))), env, fn); }     /* call-next-method */
         b = node(N_LOC, inside(CDR(b), fn));
         return node(N_CALLF, cons(b, args(CDR(x), env, fn)));
     }
@@ -961,7 +1120,7 @@ val eval(val form)
 
     was = now;
     now.blocks = now.tags = now.funs = NIL; now.urgent = 1;
-    f = CDR(lambda(NIL, cons(form, NIL), NIL, NIL));
+    f = CDR(lambda(NIL, cons(form, NIL), NIL, NIL, NIL));
     /* Only what comes now makes code, and it calls no Lisp; so none is being made for others */
     here = 0; firstconst = nconsts = 1;         /* (0: genconst's own) */
     full = 0; depth = 0; waits = 0; marked = NIL;

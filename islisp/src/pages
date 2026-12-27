@@ -1,10 +1,12 @@
-page callof flag global list2 p_quotient setting special
-page below classnamed classobject condition initcompile roots text written
-page bring clear constant drop gen gencall genconst genfunction hop land op put put2 settle slot test
-page args bigobject cell cons fl initprims intern isboxed length lm longof ndims node object part quoted rest rootof setfun string symbol variable vectorlength
-page atom baseof big digitof divided figured figures lexeme load made next nofigures number odd prefixed product read1 readany readchar readform readlist readone readstring row
-page apply arith arraykind call integer integral lengthof natural numeric open1 p_apply p_arr p_length p_mapc p_mapcar p_mapinto p_put p_setaref p_setglobal p_step primitive push run sequence setelement short1 which
-page body builtin closecorner eval expand forform forget freeblocks initcells initmachine initread inside lambda let main more named1 naming p_setfun p_vector quit reversed room
-page array callable classof element elements figureout filled further list mapped name notbelow p_aref p_assoc p_convert p_createarray p_elt p_heads p_print p_setelt passon print printnumber rawvector theclass
-page aclass below0 character compared copied eql equal found larger newstring num1 p_charindex p_createstring p_equal p_streq p_stringappend p_stringindex p_subseq quotient1 raise report root setf signaled str strings strlength unhandled
-page constantly exactly expo fixed floated floats flonum grow initnumbers keep leave newblock p_floor p_sin p_sqrt quotients real real1 room8 setkind toolarge whole
+page initprims p_sin text
+page callof flag funcname global list2 setting special toolarge
+page bigobject cons fl intern isboxed length lm naming node object rest rootof setfun string symbol variable vectorlength
+page bring builtin clear constant drop freeblocks gen gencall genconst hop land leave op p_createstring p_setfun put put2 quit settle slot test unhandled
+page apply call callgeneric cell effective given initcompile invoke methods more p_apply p_callnext p_init p_mapc p_mapcar p_methods passon primitive push roots run slotfunction
+page above addmethod below condition defclass forget generic grow initcells initobjects isconstant keep keyword main nearer newblock newname oursystem p_defgeneric rank readchar room room8 setkind spelled sum
+page append1 classargument classnamed classobject figureout fixed larger merged nameclass notbelow num1 p_defclass p_defmethod p_sqrt p_vector printnumber quotient1 quotients report thegeneric
+page array callable classnumber classof closecorner eql eval forform further genfunction inlisp list load mapped p_assoc p_createarray p_floor p_heads p_mapinto p_quotient raise reversed setf signaled written
+page aclass arraykind defgeneric divided element equal method ndims p_convert p_elt p_equal p_put p_setaref p_setelt p_setglobal p_step root sequence setelement
+page among atom baseof below0 digitof elements figured figures initmachine initread lexeme name next nofigures number odd p_print p_stringindex prefixed print readany readform readlist readone readstring
+page arith big constantly exactly expo floated floats flonum initnumbers integer integral lengthof longof made natural numeric open1 p_aref p_arr p_length p_subseq product read1 real row short1 which whole
+page args body builtinof character compared copied expand filled found inside lambda let list3 named1 newstring p_charindex p_create p_streq p_stringappend part quoted rawvector real1 setter str strings strlength theclass

@@ -73,6 +73,9 @@ T_STR   equ     4
 T_LONG  equ     10
 T_VEC   equ     12
 T_ARRAY equ     13
+T_CLASS equ     9
+T_GENER equ     14
+T_SLOT  equ     15
 KINDSAT equ     224             in the page of the table: the kind of each block,
 FREEOBJ equ     246             some free objects
 FREEFLO equ     248             and floats
@@ -130,7 +133,7 @@ LEAVE   macro
         ldd     b,x
         jmp     d,x
 whats   fdb     l_fetch-whats,l_store-whats,l_getv-whats,l_putv-whats,l_getb-whats,l_putb-whats,l_init-whats
-        fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats,l_two-whats,l_newf-whats,l_spot-whats
+        fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats,l_two-whats,l_newf-whats,l_spot-whats,l_slot-whats
 * ------------------------------------------------------------------ cells for C: 8,u and on are the arguments
 * X: where word 10,u of cell 8,u is; F: its block
 cell    ldd     8,u
@@ -399,6 +402,38 @@ cell1   andcc   #$AF            (between two)
         orcc    #$50
         stf     [GCREG]
         rts
+* the pair with the value of slot 10,u of the instance 8,u, or nil. See objects.c
+l_slot  ldd     8,u
+        bsr     cell1
+        ldd     6,x
+        bsr     cell1
+        ldq     ,x              its class, the values
+        stw     <MN
+        bitb    #1
+        bne     sl9
+        bsr     cell1
+        ldd     6,x
+        bsr     cell1
+        ldd     ,x              the slots
+sl1     std     <MX
+        beq     sl9
+        bsr     cell1
+        ldq     ,x
+        stw     <MX
+        bsr     cell1
+        ldd     ,x
+        cmpd    10,u
+        beq     sl8
+        ldd     <MN
+        bsr     cell1
+        ldd     2,x
+        std     <MN
+        ldd     <MX
+        bra     sl1
+sl8     ldd     <MN
+        bra     l_back
+sl9     clrd
+        bra     l_back
 * how many pairs the list 8,u has
 l_count ldy     #0
         ldd     8,u
@@ -644,6 +679,10 @@ mother  ldy     #CB
         beq     mmore
         cmpa    #T_ARRAY
         beq     mmore
+        cmpa    #T_CLASS
+        beq     mmore
+        cmpa    #T_GENER
+        bhs     mmore           (T_SLOT, too)
         cmpa    #T_VEC
         lbeq    mvec
         cmpa    #T_CODE
@@ -1394,11 +1433,188 @@ prim    stx     <GPLACE         one that is written in C: which
         LEAVE   R_PRIM
 callc1  ldb     -1,y
         stb     <GN
+        cmpa    #T_GENER
+        beq     callg
         ldb     -2,y
 callc2  ldx     <GBASE
         abx
         ldd     ,x
         LEAVE   R_CALL
+callg   ldb     -2,y
+        ldx     <GBASE
+        abx
+        ldd     ,x
+        FAR
+        ldd     4,x             the symbol's function
+        ON
+* Generic function D with the GN arguments on the stack. If its cache has the methods for their classes, and the first one does not ask for the
+* next, it is called at once, or done, if it is a slot's. All else is done by C, from the beginning (objects.c says how all this is kept)
+gener   std     <TT
+        sty     <MN
+        FAR
+        ldd     ,x
+        ldx     6,x
+        ON
+        cmpb    <GN             (more than 127, if it takes a rest)
+        lbne    ge9
+        tfr     x,d
+        FAR
+        ldd     ,x
+        ON
+ge1     cmpd    #0
+        lbeq    ge9
+        FAR
+        ldd     ,x
+        ldx     2,x
+        ON
+        stx     <TU             the other entries
+        FAR
+        ldd     ,x
+        ldx     2,x
+        ON
+        std     <MV             the methods
+        stx     <MX             the classes that these are for
+        ldb     <GN
+        lslb
+        leay    b,s
+ge2     ldd     <MX
+        beq     ge5
+        FAR
+        ldd     ,x
+        ldx     2,x
+        ON
+        std     <CB
+        stx     <MX
+        ldd     ,--y            an argument: what is its class?
+        bitb    #1
+        bne     geint
+        ldx     <GPAIRS
+        tst     a,x
+        bne     gecons
+        std     <CB+2
+        lsra
+        lsra
+        lsra
+        lsra
+        adda    #KINDSAT
+        tfr     a,b
+        lda     <GTPG
+        tfr     d,x
+        ldb     ,x
+        cmpb    #K_OBJ
+        lbne    ge9
+        ldd     <CB+2
+        FAR
+        lda     ,x
+        ldx     6,x
+        ON
+        cmpa    #T_INST
+        lbne    ge9
+        tfr     x,d
+        FAR
+        ldd     ,x
+        ON
+ge3     cmpd    <CB
+        beq     ge2
+        ldd     <TU
+        lbra    ge1
+geint   ldd     #CL_INT
+        bra     ge3
+gecons  ldd     #CL_CONS
+        bra     ge3
+ge5     ldd     <MV
+        FAR
+        ldd     ,x              the first method
+        ON
+        FAR
+        ldd     ,x
+        ldx     2,x
+        ON
+        std     <MV             its function; nil: there are some before and after
+        beq     ge9
+        tfr     x,d
+        FAR
+        ldd     ,x
+        ON
+        cmpd    #0
+        bne     ge9
+        ldy     <MN
+        ldd     <MV
+        FAR
+        ldd     ,x
+        ldw     2,x
+        ste     <GNBLK
+        ldw     4,x
+        ldx     6,x
+        ON
+        stw     <GPLACE
+        lde     <GTPG
+        cmpa    #T_SLOT
+        beq     geslot
+        cmpb    <GN
+        bne     ge9
+        cmpa    #T_CODE
+        lbeq    cf1
+        cmpa    #T_CLO
+        lbeq    cfclo
+ge9     lde     <GTPG
+        ldy     <MN
+        ldd     <TT
+        LEAVE   R_CALL
+* slot X of the instance at ,s. B: 0 gets it, 1 sets it to what is at 2,s
+geslot  cmpb    #1
+        bhi     ge9
+        stb     <CB
+        stx     <MX
+        ldd     ,s
+        FAR
+        ldd     6,x
+        ON
+        FAR
+        ldd     ,x
+        ldx     2,x
+        ON
+        stx     <CB+2           the values
+        FAR
+        ldd     6,x
+        ON
+        FAR
+        ldd     ,x              the slots
+        ON
+gs1     cmpd    #0
+        beq     ge9
+        FAR
+        ldd     ,x
+        ldx     2,x
+        ON
+        stx     <CB+4
+        FAR
+        ldd     ,x
+        ON
+        cmpd    <MX
+        beq     gs2
+        ldd     <CB+2
+        FAR
+        ldd     2,x
+        ON
+        std     <CB+2
+        ldd     <CB+4
+        bra     gs1
+gs2     ldd     <CB+2
+        FAR
+        tst     <CB
+        bne     gs3
+        ldd     ,x
+        ON
+        cmpd    #UNBOUND
+        beq     ge9
+        leas    2,s
+        NEXT
+gs3     ldd     2,s
+        std     ,x
+        ON
+        leas    4,s
+        NEXT
 o_call0 CONST
         FAR
         ldd     8,x
@@ -1601,19 +1817,23 @@ o_callf pshs    d
         ON
         stw     <GPLACE
         lde     <GTPG
+        cmpa    #T_GENER
+        beq     cfgen
         cmpb    <GN
         bne     cf9
         cmpa    #T_CODE
         beq     cf1
         cmpa    #T_CLO
         bne     cf9
-        tfr     x,d             a closure: the pair of its code and its values
+cfclo   tfr     x,d             a closure: the pair of its code and its values
         FAR
         ldx     2,x
         ON
         bra     entx
 cf1     ldx     #0
         bra     entx
+cfgen   ldd     <TT
+        lbra    gener
 cf9     ldd     <TT
         LEAVE   R_CALL
 * the new frame

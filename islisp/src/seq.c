@@ -409,20 +409,22 @@ static void callable(val f)
 {
     int t = ISOBJ(f) ? TYPE(f) : 0;
 
-    if (t != T_CODE && t != T_CLO && t != T_PRIM) error(E_FUNCTION, f);
+    if (t != T_CODE && t != T_CLO && t != T_PRIM && t != T_GENERIC) error(E_FUNCTION, f);
 }
 /* The functions that call another one for each element are written in Lisp (texts.h), and are compiled when one is wanted for the first time.
  * So nothing of them is on C's stack while that other one runs, and it can use them, too, as deep as it likes. What is here only
  * looks at the arguments, and gives them to those */
-static val further(int k, int n)        /* the n arguments that are on the stack now are for number k */
+val inlisp(int k)
 {
     static val are[LISPS];
     static byte known = 0;
 
     if (!known) { roots(are, LISPS); known = 1; }
     if (are[k] == NIL) are[k] = written(TX_LISP + k);
-    return passon(are[k], n);
+    return are[k];
 }
+/* the n arguments that are on the stack now are for number k */
+static val further(int k, int n) { return passon(inlisp(k), n); }
 #define LISTS 1                         /* the function gets what is left of the lists, not their elements */
 #define CONSED 2
 #define JOINED 4
@@ -547,7 +549,7 @@ val p_assure(int n)
 {
     int k = theclass(ARG(1));
 
-    if (!below(classof(ARG(0)), k)) raise(E_ASSURE, ARG(0), NUM(k));
+    if (!below(classof(ARG(0)), k)) raise(E_ASSURE, ARG(0), classvalue(k));
     return ARG(0);
 }
 val p_convert(int n)
@@ -590,6 +592,6 @@ val p_convert(int n)
     }
     else if (from == C_CONS && to == C_VECTOR) return vectorof(v);
     if (from == C_NULL && to == C_VECTOR) return vectorof(NIL);
-    raise(E_CONVERT, v, NUM(to));
+    raise(E_CONVERT, v, classvalue(to));
     return NIL;
 }

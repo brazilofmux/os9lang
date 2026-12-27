@@ -78,6 +78,16 @@ void sweep(struct sweep *s)
     }
 }
 
+val slotof(val v, val s)
+{
+    val c, l;
+
+    v = fetch(v, O_MORE); c = CAR(v);
+    if (ISNUM(c)) return NIL;
+    for (l = CAR(fetch(c, O_MORE)), v = CDR(v); l != NIL; l = CDR(l), v = CDR(v)) if (CAR(CAR(l)) == s) return v;
+    return NIL;
+}
+
 static struct marker *mm;
 static int nwaiting;
 
@@ -111,7 +121,7 @@ static void children(val v)
             if (p < 4 || getval(b, p - 4) != v) break;
             for (; n; n--, p += 2) later(getval(b, p));
         }
-        if (w == T_CODE || w == T_CLO || w == T_MACRO || w == T_INST || w == T_ARRAY) later(fetch(v, O_MORE));
+        if (w == T_CODE || w == T_CLO || w == T_MACRO || w == T_INST || w == T_ARRAY || w == T_CLASS || w == T_GENERIC || w == T_SLOT) later(fetch(v, O_MORE));
         break;
     }
 }

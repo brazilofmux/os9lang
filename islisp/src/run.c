@@ -63,20 +63,7 @@ val handlers;
 static val spare;                       /* for when there is no room for a condition: it is there from the beginning */
 static val classes = NIL, objects = NIL;        /* (name . class) and (class . its object) of those that were asked for; the class is NUM(its number) */
 
-/* is class a class b, or below it? */
-int below(int a, int b)
-{
-    char buf[TEXT];
-
-    for (;;) {
-        if (a == b) return 1;
-        if (a == C_OBJECT) return 0;
-        if (a == C_NULL && below(C_LIST, b)) return 1;  /* (the only one with two above it) */
-        a = text(TX_CLASS + a, buf) >> 8;
-    }
-}
-
-static val condition(int k, int e, val a, val b)
+val condition(int k, int e, val a, val b)
 {
     return object(T_INST, e, cons(NUM(k), cons(a, cons(b, cons(NIL, NIL)))));
 }
@@ -84,9 +71,7 @@ static val condition(int k, int e, val a, val b)
 /* is it one? Then its list */
 static val parts(val c)
 {
-    val l;
-
-    if (ISTYPE(c, T_INST)) { l = fetch(c, O_MORE); if (below(INT(CAR(l)), C_SERIOUS)) return CDR(l); }
+    if (ISTYPE(c, T_INST) && below(classof(c), C_SERIOUS)) return CDR(fetch(c, O_MORE));
     error(E_CONDITION, c);
     return NIL;
 }
@@ -98,7 +83,7 @@ static int signaled(val c)
     val h = fetch(handlers, S_VALUE), v, *m;
 
     for (; h != NIL && CAR(h) == NIL; h = CDR(h))
-        if (below(INT(CAR(fetch(c, O_MORE))), C_ERROR))         /* (its mark can be dead: this is a cleanup, on the way out of there) */
+        if (below(classof(c), C_ERROR))         /* (its mark can be dead: this is a cleanup, on the way out of there) */
             for (m = g.marks; m; m = TOU(m[0])) if (m[1] == M_EXIT && m[2] == h) quit(m, NIL);
     if (h == NIL) return 0;
     push(handlers); push(NIL); push(fetch(handlers, S_VALUE)); push(M_BIND); push(FROMU(g.marks));
@@ -117,7 +102,8 @@ static int signaled(val c)
 static void unhandled(val c, int returned)
 {
     fflush(stdout);
-    printf("error: "); report(c, stdout);
+    printf("error: ");
+    if (classof(c) == builtinof(classof(c))) report(c, stdout); else reportuser(c);
     if (returned) printf("; and its handler returned");
     printf("\n");
     quit(0, NIL);
@@ -240,6 +226,16 @@ static void call(void)
             g.place = fetch(f, O_PLACE);
             g.mode = M_ENTER;
             return;
+        case T_GENERIC:
+            callgeneric(f, n);
+            f = g.acc; n = g.n;
+            continue;
+        case T_SLOT:
+            g.mode = M_GO;
+            w = slotfunction(f, n);
+            g.sp += n;
+            g.acc = w;
+            return;
         default: error(E_FUNCTION, f);
         }
     }
@@ -351,7 +347,7 @@ static val p_setcar(int n) { store(pair(ARG(1)), 0, ARG(0)); return ARG(0); }
 static val p_setcdr(int n) { store(pair(ARG(1)), 1, ARG(0)); return ARG(0); }
 static val p_symbolp(int n) { return TRUTH(ISSYM(ARG(0))); }
 static val p_stringp(int n) { return TRUTH(ISTYPE(ARG(0), T_STR)); }
-static val p_functionp(int n) { int t = ISOBJ(ARG(0)) ? TYPE(ARG(0)) : 0; return TRUTH(t == T_CODE || t == T_CLO || t == T_PRIM); }
+static val p_functionp(int n) { int t = ISOBJ(ARG(0)) ? TYPE(ARG(0)) : 0; return TRUTH(t == T_CODE || t == T_CLO || t == T_PRIM || t == T_GENERIC); }
 static val p_reverse(int n) { val v, r = NIL; for (v = ARG(0); v != NIL; v = CDR(v)) r = cons(CAR(pair(v)), r); return r; }
 static val p_nreverse(int n) { val v = ARG(0), r = NIL, x; while (v != NIL) { x = CDR(pair(v)); store(v, 1, r); r = v; v = x; } return r; }
 static val p_append(int n)
@@ -403,7 +399,12 @@ static val p_princ(int n) { print(ARG(0), stdout, 0); return ARG(0); }
 static val p_eval(int n) { return eval(ARG(0)); }
 static val p_gc(int n) { quiet = 1; gc(1); quiet = 0; return NUM(gcs); }
 static val p_always(int n) { always = INT(ARG(0)); return NIL; }
-static void builtin(val s) { if (fetch(s, S_FUN) != UNBOUND && ISTYPE(fetch(s, S_FUN), T_PRIM)) error(E_BUILTIN, s); }
+static void builtin(val s)
+{
+    val f = fetch(s, S_FUN);
+
+    if (f != UNBOUND && (ISTYPE(f, T_PRIM) || (ISTYPE(f, T_GENERIC) && issystem(f)))) error(E_BUILTIN, s);
+}
 static val p_setfun(int n)
 {
     builtin(ARG(0));
@@ -527,7 +528,8 @@ static val p_continue(int n)
     return NIL;
 }
 static val p_continuable(int n) { return CAR(CDR(CDR(parts(ARG(0))))); }
-static val p_report(int n) { parts(ARG(0)); report(ARG(0), stdout); return ARG(0); }
+static val p_report(int n)              /* report-condition as it is without methods of others */
+{ parts(ARG(0)); report(ARG(0), stdout); return ARG(0); }
 static val p_handler(int n)             /* the handlers with one more */
 {
     if (!p_functionp(1) || n != 1) error(E_FUNCTION, ARG(0));
@@ -535,28 +537,46 @@ static val p_handler(int n)             /* the handlers with one more */
 }
 static val p_ignore(int n) { return cons(NIL, fetch(handlers, S_VALUE)); }
 
-static val classobject(val k)           /* NUM(k) */
+static val classobject(val k)           /* NUM(k), or it is one already */
 {
-    val v = assq(k, objects);
+    val v;
 
+    if (!ISNUM(k)) return k;
+    v = assq(k, objects);
     if (v != NIL) return CDR(v);
     v = object(T_CLASS, 0, NIL);
     store(v, O_PLACE, INT(k));
     objects = cons(cons(k, v), objects);
     return v;
 }
+int spelled(val s, int from, int n)     /* which of these n texts is symbol s? -1: none */
+{
+    char buf[TEXT], name[TEXT];
+    val w;
+    int k;
+
+    if (!ISSYM(s) || (w = fetch(s, S_NAME)) == NIL || (k = INT(fetch(w, O_MORE))) >= TEXT) return -1;
+    getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), name, k); name[k] = 0;
+    for (k = 0; k < n; k++) {
+        text(from + k, buf);
+        if (*buf == *name && strcmp(buf, name) == 0) return k;
+    }
+    return -1;
+}
+void nameclass(val s, val c)
+{
+    val p = assq(s, classes);
+
+    if (p != NIL) store(p, 1, c); else classes = cons(cons(s, c), classes);
+}
 val classnamed(val s)                   /* its object; or nil */
 {
-    val v = assq(s, classes), w;
-    int k, n;
-    char buf[TEXT], name[TEXT];
+    val v = assq(s, classes);
+    int k;
 
     if (v == NIL) {
-        if (!ISSYM(s) || (w = fetch(s, S_NAME)) == NIL || (n = INT(fetch(w, O_MORE))) >= TEXT) return NIL;
-        getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), name, n); name[n] = 0;
-        if (*name != '<') return NIL;
-        for (k = 0; k < CLASSES && (text(TX_CLASS + k, buf), strcmp(buf, name)); k++) ;
-        if (k == CLASSES) return NIL;
+        k = spelled(s, TX_CLASS, CLASSES);
+        if (k < 0) return NIL;
         v = cons(s, NUM(k));
         classes = cons(v, classes);
     }
@@ -576,33 +596,18 @@ int classof(val v)
     case T_VEC: return C_VECTOR;
     case T_ARRAY: return arraykind(v) == 2 ? C_VECTOR : C_ARRAY;
     case T_LONG: case T_BIG: return C_INTEGER;
-    case T_CLASS: return C_BUILTIN;
-    case T_INST: return INT(CAR(fetch(v, O_MORE)));
+    case T_CLASS: return fetch(v, O_WHAT) & 255 || below(fetch(v, O_PLACE), C_SERIOUS) ? C_STDCLASS : C_BUILTIN;    /* (conditions can be created) */
+    case T_INST: return classnumber(CAR(fetch(v, O_MORE)));
+    case T_GENERIC: return C_STDGENERIC;
+    case T_PRIM: if (prims[fetch(v, O_PLACE)].f == p_create) return C_STDGENERIC;
     }
     return C_FUNCTION;
 }
-int theclass(val v) { if (!ISTYPE(v, T_CLASS)) error(E_CLASS, v); return fetch(v, O_PLACE); }
-static val p_classof(int n) { return classobject(NUM(classof(ARG(0)))); }
+int theclass(val v) { if (!ISTYPE(v, T_CLASS)) error(E_CLASS, v); return fetch(v, O_WHAT) & 255 ? (int)v : (int)fetch(v, O_PLACE); }
+static val p_classof(int n) { return classobject(classvalue(classof(ARG(0)))); }
+static val p_class(int n) { val c = classnamed(ARG(0)); if (c == NIL) error(E_NOCLASS, ARG(0)); return c; }
 static val p_instancep(int n) { int k = theclass(ARG(1)); return TRUTH(below(classof(ARG(0)), k)); }
 static val p_subclassp(int n) { int a = theclass(ARG(0)), b = theclass(ARG(1)); return TRUTH(a != b && below(a, b)); }
-static val p_create(int n)
-{
-    int k = theclass(ARG(0)), j, i, w;
-    char buf[TEXT];
-    val v, s;
-
-    if (!below(k, C_SERIOUS)) error(E_CREATE, ARG(0));
-    if (!(n & 1)) error(E_NOVALUE, ARG(n - 1));
-    v = condition(k, 0, UNBOUND, UNBOUND);
-    for (i = 0; i < SLOTS; i++) {
-        w = text(TX_SLOT + i, buf);
-        if (!below(k, w >> 8)) continue;
-        s = intern(buf, strlen(buf));
-        for (j = 1; j < n && ARG(j) != s; j += 2) ;
-        if (j < n) store(w & 1 ? CDR(CDR(fetch(v, O_MORE))) : CDR(fetch(v, O_MORE)), 0, ARG(j + 1));
-    }
-    return v;
-}
 /* the functions that give what a condition has. What an error of ours has second is a number, until somebody asks */
 static val p_slot(int n)
 {
@@ -611,8 +616,8 @@ static val p_slot(int n)
     val c = ARG(0), l = NIL, v;
     int w = text(TX_SLOT + g.place - (PRIMS - SLOTS), buf), k = w >> 8;
 
-    if (!ISTYPE(c, T_INST) || !below(INT(CAR(l = fetch(c, O_MORE))), k)) error(E_OFCLASS, c);
-    l = CDR(l);
+    if (!ISTYPE(c, T_INST) || !below(classof(c), k)) error(E_OFCLASS, c);
+    l = CDR(fetch(c, O_MORE));
     if (!(w & 1)) { v = CAR(l); return v == UNBOUND ? NIL : v; }
     v = CAR(CDR(l));
     if (v == UNBOUND) return NIL;

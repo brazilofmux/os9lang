@@ -1,0 +1,25 @@
+(#<a <point>> #<a <both>> 5 7 1 nil 99 1 nil "q" 1)
+(hello t 10)
+(#<class <program-error>> #<class <program-error>> #<class <program-error>>)
+(#<class <point>> #<class <standard-class>> #<class <built-in-class>> #<class <standard-generic-function>> t nil t t t nil #<generic-function px>)
+(0 any)
+(1 before-point point any after-point)
+(1001 before-point point-integer point any after-point)
+((1111) around before-both before-point both point-integer point named-number any after-point after-both around-end)
+((111) around before-both before-point both point named-number any after-point after-both around-end)
+((11) around before-both before-point both point any after-point after-both around-end)
+(((2 3) (1 (2 3))) (null (symbol (list (nil nil)))) (symbol (a (b))) (list ((1) nil)) ((2 3 4) (1 (2 3 4))) ((nil (1 nil)) (symbol (a nil))))
+(49 (7 t 49))
+(plain #<class <program-error>> #<class <program-error>> #<class <undefined-function>> #<class <program-error>>)
+((made (z 3)))
+42
+(#<class <program-error>> #<a <ever>> #<class <program-error>> #<class <program-error>>)
+(#<a <my-error>> "because" t t)
+(3 #<class <string>> more)
+<my-domain>: 3said
+mine: why notsaid
+12
+(two (1 two 3))
+60
+41
+(#<class <program-error>> #<class <program-error>> #<class <program-error>> #<class <program-error>> #<class <undefined-entity>>)

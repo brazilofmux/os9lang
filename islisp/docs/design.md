@@ -75,7 +75,7 @@ How step 3 is made:
   nothing of the program's memory.
 - When memory is full there is one condition that was made at the start. When the stack is full a handler has 200 words more.
 - BREAK is no condition: it ends a program whatever handlers there are, but the cleanup forms run.
-- There until step 5 and 6: only the built-in classes (`class`, `class-of`, `instancep`, `subclassp`), `create` only for conditions, `report-condition` always writes to
+- There until step 6: `report-condition` as it is without methods always writes to
   the screen, and the string that says how to continue is not put through `format`.
 
 A trial machine with 13 codes, functions found by way of their symbol, all checked: `(fib 20)` 7.3 seconds, which is 600 cycles for each call with its comparison and
@@ -176,16 +176,43 @@ Floats are `double` by the routines of `crunlib`, printed with as few digits as 
 - An index that is too large, or too many of them, is a `<program-error>`, one below 0 a `<domain-error>`. `char-index` and `string-index` may start at
   the end of the string: the answer is `nil`. (Easy-ISLisp's suite wants an error there.)
 
+## Classes and generic functions
+
+- A class is a number, if it is built in, or an object: its slots, its precedence list, its name. An instance is a list, its class and the values of the slots, so
+  one with 2 slots takes 20 bytes. Conditions look the same: a program can make classes below `<error>` and the others, give them slots, and methods for `report-condition`.
+- `initialize-object` and `report-condition` are generic functions with a method of ours that nobody can replace. `create` is not open to methods; a class can only have the
+  metaclass `<standard-class>`.
+- A generic function keeps, for each combination of classes it was called with, which methods are to be called, in order. A new method makes it forget them.
+- A method that uses `call-next-method` or `next-method-p` has one argument more, the methods after it and all arguments; the compiler sees whether it does. Others cost what a function does.
+- With `:before` or `:after` methods, a small function in Lisp calls all of them, so nothing is on C's stack.
+- The methods that `defclass` makes for slots are no code, only the slot's name.
+- When the methods are known already, and the arguments that decide are instances, integers or pairs, the machine calls the first one itself, or gets the slot.
+
+| | ms, with the loop around |
+|---|---|
+| a slot's value | 1.0 |
+| `(g p n)`, a method for two classes | 1.7 |
+| a method and `(call-next-method)` | 22 |
+| `:before` and a method | 30 |
+| `create`, 2 slots | 35 |
+
+- The same method again takes the place of the old one, which is good at the prompt. `defclass` again makes a new class; what was made with the old one keeps that.
+
+One fault that was found here had been there for long: after strings and codes were moved together, closures still had the old place of their code. Tests that collect from the start
+do not see that, because nothing moves then: `tests/moved.lsp`, and the random programs now throw things away first.
+
 ## Is it right
 
 - The verification suite of the standard's working group, as Easy-ISLisp has it: some 9,600 checks. It stays outside this repository. All of it on the Mac, and in parts
   at the same time in VCC. A part that we leave out is named here.
 - What of that suite needs only steps 1 and 2 was tried: `block`, `control`, `cond`, `formeval`, `unwind`, `macro`, `list`, `pred`, `symbol`. After step 4 also
   `char`, `string`, `array`, `vector`, `seq`, `declare`, `number`. What differs: a million elements do not fit; `(convert nil <string>)` is "nil" here, not "NIL"; and some
-  errors have another class.
+  errors have another class. After step 5 `object` and `ilos`: what differs there is streams, class names that only Easy-ISLisp has, and that it does not let
+  a program `create` conditions.
 - Random programs (`tools/randomlisp.py`), whose results a separate evaluator in Python knows, on the CoCo and on the Mac; the collector running at every
   allocation, and moving everything each time.
 - Random programs with strings, vectors, arrays and lists that are in one another (`tools/randomseq.py`), in the same ways.
+- Random classes and generic functions (`tools/randomobj.py`): which methods run, in which order, and what is in the slots, as Python has it by the rules of the standard.
 - As always, no real machine until somebody tries.
 
 ## Steps
@@ -195,6 +222,6 @@ Floats are `double` by the routines of `crunlib`, printed with as few digits as 
 2. (Done, 2026-12-26.) All special forms but those of steps 3 and 5, macros, dynamic variables, non-local exits, tail calls.
 3. (Done, 2026-12-26.) Conditions and handlers; errors with their classes. The prompt lives on after any of them.
 4. (Done, 2026-12-26.) Integers of any size, floats, characters, strings, vectors, arrays, sequences.
-5. Classes, generic functions, methods.
+5. (Done, 2026-12-26.) Classes, generic functions, methods.
 6. Streams, files, `format`. The whole suite.
 7. The image, `save-image`, compiled files; graphics and sound from C's library. The disk.

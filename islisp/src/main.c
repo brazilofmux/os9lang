@@ -21,6 +21,7 @@ int main(int argc, char **argv)
     initcells();
     initread();
     initprims();
+    initobjects();
     initcompile();
     initnumbers();
     if (setjmp(top)) {                  /* after an error */
