@@ -318,6 +318,7 @@ static int readint(void)
 }
 
 /* CREATE name (field type width decimals, ...), also name type(width, decimals); CREATE name FROM table */
+int form(char *file, struct field *f);  /* edit.c */
 void create(void)
 {
     char file[80], other[80], n[NAME + 1];
@@ -350,7 +351,8 @@ void create(void)
         }
         select1(was);
         closearea(AREAS);
-    } else {
+    } else if (!*p) k = form(file, f = newfields(FIELDS));
+    else {
         if (*p++ != '(') wrong(E_SYNTAX, p - 1);
         for (k = 0, m = 1; p[k]; k++) if (p[k] == ',') m++;     /* not more than that */
         f = newfields(m);
@@ -374,6 +376,7 @@ void create(void)
         if (*p++ != ')') wrong(E_PAREN, p - 1);
         end();
     }
+    if (k < 0) return;
     if (!k) error(E_FIELDS);
     if (!mayreplace(file)) return;
     maketable(file, f, k, current);
@@ -822,6 +825,7 @@ void copy(void)
     if (!structure1) tell(n, " copied");
 }
 
+void editing(int how);                  /* edit.c */
 void append(void)
 {
     char file[80];
@@ -831,6 +835,7 @@ void append(void)
     i32 n = 0;
 
     if (word("BLANK")) { end(); appendblank(a); return; }
+    skip(); if (!*p) { editing(1); return; }
     if (!word("FROM")) wrong(E_PHRASE, p);
     filename(file, ".dbf");
     noclauses(); clauses();
@@ -846,8 +851,10 @@ void append(void)
 }
 
 /* after an error the other table of COPY and APPEND is still there */
+void screentidy(void);
 void tidy(int was)
 {
+    screentidy();
     busy = 0;
     sortdone();
     if (areas[AREAS] && areas[AREAS]->held) return;

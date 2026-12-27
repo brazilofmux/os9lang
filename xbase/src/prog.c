@@ -573,6 +573,7 @@ static struct var *newarg(struct var **list)
 }
 static struct var *making = 0;          /* arguments: they are nobody's while the next one is worked out */
 
+static unsigned given = 0;              /* where it is, if it is a file */
 static unsigned loadfile(char *file)
 {
     int k;
@@ -652,6 +653,17 @@ void forgetprograms(void)
     sweep();
 }
 
+/* a file's statements, now (SET FORMAT) */
+void callfile(char *file)
+{
+    char *wasp = p, *wasline = theline;
+
+    given = loadfile(file);
+    p = wasp; theline = wasline;
+    callf(symbol("FORMAT"), 0);
+    sp--;
+}
+
 int dofile(void)
 {
     char f[80], n[NAME + 1], *was, *q;
@@ -712,12 +724,13 @@ static void safe(void)
 
 void callf(struct sym *s, int n)
 {
-    unsigned a = find1(s, 1), wat0 = wat, line0 = line1, now0 = now1;
+    unsigned a = given ? given : find1(s, 1), wat0 = wat, line0 = line1, now0 = now1;
     int k, wn0 = wn, st;
     struct var *args, *outer = making;
     struct value *v;
     char *scan, *wasp = p, *wasline = theline, *kept = 0;
 
+    given = 0;
     if (!a) {                           /* one of ours, with fewer letters */
         k = findfunction(s->name, 0);
         if (k == F_NONE) error(E_FUNCTION);

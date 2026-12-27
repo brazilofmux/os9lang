@@ -3,8 +3,10 @@
 #include "table.h"
 #include "prog.h"
 #include "ndx.h"
+#include "screen.h"
+#include "get.h"
 
-struct settings set = { 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 2, 0, 1900 };
+struct settings set = { 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 2, 0, 1900 };
 char *theline, macros[LINE];
 static byte none;
 
@@ -182,7 +184,7 @@ static void await(void)
 {
     char n[NAME + 1], c;
     struct value *v = 0, w;
-    int to;
+    int to, k;
 
     skip();
     to = word("TO");
@@ -192,17 +194,20 @@ static void await(void)
     newline();
     if (v) show(v); else outs("Press any key to continue...");
     settle();
-    c = getkey();
-    if (to) { w.t = 'C'; w.len = c != '\n'; w.dec = 0; w.u.s = &c; assign(symbol(n), &w); }
+    k = key(); c = k;
+    if (k == ESC && set.escape && screened) error(E_BREAK);
+    if (k >= ' ' && k < 127) out(&c, 1);
+    if (to) { w.t = 'C'; w.len = k >= ' ' && k < 256; w.dec = 0; w.u.s = &c; assign(symbol(n), &w); }
     newline(); typed();
 }
 
 static struct { char *name; byte *what; } flags[] = {
     { "TALK", &set.talk }, { "DELETED", &set.deleted }, { "HEADING", &set.heading }, { "FIXED", &set.fixed }, { "EXACT", &set.exact }, { "CENTURY", &set.century },
     { "SAFETY", &set.safety }, { "BELL", &set.bell }, { "ESCAPE", &set.escape }, { "UNIQUE", &set.unique }, { "SOFTSEEK", &set.softseek },
+    { "CONFIRM", &set.confirm }, { "INTENSITY", &set.intensity }, { "MENU", &set.menu }, { "SCOREBOARD", &set.scoreboard },
+    { "STATUS", &set.status }, { "WRAP", &set.wrap },
     /* these are taken, and do nothing yet */
-    { "CONFIRM", &none }, { "CURSOR", &none }, { "DELIMITERS", &none }, { "ECHO", &none }, { "HELP", &none }, { "INTENSITY", &none },
-    { "MENU", &none }, { "SCOREBOARD", &none }, { "STATUS", &none }, { "STEP", &none }, { 0, 0 }
+    { "ECHO", &none }, { "HELP", &none }, { "STEP", &none }, { 0, 0 }
 };
 extern struct form { char *name, order[4], sep; } forms[];
 
@@ -219,6 +224,25 @@ static void setting(void)
         return;
     }
     if (setorder()) return;
+    if (word("DELIMITERS")) {
+        if (word("ON")) set.delimiters = 1;
+        else if (word("OFF")) set.delimiters = 0;
+        else {
+            if (!word("TO")) wrong(E_PHRASE, p);
+            delimiter[0] = delimiter[1] = ':';
+            if (!word("DEFAULT")) { eval('C'); if (sp->len) { delimiter[0] = *sp->u.s; delimiter[1] = sp->u.s[sp->len > 1]; } }
+        }
+        return;
+    }
+    if (word("FORMAT")) {
+        char f[80];
+        word("TO"); skip(); *f = 0; if (*p) filename(f, ".fmt");
+        setformat(*f ? f : (char *)0);
+        return;
+    }
+    if (word("CURSOR")) { k = word("ON"); if (!k && !word("OFF")) wrong(E_PHRASE, p); cursor(k); return; }
+    if (word("COLOR") || word("COLOUR")) { word("TO"); skip(); colour(p, strlen(p)); p += strlen(p); return; }
+    if (word("MESSAGE")) { word("TO"); skip(); k = 0; if (*p) k = integer(eval('N')); if (k < 0 || k >= rows) error(E_SCREEN); set.message = k; return; }
     if (word("DECIMALS")) {
         k = 0;
         if (word("TO") && *p) k = integer(eval('N'));
@@ -249,8 +273,8 @@ static void shell(void)
     char buf[40];
     int k;
 
-    settle(); fflush(stdout);
-    k = system(p); typed();
+    settle(); cooked();
+    k = system(p); typed(); row = rows - 1;
     if (k) { sprintf(buf, "Error #%d", k & 255); outs(buf); newline(); }
 }
 
@@ -309,6 +333,7 @@ int command1(char *line)
     skip();
     if (!*p) return 1;
     if (*p == '?') { p++; if (*p == '?') { p++; query(0); } else query(1); return 1; }
+    if (*p == '@') { p++; atcommand(); return 1; }
     if (*p == '!') { p++; shell(); return 1; }
     if (isdigit(*p & 255)) { gorecord(); return 1; }
     if (assignment()) return 1;
@@ -337,13 +362,25 @@ int command1(char *line)
     case V_CLEAR:
         if (word("MEMORY")) { end(); clearmemory(); }
         else if (word("ALL")) { end(); clearmemory(); closeall(); }
-        else { end(); if (terminal1) { putchar(12); typed(); } }
+        else if (word("GETS")) { end(); freegets(); }
+        else if (word("TYPEAHEAD")) { end(); typeahead("", 0); }
+        else { word("SCREEN"); end(); freegets(); if (screened) wipeall(); }
         break;
     case V_RUN: shell(); break;
+    case V_READ: read1(); break;
+    case V_EDIT: case V_CHANGE:
+        needed(); skip();
+        if (*p) { word("RECORD"); go(here, (i32)real(eval('N'))); }
+        end(); editing(0); break;
+    case V_INSERT: needed(); insert(); break;
+    case V_BROWSE: needed(); browsing(); break;
+    case V_MENU: menuto(); break;
+    case V_KEYBOARD: keyboard(); break;
     case V_DO: return dofile();
     case V_USE: use(); break;
     case V_SELECT: selecting(); break;
     case V_CLOSE: if (word("PROCEDURE")) { end(); setprocedure((char *)0); break; }
+        if (word("FORMAT")) { end(); setformat((char *)0); break; }
         if (word("INDEXES")) { end(); indexclose(needed()); break; }
         if (!word("ALL")) word("DATABASES"); end(); closeall(); break;
     case V_CREATE: create(); break;
@@ -391,7 +428,7 @@ int command(char *line)
         k = 2;
         if (failed == E_UNWIND) { if (!pending) k = 0; pending = 1; }
         else report();
-        letgo(0);
+        letgo(0); freegets();
     } else { p = line; theline = 0; k = command1(line); }
     if (setjmp(now)) { report(); k = 2; }
     else {

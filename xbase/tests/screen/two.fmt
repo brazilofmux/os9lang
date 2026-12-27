@@ -1,0 +1,5 @@
+@ 1,1 say "Page one"
+@ 3,1 say "Name" get nm
+read
+@ 1,1 say "Page two"
+@ 4,1 say "City" get ct valid ct # " "

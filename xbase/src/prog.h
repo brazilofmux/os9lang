@@ -2,6 +2,7 @@
 #define FRAMES 24                       /* DO and functions in one another */
 int runprogram(char *file, int argc, char **argv);      /* 1: it is done, 0: that was QUIT, 2: it was cancelled */
 int dofile(void);                       /* DO: the rest of the line says what */
+void callfile(char *file);
 void callf(struct sym *s, int n);       /* a function of one's own, the arguments are on the stack */
 unsigned find1(struct sym *s, int files);        /* where that procedure is, 0: nowhere. files: it may have a file of its own */
 int deep(void);                         /* is the machine's stack nearly full? */

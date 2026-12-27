@@ -1,0 +1,1377 @@
+== 1 cursor 5 7
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1                Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 6E
+== 2 cursor 5 8
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  N             Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 61
+== 3 cursor 5 9
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NA            Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 6D
+== 4 cursor 5 10
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAM           Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 65
+== 5 cursor 5 11
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 0D
+== 6 cursor 5 21
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 0D
+== 7 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 0D
+== 8 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 63
+== 9 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 69
+== 10 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 74
+== 11 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 79
+== 12 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 0D
+== 13 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 63
+== 14 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 0D
+== 15 cursor 5 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 37
+== 16 cursor 5 34
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character   7
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+The width must be 1 to 254
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41
+-- key 0D
+== 17 cursor 6 7
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2                Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41
+-- key 61
+== 18 cursor 6 8
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2  A             Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41
+-- key 67
+== 19 cursor 6 9
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2  AG            Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41
+-- key 65
+== 20 cursor 6 10
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2  AGE           Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41
+-- key 0D
+== 21 cursor 6 21
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2  AGE           Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41
+-- key 6E
+== 22 cursor 6 33
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2  AGE           Numeric
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41
+-- key 33
+== 23 cursor 6 34
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2  AGE           Numeric     3
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41
+-- key 0D
+== 24 cursor 6 41
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2  AGE           Numeric       3
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41
+-- key 0D
+== 25 cursor 7 7
+New table: people.dbf
+
+   #  Name          Type        Width   Dec
+
+   1  NAME          Character     7
+   2  AGE           Numeric       3
+   3                Character
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ENTER on an empty name: done   CTRL-U: takes a field away   Type: C N D L M
+
+-- bright 4,6-15 4,20-28 4,32-34 4,40-41 5,6-15 5,20-28 5,32-34 5,40-41 6,6-15 6,20-28 6,32-34 6,40-41
+-- key 0D
+== 26 cursor 4 7
+
+ Page one
+
+ Name bob
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 3,6-10
+-- key 20
+== 27 cursor 4 8
+
+ Page one
+
+ Name  ob
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 3,6-10
+-- key 20
+== 28 cursor 4 9
+
+ Page one
+
+ Name   b
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 3,6-10
+-- key 41
+== 29 cursor 4 10
+
+ Page one
+
+ Name   A
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 3,6-10
+-- key 6E
+== 30 cursor 4 11
+
+ Page one
+
+ Name   An
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 3,6-10
+-- key 6E
+== 31 cursor 5 7
+
+ Page two
+
+
+ City
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 4,6-9
+-- key 0D
+== 32 cursor 21 9
+
+  Ann      271
+
+
+
+     Apples
+     Pears
+     Quit
+
+
+
+
+
+
+
+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10
+-- key 03
+== 33 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          5
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 20
+== 34 cursor 11 5
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          5
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 20
+== 35 cursor 11 6
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          5
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 78
+== 36 cursor 11 6
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          5
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 0D
+== 37 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 52
+== 38 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 6F
+== 39 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 6D
+== 40 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 65
+== 41 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 18
+== 42 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 18
+== 43 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 18
+== 44 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 05
+== 45 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 05
+== 46 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 0D
+== 47 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 35
+== 48 cursor 11 5
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A 5        0
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 0D
+== 49 cursor 11 4
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          5
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 37
+== 50 cursor 11 5
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A 7        5
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
+
+
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12 11,3-6
+-- key 0D
+== 51 cursor 18 29
+
+  Ann      271
+
+
+
+     Apples
+         1
+     Quit
+
+
+ A          7
+         7
+Record#  NAME    AGE+
+      1  zero      0|
+      2  half      0|
+      3  one       0+
+
+Press any key to continue...
+
+
+red ones
+
+
+
+-- bright 5,5-10 10,3-12
+-- key 7A

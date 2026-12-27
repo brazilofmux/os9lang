@@ -17,7 +17,9 @@ NO void __cyg_profile_func_enter(void *a, void *b) { int k = idof(a); st[++d] = 
 NO void __cyg_profile_func_exit(void *a, void *b) { d--; if (d > 0) put(st[d]); }
 C
 cc -O3 -o "$T/pages" ../basic/tools/pages.c -lm && clang -w -O0 -finstrument-functions -o "$T/tr" src/*.c "$T/hook.c" || exit 1
-for p in tests/pages/*.prg; do TRACE="$T/$(basename $p .prg).t" sh -c 'cd "$1"; ./tr "$2"' - "$T" "$PWD/$p" 2> "$T/$(basename $p .prg).i" > /dev/null; done
+cp tests/screen/*.fmt "$T/"
+for p in tests/pages/*.prg tests/screen/*.prg; do k=/dev/null; [ -f "${p%.prg}.keys" ] && { k=$PWD/${p%.prg}.keys; export XBASE_KEYS=/dev/null; }
+    TRACE="$T/$(basename $p .prg).t" sh -c 'cd "$1"; ./tr "$2" < "$3"' - "$T" "$PWD/$p" "$k" 2> "$T/$(basename $p .prg).i" > /dev/null; done
 python3 - "$T" $N <<'E2' || exit 1
 import glob, re, sys
 T, pages = sys.argv[1], int(sys.argv[2])

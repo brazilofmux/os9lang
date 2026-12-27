@@ -1,6 +1,7 @@
 /* What goes to the screen, errors, and what is typed */
 #include "xb.h"
 #include "table.h"
+#include "screen.h"
 
 int column = 0;
 byte prompting = 0;
@@ -30,12 +31,24 @@ void wrong(int e, char *at) { back(); failed = e; badat = at; longjmp(*home, 1);
 
 void out(char *s, int n)
 {
+#ifndef OS9
+    if (picture1()) { printed(s, n); return; }
+#endif
     fwrite(s, 1, n, stdout);
-    if (column < 0) column = 0;
-    column += n;
+    moved1(n);
 }
 void outs(char *s) { out(s, strlen(s)); }
-void newline(void) { if (column >= 0) putchar('\n'); column = 0; }
+void newline(void)
+{
+    if (column >= 0) {
+#ifndef OS9
+        if (picture1()) { if (row >= rows - 1) scrolled(); } else
+#endif
+        putchar('\n');
+        if (row < rows - 1) row++;
+    }
+    column = 0;
+}
 
 /* a value as characters: how many */
 int text(struct value *v, char *to)
@@ -76,4 +89,13 @@ void report(void)
         outs(theline); newline();
     }
     fflush(stdout);
+}
+
+int getkey(void)
+{
+    int k = key();
+    char c = k;
+
+    if (screened && k >= ' ' && k < 127) out(&c, 1);
+    return k == ENTER ? '\n' : k == ESC ? -1 : k;
 }

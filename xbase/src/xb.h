@@ -131,8 +131,8 @@ void newline(void);
 void typed(void);
 void show(struct value *v);             /* as ? does */
 int text(struct value *v, char *to);
+int getkey(void);                       /* one key, and shows it */
 int getline1(char *to, int n);          /* -1 at the end, -2: Break */
-int getkey(void);
 void initos(void);
 int setfolder(char *name);
 extern char *theline;
@@ -146,5 +146,5 @@ char *expand(char *from, char *to, int raw);
 extern char macros[];                   /* a line with macros is there */
 
 /* what SET says */
-struct settings { byte unique, softseek, escape, deleted, heading, talk, fixed, exact, century, safety, bell, decimals, date; int epoch; };
+struct settings { byte bell, confirm, delimiters, intensity, menu, scoreboard, status, unique, softseek, escape, deleted, heading, talk, fixed, exact, century, safety, wrap, message, decimals, date; int epoch; };
 extern struct settings set;

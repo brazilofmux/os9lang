@@ -2,6 +2,7 @@
 #include "xb.h"
 #include "table.h"
 #include "prog.h"
+#include "screen.h"
 
 void typed(void) { column = -1; }
 
@@ -11,16 +12,17 @@ int main(int argc, char **argv)
     jmp_buf now;
     int k;
 
-    initos(); initdisk();
+    initos(); initscreen(); initdisk();
     if (argc > 1) {
         home = &now; theline = 0;
-        if (setjmp(now)) { report(); return 1; }
+        if (setjmp(now)) { report(); cooked(); return 1; }
         theline = 0; p = argv[1]; filename(file, ".prg");
         k = runprogram(file, argc - 2, argv + 2);
         home = &now;
-        if (setjmp(now)) { report(); return 1; }
+        if (setjmp(now)) { report(); cooked(); return 1; }
         theline = 0; closeall();
         if (column > 0) newline();
+        cooked();
         return k == 2;
     }
     prompting = 1;
@@ -36,5 +38,6 @@ int main(int argc, char **argv)
     home = &now;
     if (setjmp(now)) report(); else { theline = 0; closeall(); }
     if (column > 0) newline();
+    cooked();
     return 0;
 }

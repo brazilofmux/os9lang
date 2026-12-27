@@ -1,14 +1,17 @@
-page call element find indexlist multiply room
-page aliased fieldno forgetchars freevalue getfield hide integer length1 logical negate order plus readnumber replace1 result run same treefind true1 truncate1 whole
-page indexopen initos names quicken room1 selecting setorder wrong
-page against another another1 append appendblank copyfields count descend diskpeek diskread diskwrite down follow1 get4 keep load nextrecord page piece putfield readonly resolve test there toindex touch treesame treeseek treestep
-page above begin1 check fieldlist indexbuild land1 leap newpage number8 put1 putin putpage set4 sortbegin sortdone sorting sortnext sortput treeinsert treeremove turned
-page back binary both clauses closing constant dotted either end eval expression findfunction function jump land let lineend name negation often oneof operator primary put put2 puts2 putsym query readint setting showing skip symbol unary withcodes word
-page argument callf closeall closearea copy deep diskclose disksettle enter filename find1 freearea indexclose newarea parameter rawclose safe scanback scansave skiprecords talk theopen unlink1 unrelate writepiece
-page divide function1 layout low number opentable place power round1 sort1 sortend types
-page daynumber dayof diskopen error header indexes indexnew list maketable newfields newindex now outs rawopen rawsize reaches readdate setlow subscripts today type typeof1
-page add align aside assign at byindex checkbreak compare ended1 execute fetch freeargs go hidden keyof keyvalue known mark modulo more needed newarg newline out real rekey related remainder1 rescale runat runkept select1 setvalue show step symbolno trying
-page begin continue1 disktrim free1 gotop indexing locate newarray number2 rawresize relate sum treeend use zap
-page assignment command1 create declare disksize expand forgetcode forgetroom mayreplace noclauses rawio seek seeking setalias tell to
-page aim atclause compile emit end1 fileline forward indexsettle initdisk loadfile macro main openends rawline readline1 runprogram statement store target unput
-page bind calling decimal digits indexagain keepcode leave leaveframe mark1 pack replace setto shorten targetof text totalling up width writenumber
+page call room selecting setorder use
+page back blankfield count diskpeek fieldno forgetchars freevalue getfield hidden insertmark integer leave length1 load logical negate number2 order parameter plus replace1 result run same true1 whole
+page aside cursor down indexlist inrange main menuto setget skiprecords sortbegin store store1 talk target to totalling
+page another another1 assign at byindex check checkbreak diskread diskwrite execute fetch freeargs get4 go keep known needed newline nextrecord page piece reaches related seek setvalue step symbolno there toindex treefind treeinsert treeseek treestep upto
+page calling closeall closearea daynumber disksettle enter free1 functions hide indexclose indexsettle initos initscreen insert leaveframe mayreplace now numeral rawio rawresize readdate runprogram select1 setto shorten today unrelate writepiece
+page after allowed begin1 create edit1 fieldline forward freeprompts key layout light mark2 maskof newpage part place put1 putpage rawsize ready set4 show1 thekey
+page atclause command1 editing expand forgetcode forgetroom heading leap leaving record1 relate seeking setting type
+page decimal digits disktrim ending field1 form formatpage formatted getvalue inplaces plain reading showget text textof typed up width writenumber zap
+page cell compile fileline help keyof keyvalue land1 later let loadfile macro mark move1 rawline readline1 rekey resolve runat runkept statement treeremove trying where wide withcodes wrong
+page add align await before bind compare continue1 divide element ended1 function1 message1 modulo more multiply newarray number8 picture power real remainder1 rescale round1 says settle
+page aim all1 atcommand bar browsing coordinate end1 inbrowse kept1 putin setformat sortend targetof
+page box diskopen disksize fieldlist indexagain indexing indexnew keepcode mark1 progfunction rawopen read1 screenfunction setalias sortdone sum tell2 typeof1 types
+page aliased assignment bell blanks clauses comma emit end eval exists filename freegets freelist indexes initdisk lineend low moved1 name names newarea noclauses number often oneof openends opentable out query readint row1 show skip subscripts symbol unput wipe wipeall word
+page against binary both callfile closing constant cooked descend dotted either expression findfunction function jump land locate negation operator primary put put2 puts2 putsym readnumber showing sorting treesame unary
+page begin below dayof earlier error find getof gotop header list maketable newfields newget outs quicken room1 setlow tell test treeend truncate1 writedate
+page above argument arrayfunction callf declare deep find1 indexopen linewrong newarg number3 pack rows1 safe scanback scansave takeback
+page append appendblank blank1 copy copyfields diskclose follow1 freearea indexbuild lines1 newindex putfield rawclose readonly replace sort1 sortnext sortput theopen touch turned unlink1

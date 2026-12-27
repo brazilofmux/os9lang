@@ -1,5 +1,6 @@
 /* What NitrOS-9 has to do; and the same for the computer where the tests are run first */
 #include "xb.h"
+#include "screen.h"
 #ifdef OS9
 #include <os9.h>
 
@@ -26,7 +27,8 @@ void initos(void)
     _os9(F_ICPT, &r);
 }
 
-void checkbreak(void) { if (stop) { stop = 0; if (set.escape) error(E_BREAK); } }
+int pressed(void) { byte s = stop; stop = 0; return s; }
+void checkbreak(void) { if (stop) { stop = 0; if (set.escape) { swallow(); error(E_BREAK); } } }
 char *_sbrk(int n);
 int deep(void) { char c; return &c - _sbrk(0) < 2600; }
 
@@ -35,7 +37,7 @@ int getline1(char *to, int n)
 {
     int k;
 
-    fflush(stdout);
+    cooked();
     if (!fgets(to, n, stdin)) {
         if (!stop) return -1;
         stop = 0; clearerr(stdin); *to = 0;
@@ -44,20 +46,8 @@ int getline1(char *to, int n)
     }
     k = strlen(to);
     if (k && to[k - 1] == '\n') to[--k] = 0;
+    if (terminal1 && row < rows - 1) row++;
     return k;
-}
-
-int getkey(void)
-{
-    struct registers r;
-    char c;
-
-    fflush(stdout);
-    if (!terminal1) return getchar();
-    r.rg_a = 0; r.rg_x = (unsigned)&c; r.rg_y = 1;
-    if (_os9(I_READ, &r) < 0) { checkbreak(); return -1; }
-    column++;
-    return c & 255;
 }
 
 /* year from 1900 on, month, day, hour, minute, second */
@@ -83,18 +73,19 @@ int setfolder(char *name)
 #include <unistd.h>
 
 byte terminal1;
+void scrolled(void);
 void initos(void) { terminal1 = isatty(0) && isatty(1); }
 void checkbreak(void) { }
 int deep(void) { return 0; }
 int getline1(char *to, int n)
 {
-    fflush(stdout);
+    cooked();
     if (!fgets(to, n, stdin)) return -1;
+    if (screened && row < rows - 1) row++; else scrolled();
     to[strcspn(to, "\n")] = 0;
     return strlen(to);
 }
 int setfolder(char *name) { return !chdir(name); }
-int getkey(void) { fflush(stdout); return getchar(); }
 static struct tm *now(void) { time_t t = time(0); return localtime(&t); }
 i32 today(void) { struct tm *t = now(); return daynumber(1900 + t->tm_year, t->tm_mon + 1, t->tm_mday); }
 i32 seconds(void) { struct tm *t = now(); return t->tm_hour * 3600L + t->tm_min * 60 + t->tm_sec; }

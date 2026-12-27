@@ -4,6 +4,7 @@
 #include "table.h"
 #include "prog.h"
 #include "ndx.h"
+#include "screen.h"
 
 struct value stack[STACK], *sp = stack, *base = stack;
 int ended;
@@ -472,7 +473,7 @@ void call(int f, int n)
         logical(exists(t));
         break;
     default:
-        if (!arrayfunction(f, a, n)) progfunction(f, a, n);
+        if (!arrayfunction(f, a, n) && !progfunction(f, a, n)) screenfunction(f, a, n);
         break;
     case F_VERSION: result("xBase 0.1", 9); break;
     }

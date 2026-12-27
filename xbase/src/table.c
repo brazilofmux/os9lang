@@ -80,7 +80,7 @@ static void follow1(struct area *a)     /* those that follow go there now */
 }
 
 /* the keys that it has now; before something is changed */
-static void touch(struct area *a)
+void touch(struct area *a)
 {
     int k;
 
@@ -346,6 +346,15 @@ int fieldno(struct area *a, struct sym *s)
     s->stamp = a->stamp;
     s->field = k < a->fields ? k : 255;
     return k < a->fields ? k : -1;
+}
+
+int blankfield(struct area *a, int k)
+{
+    int n;
+
+    if (!a->loaded) load(a);
+    for (n = 0; n < a->f[k].len; n++) if (a->buf[a->f[k].at + n] != ' ') return 0;
+    return 1;
 }
 
 void getfield(struct area *a, int k, struct value *v)
@@ -616,4 +625,13 @@ void shorten(struct area *a, i32 n)
     header(a);
     indexagain(a);
     gotop(a);
+}
+
+/* the last record, which is new, was not wanted. (Its keys have not been made yet) */
+void takeback(struct area *a)
+{
+    a->dirty = a->loaded = a->keyed = 0;
+    a->count--;
+    disktrim(a->file, a->head + a->count * a->length);
+    go(a, a->count + 1);
 }

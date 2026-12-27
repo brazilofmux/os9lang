@@ -29,13 +29,14 @@ extern int current;
 struct area *needed(void);              /* the current one, or an error */
 void select1(int k);
 void go(struct area *a, i32 n), gotop(struct area *a), gobottom(struct area *a), skiprecords(struct area *a, i32 n), nextrecord(struct area *a);
-void load(struct area *a), keep(struct area *a);
+void load(struct area *a), keep(struct area *a), touch(struct area *a);
 void resolve(struct area *a), related(struct area *a), unrelate(struct area *a, int close);
 int seek(struct area *a, struct value *v, int soft);
 struct value *runat(struct area *a, int at);
 extern int lent;                        /* the area that is selected again after an error, or -1 */
 void appendblank(struct area *a);
-void shorten(struct area *a, i32 n);
+void shorten(struct area *a, i32 n), takeback(struct area *a);
+int blankfield(struct area *a, int k);
 int fieldno(struct area *a, struct sym *s);
 void getfield(struct area *a, int k, struct value *v), putfield(struct area *a, int k, struct value *v);
 void opentable(char *name, int k, struct sym *alias), maketable(char *name, struct field *x, int n, int k);
