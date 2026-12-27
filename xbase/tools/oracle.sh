@@ -2,7 +2,7 @@
 # tools/oracle.sh PROGRAM.prg ...: runs each here and with Harbour, a free Clipper, and shows where they differ. ORACLE is the
 # container with Harbour, whose entry point compiles and runs a program in /work. A folder PROGRAM.d has the files that it needs. RANDOM_FROM=n: 8
 # random programs from number n on, TABLES_FROM=n: 8 with tables, whose .dbf files are compared, too
-cd "$(dirname "$0")/.." || exit 1; HERE=$PWD; W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; export HERE W ORACLE=${ORACLE:-localhost/slow32:harbour-oracle}
+cd "$(dirname "$0")/.." || exit 1; HERE=$PWD; W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; export HERE W ORACLE="${ORACLE:?the name of a container that runs a program with Harbour}"
 for f in "$@"; do cp "$f" "$W/"; [ -d "${f%.prg}.d" ] && cp -r "${f%.prg}.d" "$W/$(basename "$f" .prg).files"; done
 [ -n "$RANDOM_FROM" ] && for i in $(seq 8); do python3 tools/randomexpr.py $((RANDOM_FROM+i-1)) ${LINES1:-120} > "$W/r$((RANDOM_FROM+i-1)).prg"; done
 [ -n "$TABLES_FROM" ] && for i in $(seq 8); do n=t$((TABLES_FROM+i-1)); mkdir "$W/$n.files"; python3 tools/randomtable.py $((TABLES_FROM+i-1)) ${LINES1:-60} "$W/$n.files" > "$W/$n.prg"; done
