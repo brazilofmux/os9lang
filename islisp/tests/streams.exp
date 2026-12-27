@@ -58,3 +58,4 @@ not an integer: two
 (nil nil (1 2 3) (1 2 . 5) (1 2 3))
 not a list: 5
 #<class <domain-error>>
+("ten different times in half a second" t)

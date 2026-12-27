@@ -19,13 +19,13 @@ FILE *beside(char *name)
 int ready(FILE *f) { return f->_flag & _IN && f->_n || _ready(f->_path); }
 int terminal(void) { return (stdin->_flag & stdout->_flag & _LINE) != 0; }
 
-/* the time is in the first block of memory, at $28; with a clock that counts down */
+/* the time is in the first block of memory, at $28; then the ticks left of a second, from 60 down to 1 (or from 50) */
 void clocks(byte *t)
 {
     byte b[8];
 
     do { getbig(0, 0x28, t, 8); getbig(0, 0x28, b, 8); } while (b[5] != t[5]);
-    t[6] = t[7] && t[6] <= t[7] ? (t[7] - t[6]) * 60 / t[7] : 0;
+    t[6] = t[6] && t[6] <= 60 ? 60 - t[6] : 0;
 }
 
 void initmachine(void)

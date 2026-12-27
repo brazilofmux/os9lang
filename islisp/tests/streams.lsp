@@ -34,3 +34,5 @@
 (print (with-open-input-file (f "tstream") (read f)))
 (let ((s (create-string-output-stream))) (try (lambda () (format s "one~~~D" 'two))) (format-tab s 9) (format-char s #\x) (format-fresh-line s) (format-fresh-line s) (print (get-output-stream-string s)))
 (print (list (append) (append nil) (append (list 1) nil (list 2 3)) `(,@(list 1 2) . 5) `(1 ,@(list 2) 3))) (print (try (lambda () (append (list 1) 5))))
+(defun ticking (n) (let ((from (get-internal-real-time)) (now 0) (seen (get-internal-real-time))) (for ((k 0 k)) ((= k n) (- seen from)) (setq now (get-internal-real-time)) (if (/= now seen) (progn (setq seen now) (setq k (+ k 1)))))))
+(print (list "ten different times in half a second" (< (ticking 10) 31)))
