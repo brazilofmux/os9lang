@@ -42,7 +42,7 @@ enum { E_second = 127,
 #define L(name)
 enum { E_con = 200, E_lag, E_lap, E_adi, E_adp,
     E_eq, E_ne, E_lt, E_le, E_gt, E_ge, E_ltu, E_leu, E_gtu, E_geu,
-    E_flt, E_file, E_line, E_label, E_proc, E_endp, E_data, E_byte, E_zero, E_word, E_wordp, E_str, E_bss, E_pub, E_ext, E_end };
+    E_flt, E_file, E_line, E_label, E_proc, E_endp, E_data, E_byte, E_zero, E_word, E_wordp, E_str, E_bss, E_pub, E_ext, E_end, E_txt };
 
 #undef E
 #define E(name, what) what,
@@ -120,8 +120,8 @@ static int *seen;               /* the last thing that needed it */
 static int things;
 static unsigned allneeds = 0, allnames = 0;
 static int at = -1;             /* the place in what is being written, -1: nothing is */
-static char *sbuf;              /* a variable with strings */
-static int slen = 0, snumber = 0;
+static char *sbuf;              /* a variable with strings; and from the end down what txt copies */
+static int slen = 0, snumber = 0, tlow = MAXS;
 static uchar *xbuf;             /* the index, when it does not fit: the rest in xfile */
 static int xlen = 0;
 static FILE *xfile = 0;
@@ -567,6 +567,10 @@ static void pairs(int pass)
 
 /* -------------------------------------------------------------- the code */
 static uchar sizes[E_count];    /* with short jumps */
+#define NVEC 0xf0               /* as in engine/defs.asm, for native code: P-code, a call, ret, retf, the stack is full */
+#define TXT 19                  /* bytes of txt before the text */
+
+static int size(struct ins *i) { return i->op == E_txt ? TXT + i->b : sizes[i->op] + i->flag; }
 
 /* which of the engine's instructions it is */
 static int final(struct ins *i)
@@ -580,7 +584,7 @@ static int final(struct ins *i)
     case E_incl: return i->b == 1 ? E_inl : E_incl;
     case E_sao: return i->a == 0 ? E_sai : E_sao;
     }
-    if (i->op < 128) return i->op;
+    if (i->op < 128 || i->op == E_txt) return i->op;
     i->a = i->op - 128;
     return E_lop;
 }
@@ -618,11 +622,11 @@ static void function(int number, int frame)
         v = 2;
         for (i = code; i <= end; i++) {
             for (l = i->lab; l; l = labnext[l]) place[l] = v;
-            if (i < end) v += sizes[i->op] + i->flag;
+            if (i < end) v += size(i);
         }
         k = 2;
         for (i = code; i < end; i++) {
-            k += sizes[i->op] + i->flag;
+            k += size(i);
             if (!isjump(i->op) || i->flag) continue;
             l = place[i->s] - (k - 1);
             if (!NEAR(l) || l == 0) { i->flag = 2; more = 1; }
@@ -640,6 +644,14 @@ static void function(int number, int frame)
             if (nlin == MAXN) fail("this function has too many lines");
             last = i->line;
             linoff[nlin] = at; linline[nlin++] = last;
+        }
+        if (op == E_txt) {                      /* machine code; X is behind the text at its end */
+            static uchar how[TXT] = { 2 * E_nat, 0x1f, 2, 0x30, 0x8c, TXT - 6, 0x10, 0x86, 0, 0, 0x11, 0x38, 0x12, 0x35, 6, 0x34, 0x10, 0x0e, NVEC };
+
+            how[8] = i->b >> 8; how[9] = i->b;
+            for (k = 0; k < TXT; k++) put1(how[k]);
+            for (k = 0; k < i->b; k++) put1(sbuf[i->a + k]);
+            continue;
         }
         put1(op * 2);
         if (op == E_lop) { put1(i->a * 3); continue; }
@@ -718,7 +730,7 @@ static void morestrings(void)
         flush();
         snumber = k;
     }
-    if (slen + l > MAXS) fail("too many strings in one place");
+    if (slen + l > tlow) fail("too many strings in one place");
     for (; l; l--) sbuf[slen++] = getc(in);
 }
 
@@ -776,6 +788,13 @@ static void instruction(int op, int kind)
         }
         break;
     case 7: i->s = get2(); break;
+    case 9:                                     /* txt */
+        i->b = get2();
+        if (i->b < 0 || i->b > tlow - slen) fail("too many strings in one place");
+        tlow -= i->b;
+        i->a = tlow;
+        for (kind = 0; kind < i->b; kind++) sbuf[tlow + kind] = getc(in);
+        break;
     case 8: i->a = get2(); i->b = get2(); break;
     }
     n++;
@@ -828,6 +847,7 @@ int main(int argc, char *argv[])
         number = get2();
         getname(name);
         n = labels = flt = 0;
+        tlow = MAXS;
         firstlab = last;
         code[0].lab = 0;
         break;

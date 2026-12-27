@@ -14,7 +14,6 @@
  *
  * The code is made several times, at first only to see how long it is and which jumps are far.
  */
-#define NVEC 0xf0               /* as in engine/defs.asm: P-code, a call, ret, retf, the stack is full */
 #define PGW 0x3d
 #define HLIM 5
 #define NONE 0x7ffe
@@ -444,6 +443,19 @@ static void looped(struct ins *i, int c, int isvar)
     jump(i, unless[c]);
 }
 
+/* the b bytes at a in sbuf, which come after this code, to the address on top: tfr d,y  leax text,pcr  ldw #  tfm x+,y+  jmp ,x */
+static void text(int a, int b)
+{
+    static uchar copy[] = { 0x1f, 2, 0x30, 0x8c, 9, 0x10, 0x86, 0, 0, 0x11, 0x38, 0x12, 0x6e, 0x84 };
+    int k;
+
+    full();
+    copy[7] = b >> 8; copy[8] = b;
+    for (k = 0; k < sizeof copy; k++) raw(copy[k]);
+    for (k = 0; k < b; k++) raw(sbuf[a + k]);
+    xvar = NONE; stored(); pop();
+}
+
 static void translate(struct ins *i)
 {
     static struct ins one, two;
@@ -628,6 +640,7 @@ static void translate(struct ins *i)
         xlocal(a); op(0x30); raw(1); changed(a); local(STX, a); xvar = a;
         looped(i, o == E_nlgt || o == E_nvgt ? 4 : 5, o >= E_nvgt);
         return;
+    case E_txt: text(a, b); break;
     case E_ret: full(); raw2(0x0e00 + NVEC + 6); dead = 1; return;
     case E_retf: full(); raw2(0x0e00 + NVEC + 9); dead = 1; return;
     default: wrong = 1;

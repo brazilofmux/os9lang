@@ -424,6 +424,80 @@ begin
    gpush(1)
 end;
 
+{ the code of character c in the target's character set: SLOW-32 is
+  ASCII, as is the host p7 is built on.  Every character constant comes
+  through here; a string literal's characters through gstrlit }
+function gchar(c: char): integer;
+begin
+   gchar := ord(c)
+end;
+
+{ the bytes of set bits: element k at bit k mod 8 of byte k div 8 }
+procedure gsetbytes(var bits: setbits);
+var
+   i, j, b: integer;
+begin
+   for i := 0 to setsize - 1 do begin
+      b := 0;
+      for j := 7 downto 0 do b := b * 2 + ord(bits[8 * i + j]);
+      wbyte(b)
+   end
+end;
+
+{ the bytes of what waits }
+procedure gwaitbytes;
+var
+   i: integer;
+begin
+   if waitstr then
+      for i := 1 to waitlen do wbyte(gchar(waitbuf[i]))
+   else
+      gsetbytes(waitset)
+end;
+
+{ the constant that waits is wanted, as data }
+procedure glitflush;
+begin
+   if waiting then begin
+      waiting := false;
+      raw1(oostr, litnum);
+      wword(waitlen);
+      gwaitbytes
+   end
+end;
+
+{ room for n bytes of constants: item x, a static one }
+procedure glitplace(var x: item; n: integer);
+begin
+   glitflush;
+   if (litnum = 0) or (litlen > litmax) then begin
+      litnum := gnewnum;
+      litlen := 0
+   end;
+   x.mode := mglob;
+   x.adr := litnum;
+   x.lev := litlen;
+   x.r := 0;
+   x.pk := false;
+   litlen := litlen + n
+end;
+
+{ the same, and the bytes follow }
+procedure glitbegin(var x: item; n: integer);
+begin
+   glitplace(x, n);
+   raw1(oostr, litnum);
+   wword(n)
+end;
+
+{ is x the constant that waits? }
+function iswaiting(var x: item): boolean;
+begin
+   iswaiting := false;
+   if waiting and (x.mode = mglob) then
+      iswaiting := (x.adr = litnum) and (x.lev = litlen - waitlen)
+end;
+
 { the address of variable x on the stack }
 procedure gaddr(var x: item);
 begin
@@ -431,6 +505,7 @@ begin
       gtop(x);
       gmoveadr(x.adr)
    end else if x.mode <> mreg then begin
+      if iswaiting(x) then glitflush;
       if x.mode = mglob then eglob(oolag, x.adr, x.lev)
       else if x.mode = mlocal then begin
          if x.lev = level then e1(oolal, x.adr)
@@ -472,6 +547,17 @@ begin
    end
 end;
 
+{ The constant that waits is not needed as data, which would take
+  memory: it goes with the code, and from there to the address on top }
+procedure gtext;
+begin
+   e1(ootxt, waitlen);
+   gwaitbytes;
+   waiting := false;
+   litlen := litlen - waitlen;
+   gpush(-1)
+end;
+
 { the address of x, which has a fixed place, for what follows at once }
 procedure gplace(var x: item);
 begin
@@ -505,53 +591,6 @@ begin
       if not swapped then gaddr(y)
    end;
    if swapped then gswp
-end;
-
-{ the bytes of set bits: element k at bit k mod 8 of byte k div 8 }
-procedure gsetbytes(var bits: setbits);
-var
-   i, j, b: integer;
-begin
-   for i := 0 to setsize - 1 do begin
-      b := 0;
-      for j := 7 downto 0 do b := b * 2 + ord(bits[8 * i + j]);
-      wbyte(b)
-   end
-end;
-
-{ the constant set that waits is wanted }
-procedure glitflush;
-begin
-   if waiting then begin
-      waiting := false;
-      raw1(oostr, litnum);
-      wword(setsize);
-      gsetbytes(waitset)
-   end
-end;
-
-{ room for n bytes of constants: item x, a static one }
-procedure glitplace(var x: item; n: integer);
-begin
-   glitflush;
-   if (litnum = 0) or (litlen > litmax) then begin
-      litnum := gnewnum;
-      litlen := 0
-   end;
-   x.mode := mglob;
-   x.adr := litnum;
-   x.lev := litlen;
-   x.r := 0;
-   x.pk := false;
-   litlen := litlen + n
-end;
-
-{ the same, and the bytes follow }
-procedure glitbegin(var x: item; n: integer);
-begin
-   glitplace(x, n);
-   raw1(oostr, litnum);
-   wword(n)
 end;
 
 { the double nearest to real constant i, to the even one of two.  The
@@ -1464,6 +1503,10 @@ var
    i, k, hi, lo: integer;
    nm: packed array [1..4] of char;
 begin
+   if txtnum <> 0 then begin
+      raw1(oobss, txtnum);
+      wword(txtmax)
+   end;
    raw0(ooend);
    hi := poshi;
    lo := poslo;
@@ -1541,6 +1584,7 @@ begin
    cpend := false;
    litnum := 0;
    waiting := false;
+   txtnum := 0;
    setpend := 0;
    setempty := false;
    mainbuf := 0;
@@ -1628,14 +1672,6 @@ begin
    for i := 1 to savend do realdig[i] := save[i]
 end;
 
-{ the code of character c in the target's character set: SLOW-32 is
-  ASCII, as is the host p7 is built on.  Every character constant comes
-  through here; a string literal's characters through gstrlit }
-function gchar(c: char): integer;
-begin
-   gchar := ord(c)
-end;
-
 { The unit library, ulib (the $UNITLIB directive): each member a mark
   line, chr(28)
   and the unit's name (any case, blanks after it; a name past 8
@@ -1717,6 +1753,9 @@ begin
          gplace(x);
          ecall(rtof('sadd    '), 4, false)
       end
+   end else if iswaiting(y) then begin
+      gaddr(x);
+      gtext
    end else begin
       gtwo(x, y);
       e1(oomov, n);
@@ -1989,13 +2028,17 @@ begin
    gnotyet
 end;
 
-{ the string in strbuf, as data: a static item }
+{ the string in strbuf, as data, once it is clear that it must be: a
+  static item }
 procedure gstrlit(var x: item);
 var
    i: integer;
 begin
-   glitbegin(x, strlen);
-   for i := 1 to strlen do wbyte(gchar(strbuf[i]))
+   glitplace(x, strlen);
+   for i := 1 to strlen do waitbuf[i] := strbuf[i];
+   waitlen := strlen;
+   waitstr := true;
+   waiting := true
 end;
 
 { a constant set, as data, once it is clear that it must be }
@@ -2003,15 +2046,9 @@ procedure gconstset(var bits: setbits; var x: item);
 begin
    glitplace(x, setsize);
    waitset := bits;
+   waitlen := setsize;
+   waitstr := false;
    waiting := true
-end;
-
-{ is x the set that waits? }
-function iswaiting(var x: item): boolean;
-begin
-   iswaiting := false;
-   if waiting and (x.mode = mglob) then
-      iswaiting := (x.adr = litnum) and (x.lev = litlen - setsize)
 end;
 
 { A set of one element, which is on the stack, is not made before
@@ -2242,6 +2279,14 @@ end;
 procedure gwrstr(o: opname; var x, w: item; n: integer; var f: item);
 begin
    { the width, then the address }
+   if iswaiting(x) and (n > 6) and (n <= txtmax) then begin
+      if txtnum = 0 then txtnum := gnewnum;
+      eglob(oolag, txtnum, 0);
+      gpush(1);
+      gtext;
+      x.adr := txtnum;
+      x.lev := 0
+   end;
    gaddr(x);
    gconst(n);
    gaddrcopy(f);

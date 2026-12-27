@@ -100,6 +100,7 @@ static int nwants = 0;
 static int *order, norder = 0;  /* the functions as they are in the pages */
 static unsigned pages[PAGES];
 static int npages = 0;
+static unsigned deepest = 0;     /* the largest frame */
 static unsigned each = 0;       /* the size of what is in every page, at its beginning */
 
 static void fail(char *msg, char *what)
@@ -324,6 +325,31 @@ static void tables(void)
     wanted = room(w);
 }
 
+#ifndef OS9
+/* C3MAP=file: which function is where: page, place, size, name (for tools that look for the best places) */
+static char **mapped = 0;
+static int nmapped = 0;
+
+static void mapname(int k, char *s)
+{
+    if (k >= nmapped) {
+        mapped = (char **)realloc(mapped, (k + 1000) * sizeof(char *));
+        while (nmapped < k + 1000) mapped[nmapped++] = 0;
+    }
+    mapped[k] = strcpy((char *)malloc(strlen(s) + 1), s);
+}
+
+static void map(void)
+{
+    FILE *f = fopen(getenv("C3MAP"), "w");
+    int k;
+
+    for (k = 0; k < norder; k++)
+        fprintf(f, "%d %u %u %s\n", things[order[k]].page, things[order[k]].addr, things[order[k]].size, mapped[order[k]] ? mapped[order[k]] : "?");
+    fclose(f);
+}
+#endif
+
 static void readindex(int k)
 {
     struct thing *t;
@@ -350,6 +376,9 @@ static void readindex(int k)
         for (i = 0; i < t->nneeds; i++) needs[nneeds++] = base + get2();
         if (t->kind != FUNC) continue;
         for (i = 0; (s[i] = getc(in)) != 0; i++) ;
+#ifndef OS9
+        if (getenv("C3MAP")) mapname(t - things, s);
+#endif
         for (i = 0; i < nwants; i++) if (strcmp(wants[i].s, s) == 0) {
             c = t - things;                     /* after others of this name */
             if (!wants[i].first) wants[i].first = c;
@@ -543,6 +572,11 @@ static void copy(struct thing *t)
         for (k = 0; k < t->nref; k++) { reloff[k] = get2(); relto[k] = final(base + get2()); }
     }
     fseek(in, t->where, SEEK_SET);
+    if (t->kind == FUNC) {
+        next = get2();
+        if (next > deepest) deepest = next;
+        fseek(in, t->where, SEEK_SET);
+    }
     for (k = 0; k <= t->nref; k++) {
         next = k < t->nref ? reloff[k] & (t->kind == FUNC ? 0x3fff : 0x7fff) : t->size;
         while (at < next) {
@@ -669,7 +703,7 @@ int main(int argc, char *argv[])
 {
     struct thing *t, *end;
     struct name *n;
-    unsigned addr, data, mainat, mem;
+    unsigned addr, data, mainat, mem, vars;
     uchar mainpage;
     int k, m, p, lines = 0, src = 0, f;
     unsigned v, w;
@@ -734,13 +768,17 @@ int main(int argc, char *argv[])
 
     out = fopen(argv[argc - 1], "wb");
     if (!out) fail("cannot write", argv[argc - 1]);
+#ifndef OS9
+    if (getenv("C3MAP")) map();
+#endif
     codelen = (long)(npages - 1) * PAGE + pages[npages - 1];
     fwrite("ccP5", 1, 4, out);       /* the 5 is FVER of ../engine/defs.asm */
     put2(DATA0); put2(data); put2(addr);
     putc(npages | (floats ? 128 : 0), out); putc(mainpage, out); put2(mainat);
     put4(HEADER + data + codelen);
     put2(0);                    /* later: the lines */
-    put2(addr + 3072);
+    put2(0);                    /* and the memory */
+    vars = addr;
     for (t = things; t < end; t++) if ((t->flag & 1) && t->kind == DATA) copy(t);
     for (t = things; t < end; t++) if (t->flag & 2) putfar(t);
     for (p = 0; p < npages; p++) {
@@ -778,6 +816,10 @@ int main(int argc, char *argv[])
     for (k = 1; k < nsrc; k++) { fprintf(out, "%.80s ", srcs[k]); putc(0, out); putc(13, out); }
     fseek(out, 18L, SEEK_SET);
     put2(lines);
+    /* the memory: with the largest frame, but more than MEMBIG (../../engine/defs.asm) takes a window away */
+    mem = vars + 3072;
+    if (deepest > 256 && mem < 0xa000u) mem = deepest > 0xa000u - mem ? 0xa000u : mem + deepest;
+    put2(mem);
     if (fclose(out)) fail("cannot write", argv[argc - 1]);
     return 0;
 }

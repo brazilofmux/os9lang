@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-static int windows = 2, cross = 0, n, size[512], page[512], best[512], load[32], pages, cap, len[64], traces;
+static int windows = 2, cross = 0, n, size[2048], page[2048], best[2048], load[64], pages, cap, len[64], traces;
 static unsigned short *trace[64];
 
 static long changes(void)
@@ -40,7 +40,7 @@ int main(int c, char **v)
     if (!f) return 2;
     cap = atoi(v[2]); pages = atoi(v[3]); srandom(atoi(v[4]));
     while (fscanf(f, "%d %d %d", &id, &s, &p) == 3) {
-        if (id < 1 || id > 511) return 2;
+        if (id < 1 || id > 2047) return 2;
         size[id] = s; page[id] = p < pages ? p : 0; if (id > n) n = id;
     }
     fclose(f);

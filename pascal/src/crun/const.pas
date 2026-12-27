@@ -22,4 +22,5 @@
    rtmax = 80;         { routines of the runtime one program uses }
    condmax = 50;       { and/or in brackets in and/or }
    litmax = 1000;      { bytes of constants under one number }
+   txtmax = 256;       { a longer string is written from memory }
    jmpsize = 8;        { C's jmp_buf }

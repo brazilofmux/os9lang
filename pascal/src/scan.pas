@@ -1,75 +1,10 @@
 
 { ------------------------------------------------------------- errors }
 
-procedure message(n: integer);
+{ (in two parts, or it is too large for a page of the 6309's) }
+procedure message2(n: integer);
 begin
    case n of
-    1: write(output, 'unexpected end of file');
-    2: write(output, 'identifier expected');
-    3: write(output, 'integer too large');
-    4: write(output, 'string not closed on its line');
-    5: write(output, 'comment not closed');
-    6: write(output, 'character not allowed here');
-    7: write(output, 'identifier too long');
-    8: write(output, 'string too long');
-    9: write(output, 'too many identifiers');
-   10: write(output, 'identifier declared twice in this block');
-   11: write(output, 'identifier not declared');
-   12: write(output, '";" expected');
-   13: write(output, '"." expected');
-   14: write(output, '":" expected');
-   15: write(output, '":=" expected');
-   16: write(output, '"(" expected');
-   17: write(output, '")" expected');
-   18: write(output, '"=" expected');
-   19: write(output, '"then" expected');
-   20: write(output, '"do" expected');
-   21: write(output, '"to" or "downto" expected');
-   22: write(output, '"of" expected');
-   23: write(output, '"end" expected');
-   24: write(output, '"until" expected');
-   25: write(output, '"begin" expected');
-   26: write(output, '"program" expected');
-   27: write(output, 'type identifier expected');
-   28: write(output, 'constant expected');
-   29: write(output, 'types do not match');
-   30: write(output, 'integer expression expected');
-   31: write(output, 'boolean expression expected');
-   32: write(output, 'not implemented yet');
-   33: write(output, 'expression expected');
-   34: write(output, 'variable expected');
-   35: write(output, 'wrong number of parameters');
-   36: write(output, 'a variable parameter takes a variable');
-   37: write(output, 'expression too complex');
-   38: write(output, 'label not declared');
-   39: write(output, 'label defined twice');
-   40: write(output, 'label declared but not defined');
-   41: write(output, 'label must be 0 to 9999');
-   42: write(output, 'too many labels');
-   43: write(output, 'ordinal expression expected');
-   44: write(output, 'division by zero');
-   45: write(output, 'overflow in a constant expression');
-   46: write(output, 'not a procedure');
-   47: write(output, 'forward procedure has no body');
-   48: write(output, 'blocks nested too deeply');
-   49: write(output, 'too many types');
-   50: write(output, 'too many parameters or units');
-   51: write(output, 'too many characters in names and constants');
-   52: write(output, 'control variable must be local to the block');
-   53: write(output, 'value out of range');
-   54: write(output, 'cannot be assigned to');
-   55: write(output, 'parameter list repeated for a forward procedure');
-   56: write(output, '"," or ")" expected');
-   57: write(output, 'case constant repeated');
-   58: write(output, 'not a function');
-   59: write(output, 'label must be in this block');
-   60: write(output, 'statement expected');
-   61: write(output, 'ordinal type expected');
-   62: write(output, 'index or base type too large');
-   63: write(output, 'set elements must lie in 0..255');
-   64: write(output, 'lower bound greater than upper bound');
-   65: write(output, 'no such field');
-   66: write(output, 'record expected');
    67: write(output, 'array expected');
    68: write(output, 'pointer expected');
    69: write(output, 'field declared twice');
@@ -150,6 +85,79 @@ begin
   131: write(output, 'not for a text file');
   132: write(output, 'Turbo''s files have no buffer, get or put');
    133: write(output, 'too many case constants')
+   end
+end;
+
+procedure message(n: integer);
+begin
+   if n > 66 then message2(n)
+   else case n of
+    1: write(output, 'unexpected end of file');
+    2: write(output, 'identifier expected');
+    3: write(output, 'integer too large');
+    4: write(output, 'string not closed on its line');
+    5: write(output, 'comment not closed');
+    6: write(output, 'character not allowed here');
+    7: write(output, 'identifier too long');
+    8: write(output, 'string too long');
+    9: write(output, 'too many identifiers');
+   10: write(output, 'identifier declared twice in this block');
+   11: write(output, 'identifier not declared');
+   12: write(output, '";" expected');
+   13: write(output, '"." expected');
+   14: write(output, '":" expected');
+   15: write(output, '":=" expected');
+   16: write(output, '"(" expected');
+   17: write(output, '")" expected');
+   18: write(output, '"=" expected');
+   19: write(output, '"then" expected');
+   20: write(output, '"do" expected');
+   21: write(output, '"to" or "downto" expected');
+   22: write(output, '"of" expected');
+   23: write(output, '"end" expected');
+   24: write(output, '"until" expected');
+   25: write(output, '"begin" expected');
+   26: write(output, '"program" expected');
+   27: write(output, 'type identifier expected');
+   28: write(output, 'constant expected');
+   29: write(output, 'types do not match');
+   30: write(output, 'integer expression expected');
+   31: write(output, 'boolean expression expected');
+   32: write(output, 'not implemented yet');
+   33: write(output, 'expression expected');
+   34: write(output, 'variable expected');
+   35: write(output, 'wrong number of parameters');
+   36: write(output, 'a variable parameter takes a variable');
+   37: write(output, 'expression too complex');
+   38: write(output, 'label not declared');
+   39: write(output, 'label defined twice');
+   40: write(output, 'label declared but not defined');
+   41: write(output, 'label must be 0 to 9999');
+   42: write(output, 'too many labels');
+   43: write(output, 'ordinal expression expected');
+   44: write(output, 'division by zero');
+   45: write(output, 'overflow in a constant expression');
+   46: write(output, 'not a procedure');
+   47: write(output, 'forward procedure has no body');
+   48: write(output, 'blocks nested too deeply');
+   49: write(output, 'too many types');
+   50: write(output, 'too many parameters or units');
+   51: write(output, 'too many characters in names and constants');
+   52: write(output, 'control variable must be local to the block');
+   53: write(output, 'value out of range');
+   54: write(output, 'cannot be assigned to');
+   55: write(output, 'parameter list repeated for a forward procedure');
+   56: write(output, '"," or ")" expected');
+   57: write(output, 'case constant repeated');
+   58: write(output, 'not a function');
+   59: write(output, 'label must be in this block');
+   60: write(output, 'statement expected');
+   61: write(output, 'ordinal type expected');
+   62: write(output, 'index or base type too large');
+   63: write(output, 'set elements must lie in 0..255');
+   64: write(output, 'lower bound greater than upper bound');
+   65: write(output, 'no such field');
+   66: write(output, 'record expected')
    end
 end;
 

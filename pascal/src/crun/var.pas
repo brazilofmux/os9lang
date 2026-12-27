@@ -29,10 +29,13 @@
      and how many bytes }
    litnum, litlen: integer;
    realoff: array [1..realmax] of integer;
-   { a constant set, the last one, which is not written yet: perhaps
-     nothing needs it }
-   waiting: boolean;
+   { the last constant set or string, of waitlen bytes, when it is not
+     written yet: perhaps nothing needs it as data }
+   waiting, waitstr: boolean;
+   waitlen: integer;
    waitset: setbits;
+   waitbuf: packed array [1..strmax] of char;
+   txtnum: integer;    { txtmax bytes for strings that are written }
    { a set of one element, see setmake }
    setpend, setlo, sethi: integer;
    setempty, setminus, setchk: boolean;
