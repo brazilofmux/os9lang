@@ -359,8 +359,10 @@ st8     ldd     ,x++
         endc
 * the program
 st9     equ     *
+        ifndef  CC
         lda     #$FF
         sta     <PAGE
+        endc
         lda     WORK+11
         ifdef   FASTMAP
         lbsr    setpage
@@ -498,6 +500,7 @@ setpage equ     *
         ldb     a,x
         beq     sp0a
 sp3     std     <PGW            the page (PAGE, too), and where it is
+        sta     <PAGE4
         stb     <WBASE
         puls    b,x,pc
 sp0a    pshs    y,u

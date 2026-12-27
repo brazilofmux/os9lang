@@ -52,8 +52,8 @@ WBASE   rmb     2               where the current page of code is mapped
 RBASE   rmb     2               3 less that: added to Y in a call, it gives
 *                               the place after the call
         ifdef   CC
-        rmb     1
-PAGE    equ     $3D             its number: PGW's first byte
+PAGE4   rmb     1               its number, for programs made with C 0.4: their gfx.asm looks here
+PAGE    equ     $3D             and for all else: PGW's first byte
         else
 PAGE    rmb     1               its number
         endc

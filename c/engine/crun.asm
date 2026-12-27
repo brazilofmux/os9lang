@@ -47,9 +47,9 @@ bf1     equ     *
         SYS     I$WritLn
         ldb     #1
         bra     quit
-m_bad   fcc     "crun: not a program"
+m_bad   fcc     "crun: no program"
         fcb     13
-m_lib   fcc     "crun: bad crunlib"
+m_lib   fcc     "crun: no crunlib"
         fcb     13
 badmem  ldb     #$CF            E$MemFul
 oserr   equ     *

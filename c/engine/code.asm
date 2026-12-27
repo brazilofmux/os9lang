@@ -446,6 +446,7 @@ callh   ldx     #PMAP           in a window? Then without setpage
         ldb     a,x
         beq     callm
         std     <PGW
+        sta     <PAGE4
         stb     <WBASE
 calln   ldy     <WBASE
         addr    w,y
@@ -491,6 +492,7 @@ rf8     tfr     x,w             it is mostly where it was
         cmpf    e,x
         bne     rf9
         stw     <PGW
+        ste     <PAGE4
         stf     <WBASE
         lde     #TAB/256
         bra     rf7
