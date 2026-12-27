@@ -71,6 +71,9 @@ the system. Measured in VCC (2026-12-26), compiling is 3 to 6% faster for small 
 the system: of 24 BASIC programs 23 spent less than 3% of their time on it, 21 of them less than 1%. The one that suffers, 16%,
 draws with `DRAW` all the time.
 
+`crun` also has a table that says at once which window has a page. Pascal and BASIC would gain little by it: a profile of `pc words` spends 0.8%
+of its time in `setpage`, one of `bc picture` 2.4%, and a BASIC program with strings that fits in one page nothing.
+
 ## Conformant arrays
 
 The arguments are the array's address, then each dimension's low and high

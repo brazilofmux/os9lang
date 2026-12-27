@@ -118,6 +118,8 @@ Seconds in VCC, all with the start:
 - `char=` and the like, `eql`, `length`, `characterp`, `listp`, `integerp`, `numberp`, `symbolp` and `stringp` are done by the machine when nothing is unusual about the arguments;
   otherwise C does it, and says what is wrong. `tests/direct.lsp` compares both ways, as `funcall` still takes the other one.
 - A stream is read in parts, not by the character: what is in the file's buffer, or the string. What was not used goes back, before an error, too. Output goes in longer pieces.
+- After 0.2: the machine's table of its codes has addresses. When its page came up in another window, the table was made again; now only the upper bytes
+  are changed. That is 1 to 4% where C and the machine take turns.
 - Still slow, in milliseconds: a method with a `:before` 13, `create` with a value 12, an error and its handler 17.
 
 - A function that is written in C costs about 2,500 cycles, ten times a code of the machine. `div`, `mod`, `set-car`, `set-cdr` became codes for that reason.

@@ -762,8 +762,34 @@ ru1     adda    <CODE+1
         tfr     d,x
         cmpy    254,x
         beq     ru3
+        ldd     254,x
         sty     254,x
         sty     <TT
+        tsta
+        beq     ru2a
+        suba    <TT             it is right for another window: only the upper bytes change
+        nega
+        sta     <TT
+        ldb     #(opsend-ops)/2+3
+        lsrb
+        lsrb
+ru2b    lda     ,x
+        adda    <TT
+        sta     ,x
+        lda     2,x
+        adda    <TT
+        sta     2,x
+        lda     4,x
+        adda    <TT
+        sta     4,x
+        lda     6,x
+        adda    <TT
+        sta     6,x
+        leax    8,x
+        decb
+        bne     ru2b
+        bra     ru3
+ru2a    sty     <TT
         lde     #(opsend-ops)/2
 ru2     ldd     ,y++
         addd    <TT
