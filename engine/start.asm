@@ -5,8 +5,8 @@ start   sty     <STOP
         clr     <HAVE
         ifdef   CC
         clr     <PICT
-        clr     <NWIN           (quit looks at it, also before there are windows)
         endc
+        clr     <NWIN           (quit looks at it, also before there are windows)
         ifdef   BASIC
         lbsr    startup
         else
@@ -49,7 +49,7 @@ start   sty     <STOP
         endc
         endc
         ifndef  CC
-        ldd     #0
+        clrd
         endc
         ifndef  BASIC
         ifndef  CC
@@ -134,7 +134,7 @@ st2i    ldd     WORK
         else
         addd    #256
         std     <HLIM
-        ldd     #0
+        clrd
         std     <FREEL
         ldd     WORK+8
         endc
