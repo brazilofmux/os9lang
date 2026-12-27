@@ -5,7 +5,7 @@
 static val dot, closing;                /* what is read as . and ) */
 val eof;
 static val quote, function, quasi, unq, splice;
-static char text[256];
+static char token[256];
 struct input *in;                       /* what is read, a line or a part of one at a time. After its end EOF comes again and again */
 #define GET() (*in->at ? (byte)*in->at++ : more())
 #define BACK() (in->at--)
@@ -13,7 +13,7 @@ struct input *in;                       /* what is read, a line or a part of one
 static int more(void)
 {
     if (!fgets(in->buf, LINE, in->f)) {
-        if (g.stop) { g.stop = 0; clearerr(in->f); error("Break", UNBOUND); }
+        if (g.stop) { g.stop = 0; clearerr(in->f); error(E_BREAK, UNBOUND); }
         *in->buf = in->buf[1] = 0; in->at = in->buf + 1; return EOF; }
     in->at = in->buf + 1;
     return (byte)*in->buf;
@@ -48,8 +48,8 @@ static val readone(void)
 {
     val v = readany();
 
-    if (v == eof) error("the file ends within a form", UNBOUND);
-    if (v == dot || v == closing) error("there is a . or ) too many", UNBOUND);
+    if (v == eof) error(E_ENDFORM, UNBOUND);
+    if (v == dot || v == closing) error(E_DOT, UNBOUND);
     return v;
 }
 
@@ -61,12 +61,12 @@ static val readlist(void)
 
     for (;;) {
         v = readany();
-        if (v == eof) error("the file ends within a list", UNBOUND);
+        if (v == eof) error(E_ENDLIST, UNBOUND);
         if (v == closing) return first;
         if (v == dot) {
-            if (last == NIL) error("there is nothing before the .", UNBOUND);
+            if (last == NIL) error(E_NOTHING, UNBOUND);
             store(last, 1, readone());
-            if (readany() != closing) error("there is too much after a .", UNBOUND);
+            if (readany() != closing) error(E_AFTERDOT, UNBOUND);
             return first;
         }
         x = cons(v, NIL);
@@ -75,7 +75,7 @@ static val readlist(void)
     }
 }
 
-static val token(int c)
+static val atom(int c)
 {
     int n = 0, k, exact = 0;
     long v = 0;
@@ -85,26 +85,26 @@ static val token(int c)
             exact = 1;
             while ((c = GET()) != '|') {
                 if (c == '\\') c = GET();
-                if (c == EOF) error("the file ends within ||", UNBOUND);
-                if (n < 127) text[n++] = c;
+                if (c == EOF) error(E_ENDBARS, UNBOUND);
+                if (n < 127) token[n++] = c;
             }
             continue;
         }
         if (c == EOF || IS(c, 2)) break;
         if (c == '\\') { exact = 1; c = GET(); }
         else if (IS(c, 4)) c += 'a' - 'A';
-        if (n < 127) text[n++] = c;
+        if (n < 127) token[n++] = c;
     }
     if (c != EOF) BACK();
-    text[n] = 0;
-    if (exact) return intern(text, n);
-    if (n == 1 && *text == '.') return dot;
-    k = *text == '-' || *text == '+';
-    if (!text[k]) return intern(text, n);
-    for (; IS(text[k], 8); k++) if (v < 100000L) v = v * 10 + text[k] - '0';
-    if (text[k]) return intern(text, n);
-    if (*text == '-') v = -v;
-    if (!FITS(v)) error("integers beyond 16383 are not there yet", UNBOUND);
+    token[n] = 0;
+    if (exact) return intern(token, n);
+    if (n == 1 && *token == '.') return dot;
+    k = *token == '-' || *token == '+';
+    if (!token[k]) return intern(token, n);
+    for (; IS(token[k], 8); k++) if (v < 100000L) v = v * 10 + token[k] - '0';
+    if (token[k]) return intern(token, n);
+    if (*token == '-') v = -v;
+    if (!FITS(v)) error(E_LARGE, UNBOUND);
     return NUM((int)v);
 }
 
@@ -114,11 +114,11 @@ static val readstring(void)
 
     while ((c = GET()) != '"') {
         if (c == '\\') c = GET();
-        if (c == EOF) error("the file ends within a string", UNBOUND);
-        if (n == 255) error("this string is too long", UNBOUND);
-        text[n++] = c;
+        if (c == EOF) error(E_ENDSTRING, UNBOUND);
+        if (n == 255) error(E_LONG, UNBOUND);
+        token[n++] = c;
     }
-    return string(text, n);
+    return string(token, n);
 }
 
 static val readany(void)
@@ -143,16 +143,16 @@ static val readany(void)
     case '#':
         c = GET();
         if (c == '\'') return prefixed(function);
-        error("this # is not known", UNBOUND);
+        error(E_HASH, UNBOUND);
     }
-    return token(c);
+    return atom(c);
 }
 
 val readform(void)
 {
     val v = readany();
 
-    if (v == closing || v == dot) error("there is a . or ) too many", UNBOUND);
+    if (v == closing || v == dot) error(E_DOT, UNBOUND);
     return v;
 }
 

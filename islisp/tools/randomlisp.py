@@ -6,7 +6,7 @@ R = random.Random(int(sys.argv[1])); N = int(sys.argv[2]) if len(sys.argv) > 2 e
 class Bad(Exception): pass
 LO, HI = -16384, 16383
 def num(n):
-    if not LO <= n <= HI: raise Bad
+    if not LO <= n <= HI: err("<arithmetic-error>")
     return n
 class Fn:
     def __init__(s, params, rest, body, env): s.p, s.r, s.b, s.e = params, rest, body, env
@@ -39,9 +39,38 @@ def look(e, k):
         if k in e[0]: return e[0][k]
         e = e[1]
 def throwing(to, v):
-    if not any(c[0] is to and c[1] for c in catches): raise Bad
+    if not any(c[0] is to and c[1] for c in catches): err("<control-error>")
     leaving(to, v)
+# conditions. H: the handlers, the newest first: (function, those around it), or (None, those around it, what ignore-errors goes to)
+H = None
+ABOVE = {"<undefined-function>": "<undefined-entity>", "<undefined-entity>": "<program-error>", "<domain-error>": "<program-error>", "<division-by-zero>": "<arithmetic-error>"}
+class Cond:
+    def __init__(s, k, o=None): s.k, s.o = k, o
+def below(k, c): return k == c or c in ("<error>", "<serious-condition>", "<object>") or (k in ABOVE and below(ABOVE[k], c))
+def under(h, f):
+    global H
+    was = H; H = h
+    try: return f()
+    finally: H = was
+def signal(c):
+    h = H
+    while h and h[0] is None:
+        if any(x[0] is h[2] and x[1] for x in catches): leaving(h[2], None)
+        h = h[1]
+    if not h: raise Bad
+    return under(h[1], lambda: call(h[0], [c]))
+def err(k, o=None): signal(Cond(k, o)); raise Bad
 def names(e, l): return ({k: v for k, v in l}, e)
+def call(f, w):
+    if f is None or f is True: err("<undefined-function>")
+    if not isinstance(f, Fn): err("<domain-error>", f)
+    if len(w) < len(f.p) or (len(w) > len(f.p) and not f.r): err("<program-error>")
+    n = dict(zip(f.p, w))
+    if f.r:
+        l = None
+        for y in reversed(w[len(f.p):]): l = (y, l)
+        n[f.r] = l
+    return ev(("progn",) + f.b, (n, f.e))
 def ev(x, e):
     global steps
     steps += 1
@@ -92,6 +121,31 @@ def ev(x, e):
         return None
     if o == "block":
         b = Block(); return place(b, lambda: ev(("progn",) + a[1:], names(e, [(("block", a[0]), b)])))
+    if o == "ignore-errors":
+        b = Block(); return place(b, lambda: under((None, H, b), lambda: ev(("progn",) + a, e)))
+    if o == "with-handler":
+        f = ev(a[0], e)
+        if not isinstance(f, Fn): err("<domain-error>", f)
+        return under((f, H), lambda: ev(("progn",) + a[1:], e))
+    if o == "error": err("<simple-error>")
+    if o == "cerror": c = Cond("<simple-error>"); return place(c, lambda: signal(c))
+    if o == "signal-condition":
+        c = ev(a[0], e); k = ev(a[1], e)
+        if not isinstance(c, Cond): err("<domain-error>", c)
+        if k is None: signal(c); raise Bad
+        return place(c, lambda: signal(c))
+    if o == "continue-condition":
+        c = ev(a[0], e); v = ev(a[1], e)
+        if not isinstance(c, Cond): err("<domain-error>", c)
+        return throwing(c, v)
+    if o == "domain-error-object":
+        c = ev(a[0], e)
+        if not isinstance(c, Cond) or c.k != "<domain-error>": err("<domain-error>", c)
+        return c.o
+    if o == "instancep":
+        c = ev(a[0], e)
+        if not isinstance(c, Cond): raise Bad
+        return True if below(c.k, a[1][1]) else None
     if o == "return-from":
         b = look(e, ("block", a[0])); return throwing(b, ev(a[1], e))
     if o == "catch":
@@ -126,7 +180,7 @@ def ev(x, e):
         return ev(("progn",) + a[1:], n)
     if o == "case":
         v = ev(a[0], e)
-        if isinstance(v, (tuple, Fn)): raise Bad
+        if isinstance(v, (tuple, Fn, Cond)): raise Bad
         for c in a[1:]:
             if c[0] is True or any(type(k) is type(v) and k == v for k in c[0]): return ev(("progn",) + c[1:], e)
         return None
@@ -143,35 +197,32 @@ def ev(x, e):
     if o == "funcall" or isinstance(o, tuple):
         if o == "funcall": f = ev(a[0], e); w = [ev(y, e) for y in a[1:]]
         else: f = ev(o, e); w = [ev(y, e) for y in a]
-        if not isinstance(f, Fn) or len(w) < len(f.p) or (len(w) > len(f.p) and not f.r): raise Bad
-        n = dict(zip(f.p, w))
-        if f.r:
-            l = None
-            for y in reversed(w[len(f.p):]): l = (y, l)
-            n[f.r] = l
-        return ev(("progn",) + f.b, (n, f.e))
+        return call(f, w)
     w = [ev(y, e) for y in a]
     f = look(e, ("fun", o))
     if f: return ev(("progn",) + f.b, (dict(zip(f.p, w)), f.e))
     if o in ("+", "-", "*", "<", ">", "<=", ">=", "=", "div", "mod"):
-        if any(type(y) is not int for y in w): raise Bad
+        def ok(y):
+            if type(y) is not int: err("<domain-error>", y)
+        ok(w[0])
         if o == "-" and len(w) == 1: return num(-w[0])
+        ok(w[1])
         if o in "+-*":
             v = w[0]
-            for y in w[1:]: v = num(v + y if o == "+" else v - y if o == "-" else v * y)
+            for y in w[1:]: ok(y); v = num(v + y if o == "+" else v - y if o == "-" else v * y)
             return v
         if o in ("div", "mod"):
-            if not w[1]: raise Bad
+            if not w[1]: err("<division-by-zero>")
             return num(w[0] // w[1] if o == "div" else w[0] % w[1])
         return True if {"<": w[0] < w[1], ">": w[0] > w[1], "<=": w[0] <= w[1], ">=": w[0] >= w[1], "=": w[0] == w[1]}[o] else None
     if o == "cons": return (w[0], w[1])
     if o in ("car", "cdr"):
-        if not isinstance(w[0], tuple): raise Bad
+        if not isinstance(w[0], tuple): err("<domain-error>", w[0])
         return w[0][o == "cdr"]
     if o in ("null", "not"): return True if w[0] is None else None
     if o == "consp": return True if isinstance(w[0], tuple) else None
     if o == "eq":
-        if isinstance(w[0], (tuple, Fn)) or isinstance(w[1], (tuple, Fn)): raise Bad
+        if isinstance(w[0], (tuple, Fn, Cond)) or isinstance(w[1], (tuple, Fn, Cond)): raise Bad
         return True if type(w[0]) is type(w[1]) and w[0] == w[1] else None
     if o == "list":
         l = None
@@ -220,11 +271,25 @@ def pick(vs): return R.choice(vs[-4:]) if R.random() < .6 else R.choice(vs)     
 def gen(d, vs, fs):         # vs: the variables that are there; fs: those with functions, and how many arguments
     if d <= 0 or R.random() < .08: return pick(vs) if vs and R.random() < .75 else const()
     g = lambda: gen(d - 1 - (R.random() < .3), vs, fs)
-    k = R.choice(["ar"] * 6 + ["cmp"] * 3 + ["if"] * 3 + ["let"] * 4 + ["let*"] * 2 + ["setq"] * 4 + ["and", "or", "cond", "progn", "while", "cons", "car", "null", "eq", "list", "call", "call", "clo", "clo", "clo", "count", "count", "count", "rest", "direct"] + ["block"] * 3 + ["catch"] * 2 + ["leave"] * 4 + ["tags", "protect", "protect", "dynlet", "dynlet", "dynamic", "dynamic", "setdyn", "flet", "labels", "case", "for", "fleave"])
+    k = R.choice(["ar"] * 6 + ["cmp"] * 3 + ["if"] * 3 + ["let"] * 4 + ["let*"] * 2 + ["setq"] * 4 + ["and", "or", "cond", "progn", "while", "cons", "car", "null", "eq", "list", "call", "call", "clo", "clo", "clo", "count", "count", "count", "rest", "direct"] + ["block"] * 3 + ["catch"] * 2 + ["leave"] * 4 + ["tags", "protect", "protect", "dynlet", "dynlet", "dynamic", "dynamic", "setdyn", "flet", "labels", "case", "for", "fleave"] + ["ignore"] * 4 + ["handler"] * 5 + ["error"] * 5 + ["cerror"] * 4)
     some = lambda w=None, f=None: tuple(gen(d - 1, vs if w is None else w, fs if f is None else f) for i in range(R.randrange(1, 3)))
     if k == "leave": return ("if", g(), leave(g), g()) if R.random() < .7 else leave(g)
     if k == "block":
         b = "b%d" % R.randrange(9); return ("block", b) + around([("return-from", b)], some)
+    if k == "ignore": return ("ignore-errors",) + some() + ((("error", '"x"'),) if R.random() < .2 else ())
+    if k == "error": return R.choice([lambda: ("error", '"x"'), lambda: (R.choice(["car", "cdr"]), g()), lambda: ("div", g(), 0), lambda: ("+", g(), ("quote", (1, None))), lambda: ("funcall", g()), lambda: ("*", 9999, 99)])()
+    if k == "cerror": return ("cerror", '"go on"', '"y"')
+    if k == "handler":
+        c, b = new(), "b%d" % R.randrange(9); w = vs + [c]
+        def what():     # rather something with sense
+            k = R.random()
+            if k < .5: return ("continue-condition", c, gen(d - 2, w, fs))
+            if k < .8: return ("return-from", b, R.choice([lambda: gen(d - 2, w, fs), lambda: ("list", 1, ("ignore-errors", ("domain-error-object", c)))])())
+            if k < .9: return ("signal-condition", c, R.choice([None, True]))
+            return leave(lambda: gen(d - 2, w, fs))
+        test = ("instancep", c, ("class", R.choice(["<error>", "<domain-error>", "<arithmetic-error>", "<simple-error>", "<program-error>", "<control-error>"])))
+        h = ("lambda", (c,)) + ((("setq", R.choice(vs), gen(d - 2, w, fs)),) if R.random() < .3 and vs else ()) + (("if", test, what(), what()),)
+        return ("block", b, ("with-handler", h) + around([("return-from", b)], some))
     if k == "catch":
         c = R.choice(list(TAGS)); return ("catch", ("quote", c)) + around([("throw", ("quote", c), None)] * 0, some)
     if k == "tags":
@@ -304,10 +369,10 @@ print("(defun check (n a b) (if (same a b) nil (progn (print (list 'wrong n a b)
 print("(defun same (a b) (cond ((eq a b) t) ((and (consp a) (consp b)) (and (same (car a) (car b)) (same (cdr a) (cdr b))))))")
 for v in "d1", "d2": dyn[v] = 0; print("(defdynamic %s 0)" % v)
 for v in G: glob[v] = 1; print("(defglobal %s 1)" % v)
-def clean(v): return not isinstance(v, Fn) and (not isinstance(v, tuple) or (clean(v[0]) and clean(v[1])))
+def clean(v): return not isinstance(v, (Fn, Cond)) and (not isinstance(v, tuple) or (clean(v[0]) and clean(v[1])))
 i = 0
 while i < N:
-    x = gen(R.randrange(3, 7), G, []); was = dict(glob); wasd = dict(dyn); steps = 0; catches.clear()
+    x = gen(R.randrange(3, 7), G, []); was = dict(glob); wasd = dict(dyn); steps = 0; catches.clear(); H = None
     if len(text(x)) > 900 or len(text(x)) < 12: continue
     try:
         v = ev(x, None)

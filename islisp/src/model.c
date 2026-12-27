@@ -23,6 +23,21 @@ int newblock(void) { return nblocks < maxblocks ? ++nblocks : 0; }
 void freeblocks(void) { }
 void initmachine(void) { }
 
+int text(int n, char *to)
+{
+    static struct { byte a, b; char *text; } texts[] = {
+#define E(name, class, expected, text) { class, expected, text },
+#define C(name, above, text) { above, 0, text },
+#define S(class, which, text) { class, which, text },
+#define P(text, min, max, f) { min, max, text },
+#define F(name, text) { 0, 0, text },
+#include "texts.h"
+        { 0, 0, 0 } };
+
+    strcpy(to, texts[n].text);
+    return texts[n].a << 8 | texts[n].b;
+}
+
 val pairof(val a, val d)
 {
     val v = g.free;
@@ -87,7 +102,7 @@ static void children(val v)
             if (p < 4 || getval(b, p - 4) != v) break;  /* it was free, and only some word looks like it */
             for (n = getval(b, p); n > 2; n -= 2) later(getval(b, p + n - 2));
         }
-        if (w == T_CODE || w == T_CLO || w == T_MACRO) later(fetch(v, O_MORE));
+        if (w == T_CODE || w == T_CLO || w == T_MACRO || w == T_INST) later(fetch(v, O_MORE));
         break;
     }
 }

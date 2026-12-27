@@ -18,7 +18,7 @@ static byte bigs[BIGS];                 /* the blocks with strings and such */
 static unsigned used[BIGS];
 static int nbigs = 0, lastbig = 0;
 static val table[64];                   /* the symbols by name */
-static struct { val *v; int n; } root[10];
+static struct { val *v; int n; } root[14];
 static int nroots = 0;
 static jmp_buf regs;                    /* (static: what is in it is a root) */
 
@@ -303,7 +303,7 @@ static val cell(int k)
     if (!chain[k] && !more(k) && !(grow(k) && more(k))) {
         gc(0);
         if (!more(k) && !(grow(k) && more(k)) && !(now.urgent && k == K_PAIR && last()))
-            error("there is no room for more cells", UNBOUND);
+            error(E_CELLS, UNBOUND);
     }
     v = chain[k];
     chain[k] = fetch(v, 1);
@@ -337,12 +337,12 @@ val bigobject(int type, int small, val more, unsigned size)
 
     v = cell(K_OBJ);                    /* (a free one, until it is complete) */
     size = (size + 5) & ~1;
-    if (size > BLOCK) error("this is too large", UNBOUND);
+    if (size > BLOCK) error(E_TOKEN, UNBOUND);
     for (tries = 0; ; tries++) {
         for (k = lastbig; k < nbigs; k++) if (used[k] + size <= BLOCK) goto found;
         for (k = 0; k < lastbig; k++) if (used[k] + size <= BLOCK) goto found;
         if (nbigs < BIGS && (bigs[nbigs] = newblock()) != 0) { k = nbigs++; goto found; }
-        if (tries) error("there is no room for this", UNBOUND);
+        if (tries) error(E_ROOM, UNBOUND);
         gc(1);
     }
 found:
@@ -423,7 +423,7 @@ void initcells(void)
     stack = room(STACK * sizeof(val));
     g.any = (byte *)room(512) + 128; g.pairs = g.any + 256;
     memset(g.any - 128, 0, 512);
-    g.limit = stack + 200;
+    g.limit = stack + LIMIT;
     g.sp = stack + STACK; g.u = 0; g.blk = 0; g.acc = g.more = NIL;
     if (!grow(K_SYM) || !more(K_SYM)) { fprintf(stderr, "islisp: there is no memory\n"); exit(1); }
     /* the first three: the chain has the last on top */

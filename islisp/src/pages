@@ -1,6 +1,6 @@
-page forget freeblocks initcells initcompile initmachine initread leave main newblock quit room roots setkind
+page callof flag global inside setting special
+page name odd p_print print raise report signaled unhandled
+page condition forget freeblocks grow initcells initcompile initmachine initread keep leave main newblock quit room room8 roots setkind text
+page args bigobject body cell cons expand initprims intern isboxed length list2 lm naming node object part quoted rest rootof setfun string symbol variable
+page apply atom builtin call closecorner eval lambda let load more named1 next p_setfun p_setglobal prefixed primitive push readany readform readlist readone readstring run
 page bring clear constant drop gen gencall genconst genfunction hop land op p_length put put2 settle slot test
-page args bigobject body cell cons expand flag grow initprims intern isboxed list2 lm node object part quoted rootof setfun string symbol variable
-page apply builtin call error eval lambda load more name next odd p_print p_setfun p_setglobal prefixed primitive print push readany readform readlist readone readstring run token
-page
-page callof global inside keep let setting special

@@ -65,6 +65,7 @@ T_CODE  equ     1
 T_CLO   equ     2
 T_PRIM  equ     3
 T_MACRO equ     6
+T_INST  equ     8
 K_SYM   equ     2
 K_OBJ   equ     3
 UNBOUND equ     16
@@ -544,6 +545,8 @@ mother  ldy     #CB
         cmpa    #T_CLO
         beq     mmore
         cmpa    #T_MACRO
+        beq     mmore
+        cmpa    #T_INST
         beq     mmore
         cmpa    #T_CODE
         bne     mnext

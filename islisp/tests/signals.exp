@@ -1,0 +1,103 @@
+> same
+> caught
+> #<domain-error>
+> class-name-of
+> (#<class <domain-error>> #<class <domain-error>> #<class <division-by-zero>> #<class <undefined-function>> #<class <unbound-variable>>)
+> (#<class <unbound-variable>> #<class <undefined-entity>> #<class <control-error>> #<class <simple-error>> #<class <program-error>>)
+> (#<class <program-error>> #<class <program-error>> #<class <stream-error>> #<class <program-error>> #<class <arithmetic-error>>)
+> (#<function div> (7 0) nil)
+> (a #<class <number>>)
+> (nofun function)
+> (novar variable)
+> (nodyn dynamic-variable)
+> (<nothing> class)
+> one and "two"
+("~A and ~S~%" ("one" "two" 3))
+> error: this has nothing of that name: #<division-by-zero>
+> error: this has nothing of that name: 5
+> (t t t t t nil)
+> (t t t t t)
+> (t nil t nil)
+> (t #<class <storage-exhausted>> #<class <built-in-class>>)
+> error: not a class: 2
+> error: there is no class: <nothing>
+> nil
+> 2
+> x
+> (nil (1))
+> (1 nil 4)
+> nil
+> 1
+> (1 3)
+> error: this cannot be continued: #<unbound-variable>
+> c1
+> (1 7 7 8)
+> (nil)
+> ("go on" "Continue with no special action." "why")
+> error: this cannot be continued: #<simple-error>
+> error: it "returns"; and its handler returned
+> error: not a pair: 9; and its handler returned
+> error: <domain-error>: 5
+> error: <domain-error>: 5
+> error: not a condition: 5
+> #<division-by-zero>
+> error: <division-by-zero>
+> error: A bad problem.
+> error: this class cannot be created from: #<class <integer>>
+> error: there is no value after: x
+> error:  of ~ 
+> error: not a string: 5
+> error: this cannot be continued: #<domain-error>
+> error: not a function: 5
+> inner
+outer
+1
+> inner
+outer
+1
+> foo
+> (inner inner outer)
+> cleanup
+(inner inner outer)
+> in-handler
+(1 nil 3)
+> d
+> (2 1)
+> #<domain-error>
+> clean
+(nil 5)
+> forever
+> the stack is full#<class <storage-exhausted>>
+alive
+> #<storage-exhausted>
+> error: the stack is full
+> error: the stack is full
+> (handled #<domain-error>)
+> again
+> ok
+> l
+> fill
+> there is no room for more cells#<class <storage-exhausted>>
+> (1 2 3 3)
+> #<storage-exhausted>
+> nil
+> ev
+> #<storage-exhausted>
+> #<class <storage-exhausted>>
+> bad-forms
+> fine
+> broken
+> (#<class <domain-error>> #<class <domain-error>> (3 3))
+> careful
+> (1 (5 nil) 2 ((1 2) 1) 1)
+> (1 (1 . 2))
+> (1 5)
+> error: division by zero
+> error: <domain-error>: 5
+> (1 8 8)
+> 3
+> error: not a pair: 5
+> nil
+> 3
+> (#<class <control-error>> #<class <control-error>>)
+> 

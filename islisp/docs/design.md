@@ -1,6 +1,6 @@
 # ISLISP: the design
 
-Steps 1 and 2 of 7 (see the end) are built: `tools/build.sh`, `tools/test.sh`. Two measurements were made before anything else, in VCC (2026-12-26), as
+Steps 1 to 3 of 7 (see the end) are built: `tools/build.sh`, `tools/test.sh`. Two measurements were made before anything else, in VCC (2026-12-26), as
 everything rests on them; the figures of what is built are beside them.
 
 ISLISP is the small ISO Lisp (ISO/IEC 13816): functions and variables are apart, integers have any size, there are classes with
@@ -64,11 +64,25 @@ How step 2 is made:
   In a `block` with a mark, a `catch` and so on there is no end, as the mark must go first.
 - `defun` has no block of its own, and `defconstant`'s name can be a local variable's: both by the standard. Built-in functions and special forms cannot be defined again.
 
+How step 3 is made:
+
+- The active handler is the value of a dynamic variable without a name: a list, the newest first. `with-handler` is a `dynamic-let` of it, so every exit brings back
+  the right one. While a handler runs the variable has the rest of the list, as the standard wants it. `ignore-errors` is a `catch` whose tag is in that list.
+- A handler is called by C on top of what was running. `signal-condition` with something to continue leaves a mark, and `continue-condition` is an exit to it, which
+  goes on as if the function had returned. A handler that returns has continued if that was possible; if not, the program ends.
+- A condition is an object with a list: its class, two things that belong to the class, and what continuing means. Errors of our own have a number, too. All errors are
+  in `src/texts.h`: text, class, the class that was expected. The texts (of functions, special forms and classes, too) are beside a function in a page of code, and take
+  nothing of the program's memory.
+- When memory is full there is one condition that was made at the start. When the stack is full a handler has 200 words more.
+- BREAK is no condition: it ends a program whatever handlers there are, but the cleanup forms run.
+- There until step 5 and 6: only the built-in classes (`class`, `class-of`, `instancep`, `subclassp`), `create` only for conditions, `report-condition` always writes to
+  the screen, and the string that says how to continue is not put through `format`.
+
 A trial machine with 13 codes, functions found by way of their symbol, all checked: `(fib 20)` 7.3 seconds, which is 600 cycles for each call with its comparison and
 three sums. That is half as fast as C's P-code, which checks nothing. It reads two cells for each call, the symbol and the function object; with
 what is needed of the function in the symbol it will be one.
 
-The machine as it is built, with that and with frames that remember their block (seconds in VCC, a 6309 at 1.79 MHz, without the start of 2.5 to 3 seconds, most of which is
+The machine as it is built, with that and with frames that remember their block (seconds in VCC, a 6309 at 1.79 MHz, without the start of 2.5 to 3.5 seconds, most of which is
 the disk):
 
 | | seconds |
@@ -83,6 +97,8 @@ the disk):
 | `throw` to a `catch`, 500 times: 4,300 cycles | 1.2 |
 | `return-from` in the same function, 5,000 times, with the loop | 1.4 |
 | `dynamic-let`, 2,000 times, with the loop | 0.9 |
+| `(ignore-errors (car i))`, 300 times: an error and its end | 4.0 |
+| `cerror`, a handler, `continue-condition`, 300 times | 9.4 |
 
 - A function that is written in C costs about 2,500 cycles, ten times a code of the machine. `div`, `mod`, `set-car`, `set-cdr` became codes for that reason.
 - Compiling: some 340 characters of source in a second. It was 110 at first. Most of the time went into calls from C into the machine, so what C does with
@@ -140,7 +156,7 @@ Small integers, then up to 48 bits in the object, then any size. Floats are `dou
 1. (Done, 2026-12-26.) Cells, collector, reader, printer; the machine; the compiler with `quote`, `if`, `let`, `setq`, `lambda`, `defun`, `defglobal`, `while`, small integers. The prompt.
    Then times: `fib`, `tak`, queens, sorting a list, the collector. If a design figure is wrong, it is changed here.
 2. (Done, 2026-12-26.) All special forms but those of steps 3 and 5, macros, dynamic variables, non-local exits, tail calls.
-3. Conditions and handlers; errors with their classes. The prompt lives on after any of them.
+3. (Done, 2026-12-26.) Conditions and handlers; errors with their classes. The prompt lives on after any of them.
 4. Integers of any size, floats, characters, strings, vectors, arrays, sequences.
 5. Classes, generic functions, methods.
 6. Streams, files, `format`. The whole suite.

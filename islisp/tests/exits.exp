@@ -27,8 +27,8 @@ out
 > error: not a pair: 1
 error: nothing catches: a
 > error: the block or tagbody was left before
-> error: there is no variable: nowhere
-> error: there is no variable: nowhere
+> error: there is no dynamic variable: nowhere
+> error: there is no dynamic variable: nowhere
 > error: there is no variable: nowhere
 > error: there is no such block around: (return-from b 1)
 > error: there is no such block around: (return-from c 1)

@@ -6,20 +6,18 @@
 enum { N_CONST, N_LOC, N_GLO, N_SETL, N_SETG, N_IF, N_OR, N_SEQ, N_LET, N_WHILE, N_LAMBDA, N_CALL, N_CALLF, N_OP,
     N_BLOCK, N_LEAVE, N_EXIT, N_TAGS, N_GO, N_CATCH, N_PROTECT, N_DYNLET, N_STEPS };
 /* the forms */
-enum { F_QUOTE, F_IF, F_LET, F_LETS, F_SETQ, F_LAMBDA, F_FUNCTION, F_DEFUN, F_DEFGLOBAL, F_DEFMACRO, F_WHILE, F_PROGN, F_AND, F_OR, F_COND, F_QUASI,
-    F_BLOCK, F_RETURN, F_TAGBODY, F_GO, F_CATCH, F_THROW, F_PROTECT, F_DYNAMIC, F_SETDYN, F_DYNLET, F_DEFDYN, F_DEFCONST, F_SETF, F_FLET, F_LABELS, F_CASE,
-    F_CASEUSING, F_FOR, F_THE };
-static char *forms[] = { "quote", "if", "let", "let*", "setq", "lambda", "function", "defun", "defglobal", "defmacro", "while", "progn", "and", "or",
-    "cond", "quasiquote", "block", "return-from", "tagbody", "go", "catch", "throw", "unwind-protect", "dynamic", "set-dynamic", "dynamic-let", "defdynamic",
-    "defconstant", "setf", "flet", "labels", "case", "case-using", "for", "the", 0 };
+enum {
+#define F(name, text) F_##name,
+#include "texts.h"
+    FORMS };
 /* the primitives (by number: run.c) that have codes; a jump first tests, and T or nil is made of it if it is wanted */
-static byte codes[] = { O_CAR, O_CDR, O_CONS, O_JNEQ, O_JNIL, O_JNIL, O_JNPAIR, O_ADD, O_SUB, O_MUL, O_JNLT, O_JNGT, O_JNLE, O_JNGE, O_JNNE, O_DIV, O_MOD, O_SETCAR, O_SETCDR };
+byte codes[] = { O_CAR, O_CDR, O_CONS, O_JNEQ, O_JNIL, O_JNIL, O_JNPAIR, O_ADD, O_SUB, O_MUL, O_JNLT, O_JNGT, O_JNLE, O_JNGE, O_JNNE, O_DIV, O_MOD, O_SETCAR, O_SETCDR };
 enum { P_CAR, P_CDR, P_CONS, P_EQ, P_NULL, P_NOT, P_CONSP, P_ADD, P_SUB, P_MUL, P_LT, P_GT, P_LE, P_GE, P_NE, P_DIV, P_MOD, P_SETCAR, P_SETCDR, P_FUNCALL };
 
-#define NAMED 11
+#define NAMED 13
 static val named[NAMED];                /* symbols that we need */
-enum { Y_REST, Y_LAMBDA, Y_UNQUOTE, Y_SPLICE, Y_SETFUN, Y_SETMACRO, Y_SETGLOBAL, Y_LIST, Y_APPEND, Y_MEMBER, Y_SETCONST };
-static char *names[] = { "&rest", "lambda", "unquote", "unquote-splicing", "%setfun", "%setmacro", "%setglobal", "cons", "append", "member", "%setconst" };
+enum { Y_REST, Y_LAMBDA, Y_UNQUOTE, Y_SPLICE, Y_SETFUN, Y_SETMACRO, Y_SETGLOBAL, Y_LIST, Y_APPEND, Y_MEMBER, Y_SETCONST, Y_HANDLER, Y_IGNORE };
+static char *names[] = { "&rest", "lambda", "unquote", "unquote-splicing", "%setfun", "%setmacro", "%setglobal", "cons", "append", "member", "%setconst", "%handler", "%ignore" };
 
 static val list2(val a, val b) { return cons(a, cons(b, NIL)); }
 static val list3(val a, val b, val c) { return cons(a, list2(b, c)); }
@@ -79,7 +77,7 @@ static val newblock1(val fn)
 }
 
 static val formerror;                   /* the form that is being looked at */
-static void bad(char *what) { error(what, formerror); }
+static void bad(int what) { error(what, formerror); }
 static int length(val l)                /* -1: it is not a list, or ends with a dot */
 {
     int n = count(l);
@@ -97,7 +95,7 @@ static void naming(val s, int any)      /* may that be the name of something new
         if (fetch(w, O_MORE) != NUM(0)) getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), &c, 1);
         if (c != ':' && c != '&') return;
     }
-    bad("not a variable's name in");
+    bad(E_VARNAME);
 }
 /* variable v by the name s in front of the names there are; none of those before `old` may be the same */
 static val named1(val s, val v, val env, val old)
@@ -105,11 +103,11 @@ static val named1(val s, val v, val env, val old)
     val l;
 
     naming(s, 0);
-    for (l = env; l != old; l = CDR(l)) if (CAR(CAR(l)) == s) bad("the same name twice in");
+    for (l = env; l != old; l = CDR(l)) if (CAR(CAR(l)) == s) bad(E_TWICE);
     return cons(cons(s, v), env);
 }
 
-static val part(val l) { if (!ISPAIR(l)) bad("something is missing in"); return CAR(l); }
+static val part(val l) { if (!ISPAIR(l)) bad(E_MISSING); return CAR(l); }
 
 static val expand(val x, val env, val fn);
 
@@ -150,7 +148,7 @@ static val lambda(val params, val forms1, val env, val fn)
     for (p = params; p != NIL; p = CDR(p)) {
         x = part(p);
         if (x == named[Y_REST] || x == intern(":rest", 5)) {
-            if (length(CDR(p)) != 1) bad("one variable must come after &rest in");
+            if (length(CDR(p)) != 1) bad(E_REST);
             rest = REST; continue;
         }
         v = variable(NIL, f);
@@ -160,7 +158,7 @@ static val lambda(val params, val forms1, val env, val fn)
         last = x;
         n++;
     }
-    if (n > 50) bad("too many variables in");
+    if (n > 50) bad(E_VARS);
     store(f, 0, vars);
     x = body(forms1, env, f);
     store(CDDR(CDR(f)), 0, x);
@@ -174,7 +172,7 @@ static val let(val x, val env, val fn, int star)
 
     for (l = part(CDR(x)); l != NIL; l = CDR(l)) {
         b = part(l);
-        if (length(b) != 2) bad("not a variable and a form in");
+        if (length(b) != 2) bad(E_BINDING);
         e = expand(CADR(b), star ? new : env, fn);
         v = variable(NIL, fn);
         new = named1(CAR(b), v, new, star ? new : env);
@@ -241,14 +239,14 @@ static val setting(val s, val x, val env, val fn)       /* setq */
 {
     val a;
 
-    if (!ISSYM(s) || s == NIL || s == T) bad("not a variable's name in");
+    if (!ISSYM(s) || s == NIL || s == T) bad(E_VARNAME);
     a = assq(s, env);
     if (a != NIL) {
         a = inside(CDR(a), fn);
         flag(a, ASSIGNED);
         return node(N_SETL, cons(a, x));
     }
-    if (assq(s, constants) != NIL) bad("a constant cannot be set");
+    if (assq(s, constants) != NIL) bad(E_SETCONST);
     return node(N_SETG, cons(s, x));
 }
 
@@ -261,7 +259,7 @@ static val blockform(val x, val env, val fn)
 {
     val b, l, was = now.blocks;
 
-    if (!ISSYM(CADR(x))) bad("not a name in");
+    if (!ISSYM(CADR(x))) bad(E_BLOCKNAME);
     b = newblock1(fn);
     now.blocks = cons(cons(CADR(x), b), was);
     l = body(CDDR(x), env, fn);
@@ -297,7 +295,7 @@ static val functions(val x, val env, val fn, int labels)
 
     for (l = part(CDR(x)); l != NIL; l = CDR(l)) {
         b = part(l);
-        if (length(b) < 2) bad("not a function in");
+        if (length(b) < 2) bad(E_FORMFUN);
         v = variable(NIL, fn);
         new = named1(CAR(b), v, new, was);
         if (labels) { f = quoted(NIL); sets = cons(cons(v, b), sets); }
@@ -325,7 +323,7 @@ static val cases(val l, val key, val pred, val env, val fn)
     if (l == NIL) return quoted(NIL);
     c = part(l);
     k = part(c);
-    if (k == T ? CDR(l) != NIL : length(k) < 0) bad("not a list of keys, or t in the middle, in");
+    if (k == T ? CDR(l) != NIL : length(k) < 0) bad(E_KEYS);
     if (k == T) return body(CDR(c), env, fn);
     v = node(N_LOC, key);
     if (pred == NIL && length(k) > 2) test = node(N_CALL, cons(named[Y_MEMBER], list2(v, quoted(k))));
@@ -345,7 +343,7 @@ static val forform(val x, val env, val fn)
 
     for (l = CADR(x); l != NIL; l = CDR(l)) {
         b = part(l);
-        if (length(b) < 2 || length(b) > 3) bad("not a variable and forms in");
+        if (length(b) < 2 || length(b) > 3) bad(E_BINDINGS);
         v = variable(NIL, fn);
         new = named1(CAR(b), v, new, env);
         vars = cons(cons(v, expand(CADR(b), env, fn)), vars);
@@ -381,12 +379,12 @@ static val setf(val x, val env, val fn)
 
     if (!ISPAIR(p)) return setting(p, expand(CAR(CDDR(x)), env, fn), env, fn);
     a = CAR(p);
-    if (!ISSYM(a)) bad("not a place in");
+    if (!ISSYM(a)) bad(E_PLACE);
     if (assq(a, now.funs) == NIL && fetch(a, S_WHAT) >> 8 == T_MACRO) return expand(list3(CAR(x), macro(p), CAR(CDDR(x))), env, fn);
     if (fetch(a, S_WHAT) == (T_SPECIAL << 8 | F_DYNAMIC) && length(p) == 2) return expand(list3(intern("set-dynamic", 11), CAR(CDDR(x)), part(CDR(p))), env, fn);
     /* (f x): the function set-f if f is built in, or else (setf f) */
     w = fetch(a, S_NAME); n = INT(fetch(w, O_MORE));
-    if (n > LINE - 10) bad("not a place in");
+    if (n > LINE - 10) bad(E_PLACE);
     if (fetch(a, S_WHAT) >> 8 == T_PRIM) { strcpy(buf, "set-"); getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), buf + 4, n); n += 4; }
     else { strcpy(buf, "(setf "); getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), buf + 6, n); n += 6; buf[n++] = ')'; }
     l = cons(CAR(CDDR(x)), CDR(p));
@@ -423,14 +421,14 @@ static val special(int k, val x, val env, val fn)
         return node(N_CALL, cons(intern("%function", 9), cons(quoted(a), NIL)));
     case F_DEFUN: case F_DEFMACRO:
         if (n < 3 || !ISSYM(CADR(x))) break;
-        if (fetch(CADR(x), S_WHAT) >> 8 == T_SPECIAL) bad("this is the name of a special form");
+        if (fetch(CADR(x), S_WHAT) >> 8 == T_SPECIAL) bad(E_SPECIAL);
         naming(CADR(x), 1);
         a = CDDR(x);
         a = lambda(CAR(a), CDR(a), env, fn);
         return callof(k == F_DEFUN ? Y_SETFUN : Y_SETMACRO, quoted(CADR(x)), a);
     case F_DEFGLOBAL:
         if (n != 3 || !ISSYM(CADR(x))) break;
-        if (CADR(x) == NIL || CADR(x) == T || assq(CADR(x), constants) != NIL) bad("this is a constant");
+        if (CADR(x) == NIL || CADR(x) == T || assq(CADR(x), constants) != NIL) bad(E_CONSTANT);
         naming(CADR(x), 0);
         return global(Y_SETGLOBAL, CDR(x), env, fn);
     case F_DEFCONST:
@@ -448,7 +446,7 @@ static val special(int k, val x, val env, val fn)
         if (n < 2) break;
         b = NIL;
         for (a = CADR(x); a != NIL; a = CDR(a)) {
-            if (length(part(a)) != 2) bad("not a variable and a form in");
+            if (length(part(a)) != 2) bad(E_BINDING);
             b = cons(cons(dynamic(CAR(CAR(a))), expand(CADR(CAR(a)), env, fn)), b);
         }
         return node(N_DYNLET, cons(reversed(b), fenced(CDDR(x), env, fn)));
@@ -456,7 +454,7 @@ static val special(int k, val x, val env, val fn)
     case F_RETURN:
         if (n != 3) break;
         a = assq(CADR(x), now.blocks);
-        if (a == NIL) bad("there is no such block around");
+        if (a == NIL) bad(E_NOBLOCK);
         a = CDR(a);
         b = local(a, fn);
         x = expand(CAR(CDDR(x)), env, fn);
@@ -466,7 +464,7 @@ static val special(int k, val x, val env, val fn)
     case F_GO:
         if (n != 2) break;
         a = assq(CADR(x), now.tags);
-        if (a == NIL) bad("there is no such tag around");
+        if (a == NIL) bad(E_NOTAG);
         a = CDR(a);
         b = local(PART(a, T_BODY), fn);
         if (b == NIL) return node(N_GO, a);
@@ -480,6 +478,21 @@ static val special(int k, val x, val env, val fn)
         if (n < 2) break;
         a = fenced(cons(CADR(x), NIL), env, fn);
         return node(N_PROTECT, cons(a, fenced(CDDR(x), env, fn)));
+    case F_CLASS:
+        if (n != 2) break;
+        a = classnamed(CADR(x));
+        if (a == NIL) error(E_NOCLASS, CADR(x));
+        return quoted(a);
+    case F_HANDLER:
+        if (n < 2) break;
+        a = cons(cons(handlers, node(N_CALL, list2(named[Y_HANDLER], expand(CADR(x), env, fn)))), NIL);
+        return node(N_DYNLET, cons(a, fenced(CDDR(x), env, fn)));
+    case F_IGNORE:                      /* a catch; what it is known by is among the handlers */
+        b = variable(NIL, fn);
+        a = cons(cons(handlers, node(N_LOC, b)), NIL);
+        a = node(N_DYNLET, cons(a, fenced(CDR(x), env, fn)));
+        a = node(N_CATCH, cons(node(N_LOC, b), a));
+        return node(N_LET, cons(cons(cons(b, node(N_CALL, cons(named[Y_IGNORE], NIL))), NIL), a));
     case F_SETF: if (n != 3) break; return setf(x, env, fn);
     case F_FLET: case F_LABELS: if (n < 2) break; return functions(x, env, fn, k == F_LABELS);
     case F_CASE: case F_CASEUSING:
@@ -516,7 +529,7 @@ static val special(int k, val x, val env, val fn)
         return node(N_IF, cons(a, cons(b, special(k, CDR(x), env, fn))));
     case F_QUASI: if (n != 2) break; return expand(quasi(CADR(x), 1), env, fn);
     }
-    bad("this form is not right");
+    bad(E_FORM);
     return NIL;
 }
 
@@ -552,7 +565,7 @@ static val expand(val x, val env, val fn)
     formerror = x;
     a = CAR(x);
     if (ISPAIR(a) && CAR(a) == named[Y_LAMBDA]) { w = expand(a, env, fn); return node(N_CALLF, cons(w, args(CDR(x), env, fn))); }
-    if (!ISSYM(a)) bad("not a function's name begins");
+    if (!ISSYM(a)) bad(E_FORMNAME);
     w = fetch(a, S_WHAT);
     if (now.funs != NIL && w >> 8 != T_SPECIAL && (b = assq(a, now.funs)) != NIL) {
         b = node(N_LOC, inside(CDR(b), fn));
@@ -585,7 +598,7 @@ static byte waits;                      /* a PUSH that may become a part of the 
 
 static void put(int b)
 {
-    if (here == CODES) bad("too large");
+    if (here == CODES) bad(E_TOOLARGE);
     code[here++] = b;
 }
 static void put2(int w) { put(w >> 8 & 255); put(w & 255); }
@@ -606,7 +619,7 @@ static void slot(val v)
 {
     int n = INT(SLOT(v)) * 2;
 
-    if (n < -128 || n > 127) bad("too many variables in");
+    if (n < -128 || n > 127) bad(E_VARS);
     put(n & 255);
 }
 static void constant(val v)
@@ -615,7 +628,7 @@ static void constant(val v)
 
     for (k = firstconst; k < nconsts && consts[k] != v; k++) ;
     if (k == nconsts) {
-        if (k == CONSTS || k - firstconst == 126) bad("too large");
+        if (k == CONSTS || k - firstconst == 126) bad(E_TOOLARGE);
         consts[nconsts++] = v;
     }
     put((k - firstconst + 1) * 2);
@@ -662,7 +675,7 @@ static void gencall(val x, int skip)
 {
     int n = length(x);
 
-    if (n > 50) bad("too many arguments in");
+    if (n > 50) bad(E_ARGS);
     for (; x != NIL; x = CDR(x)) gen(CAR(x), 0);
     depth -= n - (skip ? 0 : 1);
 }
@@ -865,7 +878,7 @@ static void gen(val x, int tail)
         else {
             for (l = CAR(x); l != NIL; l = CDR(l)) { gen(CDR(CAR(l)), 0); settle(); op(O_PUSH); depth++; full = 0; }
             for (l = CAR(x), a = depth - n + 1; l != NIL; l = CDR(l), a++) {
-                op(O_LOC); if (a > 64) bad("too many variables in"); put(-2 * a & 255);
+                op(O_LOC); if (a > 64) bad(E_VARS); put(-2 * a & 255);
                 op(O_BIND); constant(CAR(CAR(l))); depth += MARK;
             }
         }
@@ -922,18 +935,16 @@ static void genfunction(val f, val name)
 val eval(val form)
 {
     val f, x;
-    int h = here, fc = firstconst, nc = nconsts, d = depth, fl = full;
     struct scope was;
 
     was = now;
     now.blocks = now.tags = now.funs = NIL; now.urgent = 1;
-    if (nconsts == 0) nconsts = 1;      /* (0: genconst's own) */
     f = CDR(lambda(NIL, cons(form, NIL), NIL, NIL));
-    firstconst = nconsts;
-    full = 0; depth = 0; waits = 0;
+    /* Only what comes now makes code, and it calls no Lisp; so none is being made for others */
+    here = 0; firstconst = nconsts = 1;         /* (0: genconst's own) */
+    full = 0; depth = 0; waits = 0; marked = NIL;
     genfunction(f, NIL);
     x = consts[firstconst];
-    here = h; firstconst = fc; nconsts = nc; depth = d; full = fl; waits = 0;
     now = was; now.urgent = 0;
     closecorner();
     idle = 1;
@@ -960,12 +971,20 @@ val load(FILE *f, int prompt)
 void initcompile(void)
 {
     int k;
+    char buf[TEXT];
 
     code = room(CODES); consts = room(CONSTS * sizeof(val)); memset(consts, 0, CONSTS * sizeof(val));
     roots(named, NAMED); roots(consts, CONSTS); roots(&formerror, 1); roots(&dynamics, 1); roots(&constants, 1); roots(&marked, 1);
     roots(&now.blocks, 3);
     for (k = 0; k < NAMED; k++) named[k] = intern(names[k], strlen(names[k]));
-    for (k = 0; forms[k]; k++) store(intern(forms[k], strlen(forms[k])), S_WHAT, T_SPECIAL << 8 | k);
+    for (k = 0; k < FORMS; k++) { text(TX_FORM + k, buf); store(intern(buf, strlen(buf)), S_WHAT, T_SPECIAL << 8 | k); }
 }
 void forget(void) { marked = NIL; here = firstconst = nconsts = depth = full = 0; waits = 0; now.blocks = now.tags = now.funs = NIL; }
 void constantly(val s) { constants = cons(cons(s, T), constants); }
+val original(val v)
+{
+    val l;
+
+    for (l = dynamics; l != NIL; l = CDR(l)) if (CDR(CAR(l)) == v) return CAR(CAR(l));
+    return v;
+}

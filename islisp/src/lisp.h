@@ -67,9 +67,11 @@ void freeblocks(void);
 enum { S_NAME, S_VALUE, S_FUN, S_PLIST, S_WHAT, S_BLOCK, S_PLACE, S_NEXT };
 /* an object's: its type << 8 and something small; its block << 8; where it is there; one more */
 enum { O_WHAT, O_BLOCK, O_PLACE, O_MORE };
-enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL };
+enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS };
 #define TYPE(v) (fetch(v, O_WHAT) >> 8)
 #define ISTYPE(v, t) (ISOBJ(v) && TYPE(v) == (t))
+/* T_INST: (class . what it has); a class is NUM(its number), if it is one of texts.h. A condition: (class a b continuable), and the small thing is
+ * the error's number, or 0. T_CLASS: its number is in O_PLACE */
 /* T_CODE and T_CLO: the small thing is how many arguments, + 128 if the last is the rest */
 #define REST 128
 
@@ -87,6 +89,28 @@ void *room(unsigned n);                 /* memory, for ever */
 void roots(val *v, int n);              /* here are values, too */
 extern unsigned ncells[KINDS], gcs;
 extern byte always;                     /* 1: collect at each allocation: for tests */
+
+/* the texts: see texts.h. text copies the nth, and gives its two numbers, << 8 and + */
+int text(int n, char *to);
+enum {
+#define E(name, class, expected, text) E_##name,
+#include "texts.h"
+    TX_CLASS };
+enum {
+#define C(name, above, text) C_##name,
+#include "texts.h"
+    CLASSES };
+enum { SLOTS = 0
+#define S(class, which, text) + 1
+#include "texts.h"
+    , PRIMS = 0
+#define P(text, min, max, f) + 1
+#include "texts.h"
+    };
+#define TX_SLOT (TX_CLASS + CLASSES)
+#define TX_PRIM (TX_SLOT + SLOTS)
+#define TX_FORM (TX_PRIM + PRIMS)
+#define TEXT 48                         /* none is longer */
 
 /* the machine: what it works with. On the CoCo it is in the direct page, and machine.asm knows the order */
 struct vm {
@@ -117,7 +141,9 @@ enum { M_GO, M_ENTER, M_TEST };         /* go on; call nblk, place with n argume
 enum { R_STOP, R_CALL, R_ARITH, R_PAIR, R_CONS, R_BOX, R_UNBOUND, R_STACK, R_BREAK, R_CLO, R_PRIM, R_EXIT, R_GOON };
 void initmachine(void);
 #define FRAME 4                         /* words: block, base, pc, u */
-#define STACK 2200
+#define STACK 2300
+#define LIMIT 400                       /* where it is full; for a handler of that error, it is less */
+#define LOWEST 200
 extern val *stack;
 #ifdef OS9
 #define TOU(w) ((val *)(w))
@@ -129,7 +155,8 @@ extern val *stack;
 
 /* a mark: the one before it, its kind, what it is known by (M_BIND: the old value), the frame, where to go on, from the function's
  * beginning (M_BIND: the symbol) */
-enum { M_DEAD, M_EXIT, M_PROTECT, M_BIND };     /* M_DEAD was M_EXIT, but an exit to one that is older is on its way */
+enum { M_DEAD, M_EXIT, M_PROTECT, M_BIND, M_SIGNAL };   /* M_DEAD was M_EXIT, but an exit to one that is older is on its way. M_SIGNAL: a condition is
+                                         * signaled, and it can go on after that; the word above says how many arguments are to go, too */
 #define MARK 5
 
 #define LINE 128
@@ -146,17 +173,20 @@ extern byte quiet;                      /* C's functions that run now have no va
 val apply(val f, int n);                /* the arguments are on the stack: push() */
 void push(val v);
 #define ARG(i) (g.sp[n - 1 - (i)])      /* in a primitive, which has n */
-void error(char *what, val v);          /* v: UNBOUND if there is nothing to show */
+#define error(e, v) raise(e, v, UNBOUND)        /* v: UNBOUND if there is nothing to show */
+void raise(int e, val a, val b);
 /* in functions that call themselves: is there still room on C's stack? */
 #ifdef OS9
-#define DEEP() { char d; if ((unsigned)&d < *(unsigned *)5 + 500) error("this goes too deep", UNBOUND); }
+#define DEEP() { char d; if ((unsigned)&d < *(unsigned *)5 + 700) error(E_DEEP, UNBOUND); }
 #else
 extern char *cstack;
-#define DEEP() { char d; if (cstack - &d > 200000L) error("this goes too deep", UNBOUND); }
+#define DEEP() { char d; if (cstack - &d > 200000L) error(E_DEEP, UNBOUND); }
 #endif
 void initprims(void);
-struct prim { char *name; byte min, max; val (*f)(int n); };
+struct prim { byte min, max; val (*f)(int n); };
 extern struct prim prims[];
+extern byte codes[];                    /* compile.c: the codes for the first ones */
+val classnamed(val s);
 
 /* read.c, print.c, compile.c */
 extern val eof;
@@ -164,6 +194,9 @@ extern struct input *in;
 val readform(void);
 void print(val v, FILE *f, int quote);
 val eval(val form);
+val original(val v);                    /* the name of a dynamic variable, v is the symbol with its value; or v */
+void report(val c, FILE *f);            /* what a condition says */
+extern val handlers;                    /* the symbol whose value is the list of handlers, the active one first */
 val load(FILE *f, int prompt);
 void initcompile(void);
 

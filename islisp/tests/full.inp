@@ -3,7 +3,6 @@
 (fill)
 (length l)
 (consp l)
-(cons 1 2)
 (progn (setq l nil) (gc) 5)
 (defun ints (n) (let ((l nil)) (while (> n 0) (setq l (cons n l)) (setq n (- n 1))) l))
 (length (ints 1000))
