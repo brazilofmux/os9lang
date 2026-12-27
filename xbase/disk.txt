@@ -41,8 +41,9 @@ README and the design on the web page above. Not there yet: STATIC, SUSPEND,
 ON KEY, BROWSE FIELDS.
 
 In CMDS: xbase runs xbase0 with crun, which needs crunlib. To install it on
-your own disk, copy CMDS to where your commands are; crun and crunlib are the
-same as those of C 0.5 and ISLISP 0.2.
+your own disk, copy CMDS to where your commands are. The same crun runs C,
+ISLISP and xBase, and programs made for an older one: keep the newest, and the
+crunlib that came with it.
 
 This is a first version. It was tested in an emulator (VCC), not yet on a real
 CoCo. Keep copies of tables that matter to you.
