@@ -100,6 +100,8 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
    | `LOAD`, `RUN`, a new `DIM`, `RUN` | 201.8 | 89.9 |
    | `bc`'s compiler | 63.0 | 30.3 |
    | its assembler | 13.0 | 9.9 |
+   | the command `bc`, with loading both | 87.2 | 50.4 |
+   | `bc sales`, 34 lines | 20.6 | 20.6 |
 
    The price is memory: `basic` takes 4 or 5 blocks more, so on 512K the very largest programs (more than 50K of text) do not run from `basic` any more.
    Pascal's files got faster on the way: the usual cases of `f^`, `get` and `put` are short machine code.
