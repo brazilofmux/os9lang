@@ -5,16 +5,14 @@
 static void name(val v, int bars)
 {
     char buf[128];
-    int n = INT(fetch(v, O_MORE)), k, m;
+    int n = INT(fetch(v, O_MORE)), k, m, from;
     unsigned at;
 
     for (at = 0; n > 0; n -= m, at += m) {
         m = n > 128 ? 128 : n;
         getbig(fetch(v, O_BLOCK) >> 8, fetch(v, O_PLACE) + at, buf, m);        /* (what is written can move it) */
-        for (k = 0; k < m; k++) {
-            if (bars == '"' && (buf[k] == '"' || buf[k] == '\\')) outc('\\');
-            outc(buf[k]);
-        }
+        for (k = from = 0; k < m && bars == '"'; k++) if (buf[k] == '"' || buf[k] == '\\') { outn(buf + from, k - from); outc('\\'); from = k; }
+        outn(buf + from, m - from);
     }
 }
 
@@ -26,7 +24,7 @@ static int odd(val v)
 
     if (!n || n > 127) return 1;
     getbig(fetch(v, O_BLOCK) >> 8, fetch(v, O_PLACE), buf, n);
-    for (k = 0; k < n; k++) if (isupper(buf[k]) || isspace(buf[k]) || strchr("()\"';,`|\\", buf[k])) return 1;
+    for (k = 0; k < n; k++) if (what[(byte)buf[k]] & 16) return 1;
     return *buf == '#' || lexeme(buf, n) || (n == 1 && *buf == '.');
 }
 

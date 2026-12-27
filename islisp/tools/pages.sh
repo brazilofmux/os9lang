@@ -52,6 +52,7 @@ for p in ids:
         k = num.get(k, num["lm"])       # what the CoCo does not have is in model.c
         if k != was: o += bytes((k >> 8, k & 255)); was = k
     open(p + ".tr", "wb").write(o); print(p.split("/")[-1], len(o) // 2, "calls and returns")
+    if len(o) < 5000: sys.exit("that program did not run: build first")
 E2
 for j in 1 2 3 4 5 6 7 8; do "$T/pages" "$T/sizes" $(cat "$T/room") "$N" $j "${SECS:-40}" "$T"/*.tr > "$T/r$j" & done; wait
 r=$(for j in 1 2 3 4 5 6 7 8; do echo "$(head -1 "$T/r$j") $j"; done | sort -n | head -1); echo "page changes (now, before, search): $r"

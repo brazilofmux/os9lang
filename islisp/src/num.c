@@ -480,7 +480,14 @@ static int figureout(val v, char *buf)
     struct big b;
     double x;
 
-    if (ISNUM(v)) { sprintf(buf, "%d", INT(v)); return 0; }
+    if (ISNUM(v)) {
+        k = INT(v); m = 0;
+        if (k < 0) { k = -k; *buf++ = '-'; }
+        do { buf[m++] = k % 10 + '0'; k /= 10; } while (k);
+        buf[m] = 0;
+        for (p = buf + m - 1; buf < p; ) { m = *buf; *buf++ = *p; *p-- = m; }
+        return 0;
+    }
     if (KIND(v) == K_FLO) {
         x = fl(v);
         for (n = x < 1e-292 && x > -1e-292 ? 1 : 15; n < 18; n++) {

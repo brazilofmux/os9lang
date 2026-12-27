@@ -91,7 +91,17 @@ void outc(int c)
     obuf[on++] = c;
     if (c == '\n') column = 0; else if (column < 16000) column++;
 }
-void outs(char *s) { while (*s) outc(*s++); }
+void outn(char *s, int n)               /* the same for n characters */
+{
+    int c;
+
+    for (; n > 0; n--) {
+        if (on == OUTBUF) deliver();
+        obuf[on++] = c = *s++;
+        if (c == '\n') column = 0; else if (column < 16000) column++;
+    }
+}
+void outs(char *s) { outn(s, strlen(s)); }
 
 /* the screen, whatever the standard output is now: for the prompt and errors. shown: that was all */
 void screen(void) { outto(first[1]); }
@@ -500,14 +510,21 @@ val p_formattab(int n)
  * error: there what is not right is written as it is, since it would be an error in telling of one */
 void formatted(val s, val *next, int n, val l)
 {
-    int k, size = INT(fetch(s, O_MORE)), d, some, was;
-    char c;
+    int k, size = INT(fetch(s, O_MORE)), d, some, was, from = 0, end = 0;
+    char c, buf[32], *p;                /* the characters from .. end are in buf */
     val v;
-#define CHAR(k) getbig(fetch(s, O_BLOCK) >> 8, fetch(s, O_PLACE) + (k), &c, 1)
+#define CHAR(k) { if ((k) < from || (k) >= end) { from = (k); end = from + 32 > size ? size : from + 32; \
+    getbig(fetch(s, O_BLOCK) >> 8, fetch(s, O_PLACE) + from, buf, end - from); } c = buf[(k) - from]; }
 
     for (k = 0; k < size; k++) {
         CHAR(k);
-        if (c != '~') { outc(c); continue; }
+        if (c != '~') {                 /* and all before the next ~ that is in buf */
+            p = memchr(buf + (k - from), '~', end - k);
+            d = (p ? p - buf + from : end) - k;
+            outn(buf + (k - from), d);
+            k += d - 1;
+            continue;
+        }
         was = k;
         for (d = some = 0; ++k < size; some = 1) {
             CHAR(k);

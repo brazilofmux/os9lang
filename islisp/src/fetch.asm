@@ -1,4 +1,4 @@
-* val fetch(val v, int w): word w of cell v; with STORE, int store(val v, int w, val x). Native functions, which c3 puts into
+* val fetch(val v, int w): word w of cell v; with STORE, int store(val v, int w, val x); with CONS, val cons(val a, val d). Native functions, which c3 puts into
 * every page (src/pages): so a call from native code is only an lbsr, to the second beginning, and there is no frame.
 * How a cell is seen: see machine.asm
 CC      equ     1
@@ -12,6 +12,30 @@ CC      equ     1
         error   the second beginning is not where it must be
         endc
         puls    y               after the call: how much the arguments take, and nat or other P-code
+        ifdef   CONS
+        ldd     <GFREE
+        beq     none
+        std     <SRET           (scratch, as machine.asm's)
+        ldx     <GANY
+        ldf     a,x
+        lsld
+        anda    #$1F
+        ora     <GCWIN
+        tfr     d,x
+        ldd     ,s
+        orcc    #$50
+        stf     [GCREG]
+        ldw     2,x             the next that is free
+        std     ,x
+        ldd     2,s
+        std     2,x
+        lda     <GMAPD
+        sta     [GCREG]
+        andcc   #$AF
+        stw     <GFREE
+        ldd     <SRET
+back    leas    4,s
+        else
         ldd     ,s
         ldx     <GANY
         ldf     a,x             its block
@@ -39,12 +63,33 @@ CC      equ     1
         else
         leas    4,s
         endc
+        endc
         ldf     1,y
         cmpf    #$F8
         bne     other
         jmp     2,y
 other   leay    1,y
         NEXTE
+        ifdef   CONS
+none    ldx     2,s             C looks for one, or collects
+        ldd     ,s
+        ldw     <PGW            (then this page can be in another window)
+        pshs    y
+        pshsw
+        pshs    x
+        jsr     <NVEC+3
+        fcb     0,0,0           cons1: see c/tools/asmobj.py
+        fcb     4,$F8
+        tfr     d,w
+        puls    d,y
+        negb
+        addb    <PGW+1
+        tfr     b,a
+        clrb
+        leay    d,y
+        tfr     w,d
+        bra     back
+        endc
 far     equ     *
         ifdef   STORE
         ldx     10,u

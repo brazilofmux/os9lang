@@ -107,7 +107,7 @@ LEAVE   macro
         ldd     b,x
         jmp     d,x
 whats   fdb     l_getv-whats,l_putv-whats,l_getb-whats,l_putb-whats,l_init-whats
-        fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats,l_two-whats,l_newf-whats,l_spot-whats,l_slot-whats
+        fdb     l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats,l_two-whats,l_newf-whats,l_spot-whats,l_slot-whats
 * ------------------------------------------------------------------ cells for C: 8,u and on are the arguments
 back    ldf     <GMAPD
         stf     [GCREG]
@@ -218,29 +218,6 @@ in9     clrd
 in8     puls    u
         jmp     <NVEC+9
 * ------------------------------------------------------------------ cells: to have and to free
-* a pair of 8,u and 10,u; 0 if there is none at hand
-l_cons  ldd     <GFREE
-        beq     in8
-        std     <TT
-        ldx     <GANY
-        ldf     a,x
-        lsld
-        anda    #$1F
-        ora     <GCWIN
-        tfr     d,x
-        ldy     8,u
-        ldd     10,u
-        orcc    #$50
-        stf     [GCREG]
-        ldw     2,x
-        std     2,x
-        sty     ,x
-        lda     <GMAPD
-        sta     [GCREG]
-        andcc   #$AF
-        stw     <GFREE
-        ldd     <TT
-        bra     in8
 * the array 8,u with the numbers at 10,u, 12,u of them, each below the one before: where the element is to 14,u: its block, its place. 0: C
 * must look: it is no array in one piece, or they are not right
 l_spot  ldd     8,u

@@ -515,12 +515,14 @@ val p_createlist(int n)
 }
 val p_assoc(int n)
 {
-    val l, v;
+    val l, v, x = ARG(0), a;
+    int easy = EASY(x);
 
     for (l = list(ARG(1)); l != NIL; l = list(CDR(l))) {
         v = CAR(l);
         if (!ISPAIR(v)) error(E_PAIR, v);
-        if (eql(CAR(v), ARG(0))) return v;
+        a = CAR(v);
+        if (LIKE(a, x, easy)) return v;
     }
     return NIL;
 }

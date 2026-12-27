@@ -364,15 +364,22 @@ val cell(int k)
     return v;
 }
 
+/* cons if there is no free cell at hand; cons is in fetch.asm */
+val cons1(val a, val d)
+{
+    val v = cell(K_PAIR);
+
+    store(v, 0, a); store(v, 1, d);
+    return v;
+}
+#ifndef OS9
 val cons(val a, val d)
 {
     val v = pairof(a, d);
 
-    if (v) return v;
-    v = cell(K_PAIR);
-    store(v, 0, a); store(v, 1, d);
-    return v;
+    return v ? v : cons1(a, d);
 }
+#endif
 
 val object(int type, int small, val more)
 {

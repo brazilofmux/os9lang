@@ -1,0 +1,15 @@
+; what is written, in long pieces and short ones: quotes, bars, columns, digits
+(defglobal long (create-string 300 #\x)) (setf (elt long 0) #\") (setf (elt long 127) #\\) (setf (elt long 128) #\") (setf (elt long 299) #\")
+(print long) (format (standard-output) "~A~%" long)
+(print (list '|a b| '|| '|A| 'abc '|1| '|1a| '|a;b| '|a'b| '|.| '|..| '|#x| '|x#| '|-| '|+1| '|1.5| (convert "a\\b" <symbol>) (convert "a|b" <symbol>)))
+(format (standard-output) "~A ~S ~D~%" '|a b| '|a b| -5)
+(print (list 0 1 -1 9 10 -10 99 100 1000 9999 10000 16383 -16384 16384 -16385 32767 123456 -123456 1234567890123))
+(format (standard-output) "0123456789012345678901234567890~~~D~~~%01234567890123456789012345678~A|~%" 7 "at the edge of a part")
+(format (standard-output) "abc~&def~&~&ghi~%~&~10Tx~20Ty~%") (format (standard-output) "line~%~A~&end~%" "two
+")
+(format (standard-output) "~B ~O ~X ~36R ~C~G~%" 10 64 255 1295 #\q 2)
+(let ((s (create-string-output-stream))) (for ((i 0 (+ i 1))) ((= i 40)) (format s "~D," (- (* i 500) 9000))) (print (get-output-stream-string s)))
+(defun err (f) (block b (with-handler (lambda (c) (report-condition c (standard-output)) (format (standard-output) "~%") (return-from b nil)) (funcall f))))
+(err (lambda () (format (standard-output) "one ~Q two~%"))) (err (lambda () (format (standard-output) "~D ~D" 1))) (err (lambda () (error "with ~A and ~S, but nothing for ~A and ~Q~%here" "one" "two")))
+(print (list (member 2 '(1 2 3)) (member 1.5 '(1 1.5 2)) (member 99999999999 (list 1 99999999999)) (member #\b '(#\a #\b)) (member 'x '(a b)) (member "a" '("a"))
+  (assoc 1.5 '((1 . 2) (1.5 . 3))) (assoc 'b '((a . 1) (b . 2))) (assoc nil '((a) (nil . 4)))))

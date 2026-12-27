@@ -34,8 +34,8 @@ static int more(void)
     return (byte)*in->buf;
 }
 
-/* what a character is: 1 blank, 2 ends a token, 3 blank and that, 4 a large letter, 8 a digit */
-static byte what[256];
+/* what a character is: 1 blank, 2 ends a token, 3 blank and that, 4 a large letter, 8 a digit, 16 a symbol with it is written between bars */
+byte what[256];
 #define IS(c, k) (what[(byte)(c)] & (k))
 
 static void unfinished(int e) { error(e, in->s == NIL ? UNBOUND : in->s); }
@@ -252,8 +252,11 @@ void initread(int step)
     static char ends[] = "()\"';,`";
     int k;
 
-    for (k = 0; k < 256; k++) what[k] = (isspace(k) ? 3 : 0) | (k >= 'A' && k <= 'Z' ? 4 : 0) | (k >= '0' && k <= '9' ? 8 : 0);
-    for (k = 0; ends[k]; k++) what[(byte)ends[k]] |= 2;
+    for (k = 0; k < 128; k++) if (isspace(k)) what[k] = 19;
+    for (k = 'A'; k <= 'Z'; k++) what[k] = 20;
+    for (k = '0'; k <= '9'; k++) what[k] = 8;
+    for (k = 0; ends[k]; k++) what[(byte)ends[k]] |= 18;
+    what[0] |= 16; what['|'] |= 16; what['\\'] |= 16;
 
     if (step == 0) roots(here, 8);
     if (step == 1) {

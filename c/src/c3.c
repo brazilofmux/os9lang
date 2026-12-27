@@ -556,7 +556,7 @@ static void copy(struct thing *t)
         if (t->kind == FUNC && (reloff[k] & 0x4000)) {          /* native code calls: jsr <, page, place */
             n = getc(in); w = getc(in);
             getc(in); get2();
-            if ((things[v].flag & 32) && (things[v].page == t->page || (things[v].flag & 8))) {   /* or pshs d, lbsr */
+            if ((things[v].flag & 32) && ((things[v].flag & 8) || (things[v].page == t->page && !(t->flag & 8)))) {   /* or pshs d, lbsr */
                 put2(0x3406); putc(0x17, out);
                 put2(things[v].addr + 5 - (t->addr + at + 5));
             } else { putc(n, out); putc(w, out); putfar(&things[v]); }
@@ -699,7 +699,6 @@ int main(int argc, char *argv[])
     for (k = 0; k < nwants && wants[k].page < 0; k++) {
         p = wants[k].first;
         if (!p || !(things[p].flag & 1)) continue;
-        if (things[p].nref || npages) fail("this cannot be in every page:", wants[k].s);
         things[p].addr = each; things[p].page = 0; things[p].flag |= 12;
         each += things[p].size;
         order[norder++] = p;

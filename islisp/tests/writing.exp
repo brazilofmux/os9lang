@@ -1,0 +1,21 @@
+"\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+(|a b| || |A| abc |1| 1a |a;b| |a'b| |.| .. |#x| x# - |+1| |1.5| |a\b| |a|b|)
+a b |a b| -5
+(0 1 -1 9 10 -10 99 100 1000 9999 10000 16383 -16384 16384 -16385 32767 123456 -123456 1234567890123)
+0123456789012345678901234567890~7~
+01234567890123456789012345678at the edge of a part|
+abc
+def
+ghi
+          x         y
+line
+two
+end
+1010 100 FF ZZ q2.0
+"-9000,-8500,-8000,-7500,-7000,-6500,-6000,-5500,-5000,-4500,-4000,-3500,-3000,-2500,-2000,-1500,-1000,-500,0,500,1000,1500,2000,2500,3000,3500,4000,4500,5000,5500,6000,6500,7000,7500,8000,8500,9000,9500,10000,10500,"
+one format does not know a directive in: "one ~Q two~%"
+1 too little for the directives of: "~D ~D"
+with one and "two", but nothing for ~A and ~Q
+here
+((2 3) (1.5 2) (99999999999) (#\b) nil nil (1.5 . 3) (b . 2) (nil . 4))

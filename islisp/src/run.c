@@ -458,9 +458,10 @@ static val p_remproperty(int n)
 }
 static val p_member(int n)
 {
-    val l;
+    val l, x = ARG(0), a;
+    int easy = EASY(x);
 
-    for (l = ARG(1); l != NIL && !eql(CAR(pair(l)), ARG(0)); l = CDR(l)) ;
+    for (l = ARG(1); l != NIL; l = CDR(l)) { a = CAR(pair(l)); if (LIKE(a, x, easy)) break; }
     return l;
 }
 static val p_setglobal(int n) { store(ARG(0), S_VALUE, ARG(1)); return ARG(0); }

@@ -37,15 +37,14 @@ struct marker { byte *marks; val *waiting, *end; byte *kind; int lost; };
 /* machine.asm, or model.c. Word w of the cells of v. pairof is 0 if there are no free cells at hand */
 #ifdef OS9
 int lm(int what, ...);                  /* all of it is one function; L_ and so on: machine.asm knows */
-enum { L_RUN, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO, L_SPOT, L_SLOT };
-val fetch(val v, int w);                /* these two are in every page: fetch.asm */
+enum { L_RUN, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO, L_SPOT, L_SLOT };
+val fetch(val v, int w);                /* these, and cons, are in every page: fetch.asm */
 int store(val v, int w, val x);
 #define getval(b, p) (val)lm(L_GETVAL, b, p)
 #define putval(b, p, v) lm(L_PUTVAL, b, p, v)
 #define getbig(b, p, to, n) lm(L_GETBIG, b, p, to, n)
 #define putbig(b, p, from, n) lm(L_PUTBIG, b, p, from, n)
 #define machine() lm(L_RUN)
-#define pairof(a, d) (val)lm(L_CONS, a, d)
 #define assq(x, l) (val)lm(L_ASSQ, x, l)
 #define count(l) lm(L_COUNT, l)
 #define find(v, h, s, n) (val)lm(L_FIND, v, h, s, n)
@@ -91,7 +90,7 @@ enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST,
 /* T_CODE and T_CLO: the small thing is how many arguments, + 128 if the last is the rest */
 #define REST 128
 
-val cons(val a, val d);
+val cons(val a, val d), cons1(val a, val d);
 void closecorner(void);
 val object(int type, int small, val more);
 val bigobject(int type, int small, val more, unsigned size);    /* with size bytes in a block of its own */
@@ -196,6 +195,7 @@ enum { M_DEAD, M_EXIT, M_PROTECT, M_BIND, M_SIGNAL };   /* M_DEAD was M_EXIT, bu
 #define MARK 5
 
 #define LINE 128
+extern byte what[256];                  /* what a character is: read.c */
 struct input { FILE *f; val s; struct input *old; char *at; char buf[LINE]; };
 
 /* run.c */
@@ -244,6 +244,9 @@ double fl(val v);
 long longof(val v);
 val numberstring(val v), tofloat(val v);
 int numeric(val v), integral(val v), eql(val a, val b);
+/* the same, where it is known whether x can only be the same thing: EASY */
+#define EASY(x) (ISNUM(x) || (KIND(x) != K_FLO && KIND(x) != K_OBJ))
+#define LIKE(a, x, easy) ((a) == (x) || (!(easy) && eql(a, x)))
 void printnumber(val v), printradix(val v, int radix);
 int lexeme(char *s, int n);             /* is this a number's text? 1: an integer's, 2: a float's */
 val number(char *s, int n);             /* then this is what it says */
@@ -273,7 +276,7 @@ val p_basicarrayp(int n), p_generalarrayp(int n), p_basicvectorp(int n), p_gener
 /* stream.c */
 #define NAMELONG 64
 extern val standard[3];
-void screen(void), shown(void), typed(void), outto(val s), outc(int c), outs(char *s), outend(void), unused(void), uninch(val s, int c),
+void screen(void), shown(void), typed(void), outto(val s), outc(int c), outs(char *s), outn(char *s, int n), outend(void), unused(void), uninch(val s, int c),
     filename(val v, char *name), formatted(val s, val *next, int n, val l), initstreams(int step), shut(int on);
 int inch(val s), athand(val s, char *to, int n);
 void pass(val s, int n), giveback(void);

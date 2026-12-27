@@ -1,17 +1,17 @@
-fetch store
-page callof gget report setf setting special
-page args at1 cons go integral invoke isboxed length list2 lm longof node object p_length part quoted rest rootof slotfunction stream stringstream strlength symbol variable
-page classargument classnamed classnumber classobject classof ended gpaint init initcompile initnumbers initobjects initprims initseq later main merged openfile p_callnext p_charindex p_methods p_vector quotient1 quotients rect room roots scan span text1of uninch
-page block bytes divided flush gclear gput moved newblock p_quotient p_sin patch root rooted setkind several toolarge whole words
-page body callable cases expand fenced flag forform funcname gfill global inside isconstant keyword lambda let list mapped named1 naming newname p_assoc p_createarray p_heads p_mapcar p_mapinto p_setglobal p_stringout reversed
-page above addmethod among append1 equal isimage nameclass p_create p_defclass p_defmethod rank real1 sum theclass thegeneric
-page apply beside builtin closecorner compiled constant eval forget gcircle initmachine initread leaving letter load mark numberof original ours p_eval p_setfun put put2 quit setfun slot unmark word
-page begin clocks defclass defgeneric fixed gsize initstreams iscompiled loadimage local p_setaref reached rowsize spelled
-page aclass bytefile check deliver done failed filename given initcells input leave odd opened outend output outto p_close p_defgeneric p_format p_functionp p_getstring p_handler p_init p_print p_read p_readline p_stdout p_write shown taken thestream
-page baseof between blocks called color digitof figures form gdot gpoint lexeme memory method newblock1 p_draw p_floor readchar withfile
-page bigobject call callgeneric cell character chars effective eql flonum freeblocks further inch inlisp methods more p_apply p_chareq p_compile p_eql p_equal p_mapc p_put p_readchar passon primitive push row run setelement string turn
-page below0 big builtinof elements figureout formatted generic know name outc outs p_streq print printnumber printradix real setat signaled soon tab unhandled
-page arith array expo filled fl floated floats grow integer larger made nearer notbelow numeric open1 p_compilefile p_openin product read1 readrow short1
-page arraykind below blockform element element8 gline lengthof natural ndims p_aref p_arr p_convert p_elt p_setelt p_step p_stringindex ring scale screen sequence vectorlength which
-page athand atom compared condition copied exactly figured found giveback intern known list3 newknown newstring next nofigures number p_createstring p_stringappend p_strlt p_subseq pass prefixed raise rawvector readany readform readfrom readlist readone readstring setter str strings
-page badradii bring clear daysecond drop gellipse gen gencall genconst genfunction hop keep land num1 op p_openout p_sqrt room8 settle test
+fetch store cons
+page beside callof condition global gsize p_defgeneric p_eval rowsize setting soon special text1of
+page at1 go integral invoke length lm longof node object p_sin rest rootof slotfunction symbol vectorlength
+page arraykind call callable callgeneric check element fl further inch inlisp input lengthof list mapped methods natural ndims outend output outto p_apply p_arr p_callnext p_compile p_createarray p_elt p_equal p_length p_mapc p_mapcar p_methods p_openin p_put p_read p_readchar p_setglobal p_step p_stringout p_strlt passon primitive push readone run sequence setelement stringstream turn
+page below0 deliver done failed figureout freeblocks gellipse given gline grow isimage name outc outn outs p_format p_init p_print p_stdout print printnumber printradix tab
+page args blockform body cases closecorner compiled defgeneric expand fenced flag forform funcname gpaint inside lambda later let list2 named1 naming newblock1 newname p_quotient part quoted readrow reversed variable
+page array builtin classnamed classobject defclass generic opened openfile p_floor p_openout p_setfun setfun spelled sum thegeneric
+page badradii divided eql equal gen gencall isboxed keyword land p_assoc p_eql test
+page between color elements ended gdot gfill gpoint p_close p_draw rect scan span
+page arith big blocks builtinof classnumber expo figured filename filled floated floats integer made numeric open1 product quotients rawvector read1 root row short1 shown unhandled
+page addmethod append1 gget leave leaving list3 merged nameclass notbelow p_defclass p_functionp p_handler p_sqrt p_vector quit raise readchar real setf setter signaled withfile
+page among bigobject block bytes cell compared cons1 copied flonum flush found initcells iscompiled local more newstring p_charindex p_streq p_stringappend p_stringindex p_subseq readstring ring rooted scale setkind str stream string strings strlength taken whole words
+page above below bytefile classargument classof effective element8 known nearer p_convert p_create p_defmethod p_mapinto p_write quotient1 rank report theclass
+page apply athand atom baseof called character chars digitof eval figures form giveback intern isconstant lexeme load method next nofigures number odd p_chareq p_createstring p_readline pass prefixed readany readform readfrom readlist several
+page begin init initcompile initnumbers initobjects initprims initread initseq initstreams keep loadimage moved newblock newknown p_aref p_compilefile p_setaref reached room room8 roots which
+page bring clear constant drop gclear genconst genfunction gput hop know larger letter mark num1 numberof op original ours p_getstring patch put put2 real1 setat settle slot thestream uninch unmark word
+page aclass clocks daysecond exactly fixed forget formatted gcircle initmachine main memory p_heads p_setelt screen toolarge

@@ -2,7 +2,7 @@
 # Build ISLISP: build/islisp for this computer, with model.c for the machine, and build/islisp.pc for the CoCo: C's P-code, made
 # by our C (build that first), with machine.asm in it, and build/command, which starts it
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
-rm -f build/islisp build/islisp.pc build/command build/machine build/texts1 build/texts2 build/bigs build/fetch build/store build/*.o build/*.mo
+rm -f build/islisp build/islisp.pc build/command build/machine build/texts1 build/texts2 build/bigs build/fetch build/store build/cons build/*.o build/*.mo
 S="cells run num seq objects read print stream image draw compile main"
 N=$(cat src/*.[ch] | cksum | awk '{ print $1 % 32000 + 1 }')      # an image is only for the islisp that made it
 m=; for f in $S model; do m="$m src/$f.c"; done
@@ -44,7 +44,8 @@ podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -o bigs ../src/bigs.asm
     lwasm -3 -f raw --pragma=nodollarlocal -I ../src -I ../../c/engine -I ../../engine -o fetch ../src/fetch.asm
     lwasm -3 -f raw --pragma=nodollarlocal -D STORE=1 -I ../src -I ../../c/engine -I ../../engine -o store ../src/fetch.asm
+    lwasm -3 -f raw --pragma=nodollarlocal -D CONS=1 -I ../src -I ../../c/engine -I ../../engine -o cons ../src/fetch.asm
     lwasm -3 -f os9 -o command ../src/command.asm'
-[ -s build/command ] && [ -s build/machine ] && python3 $C/tools/asmobj.py lm build/machine build/lm.o && python3 $C/tools/asmobj.py text1 build/texts1 build/text1.o && python3 $C/tools/asmobj.py text2 build/texts2 build/text2.o && python3 $C/tools/asmobj.py big build/bigs build/big.o && python3 $C/tools/asmobj.py fetch build/fetch build/fetch.o near && python3 $C/tools/asmobj.py store build/store build/store.o near || exit 1
+[ -s build/command ] && [ -s build/machine ] && python3 $C/tools/asmobj.py lm build/machine build/lm.o && python3 $C/tools/asmobj.py text1 build/texts1 build/text1.o && python3 $C/tools/asmobj.py text2 build/texts2 build/text2.o && python3 $C/tools/asmobj.py big build/bigs build/big.o && python3 $C/tools/asmobj.py fetch build/fetch build/fetch.o near && python3 $C/tools/asmobj.py store build/store build/store.o near && python3 $C/tools/asmobj.py cons build/cons build/cons.o near cons1 || exit 1
 o=; for f in $S os9; do $C/build/c1 -DOS9 -DBUILD=$N -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
-$C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o build/lm.o build/fetch.o build/store.o build/text1.o build/text2.o build/big.o $C/build/clib build/islisp.pc && ls -l build/islisp.pc
+$C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o build/lm.o build/fetch.o build/store.o build/cons.o build/text1.o build/text2.o build/big.o $C/build/clib build/islisp.pc && ls -l build/islisp.pc
