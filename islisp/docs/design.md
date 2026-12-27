@@ -99,6 +99,27 @@ the disk):
 | `(ignore-errors (car i))`, 300 times: an error and its end | 4.0 |
 | `cerror`, a handler, `continue-condition`, 300 times | 9.4 |
 
+**After 0.1** nine programs were looked at with a profile: where the 6309 is at each line of the screen. The machine was no problem, the calls from C function to C function were.
+Seconds in VCC, all with the start:
+
+| | 0.1 | now | |
+|---|---|---|---|
+| the start | 5.6 | 5.4 | |
+| `fib` and `tak` | 22.9 | 22.4 | only the machine |
+| lists: sorting, `assoc`, `append`, `mapcar` | 90.0 | 64.8 | |
+| strings, character by character and in pieces | 32.3 | 15.1 | |
+| methods, slots, errors handled | 52.8 | 32.9 | |
+| `format` and `print` | 17.3 | 10.8 | |
+| loading a program of 42 definitions | 23.1 | 16.2 | |
+| the same with `compile-file` | 35.8 | 20.5 | |
+
+- `crun` finds a page that is in a window by a table (`../../c/docs/design.md`).
+- `fetch`, `store` and `cons` (`src/fetch.asm`) are in every page of code, so a call is a `bsr`, without a frame. The program did not grow by that: the calls are shorter.
+- `char=` and the like, `eql`, `length`, `characterp`, `listp`, `integerp`, `numberp`, `symbolp` and `stringp` are done by the machine when nothing is unusual about the arguments;
+  otherwise C does it, and says what is wrong. `tests/direct.lsp` compares both ways, as `funcall` still takes the other one.
+- A stream is read in parts, not by the character: what is in the file's buffer, or the string. What was not used goes back, before an error, too. Output goes in longer pieces.
+- Still slow, in milliseconds: a method with a `:before` 13, `create` with a value 12, an error and its handler 17.
+
 - A function that is written in C costs about 2,500 cycles, ten times a code of the machine. `div`, `mod`, `set-car`, `set-cdr` became codes for that reason.
 - Compiling: some 340 characters of source in a second. It was 110 at first. Most of the time went into calls from C into the machine, so what C does with
   many cells is one call now: a pair, a symbol looked up by name, a list searched, a list's length. `tools/pages.sh` puts what is
@@ -227,8 +248,8 @@ last blocks is given away, and pairs never get the last. And `append` took anyth
 - `(save-image "x.img" f)` collects first. It is an error inside of a catch, a handler or a binding, as they are on the stack and that is not in the image. Files are closed in it.
 - A function's codes have 2,000 bytes at most, before as now; so has a form in a file.
 - **A compiled file**: `(compile-file "x.lsp" "x.o")` runs a program form by form, as `load` does, and writes the codes of each, with the constants by name: symbols, functions of
-  ours, classes. A symbol has a number in the file, so its name is there once. `load` knows such a file by its first byte. A file of 42 definitions takes 3 seconds instead of 17; to compile
-  it takes 32. A constant that is in two forms is two things afterwards, as in the text; classes that a macro puts into a program itself are looked up by name when it is loaded.
+  ours, classes. A symbol has a number in the file, so its name is there once. `load` knows such a file by its first byte. A file of 42 definitions takes 2 seconds instead of 11; to compile
+  it takes 15. A constant that is in two forms is two things afterwards, as in the text; classes that a macro puts into a program itself are looked up by name when it is loaded.
 - Both are only for the islisp that wrote them: they have a number that is made from the source.
 
 ## Pictures and sound

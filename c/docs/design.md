@@ -76,6 +76,12 @@ in; the files' names come after the messages. A program without such entries, fr
 itself (`setpage` in `../engine/start.asm`): with interrupts masked it writes the block's number into the process descriptor, which is in that window for a
 moment, and into the MMU's register. That made `c1` a quarter faster.
 
+Most calls go to a page that is in a window already. `setpage` looked for it among the windows and saved four registers; now `PMAP` has a byte for each page,
+where it is, and a call or a return that finds it there does not go through `setpage` at all. `cc -n` takes 9 to 10% less time for `c1.c` and `c2.c`, ISLISP 13 to 20%.
+
+**A function in every page.** What `c3 -p`'s list names before its first "page" goes into each page, at its beginning: small native functions, so that native
+code reaches them by the short call. ISLISP has three, 300 bytes (`../../islisp/src/fetch.asm`).
+
 It relies on where NitrOS-9 Level 2 keeps this. `fastmap` checks it when a program starts: the descriptor must have our process's number and the same 8 blocks
 as the MMU. If not, `crun` goes on asking the system, as Pascal's and BASIC's engines do. With `SLOWMAP` defined it always does, for testing.
 
@@ -192,7 +198,7 @@ off, for a row at a time. A program of a single page has no other: then its page
 | | | the same, filled | 280 |
 
 - `crun` shows the text window before it reports an error: else the message stays behind the picture, and once something is written there NitrOS-9 does not
-  show that window again when the program ends. With this `crun` is full: 7,680 bytes.
+  show that window again when the program ends. With this `crun` is full: 7,680 bytes. (It still is.)
 - **Sound** is as BASIC's (`../../basic/docs/design.md`): the program measures once how much time the clock's interrupts leave. 18 tones from 65 to 9,000 Hz were
   within 11 cents (hundredths of a semitone), and a tune of 6.3 seconds was 0.4% too long. The twelve pitches are divided once and then shifted: with three `long` divisions for each note eighths came
   6 ms late.
