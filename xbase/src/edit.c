@@ -124,15 +124,15 @@ static void lines1(void)
     top1 = set.menu ? 7 : 1; bottom1 = rows - (set.status ? 8 : 4);
     wipeall(); help(0);
 }
-/* the fields from this one on, as many as there is room for. The one after the last */
+/* the fields from this one on, as many as there is room for: a long one may go on below the page, as in dBASE. The one after the last */
 static int names2(int f, int gets)
 {
     int r = top1, n, w;
 
-    wipe(top1, 0, bottom1, cols - 1);
+    wipe(top1, 0, bottom1 + 3, cols - 1);
     for (; f < here->fields; f++, r += n) {
         w = here->f[f].len; n = w / (cols - 12 - set.delimiters) + 1;
-        if (r > top1 && r + n - 1 > bottom1) break;
+        if (r > bottom1) break;
         put1(r, 0, here->f[f].name->name, strlen(here->f[f].name->name), 0);
         if (gets) getof(f, r, 12);
     }
@@ -249,6 +249,7 @@ static byte at2[FIELDS];                /* where each is */
 static byte shown[FIELDS];              /* the fields that there are, in this order: left, right, field2 count these */
 static int nshown;
 #define FLD(n) here->f[shown[n]]
+static byte low1;                       /* for PGDN: the page's lowest line, as dBASE counts it: lines that come in at the top do not move it, only the cursor does */
 static byte quest, lost;               /* lost: the record was left, or nearly: ESC no longer changes it back */
 
 static int wide(int f)
@@ -330,7 +331,7 @@ static int below(void)
     leaving();
     go(here, recs[now1]); nextrecord(here);
     if (here->eof) return 0;
-    if (now1 < bottom1 - top1 - 1) { now1++; return 1; }
+    if (now1 < bottom1 - top1 - 1) { if (++now1 > low1) low1 = now1; return 1; }
     memmove(recs, recs + 1, (nrecs - 1) * sizeof *recs);
     rows1(0);
     return 1;
@@ -352,7 +353,7 @@ static void newrow(void)                /* the line of a new record, below the l
         nrecs--;
     }
     appendblank(here); new1 = 1;
-    field2 = left; now1 = nrecs++; recs[now1] = here->rec; row1();
+    field2 = left; low1 = now1 = nrecs++; recs[now1] = here->rec; row1();
     message1("Add new records.");
 }
 static int more(void)                   /* new records? */
@@ -393,7 +394,7 @@ void browsing(void)
     s = room1(LONGEST + 8); mask = room1(LONGEST + 8);
     doing = "BROWSE"; new1 = quest = 0; redraw = both; wordless = 1;
     left = now1 = field2 = 0; *recs = a->rec; startat = 0;
-    wipeall(); all1(); bar(); message1("View and edit fields.");
+    wipeall(); all1(); low1 = nrecs - 1; bar(); message1("View and edit fields.");
     n = -1;                             /* the record that was has */
     for (;;) {
         go(a, recs[now1]); load(a);
@@ -439,11 +440,11 @@ void browsing(void)
                 if (a->bof) break;
                 *recs = a->rec;
             }
-            if (k < bottom1 - top1 - 1) rows1(0);
+            if (k < bottom1 - top1 - 1) { rows1(0); low1 = nrecs - 1; }
             break;
-        case PGDN: leaving(); if (nrecs > 1) { *recs = recs[nrecs - 1]; k = now1; rows1(0); if (k >= nrecs) now1 = 0; } break;
-        case PANRIGHT: if (right < nshown - 1) { left++; names(); if (field2 < left) field2 = left; rows1(0); } else if (quest) leaving(); break;
-        case PANLEFT: if (left) { left--; names(); if (field2 > right) field2 = right; rows1(0); } else if (quest) leaving(); break;
+        case PGDN: leaving(); if (nrecs > 1) { *recs = recs[low1 < nrecs ? low1 : nrecs - 1]; rows1(0); low1 = nrecs - 1; } break;
+        case PANRIGHT: if (right < nshown - 1) { left++; names(); if (field2 < left) field2 = left; rows1(0); low1 = nrecs - 1; } else if (quest) leaving(); break;
+        case PANLEFT: if (left) { left--; names(); if (field2 > right) field2 = right; rows1(0); low1 = nrecs - 1; } else if (quest) leaving(); break;
         default:
             if (field2 < right) field2++;
             else if (below()) ; else if (!noadd) more();

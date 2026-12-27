@@ -1348,30 +1348,30 @@ red ones
 
 -- bright 5,5-10 10,3-12 11,3-6
 -- key 0D
-== 51 cursor 18 29
-
-  Ann      271
-
-
-
-     Apples
+== 51 cursor 24 29
          1
      Quit
 
 
  A          7
-         7
-Record#  NAME    AGE+
-      1  zero       |
-      2  half       |
-      3  one        +
+ B
+ +==================+
+ | (12.50)          |
+ |                  |
+ +==================+
 
-Press any key to continue...
+
 
 
 red ones
 
 
+         7
+Record#  NAME    AGE
+      1  zero
+      2  half
+      3  one
 
--- bright 5,5-10 10,3-12
+Press any key to continue...
+-- bright 4,3-12 5,3-6
 -- key 7A

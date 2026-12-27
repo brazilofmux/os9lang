@@ -94,12 +94,12 @@ static void setget(struct get *g, struct value *v)
     } else setvalue(where(g), v);
 }
 
-static void blanked(struct get *g)      /* a logical field with nothing in it */
+static char *flag1(struct get *g)       /* a logical field: the letter in the table. Y and N stay there as they were typed */
 {
     struct area *a = areas[g->area - 1];
     int k = fieldno(a, g->name);
 
-    a->buf[a->f[k].at] = ' ';
+    return a->buf + a->f[k].at;
 }
 
 /* part of a field, from the place k on: it goes on below itself */
@@ -133,12 +133,14 @@ static int plain(struct get *g, struct value *v, char *s, char *mask)
 }
 static int textof(struct get *g, char *s, char *mask)
 {
+    int k, n;
     struct value *v = getvalue(g);
 
     if (v->t == 'U' || v->t == 'A') error(v->t == 'U' ? E_VARIABLE : E_TYPE);
     g->type = v->t == 'F' ? 'N' : v->t;
     g->n = plain(g, v, s, mask);
     g->dec = g->type == 'N' ? v->dec : 0;
+    if (g->type == 'L' && g->area && !g->blank && ((k = toupper(*flag1(g))) == 'Y' || k == 'N')) for (n = 0; n < g->n; n++) if (isalnum(s[n] & 255)) s[n] = k;
     sp--;
     return g->n;
 }
@@ -410,7 +412,7 @@ static int store1(struct get *g, char *s, char *mask, int n, int full)
     if (!inrange(g, &v, v.t == 'N' || full)) return 2;
     if (g->area && !mayedit(areas[g->area - 1])) return 3;
     setget(g, &v);
-    if (g->area && v.t == 'L' && memchr(s, '?', n)) blanked(g);
+    if (g->area && v.t == 'L') { if (s[k] == '?' || s[k] == ' ') *flag1(g) = ' '; else if (s[k] == 'Y' || s[k] == 'N') *flag1(g) = s[k]; }
     return 1;
 }
 
@@ -511,7 +513,7 @@ int reading(int keep1, int first, int (*special)(int k))
     return k;
 }
 
-void read1(void)
+static void read2(void)
 {
     int k = word("SAVE"), n, all, any = 0;
 
@@ -529,6 +531,15 @@ void read1(void)
         startat = 0;
     } else { reading(k, 0, (int (*)(int))0); return; }
     ending(k, k == SAVE || (any && k != ESC));
+}
+
+/* READ; then the cursor is on the last line but one, as in dBASE, also if there was nothing to read */
+void read1(void)
+{
+    int was = page1;
+
+    read2();
+    if (screened && !was) place(rows - 2, 0);
 }
 
 /* ---------------------------------------------------------------- @ */

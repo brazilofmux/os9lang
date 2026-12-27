@@ -192,7 +192,7 @@ void unrelate(struct area *a, int close)
 void go(struct area *a, i32 n)
 {
     GATE;
-    a->bof = 0; a->eof = n < 1 || n > a->count;
+    a->bof = !a->count; a->eof = n < 1 || n > a->count;
     at(a, a->eof ? a->count + 1 : n);
 }
 
@@ -261,7 +261,7 @@ void nextrecord(struct area *a)
 {
     int k;
 
-    a->bof = a->found = 0;
+    a->bof = !a->count; a->found = 0;
     if (a->eof) return;
     GATE;
     if (a->order) {
@@ -287,7 +287,7 @@ void skiprecords(struct area *a, i32 n)
     GATE;
     a->found = 0;
     if (!n) { related(a); return; }
-    a->bof = 0;
+    a->bof = !a->count;
     for (; n > 0 && !a->eof; n--) nextrecord(a);
     for (; n < 0; n++) {
         if (a->order) {

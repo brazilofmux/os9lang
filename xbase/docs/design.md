@@ -140,6 +140,8 @@ What the commands do was asked of Harbour again. The rules that are easily forgo
 Where we differ from Harbour, and mean to:
 
 - In a table without records, or with none to be seen, `EOF()` and `BOF()` stay true whatever one does. Harbour's `EOF()` becomes false after `SKIP -1`, and `COUNT` then finds 1 record.
+- Clipper and dBASE do not agree on some positions, and we take Clipper's. If no record can be seen (`SET FILTER`, `SET DELETED ON`), `BOF()` is false after `GO TOP` in dBASE III PLUS. `INDEX` leaves dBASE at the first record of the index, also if the filter hides it; `REINDEX` and `PACK` leave it behind the last one.
+- `SET ORDER TO 0` in dBASE III PLUS: what `REPLACE` changes then does not get into the index, which is wrong from then on. Ours is kept.
 - `ALL WHILE ...` begins at the first record. Harbour takes no notice of `ALL` there.
 - Half a cent is rounded up: 16723.67 / 2 is 8361.84 in a field. Harbour shows 8361.835 and stores 8361.83.
 - A blank number stays blank when it is copied to a field of another width, and an empty date plus 30 is an empty date in the file; Harbour writes `0.00` and `00000000`.
@@ -221,8 +223,14 @@ The program is 143K in fourteen pages, and some 13K are left for the text of var
 - **`CREATE name`**, its form and the texts of all screens are our own.
 
 Compared with dBASE III PLUS 1.1 in an emulator of a PC (`tools/dbasescreen.sh`): random programs with 30 or 40 random keys each, the whole screen and the cursor before each key. The last runs, with new numbers: `READ` 300 of 300 the
-same, `EDIT` 200 of 200, `APPEND` 200 of 200, `BROWSE` 377 of 400. What still differs in `BROWSE`: `PgUp` and `PgDn` after the page was moved by the arrows, where dBASE goes on from an older page; when a `Y` that was typed turns into `T`;
-and a few cases with a new record that is left untouched.
+same; `EDIT`, `APPEND` and `BROWSE` mixed 637 of 640, and `APPEND` alone 100 of 100. What still differs in `BROWSE`: a few cases with a new record that is left untouched.
+
+Rules of dBASE that are easily missed:
+
+- After `READ` the cursor is on the last line but one, also if there was nothing to read.
+- `PgDn` in `BROWSE` goes on from the lowest line that the cursor could reach. Records that the arrow brings in at the top do not count, until the cursor goes down again.
+- A `Y` or `N` typed into a logical field of a table stays `Y` or `N`; for a variable it becomes `T` or `F`.
+- `EDIT` shows a long field if its first line is on the page, also if the others go below it.
 
 Where we differ from dBASE, and mean to:
 

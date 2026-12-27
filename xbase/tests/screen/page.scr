@@ -1,0 +1,405 @@
+== 1 cursor 9 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r5
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 5/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 21,0-79
+-- key 05
+== 2 cursor 9 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r4
+r5
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 4/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 21,0-79
+-- key 05
+== 3 cursor 9 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 3/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 21,0-79
+-- key 05
+== 4 cursor 9 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r2
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 2/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 21,0-79
+-- key 05
+== 5 cursor 9 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r1  T
+r2
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 1/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 12,0-2 12,4-4 21,0-79
+-- key 18
+== 6 cursor 10 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r1  T
+r2
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 2/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 12,0-2 12,4-4 21,0-79
+-- key 18
+== 7 cursor 11 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r1  T
+r2
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 3/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 12,0-2 12,4-4 21,0-79
+-- key 18
+== 8 cursor 12 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r1  T
+r2
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 4/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 12,0-2 12,4-4 21,0-79
+-- key 03
+== 9 cursor 10 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r4
+r5
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 5/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 21,0-79
+-- key 12
+== 10 cursor 10 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r1  T
+r2
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 2/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 12,0-2 12,4-4 21,0-79
+-- key 0D
+== 11 cursor 10 5
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r1  T
+r2
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 2/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 12,0-2 12,4-4 21,0-79
+-- key 59
+== 12 cursor 11 5
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r1  T
+r2  Y
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 3/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 12,0-2 12,4-4 21,0-79
+-- key 03
+== 13 cursor 9 5
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r5
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 5/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 21,0-79
+-- key 12
+== 14 cursor 9 5
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+A-- OK
+r1  T
+r2  Y
+r3
+r4
+r5
+
+
+
+
+
+
+
+
+BROWSE          |    |PG                     |Rec: 1/5           |      |
+
+                             View and edit fields.
+-- bright 8,0-2 8,4-4 9,0-2 9,4-4 10,0-2 10,4-4 11,0-2 11,4-4 12,0-2 12,4-4 21,0-79
+-- key 17
+== 15 cursor 4 6
+
+
+
+     T
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 3,5-5
+-- key 4E

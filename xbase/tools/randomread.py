@@ -31,7 +31,7 @@ for k in range(count):
 if r.random() < .15: out.insert(1, "set confirm on")
 if r.random() < .1: out.insert(1, "set delimiters on")
 if r.random() < .1: out.insert(1, "set scoreboard off")
-out.append("read"); out.append("@ 18, 0"); out.append("? readkey()")
+out.append("read"); r.random() < .5 and out.append("@ 18, 0"); out.append("? readkey()")
 for n in names: out.append(f'? "[", {n}, "]"')
 out += ["wait", "quit"]
 keys = []
