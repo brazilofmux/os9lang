@@ -1,0 +1,7 @@
+getsym readline wbyte p7_eof p7_wrc nextch samename gsetbytes p7_scmp setconstructor grealbytes p7_eoln p7_rdc lookup
+factor statement estart binary host designator namehash eline declared simpleexpr wword raw1 condvalue enter term
+gsetcheck isreal isscalar expression ginline p7_in gloadword rtof mkconst caretnext gaddr call findfield withfield
+gpush e1 gload block times hasfile idchar ineof closescope assign compatible selectors leftop expect e2 gop assignto
+isstring isbyte formals threaten condjump varpart raw0 gtight stdfunc grt isdirective needident iswaiting typeden
+loadas fold condnot gmodconst p7_rdln e0 gstoreword ineoln gframe initscanner inreadln istp labident stdid isordinal
+isfile openseq declarations ecmp gnewlabel gcall applysign eglob glitplace gtempn bounds

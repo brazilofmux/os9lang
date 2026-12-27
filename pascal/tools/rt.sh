@@ -8,6 +8,7 @@ for f in $S; do e=; case $f in sadd|sdel|sadr|schk) e=p7_seterr;; wrc|wln|out|ou
     [ -s build/op_$f ] && python3 $C/tools/asmobj.py p7_$f build/op_$f build/rt_a$f.o near $e > /dev/null || { echo "$f failed"; exit 1; }; o="$o build/rt_a$f.o"; done
 for f in lib/rt/*.c; do n=build/rt_$(basename "$f" .c); $C/build/c1 "-I$C/include" "$f" build/rt.p2 && $C/build/c2n build/rt.p2 $n.o || { echo "$f failed"; exit 1; }; o="$o $n.o"; done
 $C/build/c3 -l build/p7lib $o $C/build/l_mallocn.o      # (the only one of C's that it needs)
-# p7 for the CoCo on crun, compiled by itself, in native code: build/p7n.pc. cc uses it for prog.pas
+# p7 for the CoCo on crun, compiled by itself: build/p7n.pc. cc uses it for prog.pas. The 100 routines that
+# take 98 % of the time are native code, src/p7n.native; as P-code the others are loaded faster. src/p7n.pages: which share a page
 s=src; g=$s/crun; cat $s/head.pas $s/sizes6309.pas $g/const.pas build/ops.pas $s/types.pas $g/type.pas $s/vars.pas $g/var.pas $s/scan.pas $g/gen.pas $s/parse.pas > build/p7nc.pas
-build/p7n build/p7nc.pas build/p7nc.p && $C/build/c2n build/p7nc.p build/p7nc.o && $C/build/c3 -p src/p7n.pages build/p7nc.o build/p7lib build/p7n.pc
+build/p7n build/p7nc.pas build/p7nc.p && $C/build/c2n -f src/p7n.native build/p7nc.p build/p7nc.o && $C/build/c3 -p src/p7n.pages build/p7nc.o build/p7lib build/p7n.pc

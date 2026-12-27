@@ -1,5 +1,8 @@
 * shared by the reals of Pascal and the DOUBLEs of BASIC: decimal numbers with as many
 * digits as it takes, each a byte from DB on, 0.DIGITS times 10 to the DPT
+        ifdef   CC
+        include dec4.asm
+        else
 * the last zeros go
 dtrim   ldd     <DN
         beq     dt9
@@ -207,6 +210,7 @@ tw1     decb
         bra     tw1
 tw2     tfr     a,b
         rts
+        endc
 * only the first D digits, rounded, a half away from 0; to even for BASIC
 dround  tsta
         bpl     do1
@@ -259,6 +263,7 @@ do3     lda     #1
         std     <DPT
         rts
 
+        ifndef  CC
 * the decimal number, not 0, as work number x
 dreal   ldd     #1021
         std     <XE
@@ -342,3 +347,4 @@ twoto2  lbsr    twoto
         clra
         lbsr    dmul
         lbra    dtrim
+        endc

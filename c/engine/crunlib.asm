@@ -495,7 +495,8 @@ nr0     clrd
         include dfuncs.asm
         include decimal.asm
 DIGITS  equ     *
-        ifgt    *-begin+DMAX+10-PGSIZE
+BUF     equ     DIGITS+DMAX+10  dec4.asm's
+        ifgt    BUF-begin+2*BSIZE-PGSIZE
         error   crunlib is too large
         endc
         end

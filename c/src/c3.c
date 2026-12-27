@@ -597,6 +597,7 @@ static unsigned place(unsigned size, uchar *page, int want)
         if (npages == PAGES) fail("the program is too large", 0);
         pages[npages++] = each;
     }
+    if (pages[k] + size > PAGE) fail("a function does not fit in a page beside those that are in every page", 0);
     *page = k;
     pages[k] += size;
     return pages[k] - size;
