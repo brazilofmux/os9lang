@@ -19,14 +19,14 @@ for l in (text("../engine/defs.asm") + defs).splitlines():
     if l[:1] == "*" or not w: continue
     if l[0].isspace(): w = w[:2] if w[0] in ("ifdef", "ifndef", "org") else w[:1] if w[0] in ("else", "endc") else None
     else: w = w[:3]
-    if w and w[0] not in ("FVER", "LIBVER") and w[1:2] != ["macro"]: places.append(" ".join(w))
+    if w and w[0] not in ("FVER", "LIBVER", "ERRSIZE") and w[1:2] != ["macro"]: places.append(" ".join(w))
 def short(b): return hashlib.sha256(b).hexdigest()[:16]
 lib = open("build/crunlib", "rb").read()
 if int.from_bytes(lib[:2], "big") != libver: fail("crunlib does not begin with LIBVER")
 for f, want in ("src/c3.c", '"ccP%s"' % fver), ("../pascal/tools/pasm.py", 'b"ccP%s"' % fver):
     if want not in text(f): fail("%s does not write %s" % (f, want))
 now = {"program " + fver: "%d %s %s" % (len(codes), short("\n".join(codes).encode()), short("\n".join(places).encode())),
-       "crunlib %d" % libver: short(lib[2:])}
+       "crunlib %d" % libver: short(lib[2:7680].rstrip(b"\0"))}      # (what is behind the page has FVER)
 p = "engine/versions.txt"; have = {}
 for l in text(p).splitlines() if os.path.exists(p) else []:
     if l.strip() and l[0] != "#": w = l.split(); have[" ".join(w[:2])] = " ".join(w[2:])

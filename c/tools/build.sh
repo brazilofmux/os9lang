@@ -3,7 +3,7 @@
 # for c3, build/c.lib for pasm.py, which does what c2 and c3 do. Then the same programs for the CoCo
 # (build/*.pc), with the command cc.
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
-rm -f build/gfx build/far build/c1 build/c2 build/c2n build/c3 build/crun build/crunlib build/cc build/c.lib build/clib build/*.pc
+rm -f build/gfx build/far build/c1 build/c2 build/c2n build/c3 build/crun build/crunlib build/crunerr build/cc build/c.lib build/clib build/*.pc
 python3 ../pascal/tools/pasm.py -C --inc build/tables.inc || exit 1
 CF="-std=c89 -pedantic -Wall -Wextra -Wno-comment -Wno-sign-compare -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
 for p in c1 c2 c3; do
@@ -13,10 +13,12 @@ clang -DNATIVE $CF -o build/c2n -Isrc -Ibuild src/c2.c || exit 1       # c2 that
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     cd /w/c/build && timeout 60 lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o crun ../engine/crun.asm > crun.lst && os9 ident crun && lwasm -3 -f os9 -o cc ../engine/cc.asm &&
     timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I . -I ../engine -I ../../engine -l -o crunlib ../engine/crunlib.asm > crunlib.lst &&
+    timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I . -I ../engine -I ../../engine -l -o crunerr ../engine/crunerr.asm > crunerr.lst &&
     timeout 60 lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../engine -I ../../engine -l -o gfx ../lib/gfx.asm > gfx.lst &&
     timeout 60 lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../engine -I ../../engine -l -o far ../lib/far.asm > far.lst' | grep -a "size\|rror"
 [ -s build/crun ] && [ "$(wc -c < build/crun)" -le 7680 ] || { echo "crun is too large, or missing"; exit 1; }
-[ -s build/crunlib ] || { echo "crunlib is missing"; exit 1; }
+[ -s build/crunlib ] && [ "$(wc -c < build/crunlib)" -le 7680 ] && [ -s build/crunerr ] || { echo "crunlib is too large, or missing"; exit 1; }
+python3 -c 'a = open("build/crunlib", "rb").read(); open("build/crunlib", "wb").write(a.ljust(7680, b"\0") + open("build/crunerr", "rb").read())'     # the page, and what follows it
 python3 tools/versions.py || exit 1
 [ -s build/gfx ] && python3 tools/asmobj.py _gfx build/gfx build/l_gfx.o && [ -s build/far ] && python3 tools/asmobj.py _far build/far build/l_farasm.o || exit 1
 for f in lib/*.c; do build/c1 -S -Iinclude "$f" build/lib.p && cat build/lib.p >> build/c.lib || { echo "$f failed"; rm -f build/c.lib; exit 1; }; done

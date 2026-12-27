@@ -257,13 +257,15 @@ st5     pshs    a
         sta     <LIBP           crunlib is the last page
         puls    a
         SYS     I$Close
-        leax    libname,pcr
-        lda     #5              in the execution directory
-        SYS     I$Open
+        bsr     openlib
         lbcs    badlib
         pshs    a
         lda     <LIBP
         bra     st5
+openlib leax    libname,pcr
+        lda     #5              in the execution directory
+        SYS     I$Open
+        rts
 libname fcc     /crunlib/
         fcb     13
 st5c    tst     WORK+10

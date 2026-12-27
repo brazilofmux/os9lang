@@ -1,4 +1,4 @@
-* shared by prun and brunlib (strs.asm): the line of run-time error ERRNO at IPSAV, found in the
+* shared by prun, brunlib (strs.asm) and crunlib (crunerr.asm): the line of run-time error ERRNO at IPSAV, found in the
 * P-code file, and its message; the program ends
         ldb     <ERRNO
         pshs    b
@@ -114,7 +114,13 @@ re10    lda     ,s
         lda     #2
         SYS     I$WritLn
 re9     ldb     #2
+        ifdef   CC
+        lds     <STOP
+        leas    -2,s
+        rts
+        else
         lbra    oserr
+        endc
         ifdef   CC
 * the messages, a line each, are after the lines; then the files' names. Number B: at X = WORK
 getmsg  pshs    b

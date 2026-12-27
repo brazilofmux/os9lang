@@ -35,7 +35,28 @@ operr   sty     <IPSAV
 rterr   stb     <ERRNO
         lbsr    flush
         lds     <STOP
-        include errline.asm
+        clrd                    behind crunlib's page is what says where it was. It goes over the data, where
+        std     <STDOUT         this FILE was, too
+        lda     #15             (if the program has all paths open there would be none for us)
+        SYS     I$Close
+        lbsr    openlib
+        bcs     noline
+        ldx     #0
+        ldu     #PGSIZE
+        SYS     I$Seek
+        ldx     #DATA0
+        ldy     #ERRSIZE
+        SYS     I$Read
+        SYS     I$Close
+        ldx     #DATA0
+        ldd     ,x++
+        cmpd    #'E*256+FVER
+        bne     noline
+        jsr     ,x
+        lbra    quit
+noline  leax    m_noln,pcr
+        ldb     #2
+        bra     bf2
 ovf     ldb     #E.OVF
         lbra    operr
 badnew  leax    m_new,pcr
@@ -43,18 +64,23 @@ badnew  leax    m_new,pcr
 badlib  leax    m_lib,pcr       (there is none, or it is of another version)
         bra     bf1
 badfile leax    m_bad,pcr
-bf1     pshs    x
+bf1     ldb     #1
+bf2     pshs    b,x
         leax    m_err,pcr
-        lbsr    errmsg
-        puls    x
-        ldy     #80
+        ldy     #6
         lda     #2
+        SYS     I$Write
+        ldx     1,s
+        ldy     #80
         SYS     I$WritLn
-        ldb     #1
+        puls    b,x
         bra     quit
+m_err   fcc     "crun: "
 m_bad   fcc     "no program"
         fcb     13
 m_new   fcc     "needs a newer crun"
+        fcb     13
+m_noln  fcc     "run-time error (its crunlib would say more)"
         fcb     13
 m_lib   fcc     "needs its crunlib"
         fcb     13
