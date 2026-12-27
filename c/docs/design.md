@@ -248,5 +248,7 @@ Each ends with something that runs on the CoCo.
 4. **Done.** `c1` compiles itself, on the CoCo; so do `c2`, `c3` and `cc0`. The disk: `../tools/release-c.sh`.
 5. **Done.** `float`, `double`, `math.h`; bit fields.
 6. **Done.** Checks of pointers (`cc -g`), and errors with the source's file and line.
-7. Native functions: **done** but for variables in registers.
+7. Native functions: **done**. Variables in registers were measured and left out (2026-12-27). All cycles of a run were counted, and those of native
+   instructions that read or write a variable in the frame are the most that there is to gain: `sieve` 49 %, `queens` 24 %, but `c2` 8 %, `c1` 7 %, `words` 6 %,
+   ISLISP 4 %, xBase 3 %. Only a part of it can be had: `tfr` takes time, too, and each call would have to save the registers.
 8. **Done.** Graphics and sound: `graph.h`, `sound.h`.
