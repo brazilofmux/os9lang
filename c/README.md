@@ -28,4 +28,5 @@ other. The compiler itself is native code.
 - `tools/pictest.sh` compares pictures: what the emulated CoCo 3 shows with what the same drawing code makes on the Mac (`pictures/`, `tools/gmodel.c`).
 - `tools/randomc.py`, `randomreal.py`, `randompp.py` and `randomprintf.py` make random programs to compare with `clang`.
 - `tools/pages.sh` looks for the best way to put the compiler's functions into pages: `src/*.pages`.
+- `cc prog.pas` compiles a Pascal program, with `p7n` in the place of `c1`: `../pascal/README.md`.
 - `../pascal/tools/pasm.py -C` does what `c2` and `c3` do, to check them.

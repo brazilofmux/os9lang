@@ -59,13 +59,34 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
 3. The runtime, in C and assembler, tested by itself. *Done, 27 December 2026.* It is in `pascal/lib/rt`: files, `read` and
    `write`, sets, the heap, reals, conformant arrays and `goto` out of a procedure; `ops.asm` has what programs do most. Pascal's
    error messages are in the page behind `crunlib`. `pascal/tools/tocrun.py` makes C's input from the P-code that `p7` writes for
-   `prun`, so the runtime could be tried with all tests before the compiler changes: `RUN=crun tools/test.sh` (128 of 128 pass, in
+   `prun`, so the runtime could be tried with all tests before the compiler changes: `RUN=crunt tools/test.sh` (128 of 128 pass, in
    native code and in P-code). Reals are written as by `prun`, in 200 lines of different numbers and formats. Seconds, on the
    emulator, native code against `prun`: sieve 14.2 (48.0), queens 20.6 (39.8), writing and reading a text file 24.6 (28.1),
    `sin`, `exp` and the like 9.6 (20.4). **Slower still**: writing reals by 20 %, reading them by up to 17 %, and a small program
    starts 0.1 to 0.3 s later, because its file is larger (3,000 bytes at least; `prun`'s 700). `mathlib`'s functions are not
    needed any more: `crunlib` has them, and where the last digit differs it was the better one in all 7 cases of 520 numbers.
-4. `p7` for `crun`, beside the one for `prun`, until all tests of Pascal pass with both and it is nowhere slower.
+4. `p7` for `crun`, beside the one for `prun`, until all tests of Pascal pass with both and it is nowhere slower. *Built, 27 December 2026; it is
+   not yet nowhere slower.* The compiler has a second generator, `pascal/src/crun`, which writes what `c2` and `c2n` read. On the CoCo `cc -n prog.pas`
+   compiles a program, with `p7n` in the place of `c1` and `CC/p7lib` in that of C's library. The tests pass in native code and in P-code, and for
+   each of the 132 test programs `p7n`, `c2n` and `c3` make the same files on the CoCo as here (`RUN=crun tools/selftest.sh`). Random
+   programs (`tools/random.sh`) do the same on both runners, run-time errors included. Seconds, on the emulator:
+
+   | | `prun` | `crun`, native |
+   |---|---|---|
+   | sieve, 10 times | 48.0 | 14.2 |
+   | 8 queens with sets | 39.8 | 6.4 |
+   | sine wave | 4.0 | 3.0 |
+   | words of a file | 1.1 | 1.3 |
+   | writing and reading many reals | 33.1 | 36.1 |
+   | compile queens (57 lines) | 21.8 | 20.7 |
+   | compile words | 20.2 | 23.1 |
+   | compile wave, with `sin` | 38.2 | 19.2 |
+   | compile a random program of 791 lines | 326.9 | 194.4 |
+
+   **Slower still**: writing and reading reals, by about a tenth, and very small programs, as more must be loaded: `p7n` has 242K, `p7` 124K.
+   A limit: `c2n` on the CoCo takes 1,500 instructions for one routine. The largest in the examples and tests has 1,327, but some in random
+   programs have 2,000 and more, and so have three of `p7`'s own, so `p7` for `crun` is compiled here, not there. In P-code a routine must fit in a page of 7.5K
+   as with `prun`, whose P-code is denser, so one that just fits there may be refused.
 5. Only then `basic` and the end of `prun`.
 
 If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` checks sums and indexes.

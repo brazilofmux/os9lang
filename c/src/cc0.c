@@ -3,6 +3,8 @@
  * It runs c1 and c2 for each file.c, then c3 with all, and deletes what was only between them. With -c
  * the file.o stay and nothing is linked. With -n c2n takes c2's place, and makes native code; with -f, only of
  * the functions that the list names. The library and the headers are in the folder CC of /dd, /d0 or /d1.
+ *
+ * cc [-n] [-p list] prog.pas [-o prog] compiles a Pascal program: p7n (../../pascal) takes c1's place, CC/p7lib clib's.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +21,8 @@ static char *prog = 0, *list = 0, *names = 0, *options[FILES];
 static int noptions = 0;
 static int only = 0, native = 0;        /* -c, -n */
 static char folder[16], line[LINE + 2];
+static int pascal = 0;
+static char *library = "/clib";
 
 static void add(char *a, char *b)
 {
@@ -34,15 +38,16 @@ static char *with(char *name, int ending)
     char *s = malloc(strlen(name) + 1);
 
     strcpy(s, name);
-    s[strlen(s) - 1] = ending;
+    strrchr(s, '.')[1] = ending;
+    strrchr(s, '.')[2] = 0;
     return s;
 }
 
 static int ends(char *name, char *with)
 {
-    int n = strlen(name);
+    int n = strlen(name), m = strlen(with);
 
-    return n > 2 && strcmp(name + n - 2, with) == 0;
+    return n > m && strcmp(name + n - m, with) == 0;
 }
 
 /* crun with the command line: what it ends with */
@@ -69,7 +74,7 @@ static void find(void)
 
     for (k = 0; k < 3; k++) {
         strcpy(line, places[k]);
-        strcat(line, "/clib");
+        strcat(line, library);
         f = fopen(line, "r");
         if (!f) continue;
         fclose(f);
@@ -77,13 +82,14 @@ static void find(void)
         *line = 0;
         return;
     }
-    fputs("cc: there is no CC/clib on /dd, /d0 or /d1\n", stderr);
+    fprintf(stderr, "cc: there is no CC%s on /dd, /d0 or /d1\n", library);
     exit(1);
 }
 
 static void usage(void)
 {
-    fputs("Usage: cc [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n", stderr);
+    fputs("Usage: cc [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n"
+          "       cc [-c] [-n] [-f list] [-p list] prog.pas [-o prog]\n", stderr);
     exit(1);
 }
 
@@ -102,22 +108,29 @@ int main(int argc, char *argv[])
         else if (strcmp(a, "-p") == 0 && k + 1 < argc) list = argv[++k];
         else if (a[0] == '-' && (a[1] == 'I' || a[1] == 'D') && noptions < FILES) options[noptions++] = a;
         else if ((ends(a, ".c") || ends(a, ".o")) && nfiles < FILES) files[nfiles++] = a;
+        else if (ends(a, ".pas") && !nfiles) { files[nfiles++] = a; pascal = 1; library = "/p7lib"; }
         else usage();
     }
-    if (!nfiles) usage();
+    if (!nfiles || (pascal && (nfiles > 1 || noptions))) usage();       /* a Pascal program is one file */
     if (!prog) {
         prog = with(files[0], 0);
         prog[strlen(prog) - 1] = 0;             /* the . too */
     }
     find();
+    if (pascal) {                               /* p7n would only say that it cannot open a file */
+        FILE *f = fopen(*files, "r");
+
+        if (!f) { fprintf(stderr, "cc: cannot open %s\n", *files); return 1; }
+        fclose(f);
+    }
     for (k = 0; k < nfiles && !bad; k++) {
         if (ends(files[k], ".o")) continue;
         if (nfiles > 1) printf("%s\n", files[k]);
         p = with(files[k], 'p');
         o = with(files[k], 'o');
-        add("@c1", "");
+        add(pascal ? "@p7n" : "@c1", "");
         for (j = 0; j < noptions; j++) add(options[j], "");
-        add("-I", folder);
+        if (!pascal) add("-I", folder);
         add(files[k], ""); add(p, "");
         bad = run();
         if (!bad) {
@@ -139,11 +152,11 @@ int main(int argc, char *argv[])
             add(o, "");
             free(o);
         }
-        add(folder, "/clib"); add(prog, "");
+        add(folder, library); add(prog, "");
         bad = run();
         if (bad) remove(prog);
     }
-    if (!only) for (j = 0; j < k; j++) if (ends(files[j], ".c")) {
+    if (!only) for (j = 0; j < k; j++) if (!ends(files[j], ".o")) {
         o = with(files[j], 'o');
         remove(o);
         free(o);

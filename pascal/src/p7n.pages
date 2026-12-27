@@ -1,0 +1,26 @@
+page gaside gback gelement gforend gindex gpick isoheading p7_fbind selectors span
+page call gaftercall gcall gcallbegin gcrealneg gfilefn gprocexit gresult gspill hasfile p7_goto variable
+page gabs gchar gcreal gderef glitbegin glitflush glitplace gload gloadreal gloadword gnorm godd grealop gshortbegin gstore gstorereal gstoreword gunder isbyte isreal loadas newreal p7_out p7_outslow shortcircuit writeone
+page binary fold gconstset gmodconst gop gopcode gsetadd gsetop gsettemp gtemp gtempn isstring p7_end p7_halt setconstructor setelem
+page closescope defset gframebegin gparadr gstdfile initscanner p7_init
+page _start labident openseq statement threaten
+page bytefield declared enter fieldroom findfield galign gfield gglobal gselectable gwithfield isdirective lookup namehash needident room samename setkw stdid varpart withfield
+page gfilecall gfree gnew stdproc
+page addfield constant constexpr error gfilepred gmainentry gnonlocal isoconstant keepname subrange writeline
+page arraytype gforbegin p7_wln
+page formals gparword
+page constpart findlab gstrrel
+page compiler gfbind ginit gtoreal malloc p7_rwrt
+page gswapbounds p7_reset p7_wrsslow
+page filearg gpc gstrlit gwrstr inituniverse newtype strtype
+page elemsize fieldlist gfinish ginline gmainexit gshortend gwithin typeden
+page block declarations gbodylabels gfileopen gframestart gprocentry gresultslot gsqr labelpart openscope p7_outs
+page caretnext closeseq expect forbound gcaseerror gcasehit getsym gregs grelease gtempmark idchar ineof main nextch p7_eof p7_scmp
+page applysign assignto compatible condition designator expression factor gin gneg gtight host ischarptr isordinal isscalar istp leastint leftop mkconst negconst ordinal p7_in setof simpleexpr strcount term
+page gcopyin gnewproc greal gwrite ineoln inreadln options p7_eofslow p7_eoln p7_fill p7_fillslow p7_rdc p7_rdln procdecl programme readline skipcomment
+page bounds gbackfjump gcrealint gsetcheck gtext onstack typepart
+page assign condjump condvalue e0 e1 e2 ecall ecmp eglob elab eline estart gaddr gaddrcopy gcasemiss gcasenext gcasetest gconst gcopy gderefptr gfixadr gfjump gframe gframeend gjump glabel gmoveadr gnewdecl gnewlabel gnewnum gnot gplace gpush greallit grt grterror gscale gsetbytes gtempoff gtop gtwo gwaitbytes isfile iswaiting p7_wrc p7_wrcslow raw0 raw1 rawlabels rtof setcheck wbyte wword
+page bytesized gcheck grealbytes gsetrel gwith openloop times
+page iocheck istext p7_wri stdfunc
+page condnot gcaseend ordtype setmake
+page gsetrange gswp message p7_outsslow p7_wrs

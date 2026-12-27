@@ -33,6 +33,23 @@ program heading names is the one named on the command line
 (`prun prog words.txt`); any other is temporary. `{$E+}` before the program
 allows `reset(f, 'name')` and `rewrite(f, 'name')`.
 
+There is a second way, for `crun`, the runner of C, ISLISP and xBase
+(`../docs/one-runner.md` says why). It makes native code, 1.3 to 6 times as fast
+in the programs measured; a few with many reals are a little slower. With `crun`,
+`crunlib`, `cc`, `cc0`, `c2`, `c2n`, `c3` and `p7n` in the execution directory
+and `p7lib` in the folder `CC` of /dd, /d0 or /d1:
+
+    cc -n prog.pas                     prog.pas compiled into prog
+    crun prog                          run it
+
+Here, after `../c/tools/build.sh` and `tools/build.sh`:
+
+    tools/rt.sh                        build p7lib, and p7n for the CoCo
+    RUN=crun tools/test.sh             the tests, native; RUN=crunp in P-code
+    RUN=crun tools/selftest.sh         p7n, c2n and c3 on the CoCo
+    tools/cctest.sh                    the command cc with Pascal
+    tools/random.sh 1 20               random programs on prun and crun
+
 Not yet: Turbo Pascal's extensions. What is missing is refused when a program is
 compiled or assembled.
 

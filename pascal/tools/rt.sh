@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pascal's runtime for crun, build/p7lib, from lib/rt, all that a program needs: in native code. After ../c/tools/build.sh
+# What Pascal needs for crun, after ../c/tools/build.sh and build.sh. The runtime, build/p7lib, from lib/rt, in native code
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
 C=../c; o=; S="in sadd sdel sadr szero sunn sint sdif schk wrc wln out outs dec wrs wri fill eoln peek eof rdc"; rm -f build/p7lib build/op_*
 podman run --rm --user 0:0 -v "$PWD":/w localhost/cmoc:latest sh -c 'cd /w/build; for f in $0; do b=; case $f in sunn|sint|sdif) b=-DBINARY;; wrc|wln|out) b=-DONE;; esac
@@ -8,3 +8,6 @@ for f in $S; do e=; case $f in sadd|sdel|sadr|schk) e=p7_seterr;; wrc|wln|out|ou
     [ -s build/op_$f ] && python3 $C/tools/asmobj.py p7_$f build/op_$f build/rt_a$f.o near $e > /dev/null || { echo "$f failed"; exit 1; }; o="$o build/rt_a$f.o"; done
 for f in lib/rt/*.c; do n=build/rt_$(basename "$f" .c); $C/build/c1 "-I$C/include" "$f" build/rt.p2 && $C/build/c2n build/rt.p2 $n.o || { echo "$f failed"; exit 1; }; o="$o $n.o"; done
 $C/build/c3 -l build/p7lib $o $C/build/l_mallocn.o      # (the only one of C's that it needs)
+# p7 for the CoCo on crun, compiled by itself, in native code: build/p7n.pc. cc uses it for prog.pas
+s=src; g=$s/crun; cat $s/head.pas $s/sizes6309.pas $g/const.pas build/ops.pas $s/types.pas $g/type.pas $s/vars.pas $g/var.pas $s/scan.pas $g/gen.pas $s/parse.pas > build/p7nc.pas
+build/p7n build/p7nc.pas build/p7nc.p && $C/build/c2n build/p7nc.p build/p7nc.o && $C/build/c3 -p src/p7n.pages build/p7nc.o build/p7lib build/p7n.pc
