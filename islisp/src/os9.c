@@ -26,6 +26,18 @@ void freeblocks(void)
 
 int textof(int n, char *to) { return n < TX_PRIM ? text1(n, to) : text2(n - TX_PRIM, to); }
 
+FILE *beside(char *name)
+{
+    static FILE f;
+    struct registers r;
+
+    r.rg_a = 5; r.rg_x = (unsigned)name;
+    if (_os9(I_OPEN, &r) < 0) return fopen(name, "r");
+    f._path = r.rg_a; f._flag = _READ; f._n = 0;
+    f._buf = (char *)code; f._size = 1793;      /* (the room for codes: nothing is compiled now; whole sectors) */
+    return &f;
+}
+
 int ready(FILE *f)
 {
     struct registers r;

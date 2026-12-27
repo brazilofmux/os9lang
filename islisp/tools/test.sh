@@ -1,7 +1,7 @@
 #!/bin/bash
 # tools/test.sh [NAME ...]: the programs in tests/, on this computer and under NitrOS-9 in VCC, headless, each in an emulator of its
 # own, 8 at once. NAME.lsp is run, NAME.inp is typed at the prompt; NAME.exp is what must come out. On this computer that is
-# done again with a collection at every allocation, with all moved each time, and with that and new blocks now and then. MAC=1: only here.
+# done again with a collection at every allocation, with all moved each time, with that and new blocks now and then, and without the image. MAC=1: only here.
 # RANDOM_FROM=n: 16 more programs by randomlisp.py, from number n. FRAMES says how long a session may be
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; export W MallocNanoZone=0
@@ -10,11 +10,12 @@ VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; export 
 if [ $# = 0 ]; then set -- $(cd tests; ls *.lsp *.inp | sed 's/\..*//'); fi
 for n in "$@"; do mkdir "$W/$n"; cp tests/$n.* "$W/$n/"; done
 [ -n "$RANDOM_FROM" ] && for i in $(seq 16); do n=random$i; mkdir "$W/$n"; python3 tools/randomlisp.py $((RANDOM_FROM+i-1)) 22 > "$W/$n/$n.lsp"; echo 22 > "$W/$n/$n.exp"; set -- "$@" $n; done
-cp build/islisp build/islisp.pc ../c/build/crun ../c/build/crunlib "$W/"
+cp build/islisp build/islisp.img build/islisp.pc ../c/build/crun ../c/build/crunlib "$W/"
 one() { n=$1; cd "$W/$n" || exit
-    for k in 0 1 2 3; do
-        if [ -f $n.lsp ]; then if [ $k = 0 ]; then cp $n.lsp x; else { echo "(%always $k)"; cat $n.lsp; } > x; fi; ../islisp x > got$k 2>&1
-        elif [ $k = 0 ]; then ../islisp < $n.inp > got0 2>&1; else continue; fi
+    for k in 0 1 2 3 4; do
+        export ISLISP=../islisp.img; [ $k = 4 ] && ISLISP=/none      # without the image: that is all made then
+        if [ -f $n.lsp ]; then if [ $k = 0 ] || [ $k = 4 ]; then cp $n.lsp x; else { echo "(%always $k)"; cat $n.lsp; } > x; fi; ../islisp x > got$k 2>&1
+        elif [ $k = 0 ] || [ $k = 4 ]; then ../islisp < $n.inp > got$k 2>&1; else continue; fi
         cmp -s got$k $n.exp || { echo "FAIL  $n here, $k: $(diff got$k $n.exp | head -4)"; exit; }
     done
     [ -n "$MAC" ] && { echo "ok $n"; exit; }
@@ -24,7 +25,7 @@ one() { n=$1; cd "$W/$n" || exit
     [ -f $n.lsp ] && { cp $n.lsp t; c="crun islisp t >x"; }; [ -f $n.inp ] && { cp $n.inp t; c="crun islisp <t >x"; }
     printf '%s\n' "$c" "echo done >y" > go
     podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
-        for f in crun crunlib; do os9 copy ../$f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy ../islisp.pc d.dsk,islisp; os9 copy -l t d.dsk,t; os9 copy -l go d.dsk,go' $n
+        for f in crun crunlib islisp.img; do os9 copy ../$f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy ../islisp.pc d.dsk,islisp; os9 copy -l t d.dsk,t; os9 copy -l go d.dsk,go' $n
     VCC_INI=run.ini VCC_DISK1=d.dsk VCC_FRAMESKIP=100 VCC_SHOT_TEXT=screen timeout 100 "$VCC/build/vcc-headless" ~/roms/coco3.rom "$FRAMES" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds

@@ -303,3 +303,9 @@ void clocks(byte *t)
     t[0] = m->tm_year; t[1] = m->tm_mon + 1; t[2] = m->tm_mday; t[3] = m->tm_hour; t[4] = m->tm_min; t[5] = m->tm_sec;
     t[6] = s.tv_nsec / 16666667;
 }
+FILE *beside(char *name)
+{
+    char *p = getenv("ISLISP");
+
+    return fopen(p ? p : name, "r");
+}

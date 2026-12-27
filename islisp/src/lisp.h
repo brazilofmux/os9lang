@@ -215,7 +215,7 @@ extern char *cstack;
 #define DEEP() { char d; if (cstack - &d > 200000L) error(E_DEEP, UNBOUND); }
 #define LEFT() (200000L - (cstack - (char *)&l))
 #endif
-void initprims(void);
+void initprims(int step);                /* all of these: 0: the roots; 1: what is there from the beginning, if no image has it; 2: the rest */
 struct prim { byte min, max; val (*f)(int n); };
 extern struct prim prims[];
 extern byte codes[];                    /* compile.c: the codes for the first ones */
@@ -244,7 +244,7 @@ val number(char *s, int n);             /* then this is what it says */
 int digitof(int c);
 void nofigures(void), figures(char *s, int n, int base);        /* one that is long, in parts */
 val figured(int neg);
-void initnumbers(void);
+void initnumbers(int step);
 val p_differ(int n), p_numberp(int n), p_integerp(int n), p_floatp(int n), p_float(int n), p_parsenumber(int n), p_abs(int n), p_max(int n),
     p_min(int n), p_quotient(int n), p_reciprocal(int n), p_floor(int n), p_ceiling(int n), p_truncate(int n), p_round(int n),
     p_gcd(int n), p_lcm(int n), p_isqrt(int n), p_sqrt(int n), p_expt(int n), p_exp(int n), p_log(int n), p_sin(int n), p_cos(int n),
@@ -268,7 +268,7 @@ val p_basicarrayp(int n), p_generalarrayp(int n), p_basicvectorp(int n), p_gener
 #define NAMELONG 64
 extern val standard[3];
 void screen(void), shown(void), typed(void), outto(val s), outc(int c), outs(char *s), outend(void), unused(void), uninch(val s, int c),
-    filename(val v, char *name), formatted(val s, val *next, int n, val l), initstreams(void);
+    filename(val v, char *name), formatted(val s, val *next, int n, val l), initstreams(int step), shut(int on);
 int inch(val s);
 val output(val s), stringstream(void), taken(val s), readfrom(val s);
 val p_read(int n), p_readchar(int n), p_preview(int n), p_readbyte(int n), p_readline(int n), p_ready(int n), p_stringin(int n), p_stringout(int n),
@@ -281,10 +281,22 @@ val p_read(int n), p_readchar(int n), p_preview(int n), p_readbyte(int n), p_rea
 int ready(FILE *f), terminal(void);     /* is there something to read? Does somebody type? */
 void clocks(byte *t);
 
+/* image.c; and cells.c, for it */
+extern byte loaded;
+extern val startup;
+int saveimage(FILE *f), loadimage(FILE *f);
+val p_saveimage(int n), p_line(int n);
+#define BIGS 100
+extern byte bigs[];
+extern unsigned short usedof[];
+extern int nbigs;
+void rooted(void (*f)(void *p, int n)), collected(void), corner(void), reached(void), setkind(int b, int k), firstcells(void);
+FILE *beside(char *name);               /* os9.c: a file where the commands are */
+
 /* objects.c */
 int builtinof(int k), classnumber(val v), issystem(val f), spelled(val s, int from, int n);
 val classname(val c), classvalue(int k), slotfunction(val f, int n), condition(int k, int e, val a, val b), inlisp(int k);
-void callgeneric(val f, int n), reportuser(val c), nameclass(val s, val c), initobjects(void);
+void callgeneric(val f, int n), reportuser(val c), nameclass(val s, val c), initobjects(int step);
 val p_defclass(int n), p_create(int n), p_init(int n), p_methods(int n), p_callnext(int n), p_nextp(int n), p_defgeneric(int n), p_defmethod(int n),
     p_genericp(int n);
 
@@ -300,7 +312,7 @@ extern val handlers;                    /* the symbol whose value is the list of
 val load(FILE *f, int prompt);
 val written(int n);
 val passon(val f, int n);
-void initcompile(void);
+void initcompile(int step), initseq(int step), initread(int step);
 
 enum {
 #define OP(name, n) O_##name,

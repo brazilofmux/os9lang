@@ -392,11 +392,13 @@ static val oursystem(char *name, int k, val f)
     addmethod(v, PRIMARY, NIL, cons(NUM(k), o), f);
     return v;
 }
-void initobjects(void)
+void initobjects(int step)
 {
-    val f = fetch(intern("%init", 5), S_FUN);
+    val f;
 
-    roots(&initializing, 1); roots(&reporting, 1);
+    if (step == 0) { roots(&initializing, 1); roots(&reporting, 1); }
+    if (step != 1) return;
+    f = fetch(intern("%init", 5), S_FUN);
     initializing = oursystem("initialize-object", C_STDOBJECT, f);
     addmethod(initializing, PRIMARY, NIL, cons(NUM(C_SERIOUS), cons(NUM(C_OBJECT), NIL)), f);
     reporting = oursystem("report-condition", C_SERIOUS, fetch(intern("%report", 7), S_FUN));

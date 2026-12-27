@@ -5,7 +5,6 @@
 
 #define BLOCK 8192u
 #define PERBLOCK 2048                   /* cells */
-#define BIGS 100
 byte kind[16];
 byte numbers[16];                       /* the blocks of memory */
 byte *marks;                    /* a bit for each cell */
@@ -23,11 +22,12 @@ static byte kindof[16];
 static unsigned nextfree[KINDS];        /* where the search for more goes on: a cell's number */
 unsigned ncells[KINDS], gcs = 0;
 byte always = 0;
-static byte bigs[BIGS];                 /* the blocks with strings and such */
-static unsigned used[BIGS];
-static int nbigs = 0, lastbig = 0;
+byte bigs[BIGS];                 /* the blocks with strings and such */
+unsigned short usedof[BIGS];
+int nbigs = 0;
+static int lastbig = 0;
 static val table[64];                   /* the symbols by name */
-static struct { val *v; int n; } root[21];
+static struct { val *v; int n; } root[24];
 static int nroots = 0;
 static jmp_buf regs;                    /* (static: what is in it is a root) */
 
@@ -124,18 +124,18 @@ static void pack(void)
 
     frames(1);
     for (from = 0; from < nbigs; from++) {
-        for (p = 0; p < used[from]; p += n) {
+        for (p = 0; p < usedof[from]; p += n) {
             v = getval(bigs[from], p); n = getval(bigs[from], p + 2);
             if (KIND(v) != K_OBJ || fetch(v, O_PLACE) != p + 4 || fetch(v, O_BLOCK) >> 8 != bigs[from]) continue;   /* there is another there now */
             if (!ismarked(v)) { store(v, O_WHAT, T_FREE << 8); store(v, O_PLACE, 0); continue; }
-            if (q + n > BLOCK) { used[to++] = q; q = 0; }
+            if (q + n > BLOCK) { usedof[to++] = q; q = 0; }
             move(bigs[from], p, bigs[to], q, n);
             store(v, O_BLOCK, (val)bigs[to] << 8); store(v, O_PLACE, q + 4);
             q += n;
         }
     }
-    if (nbigs) used[to++] = q;
-    for (; to < nbigs; to++) used[to] = 0;
+    if (nbigs) usedof[to++] = q;
+    for (; to < nbigs; to++) usedof[to] = 0;
     lastbig = 0;
     /* who has their places, too */
     for (n = 0; n < 32768u; n += 2) {
@@ -190,7 +190,7 @@ static void keep(byte *there)           /* there: where they were, if that is st
         else for (k = 0; k < 8; k++) if (!(truly[i] & bits[k])) { v = (val)((unsigned)b << 12 | 3584 | i << 4 | k << 1); store(v, 0, 0); store(v, 1, 0); }
 }
 
-static void setkind(int b, int k)
+void setkind(int b, int k)
 {
     int i;
 
@@ -247,6 +247,22 @@ void gc(int dopack)
     if (dopack) pack();
     opened = 0; keep(was);
 }
+
+/* for image.c. All that is in roots goes through f */
+void rooted(void (*f)(void *p, int n))
+{
+    int k;
+
+    f(table, 64);
+    for (k = 0; k < nroots; k++) f(root[k].v, root[k].n);
+}
+void collected(void)                    /* only what is used is marked: without the pairs that are kept back */
+{
+    quiet = 1; gc(1); quiet = 0;
+    if (kept) memcpy(kept, truly, 32);
+}
+void corner(void) { byte *k = kept; if (k) { kept = 0; keep(k); } }
+void reached(void) { memset(nextfree, 0, sizeof nextfree); kept = 0; keep((byte *)0); }
 
 /* ------------------------------------------------------------------ cells */
 /* some free cells of kind k, linked; no: there are none */
@@ -357,18 +373,18 @@ val bigobject(int type, int small, val more, unsigned size)
     size = (size + 5) & ~1;
     if (size > BLOCK) error(E_ROOM, UNBOUND);
     for (tries = 0; ; tries++) {
-        for (k = lastbig; k < nbigs; k++) if (used[k] + size <= BLOCK) goto found;
-        for (k = 0; k < lastbig; k++) if (used[k] + size <= BLOCK) goto found;
+        for (k = lastbig; k < nbigs; k++) if (usedof[k] + size <= BLOCK) goto found;
+        for (k = 0; k < lastbig; k++) if (usedof[k] + size <= BLOCK) goto found;
         if (nbigs < BIGS && (bigs[nbigs] = newblock()) != 0) { k = nbigs++; goto found; }
         if (tries) error(E_ROOM, UNBOUND);
         gc(1);
     }
 found:
     lastbig = k;
-    putval(bigs[k], used[k], v); putval(bigs[k], used[k] + 2, size);
-    store(v, O_BLOCK, (val)bigs[k] << 8); store(v, O_PLACE, used[k] + 4); store(v, O_MORE, more);
+    putval(bigs[k], usedof[k], v); putval(bigs[k], usedof[k] + 2, size);
+    store(v, O_BLOCK, (val)bigs[k] << 8); store(v, O_PLACE, usedof[k] + 4); store(v, O_MORE, more);
     store(v, O_WHAT, (val)(type << 8 | small));
-    used[k] += size;
+    usedof[k] += size;
     return v;
 }
 
@@ -434,8 +450,6 @@ void *room(unsigned n)
 
 void initcells(void)
 {
-    val v;
-
     memset(chains, 0, KINDS * sizeof(val)); memset(&KINDOF(0), 0, 16);
     marks = room(4096); memset(marks, 0, 4096); m.marks = marks; m.kind = kind;
     m.waiting = room(200 * sizeof(val)); m.end = m.waiting + 200;
@@ -444,6 +458,12 @@ void initcells(void)
     memset(g.any - 128, 0, 512);
     g.limit = stack + LIMIT;
     g.sp = stack + STACK; g.u = 0; g.blk = 0; g.acc = g.more = NIL;
+}
+
+void firstcells(void)
+{
+    val v;
+
     if (!grow(K_SYM) || !more(K_SYM)) { fprintf(stderr, "islisp: there is no memory\n"); exit(1); }
     /* the first three: the chain has the last on top */
     chains[K_SYM] = 0; nextfree[K_SYM] = 12;

@@ -414,12 +414,10 @@ static void callable(val f)
 /* The functions that call another one for each element are written in Lisp (texts.h), and are compiled when one is wanted for the first time.
  * So nothing of them is on C's stack while that other one runs, and it can use them, too, as deep as it likes. What is here only
  * looks at the arguments, and gives them to those */
+static val are[LISPS];
+void initseq(int step) { if (step == 0) roots(are, LISPS); }
 val inlisp(int k)
 {
-    static val are[LISPS];
-    static byte known = 0;
-
-    if (!known) { roots(are, LISPS); known = 1; }
     if (are[k] == NIL) are[k] = written(TX_LISP + k);
     return are[k];
 }

@@ -507,6 +507,7 @@ val p_format(int n)
 /* ------------------------------------------------------------------ the time */
 static long start;                      /* day and second */
 static int startday;
+static long last = 0, late = 0;
 
 static long daysecond(int *day, int *part)      /* the second of the day; the day since 1900; how many 60ths of a second */
 {
@@ -532,19 +533,30 @@ val p_ticks(int n)                      /* since the start, in 60ths of a second
     long s = daysecond(&day, &part);
 
     s += (unsigned)(day - startday) * 86400L - start;
-    return integer(s * 60 + part + 1);
+    s = s * 60 + part + 1 + late;
+    if (s < last) { late += last - s; s = last; }       /* somebody has set the clock, or the system has */
+    last = s;
+    return integer(s);
 }
 val p_units(int n) { return NUM(60); }
 
-void initstreams(void)
+/* for an image: there the files are closed */
+void shut(int on)
+{
+    int k;
+
+    for (k = 3; k < FILES; k++) if (files[k].f) store(files[k].s, O_WHAT, on ? fetch(files[k].s, O_WHAT) | S_CLOSED : fetch(files[k].s, O_WHAT) & ~S_CLOSED);
+}
+
+void initstreams(int step)
 {
     int k, part;
 
-    roots(standard, 3); roots(first, 3); roots(&to, 1);
+    if (step == 0) { roots(standard, 3); roots(first, 3); roots(&to, 1); return; }
+    if (step == 1) { for (k = 0; k < 3; k++) { first[k] = stream(k ? S_OUT : S_IN, k, NIL); standard[k] = symbol(); } return; }
     files[0].f = stdin; files[1].f = stdout; files[2].f = stderr;
     for (k = 0; k < 3; k++) {
-        files[k].s = first[k] = stream(k ? S_OUT : S_IN, k, NIL);
-        standard[k] = symbol();
+        files[k].s = first[k];
         store(standard[k], S_VALUE, first[k]);
     }
     start = daysecond(&startday, &part);

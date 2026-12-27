@@ -3,7 +3,7 @@
 # changes of page, and calls from one to another, while the programs of tests/pages/ are compiled and run, with 3 windows. The machine is one of the functions.
 # Build first and after
 cd "$(dirname "$0")/.." || exit 1
-N=${1:-6}; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; export WINDOWS=3 CROSS=1
+N=${1:-6}; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; export WINDOWS=3 CROSS=1 ISLISP=build/islisp.img
 cat > "$T/hook.c" <<'C'
 #include <stdio.h>
 #include <dlfcn.h>
@@ -16,7 +16,7 @@ static NO void put(int k) { if (!f) f = fopen(getenv("TRACE"), "wb"); putc(k >> 
 NO void __cyg_profile_func_enter(void *a, void *b) { int k = idof(a); st[++d] = k; put(k); }
 NO void __cyg_profile_func_exit(void *a, void *b) { d--; if (d > 0) put(st[d]); }
 C
-cc -O3 -o "$T/pages" ../basic/tools/pages.c -lm && clang -w -O0 -finstrument-functions -o "$T/tr" src/{cells,run,num,seq,objects,read,print,stream,compile,main,model}.c "$T/hook.c" || exit 1
+cc -O3 -o "$T/pages" ../basic/tools/pages.c -lm && clang -w -O0 -DBUILD=$(cat src/*.[ch] | cksum | awk '{ print $1 % 32000 + 1 }') -finstrument-functions -o "$T/tr" src/{cells,run,num,seq,objects,read,print,stream,image,compile,main,model}.c "$T/hook.c" || exit 1
 for p in tests/pages/*.lsp; do TRACE="$T/$(basename $p .lsp).t" "$T/tr" $p 2> "$T/$(basename $p .lsp).i" > /dev/null; done
 python3 - "$T" $N <<'E2' || exit 1
 import glob, re, sys

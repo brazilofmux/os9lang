@@ -1187,14 +1187,17 @@ val load(FILE *f, int prompt)
     }
 }
 
-void initcompile(void)
+void initcompile(int step)
 {
     int k;
     char buf[TEXT];
 
+    if (step == 0) {
     code = room(CODES); consts = room(CONSTS * sizeof(val)); memset(consts, 0, CONSTS * sizeof(val));
     roots(named, NAMED); roots(consts, CONSTS); roots(&formerror, 1); roots(&dynamics, 1); roots(&constants, 1); roots(&marked, 1);
     roots(&now.blocks, 3);
+    }
+    if (step != 1) return;
     for (k = 0; k < NAMED; k++) named[k] = intern(names[k], strlen(names[k]));
     for (k = 0; k < FORMS; k++) { text(TX_FORM + k, buf); store(intern(buf, strlen(buf)), S_WHAT, T_SPECIAL << 8 | k); }
 }

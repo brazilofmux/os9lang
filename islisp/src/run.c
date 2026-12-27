@@ -635,13 +635,14 @@ struct prim prims[] = {
 #include "texts.h"
     { 0, 0, 0 } };
 
-void initprims(void)
+void initprims(int step)
 {
     int k;
     val f;
     char buf[TEXT];
 
-    roots(&handlers, 1); roots(&spare, 1); roots(&classes, 1); roots(&objects, 1);
+    if (step == 0) { roots(&handlers, 1); roots(&spare, 1); roots(&classes, 1); roots(&objects, 1); return; }
+    if (step == 2) return;
     handlers = symbol(); store(handlers, S_VALUE, NIL);
     spare = condition(C_STORAGE, 0, UNBOUND, UNBOUND);
     for (k = 0; k < PRIMS; k++) {

@@ -876,12 +876,12 @@ val p_atan2(int n)
 }
 
 void constantly(val s);
-void initnumbers(void)
+void initnumbers(int step)
 {
     static char *names[] = { "*pi*", "*most-positive-float*", "*most-negative-float*" };
     static double are[] = { 3.141592653589793, 1.7976931348623157e308, -1.7976931348623157e308 };
     int k;
     val s;
 
-    for (k = 0; k < 3; k++) { s = intern(names[k], strlen(names[k])); store(s, S_VALUE, flonum(are[k])); constantly(s); }
+    if (step == 1) for (k = 0; k < 3; k++) { s = intern(names[k], strlen(names[k])); store(s, S_VALUE, flonum(are[k])); constantly(s); }
 }

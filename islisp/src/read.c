@@ -228,7 +228,7 @@ val readfrom(val s)
     return v;
 }
 
-void initread(void)
+void initread(int step)
 {
     static val here[8];
     static char ends[] = "()\"';,`";
@@ -237,8 +237,11 @@ void initread(void)
     for (k = 0; k < 256; k++) what[k] = (isspace(k) ? 3 : 0) | (k >= 'A' && k <= 'Z' ? 4 : 0) | (k >= '0' && k <= '9' ? 8 : 0);
     for (k = 0; ends[k]; k++) what[(byte)ends[k]] |= 2;
 
-    roots(here, 8);
-    here[0] = eof = symbol(); here[1] = dot = symbol(); here[2] = closing = symbol();
-    here[3] = quote = intern("quote", 5); function = intern("function", 8); quasi = intern("quasiquote", 10);
-    unq = intern("unquote", 7); splice = intern("unquote-splicing", 16);
+    if (step == 0) roots(here, 8);
+    if (step == 1) {
+        for (k = 0; k < 3; k++) here[k] = symbol();
+        here[3] = intern("quote", 5); here[4] = intern("function", 8); here[5] = intern("quasiquote", 10);
+        here[6] = intern("unquote", 7); here[7] = intern("unquote-splicing", 16);
+    }
+    eof = here[0]; dot = here[1]; closing = here[2]; quote = here[3]; function = here[4]; quasi = here[5]; unq = here[6]; splice = here[7];
 }

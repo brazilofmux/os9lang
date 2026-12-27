@@ -3,10 +3,12 @@
 # by our C (build that first), with machine.asm in it
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
 rm -f build/islisp build/islisp.pc build/machine build/texts1 build/texts2 build/bigs build/*.o
-S="cells run num seq objects read print stream compile main"
+S="cells run num seq objects read print stream image compile main"
+N=$(cat src/*.[ch] | cksum | awk '{ print $1 % 32000 + 1 }')      # an image is only for the islisp that made it
 m=; for f in $S model; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-unused-parameter -Wno-comment -Wno-empty-body -Wno-implicit-fallthrough -Wno-sign-compare -Wno-deprecated-declarations -g -O1 \
-    -fsanitize=address,undefined -fno-sanitize-recover=all -o build/islisp $m || exit 1
+    -fsanitize=address,undefined -fno-sanitize-recover=all -DBUILD=$N -o build/islisp $m || exit 1
+rm -f build/islisp.img; ISLISP=/none build/islisp src/first.lsp && [ -s build/islisp.img ] || exit 1
 python3 - <<'EOF' || exit 1
 import re
 o = re.findall(r"OP\((\w+), \d\)", open("src/ops.h").read())
@@ -23,6 +25,7 @@ for i, (s, ab) in enumerate(t):
         x = open("build/texts%d.inc" % (1 + (i > 0)), "w")
         x.write("texts\n" + "".join("\tfdb\tt%d-texts\n" % j for j in (range(first) if i == 0 else range(first, len(t)))))
     x.write("t%d\tfcb\t" % i + ",".join(str(no.get(v, v)) for v in ab) + "\n" + "".join("\tfcb\t%d\n" % ord(c) for c in s) + "\tfcb\t0\n")
+assert all(len(s) < 48 for m, (s, ab) in zip(re.finditer(r'^([ECSPFL])\(', open("src/texts.h").read(), re.M), t) if m[1] != "L"), "a text is too long"
 p = [m[1] for m in re.finditer(r'^P\("([^"]*)"', open("src/texts.h").read(), re.M)]
 for n, s in ("ELT", "elt"), ("AREF", "aref"), ("SETELT", "set-elt"), ("SETAREF", "set-aref"): w.write("PR_%s\tequ\t%d\n" % (n, p.index(s)))
 w.write("CL_INT\tequ\t%d\nCL_CONS\tequ\t%d\n" % (2 * no["C_INTEGER"] + 1, 2 * no["C_CONS"] + 1))
@@ -34,5 +37,5 @@ podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -D SECOND=1 -I . -I ../../c/engine -I ../../engine -o texts2 ../src/texts.asm
     lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -o bigs ../src/bigs.asm'
 [ -s build/machine ] && python3 $C/tools/asmobj.py lm build/machine build/lm.o && python3 $C/tools/asmobj.py text1 build/texts1 build/text1.o && python3 $C/tools/asmobj.py text2 build/texts2 build/text2.o && python3 $C/tools/asmobj.py big build/bigs build/big.o || exit 1
-o=; for f in $S os9; do $C/build/c1 -DOS9 -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
+o=; for f in $S os9; do $C/build/c1 -DOS9 -DBUILD=$N -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
 $C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o build/lm.o build/text1.o build/text2.o build/big.o $C/build/clib build/islisp.pc && ls -l build/islisp.pc
