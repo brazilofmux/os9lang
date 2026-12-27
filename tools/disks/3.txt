@@ -1,0 +1,55 @@
+Pascal as native code for NitrOS-9 Level 2 on the 6309
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+This is disk 3 of 3. It works by itself. It needs a CoCo 3 with a 6309 and
+512K. With this disk in drive 1, on an 80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+
+  cc -n hello.pas     compile hello.pas; allow half a minute
+  crun hello          and run it
+
+Afterwards, "chx /dd/cmds" gives you the usual commands back.
+
+What is new here? The Pascal of disk 1, with pc and prun, makes P-code. This
+one is the same language, ISO 7185, but it makes 6309 code, as "cc -n" does
+with C, and its programs run with crun, as C's do. Most are faster, some very
+much. Seconds, in the emulator:
+
+                                   pc, prun  cc -n, crun
+  sieve, ten times                     48.0         14.2
+  queens                               39.7          6.4
+  wave, sines                           4.0          2.5
+  words of a short file                 1.1          1.4
+  compile words                        20.2         22.0
+  compile wave                         38.1         18.2
+  compile a program of 791 lines      326.9        191.9
+
+Without -n you get P-code for crun: it is smaller, but slower than prun's.
+
+  cc [-c] [-n] [-f list] [-p list] prog.pas [-o prog]
+
+With "-f list" only the procedures whose names are in the file list are native
+code. pascal.txt was written for disk 1; what it says about the language is
+true here, too. Two limits are others: a procedure can have about 1,500
+instructions, some 300 lines, and a program that just fits with pc can be
+refused here. There is a message then.
+
+  sieve queens wave words hello      programs to try: crun words readme
+
+A finished program needs only crun, and crunlib beside it if it uses reals.
+
+To install it on a larger disk, /dd here, with this disk in the drive:
+
+  chx /dd/cmds
+  chd /d1/cmds
+  dsave -r /dd/cmds ! shell
+  makdir /dd/CC
+  chd /d1/cc
+  dsave -r /dd/CC ! shell
+
+If disk 1 is installed there already, makdir says so; that is no harm. The
+files that are on both disks are the same.
+
+All this was tested in an emulator (VCC), not yet on a real CoCo.

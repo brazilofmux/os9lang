@@ -1,7 +1,7 @@
 BASIC, xBase and Forth for NitrOS-9 Level 2 on the 6309
 https://github.com/brazilofmux/os9lang    MIT licence, see "license"
 
-This is disk 2 of 2. They need a CoCo 3 with a 6309 and 512K. With this disk in
+This is disk 2 of 3. They need a CoCo 3 with a 6309 and 512K. With this disk in
 drive 1, on an 80 column screen:
 
   chd /d1
