@@ -55,6 +55,7 @@ static struct ins *opnd;        /* the right operand has not been loaded: it is 
 static int taken;               /* there are pointers to local variables */
 static int dead;                /* what comes next is reached only by a jump */
 static int wrong;               /* this cannot be translated */
+static int jumped;              /* how many jumps so far. Where they end is in reloff and relto until it is written */
 #define DIRECT(frame) ((unsigned)(frame) < 1000)        /* (more could go round, below 0) */
 
 /* jumps if not: eq ne lt le gt ge ltu leu gtu geu, for left - right, and for right - left */
@@ -254,14 +255,14 @@ static int *want;               /* by label: the depth there and 1, or 0 */
 static void jump(struct ins *i, int cond)
 {
     full();
-    if (i->flag) {
+    if (i->flag & FAR) {
         if (cond == 0x20) raw(0x16); else { raw(0x10); raw(cond); }
         raw2(seen[i->s] - at - 2);
     } else {
         raw(cond);
         raw(seen[i->s] - at - 1);
     }
-    i->end = at;
+    if (jumped == 2 * MAXR) wrong = 1; else if (!real) reloff[jumped++] = at;
     if (want[i->s] == 0) want[i->s] = depth + 1;
     else if (want[i->s] != depth + 1) wrong = 1;
 }
@@ -312,7 +313,7 @@ static void prepare(void)
 /* what the instruction after i does, if no jump goes there */
 static int next(struct ins *i)
 {
-    return i + 1 < code + n && !i[1].lab ? how[i[1].op] : 0;
+    return i + 1 < code + n && !(i[1].flag & HERE) ? how[i[1].op] : 0;
 }
 
 /* for i, whose value is next's operand or address: it need not be loaded. How: as inx */
@@ -632,7 +633,7 @@ static void translate(struct ins *i)
         full();
         if (a || !flags) { quiet(CMPD); raw2(a); }
         flags = 0;
-        if (--depth) { quiet(0x26); raw(i->flag ? 5 : 4); quiet(0x3506); jump(i, 0x20); }
+        if (--depth) { quiet(0x26); raw(i->flag & FAR ? 5 : 4); quiet(0x3506); jump(i, 0x20); }
         else jump(i, 0x27);
         depth++;
         return;
@@ -664,13 +665,13 @@ static int isfar(struct ins *i)
 static void pass(int frame)
 {
     struct ins *i, *end = code + n;
-    int l;
+    int l, high = code->flag & LINE, low = code->low, first;
 
     for (l = 1; l <= labels; l++) want[l] = 0;
-    at = nrel = 0;
+    at = nrel = lp = jumped = 0;
     firstline();
     raw2(frame + 2);
-    line = code->line;
+    line = lineof(code);
     linoff[nlin] = at; linline[nlin++] = line;
     raw(2 * E_nat);
     if (DIRECT(frame)) {
@@ -684,23 +685,26 @@ static void pass(int frame)
     dvar = xvar = NONE;
     opnd = 0;
     for (i = code; i <= end; i++) {
-        if (i->lab) {
+        if (i->flag & HERE) {
             leave();
             full();
-            for (l = i->lab; l; l = labnext[l]) {
+            first = lp;
+            do {
+                l = abs(order[lp]);
                 if (!want[l]) continue;
                 if (dead) { depth = want[l] - 1; dead = 0; }
                 else if (want[l] != depth + 1) wrong = 1;
-            }
+            } while (order[lp++] > 0);
             if (dead) depth = dead = 0;         /* only from further on: the beginning of a loop, a case */
-            for (l = i->lab; l; l = labnext[l]) { want[l] = depth + 1; seen[l] = at; }
+            while (first < lp) { l = abs(order[first++]); want[l] = depth + 1; seen[l] = at; }
             dvar = xvar = NONE;
             flags = 0;
         }
         if (i == end) break;
-        if (real && i->line != line) {
-            if (nlin == MAXN) fail("this function has too many lines");
-            line = i->line;
+        if (real && (i->low != low || (i->flag & LINE) != high)) {
+            if (nlin == MAXN) toolong("this function has too many lines");
+            low = i->low; high = i->flag & LINE;
+            line = lineof(i);
             linoff[nlin] = at; linline[nlin++] = line;
         }
         if (isfar(i)) pcode(i);
@@ -713,18 +717,18 @@ static void pass(int frame)
 static int native(int number, int frame)
 {
     struct ins *i, *end = code + n;
-    int more, d, size, last = line;
+    int more, d, k, size, last = line;
     long where = ftell(out);
 
     taken = wrong = real = 0;
-    for (i = code; i < end; i++) { i->flag = 0; if (i->op == E_lal || i->op == E_adl) taken = 1; }
+    for (i = code; i < end; i++) { i->flag &= ~STATE; if (i->op == E_lal || i->op == E_adl) taken = 1; }
     do {
         pass(frame);
-        more = 0;
-        for (i = code; i < end; i++) {
-            if (!isjump(i->op) || i->flag) continue;
-            d = seen[i->s] - i->end;
-            if (!NEAR(d)) i->flag = more = 1;
+        more = k = 0;
+        for (i = code; i < end && !wrong; i++) {
+            if (!isjump(i->op)) continue;
+            d = seen[i->s] - reloff[k++];
+            if (!NEAR(d) && !(i->flag & FAR)) { i->flag |= FAR; more = 1; }
         }
     } while (more && !wrong);
     size = at;

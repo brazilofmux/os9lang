@@ -86,8 +86,10 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
    **Slower still**: only very small programs, by a few tenths of a second to start, as more must be loaded, and by up to two seconds to compile. Reals
    gained by `engine/dec4.asm`: `crunlib` turns long numbers into text and back with four digits in a word. `p7n` has 203K, `p7` 124K; 100 of its
    541 routines take 98 % of its time, and only these are native code.
-   A limit: `c2n` on the CoCo takes 1,500 instructions for one routine. The largest in the examples and tests has 1,327, but some in random
-   programs have 2,000 and more, and so have three of `p7`'s own, so `p7` for `crun` is compiled here, not there. In P-code a routine must fit in a page of 7.5K
+   A limit: `c2` and `c2n` on the CoCo took 1,500 instructions for one routine. The largest in the examples and tests has 1,327, but some in random
+   programs have 2,000 and more, and so have three of `p7`'s own. Since the evening of 27 December 2026 it is about 3,000: an instruction in the
+   table has 9 bytes, not 14 or 16, which gives 2,000 in 40K; and if that is too few, `cc` calls `c2` once more with 48K, which is slower. `c2` and `c2n`
+   make the same of all of `p7` there as here. In P-code a routine must fit in a page of 7.5K
    as with `prun`, whose P-code is denser, so one that just fits there may be refused.
 5. Only then `basic` and the end of `prun`. *`basic`, 27 December 2026*: it, `bc` and `bcasm` are compiled by `p7n` and run on `crun`. `prun`'s twelve
    routines for `basic` are now 1,400 bytes of the runtime (`pascal/lib/rt/basic.c`), so `crun` did not have to change. The tests give what

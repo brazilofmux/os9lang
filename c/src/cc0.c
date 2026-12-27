@@ -14,6 +14,7 @@
 #define FILES 20
 #define LINE 126                /* what crun keeps of a command line */
 #define MEMORY 160              /* in pages, for each of the three */
+#define MORE 192                /* and for a long function: slower, as one page of the program less is there at a time */
 
 static char *files[FILES];
 static int nfiles = 0;
@@ -51,19 +52,27 @@ static int ends(char *name, char *with)
 }
 
 /* crun with the command line: what it ends with */
-static int run(void)
+static int run(int memory)
 {
     struct registers r;
     int id;
 
     strcat(line, "\n");
     fflush(stdout);
-    r.rg_a = 0x11; r.rg_b = MEMORY; r.rg_x = (unsigned)"crun\n"; r.rg_y = strlen(line); r.rg_u = (unsigned)line;
+    r.rg_a = 0x11; r.rg_b = memory; r.rg_x = (unsigned)"crun\n"; r.rg_y = strlen(line); r.rg_u = (unsigned)line;
     if (_os9(F_FORK, &r) < 0) { fprintf(stderr, "cc: cannot start crun, error %d\n", r.rg_b); return 1; }
     id = r.rg_a;
     do if (_os9(F_WAIT, &r) < 0) return 1; while (r.rg_a != id);
     *line = 0;
     return r.rg_b;
+}
+
+static void translator(char *option, char *p, char *o)
+{
+    add(native ? "@c2n" : "@c2", "");
+    if (*option) add(option, "");
+    if (names) add("-f ", names);
+    add(p, ""); add(o, "");
 }
 
 static void find(void)
@@ -132,12 +141,11 @@ int main(int argc, char *argv[])
         for (j = 0; j < noptions; j++) add(options[j], "");
         if (!pascal) add("-I", folder);
         add(files[k], ""); add(p, "");
-        bad = run();
+        bad = run(MEMORY);
         if (!bad) {
-            add(native ? "@c2n" : "@c2", "");
-            if (names) add("-f ", names);
-            add(p, ""); add(o, "");
-            bad = run();
+            translator("-r", p, o);
+            bad = run(MEMORY);
+            if (bad == 3) { translator("", p, o); bad = run(MORE); }        /* a function was too long */
             if (bad) remove(o);
         }
         remove(p);
@@ -153,7 +161,7 @@ int main(int argc, char *argv[])
             free(o);
         }
         add(folder, library); add(prog, "");
-        bad = run();
+        bad = run(MEMORY);
         if (bad) remove(prog);
     }
     if (!only) for (j = 0; j < k; j++) if (!ends(files[j], ".o")) {

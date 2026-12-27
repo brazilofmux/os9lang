@@ -32,8 +32,8 @@ Without -n you get P-code for crun: it is smaller, but slower than prun's.
 
 With "-f list" only the procedures whose names are in the file list are native
 code. pascal.txt was written for disk 1; what it says about the language is
-true here, too. Two limits are others: a procedure can have about 1,500
-instructions, some 300 lines, and a program that just fits with pc can be
+true here, too. Two limits are others: a procedure can have about 3,000
+instructions, some 600 lines, and a program that just fits with pc can be
 refused here. There is a message then.
 
   sieve queens wave words hello      programs to try: crun words readme

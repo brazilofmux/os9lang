@@ -177,6 +177,8 @@ This is the compiler in native code. As P-code it took 329, 196 and 58 seconds f
 - With 40K of data there are only two windows for code, and `c1` has seven pages. `src/c1.pages` says which functions share one, found by `tools/pages.sh`:
   without it the native `c1` was slower than P-code. `c3 -p` takes such a list for any program.
 - A function must fit in a page of 7,680 bytes. `pasm.py` can divide one; `c2` cannot yet.
+- `c2` has all of a function in memory, 9 bytes for each instruction: the line is kept in 13 bits, 5 of them beside the flags, and the labels in a list by their places. What memory is left
+  is for them: some 2,000 instructions in 40K. If they are too few `c2 -r` ends with 3, and `cc` calls it again with 48K, for some 3,000; only one window for code is left then, so it is slower.
 
 ## Floating point
 

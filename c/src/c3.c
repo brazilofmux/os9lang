@@ -87,12 +87,6 @@ static int nfiles = 0;
 static char *srcs[SRCS];        /* the names of the program's source files, from 1 */
 static int nsrc = 1;
 
-#ifdef OS9
-#define MAXR 700                /* as in c2 */
-#else
-#define MAXR 20000
-#endif
-
 static struct thing *things;
 static int nthings = 0;
 static int *needs, nneeds = 0;
@@ -651,7 +645,6 @@ static void copy(struct thing *t)
 
     in = files[t->file].f;
     if (t->nref) {
-        if (t->nref > MAXR) fail("too many references in one place", 0);
         go(in, t->where + t->size);
         for (k = 0; k < t->nref; k++) { reloff[k] = get2(); relto[k] = final(base + get2()); }
     }
@@ -812,8 +805,9 @@ int main(int argc, char *argv[])
     use(n->number);
     free(needs);                /* their room for these */
     free(wanted);
-    reloff = (int *)room(MAXR * sizeof(int));
-    relto = (int *)room(MAXR * sizeof(int));
+    for (k = 1, t = things; t < end; t++) if ((t->flag & 1) && t->nref > k) k = t->nref;
+    reloff = (int *)room(k * sizeof(int));
+    relto = (int *)room(k * sizeof(int));
 
     /* where all goes */
     order = (int *)room((nthings + 1) * sizeof(int));

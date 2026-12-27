@@ -12,10 +12,15 @@ for p in c1 c2 c2n c3 cc0; do cp build/$p.pc "$W/$p"; done
 cp tests/pre.c "$W/"; cp tests/pre.d/* "$W/" 2>/dev/null
 printf '#include <stdio.h>\nint twice(int);\nint main(void) { printf("%%d\\n", twice(N)); return 0; }\n' > "$W/a.c"; echo 'int twice(int n) { return n * 2; }' > "$W/b.c"
 printf 'int main(void)\n{ return 1 +; }\n' > "$W/bad.c"; echo 'int none(void); int main(void) { return none(); }' > "$W/bad2.c"
+long() {        # a function of $1 lines, 18 instructions each: cc needs a second attempt for it, with more memory
+    printf '#include <stdio.h>\nstatic short a, b, c;\nstatic void f(int k)\n{\n'
+    for ((i = 0; i < $1; i++)); do echo "    if (a > $i) b += k; else c -= $((i % 7)); a = (a + b) & 255;"; done
+    printf '}\nint main(void) { a = 1; b = 2; c = 3; f(1); f(-2); f(3); printf("%%d %%d %%d\\n", a, b, c); return 0; }\n'; }
+long 140 > "$W/long.c"; long 260 > "$W/toolong.c"; clang -w -o "$W/h_long" "$W/long.c" && HLONG=$("$W/h_long"); rm -f "$W/h_long"
 if [ "$1" = self ]; then case $2 in cc0) L="-n cc0.c|-o xcc0";; c2n) L="-n -p c2n.pages -DNATIVE c2.c|-o xc2n";; *) L="-n -p $2.pages $2.c|-o x$2";; esac
-else L="queens.c|;-DN=21 a.c b.c|;-c b.c|;-DN=4 a.c b.o|-o ab4;-n -DN=5 a.c b.c|-o na;-f names -DN=6 a.c b.c|-o fa;-n queens.c|-o nq;-g cknull.c|-o ck;-g -n cknull.c|-o nck;lib_str.c|;bad.c|;bad2.c|;nothere.c|;|"; fi
+else L="queens.c|;-DN=21 a.c b.c|;-c b.c|;-DN=4 a.c b.o|-o ab4;-n -DN=5 a.c b.c|-o na;-f names -DN=6 a.c b.c|-o fa;-n queens.c|-o nq;-g cknull.c|-o ck;-g -n cknull.c|-o nck;lib_str.c|;long.c|;-n long.c|-o nlong;toolong.c|;bad.c|;bad2.c|;nothere.c|;|"; fi
 { IFS=';'; for c in $L; do c="cc ${c%|*} ${c#*|}"; echo "echo ==$c"; echo "$c"; done
-  if [ "$1" != self ]; then for c in queens a ab4 na fa nq lib_str ck nck; do echo "echo ==$c"; echo "crun $c"; done; fi; echo "echo ==dir"; echo "/dd/cmds/dir"; } | sed 's/ *$//' > "$W/go"
+  if [ "$1" != self ]; then for c in queens a ab4 na fa nq lib_str long nlong ck nck; do echo "echo ==$c"; echo "crun $c"; done; fi; echo "echo ==dir"; echo "/dd/cmds/dir"; } | sed 's/ *$//' > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC
     for f in crun crunlib cc cc0 c1 c2 c2n c3; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy clib d.dsk,CC/clib
     for f in *.h; do os9 copy -l $f d.dsk,CC/$f; done; for f in go names *.pages *.c; do os9 copy -l $f d.dsk,$f; done' || exit 1
@@ -41,10 +46,13 @@ check "native code" "10" "$(part na)"
 check "native code of what a list names" "12" "$(part fa)"
 check "native queens" "$(cat tests/queens.exp)" "$(part nq)"
 check "the library" "$(cat tests/lib_str.exp)" "$(part lib_str)"
+check "a long function" "$HLONG" "$(part long)"
+check "native code of it" "$HLONG" "$(part nlong)"
+check "one that is too long" 1 "$(err "this function is too long")"
 check "an error" 1 "$(err "c1: line 2")"
 check "a function that is not there" 1 "$(err "c3: not defined: none")"
 check "a file that is not there" 1 "$(err "cannot open nothere.c")"
 check "a null pointer, twice" 2 "$(err "crun: cknull.c line 4: null or wild")"
 check "usage" 1 "$(err Usage)"
-check "the files" "$(cd "$W"; echo CC CMDS a ab4 ck fa go lib_str na names nck nq out out.e queens *.pages *.c | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ')"
+check "the files" "$(cd "$W"; echo CC CMDS a ab4 ck fa go lib_str long na names nck nlong nq out out.e queens *.pages *.c | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ')"
 exit $bad

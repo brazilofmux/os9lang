@@ -68,30 +68,33 @@ static uchar kinds[] = { 0,
 #include "ops.h"
     0 };
 
-/* An instruction. s: the variable or function that is an operand, or a jump's label; a and b: numbers, or what is added to
- * the variable's address; lab: the first label here */
+/* An instruction, 9 bytes on the CoCo, as there can be thousands. s: the variable or function that is an operand, or a jump's label;
+ * a and b: numbers, or what is added to the variable's address */
 struct ins {
     uchar op;
-    uchar flag;                 /* reached; later: a long jump */
+    uchar flag;                 /* REACHED and FAR; HERE; the line's higher 5 bits */
+    uchar low;                  /* the line's lower 8 */
     int s, a, b;
-    int lab, line;
-#ifdef NATIVE
-    int end;                    /* of a jump: where its code ends */
-#endif
 };
+#define REACHED 1               /* as long as it is not known what can be: */
+#define FAR 2                   /* or a jump goes there. Later: this is a long jump */
+#define STATE 3
+#define HERE 4                  /* there are labels here */
+#define LINE 0xf8
 
 #ifdef OS9
-#define MAXI 1500
-#define MAXL 500
-#define MAXR 700
-#define MAXN 500
+static int MAXI, MAXL = 500, MAXR = 700, MAXN = 500;    /* MAXI: what there is room for. More of the others with more memory */
+#define STACK 2200              /* what must stay free, and for files */
 #define MAXS 3000
 #ifdef NATIVE
 #define MAXX 1500
+#define FEWX
 #define CHOSEN 800
 #else
-#define MAXX 5000
+static int MAXX = 5000;
+#define FEWX MAXX = 1500;
 #endif
+char *_sbrk(int n);
 #else
 #define MAXI 20000
 #define MAXL 6000
@@ -104,7 +107,9 @@ struct ins {
 
 static struct ins *code;        /* and one more, for labels at the end */
 static int n;                   /* how many */
-static int *labpos, *labnext;   /* where a label is, the next at the same place */
+static int *labpos;             /* where a label is */
+static int *order;              /* the labels by their places; at last, in marklabels, the last one of each place is negative */
+static int norder, lp;          /* how many; the next one when we go through the code */
 static int labels, firstlab;    /* how many; the first one's number in c1's count */
 static int *reloff, *relto;     /* references */
 static int nrel;
@@ -127,7 +132,9 @@ static int xlen = 0;
 static FILE *xfile = 0;
 static FILE *in, *out;
 static char name[128];
-static int line = 0;
+static int line = 0, line0;     /* line0: where the function begins */
+static uchar high5 = 0;         /* the line's higher bits, for flag */
+static int again3 = 0;          /* 1, by -r: if a function is too long end with 3 and say nothing, cc has more memory */
 static int flt;                 /* 16: the function uses floats */
 
 static void fail(char *msg)
@@ -136,6 +143,12 @@ static void fail(char *msg)
     if (*name) fprintf(stderr, ": %s, before line %d", name, line);
     fprintf(stderr, "\n");
     exit(1);
+}
+
+static void toolong(char *msg)
+{
+    if (again3) exit(3);
+    fail(msg);
 }
 
 static char *room(unsigned size)
@@ -245,7 +258,7 @@ static void writelists(void)
 
 static void reference(int at, int number)
 {
-    if (nrel == MAXR) fail("too many references");
+    if (nrel == MAXR) toolong("too many references");
     reloff[nrel] = at;
     relto[nrel++] = number;
 }
@@ -273,19 +286,56 @@ static void tables(void)
     jumps[E_ret] = jumps[E_retf] = jumps[E_retl] = 2;
 }
 
+/* label l is at instruction k, behind all others */
 static void setlabel(int l, int k)
 {
     labpos[l] = k;
-    labnext[l] = code[k].lab;
-    code[k].lab = l;
+    order[norder++] = l;
+    code[k].flag |= HERE;
 }
 
 static int labelat(int k)
 {
-    if (code[k].lab) return code[k].lab;
-    if (labels == MAXL - 1) fail("this function has too many jumps");
-    setlabel(++labels, k);
+    int j;
+
+    for (j = norder; j && labpos[order[j - 1]] > k; j--) ;
+    if (j && labpos[order[j - 1]] == k) return order[j - 1];
+    if (labels == MAXL - 1) toolong("this function has too many jumps");
+    memmove(order + j + 1, order + j, (norder - j) * sizeof(int));
+    norder++;
+    order[j] = ++labels;
+    labpos[labels] = k;
+    code[k].flag |= HERE;
     return labels;
+}
+
+/* the labels of instruction k are now at instruction to. (For all that have some, one after the other, from lp = 0 on) */
+static void moved(int k, int to)
+{
+    int l;
+
+    while (lp < norder) {
+        l = order[lp];
+        if (labpos[l] != k) return;
+        labpos[l] = to;
+        lp++;
+    }
+}
+
+/* now the places are not needed any more: the last label at each is negative */
+static void marklabels(void)
+{
+    int j;
+
+    for (j = 0; j < norder; j++) if (j == norder - 1 || labpos[order[j]] != labpos[order[j + 1]]) order[j] = -order[j];
+}
+
+/* the line of i, which is less than 4096 from the function's first one */
+static int lineof(struct ins *i)
+{
+    int d = ((i->flag & LINE) << 5 | i->low) - line0 & 8191;
+
+    return line0 + (d > 4095 ? d - 8192 : d);
 }
 
 /* from k, with the constant *c on top if *has: where that ends; *has: the constant is still there */
@@ -314,13 +364,13 @@ static void ends(int k)         /* what is reached from k */
     struct ins *end = code + n, *to;
     int j;
 
-    for (i = code + k; i < end && !i->flag; i++) {
-        i->flag = 1;
+    for (i = code + k; i < end && !(i->flag & STATE); i++) {
+        i->flag |= REACHED;
         j = jumps[i->op];
         if (j) {
             if (j == 2) return;
             to = code + labpos[i->s];
-            if (!to->flag) { to->flag = 2; if (to < again) again = to; }
+            if (!(to->flag & STATE)) { to->flag |= FAR; if (to < again) again = to; }
             if (i->op == E_jmp) return;
         } else if (i->op == E_rt && i->a == 0) return;          /* _exit */
     }
@@ -329,13 +379,13 @@ static void ends(int k)         /* what is reached from k */
 static void simplify(void)
 {
     struct ins *i, *o, *end;
-    int k, j, has, c, more, l, next, to;
+    int k, j, has, c, more, l, next, to, r;
 
     do {
         more = 0;
         end = code + n;
         for (i = code; i < end; i++) {
-            i->flag = 0;
+            i->flag &= ~STATE;
             switch (i->op) {
             case E_con:
                 switch (i[1].op) {              /* only these can use it up */
@@ -354,38 +404,39 @@ static void simplify(void)
                 if (j != k) { i->s = labelat(j); more = 1; }
             }
         }
-        end->flag = 0;
+        end->flag &= ~STATE;
         again = end;
         ends(0);
         while (again < end) {                   /* 2: a jump goes there */
-            for (i = again, again = end; i < end; i++) if (i->flag == 2) { i->flag = 0; ends((int)(i - code)); }
+            for (i = again, again = end; i < end; i++) if ((i->flag & STATE) == FAR) { i->flag &= ~STATE; ends((int)(i - code)); }
         }
         /* a jump to the next one */
         for (i = code; i < end; i++) {
-            if (i->op != E_jmp || !i->flag) continue;
+            if (i->op != E_jmp || !(i->flag & STATE)) continue;
             to = labpos[i->s];
             k = i - code + 1;
-            for (j = k; j < to && !code[j].flag; j++) ;
-            if (j == to) i->flag = 0;
+            for (j = k; j < to && !(code[j].flag & STATE); j++) ;
+            if (j == to) i->flag &= ~STATE;
         }
         /* those that are left, closer; and only the labels that a jump goes to */
         for (l = 1; l <= labels; l++) seen[l] = 0;
-        for (i = code; i < end; i++) if (i->flag && isjump(i->op)) seen[i->s] = -1;
-        o = code; next = 0;
+        for (i = code; i < end; i++) if (i->flag & STATE && isjump(i->op)) seen[i->s] = -1;
+        o = code; next = r = lp = 0;
         for (i = code; i <= end; i++) {
-            l = i->lab;
-            i->lab = 0;
-            while (l) {                                 /* with those of what goes */
-                j = labnext[l];
-                if (seen[l]) { labpos[l] = o - code; labnext[l] = next; next = l; }
-                l = j;
+            if (i->flag & HERE) {                       /* with those of what goes */
+                for (k = i - code; r < norder; r++) {
+                    l = order[r];
+                    if (labpos[l] != k) break;
+                    if (seen[l]) { labpos[l] = o - code; order[lp++] = l; next = HERE; }
+                }
             }
-            if (i < end && !i->flag) { more = 1; continue; }
+            if (i < end && !(i->flag & STATE)) { more = 1; continue; }
             if (o != i) *o = *i;
-            o->lab = next;
+            o->flag = o->flag & ~HERE | next;
             next = 0;
             o++;
         }
+        norder = lp;
         n = o - code - 1;
     } while (more);
 }
@@ -494,22 +545,15 @@ static int fuse(struct ins *m, int count)
     return 0;
 }
 
-/* the labels from l on are now at instruction k */
-static void moved(int l, int k)
-{
-    for (code[k].lab = l; l; l = labnext[l]) labpos[l] = k;
-}
-
 static void shorten(void)
 {
     struct ins *i, *o = code, *floor = code, *x;
-    int k, less, l;
+    int k, less;
 
+    lp = 0;
     for (i = code; i <= code + n; i++) {
-        l = i->lab;
-        if (l) floor = o;
+        if (i->flag & HERE) { floor = o; moved((int)(i - code), (int)(o - code)); }
         if (o != i) *o = *i;
-        moved(l, (int)(o - code));
         if (i == code + n) break;
         o++;
         for (;;) {
@@ -531,17 +575,19 @@ static void pairs(int pass)
     struct ins *i, *o = code, *y, *end = code + n;
     int take, v, c;
 
+    lp = 0;
     for (i = code; i < end; i++, o++) {
-        if (o != i) { *o = *i; moved(i->lab, (int)(o - code)); }
+        if (i->flag & HERE) moved((int)(i - code), (int)(o - code));
+        if (o != i) *o = *i;
         y = i + 1;
-        if (y >= end || y->lab) continue;
+        if (y >= end || y->flag & HERE) continue;
         take = 0;
         if (pass == 0) {
             if (i->op == E_ldl && y->op == E_ldl && NEAR(i->a) && NEAR(y->a)) {
                 o->op = E_ldl2; o->b = y->a;
                 take = 1;
                 y++;
-                if (y < end && !y->lab && y->op >= E_jlt && y->op <= E_jge) { o->op = E_jvlt + (y->op - E_jlt); o->s = y->s; take = 2; }
+                if (y < end && !(y->flag & HERE) && y->op >= E_jlt && y->op <= E_jge) { o->op = E_jvlt + (y->op - E_jlt); o->s = y->s; take = 2; }
             }
         } else if (pass == 1) {                 /* a loop's first test, after i = a constant */
             if (i->op == E_sil && y->op >= E_jleq && y->op <= E_jlge && y->a == i->a) {
@@ -561,7 +607,8 @@ static void pairs(int pass)
         }
         i += take;
     }
-    if (o != end) { *o = *end; moved(end->lab, (int)(o - code)); }
+    moved((int)(end - code), (int)(o - code));
+    if (o != end) *o = *end;
     n = o - code;
 }
 
@@ -570,7 +617,7 @@ static uchar sizes[E_count];    /* with short jumps */
 #define NVEC 0xf0               /* as in engine/defs.asm, for native code: P-code, a call, ret, retf, the stack is full */
 #define TXT 19                  /* bytes of txt before the text */
 
-static int size(struct ins *i) { return i->op == E_txt ? TXT + i->b : sizes[i->op] + i->flag; }
+static int size(struct ins *i) { return i->op == E_txt ? TXT + i->b : sizes[i->op] + (i->flag & FAR); }
 
 /* which of the engine's instructions it is */
 static int final(struct ins *i)
@@ -603,33 +650,38 @@ static void put1(int v)
 static void function(int number, int frame)
 {
     struct ins *i, *end;
-    int k, l, op, v, s, more, last = -1, *place = seen;
+    int k, l, op, v, s, more, high = -1, low = 0, *place = seen;
     char *p;
     long where;
 
-    code[n].line = line;
+    code[n].flag |= high5; code[n].low = line;
     simplify();
     shorten();
     pairs(0); pairs(1); pairs(2);
+    marklabels();
 #ifdef NATIVE
     if (ischosen() && native(number, frame)) return;
 #endif
     /* all jumps short, then those that must be long */
     end = code + n;
-    for (i = code; i < end; i++) { i->flag = 0; i->op = final(i); }
+    for (i = code; i < end; i++) { i->flag &= ~STATE; i->op = final(i); }
     do {
         more = 0;
         v = 2;
+        lp = 0;
         for (i = code; i <= end; i++) {
-            for (l = i->lab; l; l = labnext[l]) place[l] = v;
+            if (i->flag & HERE) {
+                while ((l = order[lp++]) > 0) place[l] = v;
+                place[-l] = v;
+            }
             if (i < end) v += size(i);
         }
         k = 2;
         for (i = code; i < end; i++) {
             k += size(i);
-            if (!isjump(i->op) || i->flag) continue;
+            if (!isjump(i->op) || i->flag & FAR) continue;
             l = place[i->s] - (k - 1);
-            if (!NEAR(l) || l == 0) { i->flag = 2; more = 1; }
+            if (!NEAR(l) || l == 0) { i->flag |= FAR; more = 1; }
         }
     } while (more);
     if (v > 7680) fail("this function is too large: it must be divided");
@@ -640,10 +692,10 @@ static void function(int number, int frame)
     put1(frame >> 8); put1(frame);
     for (i = code; i < end; i++) {
         op = i->op;
-        if (i->line != last) {
-            if (nlin == MAXN) fail("this function has too many lines");
-            last = i->line;
-            linoff[nlin] = at; linline[nlin++] = last;
+        if (i->low != low || (i->flag & LINE) != high) {
+            if (nlin == MAXN) toolong("this function has too many lines");
+            low = i->low; high = i->flag & LINE;
+            linoff[nlin] = at; linline[nlin++] = lineof(i);
         }
         if (op == E_txt) {                      /* machine code; X is behind the text at its end */
             static uchar how[TXT] = { 2 * E_nat, 0x1f, 2, 0x30, 0x8c, TXT - 6, 0x10, 0x86, 0, 0, 0x11, 0x38, 0x12, 0x35, 6, 0x34, 0x10, 0x0e, NVEC };
@@ -662,7 +714,7 @@ static void function(int number, int frame)
             case 'b': case 'u': put1(v); v = i->b; break;
             case 'r':
                 k = place[s] - at;
-                if (i->flag) { put1(0); k--; put1(k >> 8); }
+                if (i->flag & FAR) { put1(0); k--; put1(k >> 8); }
                 put1(k);
                 break;
             case 'p':
@@ -764,9 +816,11 @@ static void instruction(int op, int kind)
 {
     struct ins *i = code + n;
 
-    if (n == MAXI - 1) fail("this function is too long: it must be divided");
+    if (n == MAXI - 1) toolong("this function is too long: it must be divided");
     i->op = op;
-    i->line = line;
+    if (n == 0) line0 = line;
+    i->flag |= high5;
+    i->low = line;
     i->s = i->a = i->b = 0;
     switch (kind) {
     case 1: i->a = get2(); break;
@@ -775,7 +829,7 @@ static void instruction(int op, int kind)
     case 5: i->a = get2(); /* and */
     case 4:
         i->s = get2() - firstlab;
-        if (i->s >= MAXL) fail("this function has too many jumps");
+        if (i->s >= MAXL) toolong("this function has too many jumps");
         if (i->s > labels) labels = i->s;
         break;
     case 6:
@@ -798,7 +852,7 @@ static void instruction(int op, int kind)
     case 8: i->a = get2(); i->b = get2(); break;
     }
     n++;
-    code[n].lab = 0;
+    code[n].flag = 0;
 }
 
 int main(int argc, char *argv[])
@@ -807,10 +861,14 @@ int main(int argc, char *argv[])
     int c, op, number = 0, k, last = 0;         /* last: c1's last label so far */
     char *p;
 
+#ifdef OS9
+    if ((unsigned)&c > 0xb000u) { MAXL = 700; MAXR = 1000; MAXN = 600; FEWX }
+#endif
+    if (argc > 3 && strcmp(argv[1], "-r") == 0) { again3 = 1; argv++; argc--; }
 #ifdef NATIVE
     if (argc == 5 && strcmp(argv[1], "-f") == 0) { choose(argv[2]); argv += 2; argc -= 2; }
 #endif
-    if (argc != 3) { fprintf(stderr, "Usage: c2 prog.p prog.o\n"); return 1; }
+    if (argc != 3) { fprintf(stderr, "Usage: c2 [-r] prog.p prog.o\n"); return 1; }
     in = fopen(argv[1], "rb");
     if (!in) { fprintf(stderr, "c2: cannot open %s\n", argv[1]); return 1; }
     out = fopen(argv[2], "wb");
@@ -827,12 +885,15 @@ int main(int argc, char *argv[])
     fseek(in, where, SEEK_SET);
     names(1);
     fseek(in, 8L, SEEK_SET);
-    code = (struct ins *)room(MAXI * sizeof(struct ins));
-    labpos = (int *)room(MAXL * sizeof(int)); labnext = (int *)room(MAXL * sizeof(int));
-    reloff = (int *)room(MAXR * sizeof(int)); relto = (int *)room(MAXR * sizeof(int));
+    labpos = (int *)room(MAXL * sizeof(int)); order = (int *)room(MAXL * sizeof(int));
+    reloff = (int *)room(2 * MAXR * sizeof(int)); relto = reloff + MAXR;
     linoff = (int *)room(MAXN * sizeof(int)); linline = (int *)room(MAXN * sizeof(int));
     sbuf = room(MAXS);
     xbuf = (uchar *)room(MAXX);
+#ifdef OS9
+    MAXI = ((unsigned)&c - (unsigned)_sbrk(0) - STACK) / sizeof(struct ins);
+#endif
+    code = (struct ins *)room(MAXI * sizeof(struct ins));
     for (k = 0; k < E_count; k++) {
         sizes[k] = 1;
         for (p = spec[k]; *p; p++) sizes[k] += *p == 'w' ? 2 : *p == 'p' ? 3 : 1;
@@ -849,7 +910,9 @@ int main(int argc, char *argv[])
         n = labels = flt = 0;
         tlow = MAXS;
         firstlab = last;
-        code[0].lab = 0;
+        code[0].flag = 0;
+        norder = 0;
+        line0 = line;
         break;
     case E_endp:
         last += labels;                         /* (before new ones are made) */
@@ -859,10 +922,10 @@ int main(int argc, char *argv[])
         break;
     case E_flt: flt = 16; break;
     case E_file: getname(name); src = source(name); *name = 0; break;
-    case E_line: line = get2(); break;
+    case E_line: line = get2(); high5 = line >> 5 & LINE; break;
     case E_label:
         k = get2() - firstlab;
-        if (k >= MAXL) fail("this function has too many jumps");
+        if (k >= MAXL) toolong("this function has too many jumps");
         if (k > labels) labels = k;
         setlabel(k, n);
         break;
