@@ -14,8 +14,8 @@ static int next(struct file *f)
     return -1;
 }
 
-/* f^ there, unless it is the end */
-static void fill(struct file *f)
+/* f^ there, unless it is the end. ops.asm has the usual case: text, and some of it in the buffer */
+void p7_fillslow(struct file *f)
 {
     int c, n, k;
     char *p;
@@ -45,32 +45,32 @@ static void fill(struct file *f)
 
 void p7_there(struct file *f)
 {
-    fill(f);
+    p7_fill(f);
     if (f->state == 2) _fail(E_PASTEND);
 }
 
 void *p7_fbuf(struct file *f)
 {
-    if (f->mode == 1) fill(f); else if (f->mode == 2) f->last = 1;    /* it is being given a value */
+    if (f->mode == 1) p7_fill(f); else if (f->mode == 2) f->last = 1;    /* it is being given a value */
     return f->elt.b;
 }
 
-int p7_eof(struct file *f)
+int p7_eofslow(struct file *f)
 {
     if (f->mode == 2) return 1;
-    fill(f);
+    p7_fill(f);
     return f->state == 2;
 }
 
-int p7_eoln(struct file *f) { p7_there(f); return f->eoln; }
+int p7_eolnslow(struct file *f) { p7_there(f); return f->eoln; }
 void p7_get(struct file *f) { p7_there(f); f->state = 0; }
-int p7_rdc(struct file *f) { p7_there(f); f->state = 0; return f->elt.w; }
+int p7_rdcslow(struct file *f) { p7_there(f); f->state = 0; return f->elt.w; }
 void p7_rdln(struct file *f) { do { p7_there(f); f->state = 0; } while (!f->eoln); }
 
 /* the next character of the line, 0 at its end */
-int p7_peek(struct file *f)
+int p7_peekslow(struct file *f)
 {
-    fill(f);
+    p7_fill(f);
     return f->state == 1 && !f->eoln ? f->elt.w : 0;
 }
 

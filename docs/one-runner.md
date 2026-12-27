@@ -56,7 +56,15 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
 2. The instructions for checks, in `crun` and `c2n`; a new version of programs. *Done 2026-12-27: `rng addv subv mulv negv`, written by `cc -g`, too. Programs are version 5; 60 bytes and one code are free. The
    prototype with them, so with overflow checked as well: sieve 65.0 as P-code and 14.2 native, quicksort 63.4 and 22.1, `fib` 14.1 and 6.8, queens 59.0 and 27.6. Still missing are the ranges of `for` and
    ISO's `mod`.*
-3. The runtime, in C and assembler, tested by itself.
+3. The runtime, in C and assembler, tested by itself. *Done, 27 December 2026.* It is in `pascal/lib/rt`: files, `read` and
+   `write`, sets, the heap, reals, conformant arrays and `goto` out of a procedure; `ops.asm` has what programs do most. Pascal's
+   error messages are in the page behind `crunlib`. `pascal/tools/tocrun.py` makes C's input from the P-code that `p7` writes for
+   `prun`, so the runtime could be tried with all tests before the compiler changes: `RUN=crun tools/test.sh` (128 of 128 pass, in
+   native code and in P-code). Reals are written as by `prun`, in 200 lines of different numbers and formats. Seconds, on the
+   emulator, native code against `prun`: sieve 14.2 (48.0), queens 20.6 (39.8), writing and reading a text file 24.6 (28.1),
+   `sin`, `exp` and the like 9.6 (20.4). **Slower still**: writing reals by 20 %, reading them by up to 17 %, and a small program
+   starts 0.1 to 0.3 s later, because its file is larger (3,000 bytes at least; `prun`'s 700). `mathlib`'s functions are not
+   needed any more: `crunlib` has them, and where the last digit differs it was the better one in all 7 cases of 520 numbers.
 4. `p7` for `crun`, beside the one for `prun`, until all tests of Pascal pass with both and it is nowhere slower.
 5. Only then `basic` and the end of `prun`.
 
