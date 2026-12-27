@@ -172,6 +172,10 @@ def stmt(sc, d):
             return (f, v, a, a + n, stmts(inner, d - 1, r.randrange(1, 4)), r.choice(["", "", "break", "continue"]), expr(inner, 1))
     if d and k == 4:
         cs = r.sample([0, 1, 2, 3, 4, 5, -1, 100, 7, 8], r.randrange(1, 6))
+        if r.random() < .4:             # with a long: some cases differ only in one half
+            cs = r.sample([0, 1, 2, 3, 65535, 65536, 65537, 65538, -65536, -1, -2, 131072, -65535, 2147483647], r.randrange(2, 9))
+            m = r.choice([3, 65537, 65539, 131073, 0xffff0003, 0xffffffff])
+            return ("lswitch", ("bin", "&", expr(sc, 1), ("con", m)), [(c, stmts(sc, d - 1, r.randrange(3)), r.random() < .7) for c in cs], stmts(sc, d - 1, 1) if r.random() < .6 else None)
         return ("switch", ("bin", "&", expr(sc, 1), ("con", 7)), [(c, stmts(sc, d - 1, r.randrange(3)), r.random() < .7) for c in cs], stmts(sc, d - 1, 1) if r.random() < .6 else None)
     return ("expr", simple(sc))
 def show(s, ind, o):
@@ -183,8 +187,8 @@ def show(s, ind, o):
         o.append(p + f"if ({text(s[1])}) {{"); body(s[2])
         if s[3]: o.append(p + "} else {"); body(s[3])
         o.append(p + "}")
-    elif k == "switch":
-        o.append(p + f"switch ((int){text(s[1])}) {{")
+    elif k in ("switch", "lswitch"):
+        o.append(p + f"switch (({'long' if k == 'lswitch' else 'int'}){text(s[1])}) {{")
         for c, b, brk in s[2]:
             o.append(p + f"case {c}:"); body(b)
             o.append(p + ("    break;" if brk else "    ;"))
@@ -208,8 +212,10 @@ def run(s, env):
     if k == "expr": val(s[1], env)
     elif k == "if":
         for x in s[2 if val(s[1], env)[1] else 3]: run(x, env)
-    elif k == "switch":
-        v = val(s[1], env)[1]; on = [i for i, c in enumerate(s[2]) if c[0] == v]
+    elif k in ("switch", "lswitch"):
+        v = val(s[1], env)[1]
+        if k == "lswitch": v = wrap("long", v)
+        on = [i for i, c in enumerate(s[2]) if c[0] == v]
         if on: 
             for c, b, brk in s[2][on[0]:]:
                 for x in b: run(x, env)

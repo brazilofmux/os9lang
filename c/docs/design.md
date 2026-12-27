@@ -224,6 +224,7 @@ One `crun` serves C, ISLISP and xBase, and disks get mixed. So the fourth byte o
 
 - `cmoc` has 16-bit `int`s and makes programs for the same machine: a second opinion for `int` and `long`. On the Mac `clang` is one, for programs that convert to 16 bits
   where it matters. Random programs for both, as for BASIC.
+- `switch` with a `long` has no instruction of its own: `caseq` first with the high words, one for each that there is, and where that jumps, with the low ones.
 - **It compiles itself** on the CoCo, and the result is the same, byte for byte, as that from the Mac.
 - **Native code** runs all the tests (`NATIVE=1 tools/test.sh`; 2: with the library in native code, too), 294 random programs and 22 with floating point,
   all right (2026-12-26). The compiler as native code makes the same files as the one on the Mac.
@@ -233,7 +234,7 @@ One `crun` serves C, ISLISP and xBase, and disks get mixed. So the fourth byte o
 - Each test also with `-g` (`CHECK=1 tools/test.sh`), as P-code and as native code: what is allowed must go on working. So does the compiler compiled with
   `-g`, which compiles itself.
 - `tools/randomc.py` writes a random program and works out what it must print. With step 2 they have `long`, values in declarations, and `struct` as argument and result:
-  590 with one page of code and 9 with 2 to 4 are all right (2026-12-26).
+  590 with one page of code and 9 with 2 to 4 are all right (2026-12-26), and 114 with `switch` with a `long` (2026-12-27).
 
 ## Steps
 

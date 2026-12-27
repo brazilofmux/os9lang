@@ -44,8 +44,7 @@ Compiling takes a while: a quarter of a minute for a small program.
 
 The language is ANSI C, that of 1989, and the old style before it: int,
 char, short, long, unsigned, float, double, pointers, struct, bit fields,
-union, enum, typedef, the whole preprocessor. int has 16 bits. Not there yet:
-switch with a long. The library has stdio, stdlib, string, ctype, math,
+union, enum, typedef, the whole preprocessor. int has 16 bits. The library has stdio, stdlib, string, ctype, math,
 float, time, stdarg, setjmp, assert, limits, errno, far for memory outside of
 the 64K, and os9 for the system's own calls. There is no infinity: a number
 that is too large stops the program.

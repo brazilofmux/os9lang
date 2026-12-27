@@ -2235,13 +2235,14 @@ static struct node *expr(void)
     return n;
 }
 
-static int constant(void)
+static long constant4(void)
 {
     struct node *n = value(conditional());
 
     if (n->op != N_CON) fail("a constant is needed", 0);
-    return (int)fit(&tint, n->val);
+    return convert(n, &tlong)->val;             /* (0xffff is no -1 there) */
 }
+static int constant(void) { return (int)fit(&tint, constant4()); }
 
 /* the value after #if: an int is a long there */
 static int ifvalue(void)
@@ -2853,7 +2854,8 @@ static struct type *typename(void)
 /* ---------------------------------------------------------------- statements */
 static int breakl, contl;       /* where break and continue go */
 static int inswitch;            /* the switch's number of cases, -1 outside */
-static struct { int val, l; } cases[256];
+static struct { int val, l; } cases[256];      /* of a long there are two: the high word, with l 0, then the low one */
+static char longcases;          /* the switch has a long */
 static int ncases, defl;
 static int frame, framemax;     /* how much the variables take */
 static struct type *result;     /* of the function */
@@ -3067,33 +3069,53 @@ static void loopbody(int b, int c)
     breakl = oldb; contl = oldc;
 }
 
+static void caseq(int k, int l)
+{
+#ifndef OS9
+    if (text) { fprintf(out, " caseq %d,L%d\n", cases[k].val, l); return; }
+#endif
+    op1(O_caseq, cases[k].val);
+    out2(l);
+}
+
 static void switches(void)
 {
-    char *t = tempp;
-    int first = ncases, oldd = defl, olds = inswitch, oldb = breakl, l = ++labels, k;
+    char *t = tempp, oldw = longcases;
+    int first = ncases, oldd = defl, olds = inswitch, oldb = breakl, l = ++labels, k, j;
     struct node *n = condition();
 
     integer(n);
-    if (wide(n->t)) fail("a long is not supported here yet", 0);
+    k = wide(n->t);
     gen(n, 1);
     release(t);
     jump(O_jmp, l);
-    inswitch = first; defl = 0;
+    inswitch = first; defl = 0; longcases = k;
     breakl = ++labels;
     statement();
     jump(O_jmp, breakl);
     label(l);
-    for (k = first; k < ncases; k++) {
-#ifndef OS9
-        if (text) { fprintf(out, " caseq %d,L%d\n", cases[k].val, cases[k].l); continue; }
-#endif
-        op1(O_caseq, cases[k].val);
-        out2(cases[k].l);
+    if (!defl) defl = breakl;
+    if (longcases) {            /* its high word is on top: one label for each that there is, and there the low words. (l: 0, or that) */
+        for (k = first; k < ncases; k += 2) {
+            for (j = first; cases[j].val != cases[k].val; j += 2) ;
+            if (j == k) caseq(k, cases[k].l = ++labels);
+        }
+        op0(O_drop); op0(O_drop);
+        jump(O_jmp, defl);
+        for (k = first; k < ncases; k += 2) {
+            if (!cases[k].l) continue;
+            label(cases[k].l);
+            for (j = k; j < ncases; j += 2) if (cases[j].val == cases[k].val) caseq(j + 1, cases[j + 1].l);
+            op0(O_drop);
+            jump(O_jmp, defl);
+        }
+    } else {
+        for (k = first; k < ncases; k++) caseq(k, cases[k].l);
+        op0(O_drop);
+        jump(O_jmp, defl);
     }
-    op0(O_drop);
-    jump(O_jmp, defl ? defl : breakl);
     label(breakl);
-    ncases = first; defl = oldd; inswitch = olds; breakl = oldb;
+    ncases = first; defl = oldd; inswitch = olds; breakl = oldb; longcases = oldw;
 }
 
 /* the end of a function, or return alone */
@@ -3110,6 +3132,7 @@ static void simple(void)
     struct node *n, *c = 0, *i = 0;
     struct sym *s;
     int l, m, k, at;
+    long v;
     char *t = tempp;
 
     stay = 0;
@@ -3182,10 +3205,13 @@ static void simple(void)
     case K_CASE:
         next();
         if (inswitch < 0) fail("case without switch", 0);
-        k = constant();
+        v = constant4();
+        k = (int)fit(&tint, v); m = longcases ? (int)fit(&tint, v >> 16) : 0;
         want(':');
-        for (l = inswitch; l < ncases; l++) if (cases[l].val == k) fail("this case is there twice", 0);
-        if (ncases == 256) fail("too many cases", 0);
+        for (l = inswitch + longcases; l < ncases; l += 1 + longcases)
+            if (cases[l].val == k && (!longcases || cases[l - 1].val == m)) fail("this case is there twice", 0);
+        if (ncases > 255 - longcases) fail("too many cases", 0);
+        if (longcases) { cases[ncases].val = m; cases[ncases++].l = 0; }
         cases[ncases].val = k;
         cases[ncases++].l = ++labels;
         label(labels);

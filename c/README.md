@@ -4,8 +4,7 @@ C, compiled to P-code, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. Code can b
 [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
 The compiler runs on the CoCo, and compiles itself there; it also runs on the Mac. There is `int`, `char`, `long`, `unsigned`, `float`, `double`, pointers,
-arrays, `struct`, bit fields, `union`, `enum`, `typedef`, all statements, the preprocessor, and programs of several files. Not there yet:
-`switch` with a `long`.
+arrays, `struct`, bit fields, `union`, `enum`, `typedef`, all statements, the preprocessor, and programs of several files.
 
 The library has `stdio.h` (with `printf` and `scanf`), `stdlib.h`, `string.h`, `ctype.h`, `stdarg.h`, `stddef.h`, `limits.h`, `errno.h`, `assert.h`, `setjmp.h`,
 `math.h`, `float.h`, `graph.h` for pictures and `sound.h` for tones and tunes, `far.h` for memory outside the 64K, in blocks of 8K, `time.h`, and `os9.h` for the system's own calls and some helpers: is a key waiting, sleep, blocks of memory, Break as a flag. Not there yet: `signal.h`, `locale.h`.
