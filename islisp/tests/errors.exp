@@ -14,7 +14,7 @@
 > (1 . 2)
 > error: there is too much after a .
 > error: not a function: 7
-> error: the stack is full
+> error: integers beyond 16383 are not there yet
 > error: a wrong number of arguments for: cons
 > error: a wrong number of arguments for: #<function k>
 > error: a wrong number of arguments for: #<function k>
@@ -28,7 +28,7 @@
 > error: not a pair: a
 > error: this form is not right: (if)
 > error: not a variable's name in: (lambda (1) 2)
-> error: this form is not right: (setq 1 2)
+> error: not a variable's name in: (setq 1 2)
 > error: a wrong number of arguments for: car
 > (1 2)
 > x

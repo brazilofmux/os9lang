@@ -1,0 +1,13 @@
+> l
+> fill
+> ints
+> error: there is no room for more cells
+> 5
+> 8000
+> error: there is no room for more cells
+> nil
+> 16000
+> error: there is no room for more cells
+> nil
+> 9000
+> 

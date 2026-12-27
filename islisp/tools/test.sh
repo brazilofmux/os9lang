@@ -1,7 +1,7 @@
 #!/bin/bash
 # tools/test.sh [NAME ...]: the programs in tests/, on this computer and under NitrOS-9 in VCC, headless, each in an emulator of its
 # own, 8 at once. NAME.lsp is run, NAME.inp is typed at the prompt; NAME.exp is what must come out. On this computer that is
-# done again with a collection at every allocation, and with all moved each time. MAC=1: only here.
+# done again with a collection at every allocation, with all moved each time, and with that and new blocks now and then. MAC=1: only here.
 # RANDOM_FROM=n: 16 more programs by randomlisp.py, from number n. FRAMES says how long a session may be
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; export W MallocNanoZone=0
@@ -12,7 +12,7 @@ for n in "$@"; do mkdir "$W/$n"; cp tests/$n.* "$W/$n/"; done
 [ -n "$RANDOM_FROM" ] && for i in $(seq 16); do n=random$i; mkdir "$W/$n"; python3 tools/randomlisp.py $((RANDOM_FROM+i-1)) 22 > "$W/$n/$n.lsp"; echo 22 > "$W/$n/$n.exp"; set -- "$@" $n; done
 cp build/islisp build/islisp.pc ../c/build/crun ../c/build/crunlib "$W/"
 one() { n=$1; cd "$W/$n" || exit
-    for k in 0 1 2; do
+    for k in 0 1 2 3; do
         if [ -f $n.lsp ]; then if [ $k = 0 ]; then cp $n.lsp x; else { echo "(%always $k)"; cat $n.lsp; } > x; fi; ../islisp x > got$k 2>&1
         elif [ $k = 0 ]; then ../islisp < $n.inp > got0 2>&1; else continue; fi
         cmp -s got$k $n.exp || { echo "FAIL  $n here, $k: $(diff got$k $n.exp | head -4)"; exit; }

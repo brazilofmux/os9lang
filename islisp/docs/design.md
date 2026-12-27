@@ -1,6 +1,6 @@
 # ISLISP: the design
 
-Step 1 of 7 (see the end) is built: `tools/build.sh`, `tools/test.sh`. Two measurements were made before anything else, in VCC (2026-12-26), as
+Steps 1 and 2 of 7 (see the end) are built: `tools/build.sh`, `tools/test.sh`. Two measurements were made before anything else, in VCC (2026-12-26), as
 everything rests on them; the figures of what is built are beside them.
 
 ISLISP is the small ISO Lisp (ISO/IEC 13816): functions and variables are apart, integers have any size, there are classes with
@@ -50,13 +50,25 @@ beside it, so what is typed and what is loaded behave the same. A macro is run w
 - Integers are added and compared in the codes; anything that is not two small integers without overflow goes to a routine.
 - A variable that a closure takes along and that is set again is in a cell of its own; other variables are copied into the closure. The compiler knows which is which.
 - A call at a function's end takes the place of its caller's frame, so a loop can be written as a recursion.
-- `block`, `catch`, `tagbody`, `unwind-protect` and handlers are marks on the stack, in a chain.
+- `block`, `catch`, `tagbody`, `unwind-protect`, `dynamic-let` and, later, handlers are marks on the stack, in a chain.
+
+How step 2 is made:
+
+- A `return-from` or `go` that stays in its function, and out of forms with marks, is a jump. Only one from another function (a closure), or out of a `catch` or
+  such, needs a mark; then the block has one, known by a fresh pair, so that an exit to a block that is left already is found out.
+- An exit walks the marks from the newest. Dynamic variables get back their values, `unwind-protect`'s cleanup forms run, and marks on the way are no places to go to
+  any more, as the standard wants it. An error is an exit to the prompt, so it does the same.
+- C calls Lisp for a macro and for `eval`. Each such call keeps a `jmp_buf`, and an exit through it leaves C's functions, too.
+- A dynamic variable has a symbol of its own beside the one with its name; its value is there, the older ones are in the marks.
+- A call at a function's end moves its arguments over its caller's, if it calls a function of Lisp with a fixed number of arguments; else it is an ordinary call.
+  In a `block` with a mark, a `catch` and so on there is no end, as the mark must go first.
+- `defun` has no block of its own, and `defconstant`'s name can be a local variable's: both by the standard. Built-in functions and special forms cannot be defined again.
 
 A trial machine with 13 codes, functions found by way of their symbol, all checked: `(fib 20)` 7.3 seconds, which is 600 cycles for each call with its comparison and
 three sums. That is half as fast as C's P-code, which checks nothing. It reads two cells for each call, the symbol and the function object; with
 what is needed of the function in the symbol it will be one.
 
-The machine as it is built, with that and with frames that remember their block (seconds in VCC, a 6309 at 1.79 MHz, without the start of 2.5 seconds, most of which is
+The machine as it is built, with that and with frames that remember their block (seconds in VCC, a 6309 at 1.79 MHz, without the start of 2.5 to 3 seconds, most of which is
 the disk):
 
 | | seconds |
@@ -67,6 +79,10 @@ the disk):
 | 1,000 random numbers made and sorted by merging | 6.5 |
 | a loop that counts to 16,000: 200 cycles each time | 1.8 |
 | a list of 10,000 | 4.5 |
+| a loop as a function that calls itself at its end, 32,000 times: 560 cycles each | 10.0 |
+| `throw` to a `catch`, 500 times: 4,300 cycles | 1.2 |
+| `return-from` in the same function, 5,000 times, with the loop | 1.4 |
+| `dynamic-let`, 2,000 times, with the loop | 0.9 |
 
 - A function that is written in C costs about 2,500 cycles, ten times a code of the machine. `div`, `mod`, `set-car`, `set-cdr` became codes for that reason.
 - Compiling: some 340 characters of source in a second. It was 110 at first. Most of the time went into calls from C into the machine, so what C does with
@@ -97,10 +113,14 @@ swept at once. Then strings and vectors are moved together if there is a need. H
 the estimate is half a second.
 
 Measured: 1.7 seconds with a list of 10,000 pairs, strings and code moved together as well; 0.6 with nearly nothing. It took 2.6 with nearly nothing when marking was in C.
-256 pairs are kept back for the reader and the compiler, so that after "no room" there can be a command that makes some.
+256 pairs are kept back for the reader and the compiler, so that after "no room" there can be a command that makes some. They are closed again before a program runs.
 
 One thing to know when changing it: a word that only looks like a value can bring back a cell that was free, with what it had long ago. For pairs and symbols that
 does no harm. An object that says it is a function is believed only if its code says the same.
+
+Another: when memory is full of one long list, nearly every word looks like one of its pairs, and holds the rest of it; the 300 bytes of C's stack once held 27,162 of
+27,200 pairs. So C's stack is searched only where values can be (`cstacks` in `cells.c`), and the pairs kept back are cleared. What remains: a block goes to
+another kind of cell only when it is empty. After memory was full of pairs, a program that needs many closures may be told "no room" once although there are pairs.
 
 ## Numbers
 
@@ -110,6 +130,7 @@ Small integers, then up to 48 bits in the object, then any size. Floats are `dou
 
 - The verification suite of the standard's working group, as Easy-ISLisp has it: some 9,600 checks. It stays outside this repository. All of it on the Mac, and in parts
   at the same time in VCC. A part that we leave out is named here.
+- What of that suite needs only steps 1 and 2 was tried: `block`, `control`, `cond`, `formeval`, `unwind`, `macro`, `list`, `pred`, `symbol`.
 - Random programs (`tools/randomlisp.py`), whose results a separate evaluator in Python knows, on the CoCo and on the Mac; the collector running at every
   allocation, and moving everything each time.
 - As always, no real machine until somebody tries.
@@ -118,7 +139,7 @@ Small integers, then up to 48 bits in the object, then any size. Floats are `dou
 
 1. (Done, 2026-12-26.) Cells, collector, reader, printer; the machine; the compiler with `quote`, `if`, `let`, `setq`, `lambda`, `defun`, `defglobal`, `while`, small integers. The prompt.
    Then times: `fib`, `tak`, queens, sorting a list, the collector. If a design figure is wrong, it is changed here.
-2. All special forms, macros, dynamic variables, non-local exits, tail calls.
+2. (Done, 2026-12-26.) All special forms but those of steps 3 and 5, macros, dynamic variables, non-local exits, tail calls.
 3. Conditions and handlers; errors with their classes. The prompt lives on after any of them.
 4. Integers of any size, floats, characters, strings, vectors, arrays, sequences.
 5. Classes, generic functions, methods.

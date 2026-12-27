@@ -3,19 +3,23 @@
 #include "lisp.h"
 
 /* a node: (what . the rest) */
-enum { N_CONST, N_LOC, N_GLO, N_SETL, N_SETG, N_IF, N_OR, N_SEQ, N_LET, N_WHILE, N_LAMBDA, N_CALL, N_CALLF, N_OP };
+enum { N_CONST, N_LOC, N_GLO, N_SETL, N_SETG, N_IF, N_OR, N_SEQ, N_LET, N_WHILE, N_LAMBDA, N_CALL, N_CALLF, N_OP,
+    N_BLOCK, N_LEAVE, N_EXIT, N_TAGS, N_GO, N_CATCH, N_PROTECT, N_DYNLET, N_STEPS };
 /* the forms */
-enum { F_QUOTE, F_IF, F_LET, F_LETS, F_SETQ, F_LAMBDA, F_FUNCTION, F_DEFUN, F_DEFGLOBAL, F_DEFMACRO, F_WHILE, F_PROGN, F_AND, F_OR, F_COND, F_QUASI };
+enum { F_QUOTE, F_IF, F_LET, F_LETS, F_SETQ, F_LAMBDA, F_FUNCTION, F_DEFUN, F_DEFGLOBAL, F_DEFMACRO, F_WHILE, F_PROGN, F_AND, F_OR, F_COND, F_QUASI,
+    F_BLOCK, F_RETURN, F_TAGBODY, F_GO, F_CATCH, F_THROW, F_PROTECT, F_DYNAMIC, F_SETDYN, F_DYNLET, F_DEFDYN, F_DEFCONST, F_SETF, F_FLET, F_LABELS, F_CASE,
+    F_CASEUSING, F_FOR, F_THE };
 static char *forms[] = { "quote", "if", "let", "let*", "setq", "lambda", "function", "defun", "defglobal", "defmacro", "while", "progn", "and", "or",
-    "cond", "quasiquote", 0 };
+    "cond", "quasiquote", "block", "return-from", "tagbody", "go", "catch", "throw", "unwind-protect", "dynamic", "set-dynamic", "dynamic-let", "defdynamic",
+    "defconstant", "setf", "flet", "labels", "case", "case-using", "for", "the", 0 };
 /* the primitives (by number: run.c) that have codes; a jump first tests, and T or nil is made of it if it is wanted */
 static byte codes[] = { O_CAR, O_CDR, O_CONS, O_JNEQ, O_JNIL, O_JNIL, O_JNPAIR, O_ADD, O_SUB, O_MUL, O_JNLT, O_JNGT, O_JNLE, O_JNGE, O_JNNE, O_DIV, O_MOD, O_SETCAR, O_SETCDR };
 enum { P_CAR, P_CDR, P_CONS, P_EQ, P_NULL, P_NOT, P_CONSP, P_ADD, P_SUB, P_MUL, P_LT, P_GT, P_LE, P_GE, P_NE, P_DIV, P_MOD, P_SETCAR, P_SETCDR, P_FUNCALL };
 
-#define NAMED 9
+#define NAMED 11
 static val named[NAMED];                /* symbols that we need */
-enum { Y_REST, Y_LAMBDA, Y_UNQUOTE, Y_SPLICE, Y_SETFUN, Y_SETMACRO, Y_SETGLOBAL, Y_LIST, Y_APPEND };
-static char *names[] = { "&rest", "lambda", "unquote", "unquote-splicing", "%setfun", "%setmacro", "%setglobal", "cons", "append" };
+enum { Y_REST, Y_LAMBDA, Y_UNQUOTE, Y_SPLICE, Y_SETFUN, Y_SETMACRO, Y_SETGLOBAL, Y_LIST, Y_APPEND, Y_MEMBER, Y_SETCONST };
+static char *names[] = { "&rest", "lambda", "unquote", "unquote-splicing", "%setfun", "%setmacro", "%setglobal", "cons", "append", "member", "%setconst" };
 
 static val list2(val a, val b) { return cons(a, cons(b, NIL)); }
 static val list3(val a, val b, val c) { return cons(a, list2(b, c)); }
@@ -54,11 +58,62 @@ static val inside(val v, val fn)        /* variable v, as function fn sees it */
     return x;
 }
 
+/* the dynamic variables: (name . a symbol that has the value); the constants */
+static val dynamics = NIL, constants = NIL;
+
+/* a block, or tagbody: a list of
+ * its mark's variable, if an exit from elsewhere needs one: from another function, or from inside of something with a mark; the fence and
+ * function where it is; then gen's: the stack's depth, is it at the function's end, the jumps to its end */
+enum { B_VAR, B_MARKED, B_FENCE, B_FN, B_DEPTH, B_TAIL, B_JUMPS };
+/* now.fence is another number inside of each form that has a mark. A tag: (its tagbody, its number, its place or nil, jumps to there) */
+enum { T_BODY, T_NUMBER, T_AT, T_JUMPS };
+static int fences = 0;
+
+static val rest(val l, int n) { while (n--) l = CDR(l); return l; }
+#define PART(l, n) CAR(rest(l, n))
+#define SETPART(l, n, v) store(rest(l, n), 0, v)
+
+static val newblock1(val fn)
+{
+    return cons(variable(NIL, fn), cons(NIL, cons(NUM(now.fence), cons(fn, list3(NIL, NIL, NIL)))));
+}
+
 static val formerror;                   /* the form that is being looked at */
 static void bad(char *what) { error(what, formerror); }
+static int length(val l)                /* -1: it is not a list, or ends with a dot */
+{
+    int n = count(l);
+
+    return rest(l, n) == NIL ? n : -1;
+}
+
+static void naming(val s, int any)      /* may that be the name of something new? any: of a function or so, that nil and t can be, too */
+{
+    val w;
+    char c = 0;
+
+    if (ISSYM(s) && (any || (s != NIL && s != T))) {
+        w = fetch(s, S_NAME);
+        if (fetch(w, O_MORE) != NUM(0)) getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), &c, 1);
+        if (c != ':' && c != '&') return;
+    }
+    bad("not a variable's name in");
+}
+/* variable v by the name s in front of the names there are; none of those before `old` may be the same */
+static val named1(val s, val v, val env, val old)
+{
+    val l;
+
+    naming(s, 0);
+    for (l = env; l != old; l = CDR(l)) if (CAR(CAR(l)) == s) bad("the same name twice in");
+    return cons(cons(s, v), env);
+}
+
 static val part(val l) { if (!ISPAIR(l)) bad("something is missing in"); return CAR(l); }
 
 static val expand(val x, val env, val fn);
+
+static val reversed(val l) { val r = NIL; for (; ISPAIR(l); l = CDR(l)) r = cons(CAR(l), r); return r; }
 
 static val body(val l, val env, val fn) /* some forms */
 {
@@ -88,19 +143,18 @@ static val args(val l, val env, val fn)
 
 static val lambda(val params, val forms1, val env, val fn)
 {
-    val f, vars = NIL, last = NIL, p, x, v;
+    val f, vars = NIL, last = NIL, p, x, v, old = env;
     int n = 0, rest = 0;
 
     f = cons(NIL, cons(NIL, cons(fn, cons(NIL, NUM(0)))));
     for (p = params; p != NIL; p = CDR(p)) {
         x = part(p);
         if (x == named[Y_REST] || x == intern(":rest", 5)) {
-            if (count(CDR(p)) != 1) bad("one variable must come after &rest in");
+            if (length(CDR(p)) != 1) bad("one variable must come after &rest in");
             rest = REST; continue;
         }
-        if (!ISSYM(x) || x == NIL || x == T) bad("not a variable's name in");
         v = variable(NIL, f);
-        env = cons(cons(x, v), env);
+        env = named1(x, v, env, old);
         x = cons(v, NIL);
         if (last == NIL) vars = x; else store(last, 1, x);
         last = x;
@@ -120,10 +174,10 @@ static val let(val x, val env, val fn, int star)
 
     for (l = part(CDR(x)); l != NIL; l = CDR(l)) {
         b = part(l);
-        if (!ISPAIR(b) || !ISSYM(CAR(b)) || count(b) != 2) bad("not a variable and a form in");
+        if (length(b) != 2) bad("not a variable and a form in");
         e = expand(CADR(b), star ? new : env, fn);
         v = variable(NIL, fn);
-        new = cons(cons(CAR(b), v), new);
+        new = named1(CAR(b), v, new, star ? new : env);
         e = cons(cons(v, e), NIL);
         if (last == NIL) vars = e; else store(last, 1, e);
         last = e;
@@ -152,10 +206,197 @@ static val quasi(val x, int depth)
 static val quoted(val v) { return node(N_CONST, v); }
 static val callof(int who, val a, val b) { return node(N_CALL, cons(named[who], list2(a, b))); }
 
+static val local(val b, val fn)         /* can one get to the end of b with a jump? If not, the variable with what it is known by */
+{
+    if (PART(b, B_FN) == fn && PART(b, B_FENCE) == NUM(now.fence)) return NIL;
+    SETPART(b, B_MARKED, T);
+    return node(N_LOC, inside(PART(b, B_VAR), fn));
+}
+
+static val fenced(val l, val env, val fn)       /* forms inside of a mark */
+{
+    int f = now.fence;
+    val x;
+
+    now.fence = ++fences & 8191;
+    x = body(l, env, fn);
+    now.fence = f;
+    return x;
+}
+
+/* the symbol that has the value of the dynamic variable s */
+static val dynamic(val s)
+{
+    val v = assq(s, dynamics);
+
+    if (v != NIL) return CDR(v);
+    naming(s, 1);
+    v = symbol();
+    store(v, S_NAME, fetch(s, S_NAME));
+    dynamics = cons(cons(s, v), dynamics);
+    return v;
+}
+
+static val setting(val s, val x, val env, val fn)       /* setq */
+{
+    val a;
+
+    if (!ISSYM(s) || s == NIL || s == T) bad("not a variable's name in");
+    a = assq(s, env);
+    if (a != NIL) {
+        a = inside(CDR(a), fn);
+        flag(a, ASSIGNED);
+        return node(N_SETL, cons(a, x));
+    }
+    if (assq(s, constants) != NIL) bad("a constant cannot be set");
+    return node(N_SETG, cons(s, x));
+}
+
+static val global(int who, val x, val env, val fn)      /* defglobal and such: x is (name form) */
+{
+    return callof(who, quoted(CAR(x)), expand(CADR(x), env, fn));
+}
+
+static val blockform(val x, val env, val fn)
+{
+    val b, l, was = now.blocks;
+
+    if (!ISSYM(CADR(x))) bad("not a name in");
+    b = newblock1(fn);
+    now.blocks = cons(cons(CADR(x), b), was);
+    l = body(CDDR(x), env, fn);
+    now.blocks = was;
+    return node(N_BLOCK, cons(b, l));
+}
+
+static val tagbody(val x, val env, val fn)
+{
+    val b = newblock1(fn), l, was = now.tags, first = NIL, last = NIL, v;
+    int n = 0;
+
+    for (l = CDR(x); l != NIL; l = CDR(l)) if (!ISPAIR(part(l))) {
+        if (!ISSYM(CAR(l))) continue;   /* (a form, if a useless one) */
+        now.tags = cons(cons(CAR(l), cons(b, list3(NUM(n), NIL, NIL))), now.tags);
+        n++;
+    }
+    /* what is there: a tag (nil . it) or a node */
+    for (l = CDR(x); l != NIL; l = CDR(l)) {
+        if (!ISSYM(CAR(l))) v = expand(CAR(l), env, fn);
+        else v = cons(NIL, CDR(assq(CAR(l), now.tags)));
+        v = cons(v, NIL);
+        if (last == NIL) first = v; else store(last, 1, v);
+        last = v;
+    }
+    now.tags = was;
+    return node(N_TAGS, cons(b, first));
+}
+
+static val functions(val x, val env, val fn, int labels)
+{
+    val l, vars = NIL, was = now.funs, new = was, sets = NIL, b, v, f;
+
+    for (l = part(CDR(x)); l != NIL; l = CDR(l)) {
+        b = part(l);
+        if (length(b) < 2) bad("not a function in");
+        v = variable(NIL, fn);
+        new = named1(CAR(b), v, new, was);
+        if (labels) { f = quoted(NIL); sets = cons(cons(v, b), sets); }
+        else f = lambda(CADR(b), CDDR(b), env, fn);
+        vars = cons(cons(v, f), vars);
+    }
+    now.funs = new;
+    v = body(CDDR(x), env, fn);
+    v = cons(v, NIL);
+    for (l = sets; l != NIL; l = CDR(l)) {
+        b = CAR(l);
+        flag(CAR(b), ASSIGNED);
+        f = lambda(CADR(CDR(b)), CDDR(CDR(b)), env, fn);
+        v = cons(node(N_SETL, cons(CAR(b), f)), v);
+    }
+    now.funs = was;
+    return node(N_LET, cons(reversed(vars), node(N_SEQ, v)));
+}
+
+/* case and case-using: key and the function are in variables */
+static val cases(val l, val key, val pred, val env, val fn)
+{
+    val c, k, test = NIL, v;
+
+    if (l == NIL) return quoted(NIL);
+    c = part(l);
+    k = part(c);
+    if (k == T ? CDR(l) != NIL : length(k) < 0) bad("not a list of keys, or t in the middle, in");
+    if (k == T) return body(CDR(c), env, fn);
+    v = node(N_LOC, key);
+    if (pred == NIL && length(k) > 2) test = node(N_CALL, cons(named[Y_MEMBER], list2(v, quoted(k))));
+    else for (k = reversed(k); k != NIL; k = CDR(k)) {
+        c = quoted(CAR(k));
+        c = pred == NIL ? node(N_OP, cons(NUM(P_EQ), list2(v, c))) : node(N_CALLF, list3(node(N_LOC, pred), v, c));
+        test = test == NIL ? c : node(N_OR, cons(c, test));
+    }
+    if (test == NIL) test = quoted(NIL);
+    v = body(CDR(CAR(l)), env, fn);
+    return node(N_IF, cons(test, cons(v, cases(CDR(l), key, pred, env, fn))));
+}
+
+static val forform(val x, val env, val fn)
+{
+    val l, vars = NIL, steps = NIL, new = env, b, v, end;
+
+    for (l = CADR(x); l != NIL; l = CDR(l)) {
+        b = part(l);
+        if (length(b) < 2 || length(b) > 3) bad("not a variable and forms in");
+        v = variable(NIL, fn);
+        new = named1(CAR(b), v, new, env);
+        vars = cons(cons(v, expand(CADR(b), env, fn)), vars);
+    }
+    for (l = CADR(x); l != NIL; l = CDR(l)) if (length(CAR(l)) == 3) {
+        v = CDR(assq(CAR(CAR(l)), new));
+        flag(v, ASSIGNED);
+        steps = cons(cons(v, expand(PART(CAR(l), 2), new, fn)), steps);
+    }
+    end = part(CDDR(x));
+    v = body(CDR(CDDR(x)), new, fn);
+    if (steps != NIL) v = node(N_SEQ, list2(v, node(N_STEPS, reversed(steps))));
+    b = expand(part(end), new, fn);
+    v = node(N_WHILE, cons(node(N_OP, list2(NUM(P_NULL), b)), v));
+    v = node(N_SEQ, list2(v, body(CDR(end), new, fn)));
+    return node(N_LET, cons(reversed(vars), v));
+}
+
+static val macro(val x)                 /* what a macro makes of form x */
+{
+    int n = 0;
+    val l;
+
+    for (l = CDR(x); l != NIL; l = CDR(l), n++) push(part(l));
+    return apply(fetch(fetch(CAR(x), S_FUN), O_MORE), n);
+}
+
+static val setf(val x, val env, val fn)
+{
+    val p = CADR(x), a, w, l;
+    char buf[LINE];
+    int n;
+
+    if (!ISPAIR(p)) return setting(p, expand(CAR(CDDR(x)), env, fn), env, fn);
+    a = CAR(p);
+    if (!ISSYM(a)) bad("not a place in");
+    if (assq(a, now.funs) == NIL && fetch(a, S_WHAT) >> 8 == T_MACRO) return expand(list3(CAR(x), macro(p), CAR(CDDR(x))), env, fn);
+    if (fetch(a, S_WHAT) == (T_SPECIAL << 8 | F_DYNAMIC) && length(p) == 2) return expand(list3(intern("set-dynamic", 11), CAR(CDDR(x)), part(CDR(p))), env, fn);
+    /* (f x): the function set-f if f is built in, or else (setf f) */
+    w = fetch(a, S_NAME); n = INT(fetch(w, O_MORE));
+    if (n > LINE - 10) bad("not a place in");
+    if (fetch(a, S_WHAT) >> 8 == T_PRIM) { strcpy(buf, "set-"); getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), buf + 4, n); n += 4; }
+    else { strcpy(buf, "(setf "); getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE), buf + 6, n); n += 6; buf[n++] = ')'; }
+    l = cons(CAR(CDDR(x)), CDR(p));
+    return expand(cons(intern(buf, n), l), env, fn);
+}
+
 static val special(int k, val x, val env, val fn)
 {
     val a, b;
-    int n = count(x);
+    int n = length(x);
 
     switch (k) {
     case F_QUOTE: if (n != 2) break; return quoted(CADR(x));
@@ -167,31 +408,91 @@ static val special(int k, val x, val env, val fn)
         return node(N_IF, cons(b, a));
     case F_LET: case F_LETS: return let(x, env, fn, k == F_LETS);
     case F_SETQ:
-        if (n != 3 || !ISSYM(CADR(x))) break;
+        if (n != 3) break;
         b = expand(CAR(CDDR(x)), env, fn);
-        a = assq(CADR(x), env);
-        if (a != NIL) {
-            a = inside(CDR(a), fn);
-            flag(a, ASSIGNED);
-            return node(N_SETL, cons(a, b));
-        }
-        return node(N_SETG, cons(CADR(x), b));
+        return setting(CADR(x), b, env, fn);
     case F_LAMBDA: if (n < 2) break; return lambda(CADR(x), CDDR(x), env, fn);
     case F_FUNCTION:
         if (n != 2) break;
         a = CADR(x);
         if (ISPAIR(a) && CAR(a) == named[Y_LAMBDA]) return expand(a, env, fn);
         if (!ISSYM(a)) break;
+        b = assq(a, now.funs);
+        if (b != NIL) return node(N_LOC, inside(CDR(b), fn));
         if (fetch(a, S_FUN) != UNBOUND && TYPE(fetch(a, S_FUN)) == T_PRIM) return quoted(fetch(a, S_FUN));
         return node(N_CALL, cons(intern("%function", 9), cons(quoted(a), NIL)));
     case F_DEFUN: case F_DEFMACRO:
         if (n < 3 || !ISSYM(CADR(x))) break;
+        if (fetch(CADR(x), S_WHAT) >> 8 == T_SPECIAL) bad("this is the name of a special form");
+        naming(CADR(x), 1);
         a = CDDR(x);
         a = lambda(CAR(a), CDR(a), env, fn);
         return callof(k == F_DEFUN ? Y_SETFUN : Y_SETMACRO, quoted(CADR(x)), a);
     case F_DEFGLOBAL:
         if (n != 3 || !ISSYM(CADR(x))) break;
-        return callof(Y_SETGLOBAL, quoted(CADR(x)), expand(CAR(CDDR(x)), env, fn));
+        if (CADR(x) == NIL || CADR(x) == T || assq(CADR(x), constants) != NIL) bad("this is a constant");
+        naming(CADR(x), 0);
+        return global(Y_SETGLOBAL, CDR(x), env, fn);
+    case F_DEFCONST:
+        if (n != 3 || !ISSYM(CADR(x))) break;
+        naming(CADR(x), 0);
+        return global(Y_SETCONST, CDR(x), env, fn);
+    case F_DEFDYN:
+        if (n != 3) break;
+        naming(CADR(x), 1);
+        b = callof(Y_SETGLOBAL, quoted(dynamic(CADR(x))), expand(CAR(CDDR(x)), env, fn));
+        return node(N_SEQ, list2(b, quoted(CADR(x))));
+    case F_DYNAMIC: if (n != 2) break; return node(N_GLO, dynamic(CADR(x)));
+    case F_SETDYN: if (n != 3) break; b = expand(CADR(x), env, fn); return node(N_SETG, cons(dynamic(CAR(CDDR(x))), b));
+    case F_DYNLET:
+        if (n < 2) break;
+        b = NIL;
+        for (a = CADR(x); a != NIL; a = CDR(a)) {
+            if (length(part(a)) != 2) bad("not a variable and a form in");
+            b = cons(cons(dynamic(CAR(CAR(a))), expand(CADR(CAR(a)), env, fn)), b);
+        }
+        return node(N_DYNLET, cons(reversed(b), fenced(CDDR(x), env, fn)));
+    case F_BLOCK: if (n < 2) break; return blockform(x, env, fn);
+    case F_RETURN:
+        if (n != 3) break;
+        a = assq(CADR(x), now.blocks);
+        if (a == NIL) bad("there is no such block around");
+        a = CDR(a);
+        b = local(a, fn);
+        x = expand(CAR(CDDR(x)), env, fn);
+        if (b == NIL) return node(N_LEAVE, cons(a, x));
+        return node(N_EXIT, cons(NUM(0), cons(b, x)));
+    case F_TAGBODY: return tagbody(x, env, fn);
+    case F_GO:
+        if (n != 2) break;
+        a = assq(CADR(x), now.tags);
+        if (a == NIL) bad("there is no such tag around");
+        a = CDR(a);
+        b = local(PART(a, T_BODY), fn);
+        if (b == NIL) return node(N_GO, a);
+        return node(N_EXIT, cons(NUM(0), cons(b, quoted(PART(a, T_NUMBER)))));
+    case F_CATCH: if (n < 2) break; a = expand(CADR(x), env, fn); return node(N_CATCH, cons(a, fenced(CDDR(x), env, fn)));
+    case F_THROW:
+        if (n != 3) break;
+        a = expand(CADR(x), env, fn);
+        return node(N_EXIT, cons(NUM(1), cons(a, expand(CAR(CDDR(x)), env, fn))));
+    case F_PROTECT:
+        if (n < 2) break;
+        a = fenced(cons(CADR(x), NIL), env, fn);
+        return node(N_PROTECT, cons(a, fenced(CDDR(x), env, fn)));
+    case F_SETF: if (n != 3) break; return setf(x, env, fn);
+    case F_FLET: case F_LABELS: if (n < 2) break; return functions(x, env, fn, k == F_LABELS);
+    case F_CASE: case F_CASEUSING:
+        if (n < 2 + (k == F_CASEUSING)) break;
+        a = NIL;
+        x = CDR(x);
+        if (k == F_CASEUSING) { a = cons(variable(NIL, fn), expand(CAR(x), env, fn)); x = CDR(x); }
+        b = cons(variable(NIL, fn), expand(CAR(x), env, fn));
+        x = cases(CDR(x), CAR(b), a == NIL ? NIL : CAR(a), env, fn);
+        b = cons(b, NIL);
+        return node(N_LET, cons(a == NIL ? b : cons(a, b), x));
+    case F_FOR: if (n < 3) break; return forform(x, env, fn);
+    case F_THE: if (n != 3) break; return expand(CAR(CDDR(x)), env, fn);
     case F_WHILE: if (n < 2) break; a = expand(CADR(x), env, fn); return node(N_WHILE, cons(a, body(CDDR(x), env, fn)));
     case F_PROGN: return body(CDR(x), env, fn);
     case F_AND:
@@ -219,9 +520,25 @@ static val special(int k, val x, val env, val fn)
     return NIL;
 }
 
+/* (+ a b c ...): two and two; but if there is more to do for the third or a later one, all are evaluated first */
+static val sum(int k, val l, val fn)
+{
+    val v, x, vars = NIL;
+
+    for (v = CDDR(l); v != NIL && INT(CAR(CAR(v))) <= N_GLO; v = CDR(v)) ;
+    if (v != NIL) for (v = l; v != NIL; v = CDR(v)) if (CAR(CAR(v)) != NUM(N_CONST)) {
+        x = variable(NIL, fn);
+        vars = cons(cons(x, CAR(v)), vars);
+        store(v, 0, node(N_LOC, x));
+    }
+    x = CAR(l);
+    for (v = CDR(l); v != NIL; v = CDR(v)) x = node(N_OP, cons(NUM(k), list2(x, CAR(v))));
+    return vars == NIL ? x : node(N_LET, cons(reversed(vars), x));
+}
+
 static val expand(val x, val env, val fn)
 {
-    val a, w;
+    val a, b, w;
     int n, k;
 
     DEEP()
@@ -237,17 +554,19 @@ static val expand(val x, val env, val fn)
     if (ISPAIR(a) && CAR(a) == named[Y_LAMBDA]) { w = expand(a, env, fn); return node(N_CALLF, cons(w, args(CDR(x), env, fn))); }
     if (!ISSYM(a)) bad("not a function's name begins");
     w = fetch(a, S_WHAT);
+    if (now.funs != NIL && w >> 8 != T_SPECIAL && (b = assq(a, now.funs)) != NIL) {
+        b = node(N_LOC, inside(CDR(b), fn));
+        return node(N_CALLF, cons(b, args(CDR(x), env, fn)));
+    }
     if (w >> 8 == T_SPECIAL) return special(w & 255, x, env, fn);
     if (w >> 8 == T_MACRO) {
-        for (n = 0, w = CDR(x); w != NIL; w = CDR(w), n++) push(part(w));
-        return expand(apply(fetch(fetch(a, S_FUN), O_MORE), n), env, fn);
+        return expand(macro(x), env, fn);
     }
     if (w >> 8 == T_PRIM) {
-        k = fetch(a, S_PLACE); n = count(CDR(x));
+        k = fetch(a, S_PLACE); n = length(CDR(x));
         if (k == P_FUNCALL && n) { w = args(CDR(x), env, fn); return node(N_CALLF, w); }
         if ((k == P_ADD || k == P_MUL) && n > 2) {      /* two and two */
-            a = list3(a, CADR(x), CAR(CDDR(x)));
-            return expand(cons(CAR(x), cons(a, CDR(CDDR(x)))), env, fn);
+            return sum(k, args(CDR(x), env, fn), fn);
         }
         if (k < sizeof codes && n == prims[k].min + (k >= P_ADD && k <= P_MUL ? k == P_SUB ? 1 : 2 : 0)) return node(N_OP, cons(NUM(k), args(CDR(x), env, fn)));
     }
@@ -304,7 +623,7 @@ static void constant(val v)
 static int hop(int k) { op(k); put2(0); return here - 2; }
 static void land(int at) { int n; settle(); n = here - at; code[at] = n >> 8; code[at + 1] = n & 255; }
 
-static void gen(val x);
+static void gen(val x, int tail);       /* tail: then the function returns */
 static void genfunction(val f, val name);
 
 static void genconst(val v)
@@ -324,25 +643,101 @@ static int test(val x)
 
     if (CAR(x) == NUM(N_OP) && (k = INT(CADR(x))) != P_CAR && k != P_CDR && k != P_CONS && !(k >= P_ADD && k <= P_MUL) && k < P_DIV) {
         a = CDDR(x);
-        gen(CAR(a));
-        if (CDR(a) != NIL) { gen(CADR(a)); depth--; }
+        gen(CAR(a), 0);
+        if (CDR(a) != NIL) { gen(CADR(a), 0); depth--; }
         at = hop(k == P_NULL || k == P_NOT ? O_JTRUE : codes[k]);
     }
-    else { gen(x); at = hop(O_JNIL); }
+    else { gen(x, 0); at = hop(O_JNIL); }
     full = 0;
     return at;
 }
 
+static void clear(void)                 /* nothing in D that is needed */
+{
+    if (full) { waits = 1; depth++; full = 0; }
+    settle();
+}
+
 static void gencall(val x, int skip)
 {
-    int n = count(x);
+    int n = length(x);
 
     if (n > 50) bad("too many arguments in");
-    for (; x != NIL; x = CDR(x)) gen(CAR(x));
+    for (; x != NIL; x = CDR(x)) gen(CAR(x), 0);
     depth -= n - (skip ? 0 : 1);
 }
 
-static void gen(val x)
+static int mine;                        /* bytes of arguments of the function */
+
+static int mark(int kind)               /* what it is known by is in D */
+{
+    settle(); put(O_MARK * 2); put(kind); put2(0);
+    depth += MARK; full = 0;
+    return here - 2;
+}
+static void unmark(int k) { op(k); depth -= MARK; }
+
+static val patch(val l) { val v = l; for (; l != NIL; l = CDR(l)) land(INT(CAR(l))); return v; }
+
+static void known(val b)                /* what the mark of a block or tagbody is known by: a pair, as there is no other */
+{
+    bring(O_NILC); op(O_MKBOX); settle(); op(O_PUSH); depth++; full = 0;
+    SETSLOT(PART(b, B_VAR), -depth);
+    bring(O_LOC); slot(PART(b, B_VAR));
+}
+
+/* where the marks of the blocks and tagbodies are that we are in: the depths. (Out of what else has a mark no jump goes) */
+static val marked = NIL;
+#define MARKED(to) (marked != NIL && INT(CAR(marked)) > (to))
+
+/* a jump out of forms; D stays. Then nobody comes here, but all is as if there were a value */
+static void away(int to, int k)
+{
+    int d = depth;
+    val was = marked;
+
+    for (; MARKED(to); marked = CDR(marked)) { drop(depth - INT(CAR(marked))); unmark(O_UNMARK); }
+    drop(depth - to);
+    op(k);
+    depth = d; marked = was;
+}
+
+static void gentags(val b, val l)
+{
+    val x, m = PART(b, B_MARKED), t;
+    int at = 0, end, k;
+
+    clear();
+    if (m != NIL) { known(b); at = mark(M_EXIT); marked = cons(NUM(depth), marked); }
+    SETPART(b, B_DEPTH, NUM(depth));
+    for (x = l; x != NIL; x = CDR(x)) {
+        t = CAR(x);
+        if (CAR(t) == NIL) {            /* a tag */
+            t = CDR(t);
+            settle();
+            patch(PART(t, T_JUMPS));
+            SETPART(t, T_AT, NUM(here));
+        }
+        else { gen(t, 0); full = 0; }
+    }
+    if (m == NIL) { bring(O_NILC); return; }
+    end = hop(O_JUMP);
+    land(at);                           /* an exit came: the tag's number is in D */
+    for (x = l; x != NIL; x = CDR(x)) if (CAR(CAR(x)) == NIL) {
+        t = CDR(CAR(x));
+        put(O_PUSH * 2); put(O_PUSH * 2); put(O_NUMB * 2); put2(PART(t, T_NUMBER));
+        k = hop(O_JNEQ);
+        put(O_DROP * 2); put(2);
+        put(O_LOOP * 2); put2(INT(PART(t, T_AT)) - here);
+        land(k);
+        put(O_POP * 2);
+    }
+    land(end);
+    marked = CDR(marked);
+    unmark(O_UNMARK); bring(O_NILC); drop(1);
+}
+
+static void gen(val x, int tail)
 {
     int what = INT(CAR(x)), a, b, n, d;
     val v, l;
@@ -353,52 +748,52 @@ static void gen(val x)
     case N_CONST: genconst(x); break;
     case N_LOC: bring(isboxed(x) ? O_LBOX : O_LOC); slot(x); break;
     case N_GLO: bring(O_GLO); constant(x); break;
-    case N_SETL: gen(CDR(x)); op(isboxed(CAR(x)) ? O_SETBOX : O_SETLOC); slot(CAR(x)); break;
-    case N_SETG: gen(CDR(x)); op(O_SETGLO); constant(CAR(x)); break;
+    case N_SETL: gen(CDR(x), 0); op(isboxed(CAR(x)) ? O_SETBOX : O_SETLOC); slot(CAR(x)); break;
+    case N_SETG: gen(CDR(x), 0); op(O_SETGLO); constant(CAR(x)); break;
     case N_IF:
         a = test(CAR(x)); d = depth;
-        gen(CADR(x)); b = hop(O_JUMP);
+        gen(CADR(x), tail); b = hop(O_JUMP);
         land(a); depth = d; full = 0;
-        gen(CDDR(x)); land(b);
+        gen(CDDR(x), tail); land(b);
         break;
-    case N_OR: gen(CAR(x)); a = hop(O_JTRUE); full = 0; gen(CDR(x)); land(a); break;
+    case N_OR: gen(CAR(x), 0); a = hop(O_JTRUE); full = 0; gen(CDR(x), tail); land(a); break;
     case N_SEQ:
         for (; x != NIL; x = CDR(x)) {
             if (CDR(x) != NIL && CAR(CAR(x)) == NUM(N_CONST)) continue;
-            if (CDR(x) != NIL && full) { waits = 1; depth++; full = 0; settle(); }
-            gen(CAR(x));
+            if (CDR(x) != NIL) clear();
+            gen(CAR(x), tail && CDR(x) == NIL);
             if (CDR(x) != NIL) full = 0;
         }
         break;
     case N_LET:
         n = 0;
         for (l = CAR(x); l != NIL; l = CDR(l), n++) {
-            gen(CDR(CAR(l)));
+            gen(CDR(CAR(l)), 0);
             if (isboxed(CAR(CAR(l)))) op(O_MKBOX);
             settle(); op(O_PUSH); depth++; full = 0;
             SETSLOT(CAR(CAR(l)), -depth);
         }
-        gen(CDR(x));
+        gen(CDR(x), tail);
         drop(n);
         break;
     case N_WHILE:
-        if (full) { waits = 1; depth++; full = 0; }
-        settle(); a = here;
+        clear(); a = here;
         b = test(CAR(x));
-        gen(CDR(x)); full = 0;
+        gen(CDR(x), 0); full = 0;
         op(O_LOOP); put2(a - here);
         land(b); bring(O_NILC);
         break;
     case N_LAMBDA: genfunction(x, NIL); break;
     case N_CALL:
         v = CAR(x); x = CDR(x);
-        if (x == NIL) { bring(O_CALL0); constant(v); break; }    /* (a PUSH that waits comes before it) */
-        n = count(x); gencall(x, 0);
-        op(O_CALL); constant(v); put(n);
+        tail = tail && fetch(v, S_WHAT) >> 8 != T_PRIM;
+        if (x == NIL) { bring(tail ? O_TCALL0 : O_CALL0); if (tail) put(mine); constant(v); break; }    /* (a PUSH that waits comes before it) */
+        n = length(x); gencall(x, 0);
+        op(tail ? O_TCALL : O_CALL); if (tail) put(mine); constant(v); put(n);
         break;
     case N_CALLF:
-        n = count(x) - 1; gencall(x, 0);
-        op(O_CALLF); put(n);
+        n = length(x) - 1; gencall(x, 0);
+        op(tail ? O_TCALLF : O_CALLF); if (tail) put(mine); put(n);
         depth++; drop(1);
         break;
     case N_OP:
@@ -407,13 +802,13 @@ static void gen(val x)
         if (a == O_ADD || a == O_SUB) {
             v = CADR(x);
             if (CAR(v) == NUM(N_CONST) && ISNUM(CDR(v)) && CDR(v) != NUM(-16384)) {
-                gen(CAR(x)); op(O_ADDK); n = 2 * INT(CDR(v)); put2(a == O_ADD ? n : -n);
+                gen(CAR(x), 0); op(O_ADDK); n = 2 * INT(CDR(v)); put2(a == O_ADD ? n : -n);
                 break;
             }
         }
         if (a >= O_ADD) {
-            gen(CAR(x));
-            if (CDR(x) != NIL) { gen(CADR(x)); depth--; }
+            gen(CAR(x), 0);
+            if (CDR(x) != NIL) { gen(CADR(x), 0); depth--; }
             op(a);
             break;
         }
@@ -421,18 +816,82 @@ static void gen(val x)
         genconst(T); b = hop(O_JUMP);
         land(a); depth = d; full = 0; genconst(NIL); land(b);
         break;
+    case N_BLOCK:
+        clear();
+        v = CAR(x); a = 0; l = PART(v, B_MARKED);
+        if (l != NIL) { known(v); a = mark(M_EXIT); marked = cons(NUM(depth), marked); tail = 0; }
+        SETPART(v, B_DEPTH, NUM(depth)); SETPART(v, B_TAIL, NUM(tail));
+        gen(CDR(x), tail);
+        patch(PART(v, B_JUMPS));
+        if (l != NIL) { land(a); marked = CDR(marked); unmark(O_UNMARK); drop(1); }
+        break;
+    case N_LEAVE:
+        v = CAR(x);
+        clear();
+        gen(CDR(x), INT(PART(v, B_TAIL)) && !MARKED(INT(PART(v, B_DEPTH))));
+        away(INT(PART(v, B_DEPTH)), O_JUMP); put2(0);
+        SETPART(v, B_JUMPS, cons(NUM(here - 2), PART(v, B_JUMPS)));
+        break;
+    case N_TAGS: gentags(CAR(x), CDR(x)); break;
+    case N_GO:
+        clear();
+        n = INT(PART(PART(x, T_BODY), B_DEPTH));
+        if (PART(x, T_AT) != NIL) { away(n, O_LOOP); put2(INT(PART(x, T_AT)) - here); }
+        else { away(n, O_JUMP); put2(0); SETPART(x, T_JUMPS, cons(NUM(here - 2), PART(x, T_JUMPS))); }
+        full = 1;
+        break;
+    case N_EXIT:
+        gen(CADR(x), 0); gen(CDDR(x), 0);
+        op(O_EXIT); put(INT(CAR(x))); depth--;
+        break;
+    case N_CATCH:
+        clear();
+        gen(CAR(x), 0); a = mark(M_EXIT);
+        gen(CDR(x), 0); land(a); unmark(O_UNMARK);
+        break;
+    case N_PROTECT:
+        clear();
+        bring(O_NILC); a = mark(M_PROTECT);
+        gen(CAR(x), 0); unmark(O_UNMARK);
+        settle(); op(O_PUSH); op(O_NILC); op(O_PUSH); depth += 2; full = 0;
+        land(a);
+        gen(CDR(x), 0); full = 0;
+        op(O_GOON); depth -= 2; full = 1;
+        break;
+    case N_DYNLET:
+        clear();
+        n = length(CAR(x));
+        if (n == 1) { l = CAR(CAR(x)); gen(CDR(l), 0); op(O_BIND); constant(CAR(l)); depth += MARK; full = 0; }
+        else {
+            for (l = CAR(x); l != NIL; l = CDR(l)) { gen(CDR(CAR(l)), 0); settle(); op(O_PUSH); depth++; full = 0; }
+            for (l = CAR(x), a = depth - n + 1; l != NIL; l = CDR(l), a++) {
+                op(O_LOC); if (a > 64) bad("too many variables in"); put(-2 * a & 255);
+                op(O_BIND); constant(CAR(CAR(l))); depth += MARK;
+            }
+        }
+        gen(CDR(x), 0);
+        for (a = n; a; a--) unmark(O_UNBIND);
+        if (n > 1) drop(n);
+        break;
+    case N_STEPS:                       /* all values, then they are assigned */
+        clear();
+        for (l = x; l != NIL; l = CDR(l)) gen(CDR(CAR(l)), 0);
+        for (l = reversed(x); l != NIL; l = CDR(l)) {
+            op(isboxed(CAR(CAR(l))) ? O_SETBOX : O_SETLOC); slot(CAR(CAR(l)));
+            if (CDR(l) != NIL) { op(O_POP); depth--; }
+        }
+        break;
     }
 }
 
 /* function f: its code is made, and here the codes that make a value of it */
 static void genfunction(val f, val name)
 {
-    int start, first = firstconst, n = F_COUNT(f) & 127, k, d, fl, w, size;
-    val l, v, c;
+    int start, first = firstconst, n = F_COUNT(f) & 127, k, d, w, size, fl;
+    val l, v, c, marks1;
 
-    if (full) { waits = 1; depth++; full = 0; }
-    settle();
-    start = here; d = depth; fl = full;
+    clear();
+    start = here; d = depth;
     firstconst = nconsts; full = 0;
     k = 0;
     for (l = F_VARS(f); l != NIL; l = CDR(l), k++) SETSLOT(CAR(l), FRAME + n - 1 - k);
@@ -441,7 +900,10 @@ static void genfunction(val f, val name)
     depth = k;
     for (l = F_VARS(f); l != NIL; l = CDR(l)) if (isboxed(CAR(l))) { op(O_LOC); slot(CAR(l)); op(O_MKBOX); op(O_SETLOC); slot(CAR(l)); }
     full = 0;
-    gen(F_BODY(f));
+    fl = mine; mine = 2 * n;
+    marks1 = marked; marked = NIL;
+    gen(F_BODY(f), 1);
+    marked = marks1;
     op(O_RET); put(2 * n);
     w = 2 * (nconsts - firstconst + 1); size = here - start;
     c = bigobject(T_CODE, F_COUNT(f), name, w + size);
@@ -449,7 +911,7 @@ static void genfunction(val f, val name)
     putval(k, v, w);
     for (n = firstconst; n < nconsts; n++) putval(k, v + 2 * (n - firstconst + 1), consts[n]);
     putbig(k, v + w, code + start, size);
-    here = start; nconsts = firstconst; firstconst = first; depth = d; full = fl;
+    here = start; nconsts = firstconst; firstconst = first; depth = d; full = 0; mine = fl;
     if (F_TAKES(f) == NIL) { genconst(c); return; }
     k = 0;
     for (l = F_TAKES(f); l != NIL; l = CDR(l), k++) { bring(O_LOC); slot(CAR(CAR(l))); }
@@ -461,8 +923,10 @@ val eval(val form)
 {
     val f, x;
     int h = here, fc = firstconst, nc = nconsts, d = depth, fl = full;
+    struct scope was;
 
-    urgent = 1;
+    was = now;
+    now.blocks = now.tags = now.funs = NIL; now.urgent = 1;
     if (nconsts == 0) nconsts = 1;      /* (0: genconst's own) */
     f = CDR(lambda(NIL, cons(form, NIL), NIL, NIL));
     firstconst = nconsts;
@@ -470,22 +934,24 @@ val eval(val form)
     genfunction(f, NIL);
     x = consts[firstconst];
     here = h; firstconst = fc; nconsts = nc; depth = d; full = fl; waits = 0;
-    urgent = 0;
+    now = was; now.urgent = 0;
+    closecorner();
+    idle = 1;
     return apply(x, 0);
 }
 
 val load(FILE *f, int prompt)
 {
     val v = NIL;
-    struct input new, *old = in;
+    struct input new;
 
-    in = &new;
+    new.old = in; in = &new;
     new.f = f; new.at = new.buf; *new.buf = 0;
     for (;;) {
         if (prompt) { printf("> "); fflush(stdout); }
-        urgent = 1;
+        now.urgent = 1;
         v = readform();
-        if (v == eof) { in = old; return T; }
+        if (v == eof) { in = new.old; return T; }
         v = eval(v);
         if (prompt) { print(v, stdout, 1); putchar('\n'); }
     }
@@ -496,8 +962,10 @@ void initcompile(void)
     int k;
 
     code = room(CODES); consts = room(CONSTS * sizeof(val)); memset(consts, 0, CONSTS * sizeof(val));
-    roots(named, NAMED); roots(consts, CONSTS); roots(&formerror, 1);
+    roots(named, NAMED); roots(consts, CONSTS); roots(&formerror, 1); roots(&dynamics, 1); roots(&constants, 1); roots(&marked, 1);
+    roots(&now.blocks, 3);
     for (k = 0; k < NAMED; k++) named[k] = intern(names[k], strlen(names[k]));
     for (k = 0; forms[k]; k++) store(intern(forms[k], strlen(forms[k])), S_WHAT, T_SPECIAL << 8 | k);
 }
-void forget(void) { here = firstconst = nconsts = depth = full = 0; waits = 0; }
+void forget(void) { marked = NIL; here = firstconst = nconsts = depth = full = 0; waits = 0; now.blocks = now.tags = now.funs = NIL; }
+void constantly(val s) { constants = cons(cons(s, T), constants); }

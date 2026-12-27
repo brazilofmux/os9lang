@@ -1,0 +1,78 @@
+> d
+> show
+> bar
+> (second-exit third-exit)
+> error: the block or tagbody was left before
+> error: the block or tagbody was left before
+> error: nothing catches: nobody
+> error: nothing catches: (1 2)
+> test
+> test2
+> test3
+> test4
+> error: the block or tagbody was left before
+> error: not a pair: 5
+cleaned
+1
+> error: not a pair: 5
+3
+2
+> 1
+> error: not a pair: 1
+error: not a pair: 2
+last
+> error: not a pair: 1
+in
+out
+> error: not a pair: 1
+error: nothing catches: a
+> error: the block or tagbody was left before
+> error: there is no variable: nowhere
+> error: there is no variable: nowhere
+> error: there is no variable: nowhere
+> error: there is no such block around: (return-from b 1)
+> error: there is no such block around: (return-from c 1)
+> error: there is no such tag around: (go b)
+> error: there is no such tag around: (go a)
+> c
+> error: a constant cannot be set: (setq c 2)
+> error: this is a constant: (defglobal c 3)
+> error: not a variable's name in: (setq t 1)
+> 3
+> error: this is the name of a special form: (defun if (x) x)
+> error: this function is built in: car
+> error: this function is built in: cons
+> error: not a variable's name in: (setf 5 1)
+> error: there is no function: |(setf foo)|
+> error: this form is not right: (case)
+> error: something is missing in: (case 1 2)
+> error: this form is not right: (for)
+> error: not a variable and forms in: (for ((i 1 2 3)) (t))
+> error: something is missing in: (for ((i 1)) 5)
+> error: not a function in: (flet ((f)) 1)
+> error: not a function in: (flet (f) 1)
+> error: not a variable and a form in: (dynamic-let ((x)) 1)
+> nil
+> error: this form is not right: (if 1 2 . 3)
+> error: not a variable and a form in: (let ((x 1 . 2)) x)
+> error: the same name twice in: (let ((x 1) (x 2)) x)
+> 2
+> error: not a variable's name in: (let ((nil 1)) 2)
+> error: the same name twice in: (lambda (x :rest x) 1)
+> error: not a variable's name in: (lambda (&y) 1)
+> error: the same name twice in: (for ((i 1) (i 2)) (t))
+> error: not a list of keys, or t in the middle, in: (case 1 (t 1) ((2) 3))
+> error: not a list of keys, or t in the middle, in: (case 1 (1))
+> error: not a variable's name in: (defglobal :a 1)
+> nil
+> 3
+> error: not a name in: (block 5)
+> error: this form is not right: (catch)
+> loop1
+> deep
+> error: the stack is full
+> 1
+> m
+> error: not a pair: 5
+> 3
+> 

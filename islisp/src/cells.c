@@ -18,7 +18,7 @@ static byte bigs[BIGS];                 /* the blocks with strings and such */
 static unsigned used[BIGS];
 static int nbigs = 0, lastbig = 0;
 static val table[64];                   /* the symbols by name */
-static struct { val *v; int n; } root[8];
+static struct { val *v; int n; } root[10];
 static int nroots = 0;
 static jmp_buf regs;                    /* (static: what is in it is a root) */
 
@@ -30,6 +30,11 @@ void roots(val *v, int n)
 
 /* ------------------------------------------------------------------ the collector */
 #define MARKS 200
+#ifdef OS9
+#define STACKSTEP 1                     /* values may be at odd places */
+#else
+#define STACKSTEP 2
+#endif
 static struct marker m;
 #define ismarked(v) (marks[(v) >> 4] & bits[(v) >> 1 & 7])
 static byte bits[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
@@ -40,6 +45,34 @@ static void mark(val v)
 
     one[0] = v;
     markall(&m, one, one + 1, 2);
+}
+
+/* C's stack, from `from` on: what is there may be a value, or not, and when memory is full of one list then nearly every word looks like
+ * one of its pairs, and holds the rest of it. So nothing is searched that cannot have any: a line that is read, or what is above that (a
+ * load), jmp_bufs, and whoever has said so */
+static void cstacks(char *from)
+{
+    struct level *l = level;
+    struct input *i = in;
+    char *end;
+
+#ifndef OS9
+    if (!quiet) markall(&m, regs, regs + 1, 2);
+    from = (char *)((size_t)from & ~(size_t)1);
+#endif
+    if (quiet) from = 0;
+    for (;;) {
+#ifdef OS9
+        end = l ? (char *)l : *(char **)0x24;
+#else
+        end = l ? (char *)l : cstack;
+#endif
+        if (i && (char *)i < end) end = (char *)i;
+        if (from) markall(&m, from, end - 1, STACKSTEP);
+        if (!l) break;
+        markall(&m, &l->then.blocks, &l->then.blocks + 3, 2);
+        from = l->from; i = l->in; l = l->old;
+    }
 }
 
 /* the functions that run: the frames have their blocks and places. to: the function itself instead, or back */
@@ -115,17 +148,36 @@ static void pack(void)
  * makes something free. They are at the end of the first block of pairs, and look as if they were in use */
 static byte *kept = 0;                  /* where their marks are; 0: there are none */
 static byte truly[32];                  /* what those really are */
-byte urgent = 0;
 
-static void keep(void)
+static byte opened = 0;
+static char none[128];
+
+static int room8(byte *c)               /* of the 32 times 8 cells there, how many times are all free */
 {
-    int b;
+    int i, n;
 
-    for (b = 0; b < 16 && kind[b] != K_PAIR; b++) ;
-    if (kept || b == 16) return;
-    kept = marks + b * 256 + 224;
+    for (i = n = 0; i < 32; i++) if (!c[i]) n++;
+    return n;
+}
+
+static void keep(byte *there)           /* there: where they were, if that is still good; or in the block that has most room at its end */
+{
+    int b, i, k, n, most = -1;
+    val v;
+
+    if (!there || room8(there) < 24) for (b = 0; b < 16; b++) if (kind[b] == K_PAIR) {
+        n = room8(marks + b * 256 + 224);
+        if (n > most) { most = n; there = marks + b * 256 + 224; }
+    }
+    kept = there;
+    if (!kept) return;
     memcpy(truly, kept, 32);
     memset(kept, 255, 32);
+    /* what was in the free ones goes: or else a word that only looks like one of them would hold a whole list that was there */
+    b = (kept - marks) >> 8;
+    for (i = 0; i < 32; i++)
+        if (!truly[i]) putbig(numbers[b], 7168 + i * 32, none, 32);
+        else for (k = 0; k < 8; k++) if (!(truly[i] & bits[k])) { v = (val)((unsigned)b << 12 | 3584 | i << 4 | k << 1); store(v, 0, 0); store(v, 1, 0); }
 }
 
 static void setkind(int b, int k)
@@ -147,13 +199,8 @@ __attribute__((no_sanitize("address")))
 void gc(int dopack)
 {
     int k, i;
-    byte *c;
-    char here;
-#ifdef OS9
-    byte *end = *(byte **)0x24;
-#else
-    byte *end = (byte *)cstack;
-#endif
+    byte *c, *was = kept;
+    val *p, *u;
 
     gcs++;
     setjmp(regs);
@@ -163,13 +210,14 @@ void gc(int dopack)
     markall(&m, table, table + 64, 2);
     for (k = 0; k < nroots; k++) markall(&m, root[k].v, root[k].v + root[k].n, 2);
     mark(g.acc); mark(g.more);
-    markall(&m, g.sp, stack + STACK, 2);
+    for (p = g.sp, u = g.u, i = 0; u && i < 12; p = u + FRAME, u = TOU(u[3]), i++)      /* (the words of frames are none; when there */
+        if (p < u) markall(&m, p, u, 2);                                                /* are many it does not matter) */
+    markall(&m, p, stack + STACK, 2);
     frames(0);
 #ifdef OS9
-    markall(&m, &here, end - 1, 1);
+    cstacks((char *)&dopack);
 #else
-    markall(&m, (void *)((size_t)&here & ~(size_t)1), end - 1, 2);
-    markall(&m, regs, regs + 1, 2);
+    { char here; cstacks(&here); }
 #endif
     while (m.lost) {                    /* there was no room for some: all that are marked once more */
         m.lost = 0;
@@ -180,36 +228,42 @@ void gc(int dopack)
     }
     g.free = 0;
     for (k = 0; k < KINDS; k++) { chain[k] = 0; nextfree[k] = 0; ncells[k] = 0; }
-    for (k = 0; k < 16; k++) if (kind[k]) {     /* a block without any can be for others */
+    for (k = 0; k < 16; k++) if (kind[k] && !(was && (was - marks) >> 8 == k)) {  /* a block without any can be for others */
         c = marks + k * 256;
         for (i = 0; i < 256 && !c[i]; i++) ;
         if (i == 256) setkind(k, K_NONE);
     }
     if (dopack) pack();
-    kept = 0; keep();
+    opened = 0; keep(was);
 }
 
 /* ------------------------------------------------------------------ cells */
 /* some free cells of kind k, linked; no: there are none */
+#ifndef OS9
+static unsigned chance(unsigned n) { static unsigned long r = 1; r = r * 1103515245 + 12345 & 0x7fffffff; return (r >> 12) % n; }
+#endif
+
 static int more(int k)
 {
     static struct sweep s;
-    unsigned b;
+    unsigned b, want = always ? 1 : 32;
 
-    s.want = always ? 1 : 32; s.marks = marks; s.pairs = k == K_PAIR; s.step = step[k] * 2; s.chain = chain[k];
+#ifndef OS9
+    if (always == 3) want = 1 + chance(9);
+#endif
+    s.want = want; s.marks = marks; s.pairs = k == K_PAIR; s.step = step[k] * 2; s.chain = chain[k];
     for (b = nextfree[k] >> 11; b < 16 && s.want; b++, nextfree[k] = b << 11) if (kind[b] == k) {
         s.v = nextfree[k] << 1; s.end = (b << 12) + 4095;
         sweep(&s);
         if (!s.want) { nextfree[k] = (s.v & 4095) ? s.v >> 1 : (b + 1) << 11; break; }
     }
     chain[k] = s.chain;
-    ncells[k] += b = (always ? 1 : 32) - s.want;
+    ncells[k] += b = want - s.want;
     return b;
 }
 
 static int grow(int k)
 {
-    static char none[128];
     unsigned p;
     int b;
 
@@ -219,8 +273,11 @@ static int grow(int k)
     if (!numbers[b]) return 0;
     for (p = 0; p < BLOCK; p += 128) putbig(numbers[b], p, none, 128);
     setkind(b, k);
-    if (k == K_PAIR) keep();
-    if (nextfree[k] > b * 2048u) nextfree[k] = b * 2048u;
+    if (k == K_PAIR && !kept && !opened) keep(0);
+    if (nextfree[k] > b * 2048u) {      /* the search goes back to here; in the blocks after it all that was free is in use by now */
+        nextfree[k] = b * 2048u;
+        while (++b < 16) if (kind[b] == k) memset(marks + b * 256, 255, 256);
+    }
     return 1;
 }
 
@@ -229,19 +286,23 @@ static int last(void)                   /* now they are needed */
     if (!kept) return 0;
     memcpy(kept, truly, 32);
     nextfree[K_PAIR] = (unsigned)(kept - marks) << 3;
-    kept = 0;
+    kept = 0; opened = 1;
     return more(K_PAIR);
 }
+void closecorner(void) { if (opened) gc(0); }       /* before a program runs: it may not have the rest of them */
 
 static val cell(int k)
 {
     val v;
 
     if (k == K_PAIR) { chain[k] = g.free; g.free = 0; }
-    if (always && !chain[k]) gc(always > 1);
+#ifndef OS9
+    if (always == 3 && !chain[k]) { if (!chance(6)) gc(0); else if (!chance(6)) grow(k); }     /* (now and then) */
+#endif
+    if (always && always < 3 && !chain[k]) gc(always > 1);
     if (!chain[k] && !more(k) && !(grow(k) && more(k))) {
         gc(0);
-        if (!more(k) && !(grow(k) && more(k)) && !(urgent && k == K_PAIR && last()))
+        if (!more(k) && !(grow(k) && more(k)) && !(now.urgent && k == K_PAIR && last()))
             error("there is no room for more cells", UNBOUND);
     }
     v = chain[k];

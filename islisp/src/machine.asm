@@ -19,7 +19,6 @@ GBASE   rmb     2
 GBLK    rmb     1
 GN      rmb     1
 GNBLK   rmb     1
-GOP     rmb     1
 GPLACE  rmb     2
 GMORE   rmb     2
 GANY    rmb     2
@@ -33,6 +32,7 @@ GMAPD   rmb     1
 GMODE   rmb     1
 GSTOP   rmb     1
 GTPG    rmb     1
+GMARKS  rmb     2
         ifgt    .-NVEC
         error   the direct page is full
         endc
@@ -44,6 +44,9 @@ DOWN    rmb     1               and the block that belongs there
 SSAVE   rmb     2
 TT      rmb     2
 TU      rmb     2
+TX      rmb     2
+TPC     rmb     2
+TM      rmb     1
 MARKS   rmb     2               markall: the struct's
 MWAIT   rmb     2
 MEND    rmb     2
@@ -76,6 +79,10 @@ R_STACK equ     7
 R_BREAK equ     8
 R_CLO   equ     9
 R_PRIM  equ     10
+R_EXIT  equ     11
+R_GOON  equ     12
+M_BIND  equ     3
+MARK    equ     10              a mark's size
 * the cell of D at X, and interrupts masked: its first word can be had at once
 FAR     macro
         ldx     <GANY
@@ -690,7 +697,8 @@ o_glo   CONST
         cmpd    #UNBOUND
         beq     nothere
         NEXT
-nothere ldb     -1,y
+nothere ON
+        ldb     -1,y
         ldx     <GBASE
         abx
         ldd     ,x
@@ -711,6 +719,9 @@ o_setbox std    <TT
 o_setglo std    <TT
         CONST
         FAR
+        ldd     2,x             only one that is there
+        cmpd    #UNBOUND
+        beq     nothere
         ldd     <TT
         std     2,x
         ON
@@ -747,6 +758,8 @@ o_cons  std     <TT
         NEXT
 co9     ldd     <TT
         LEAVE   R_CONS
+o_pop   puls    d
+        NEXT
 o_drop  ldf     ,y+
         leas    f,s
         NEXT
@@ -812,7 +825,7 @@ ak7     pshs    d
         ldd     -2,y
         incd
         ldf     #ADDCODE
-        stf     <GOP
+        stf     <GMODE
         LEAVE   R_ARITH
 o_add   std     <TT
         andb    1,s
@@ -836,7 +849,7 @@ o_sub   std     <TT
         NEXT
 slowtt  ldb     -1,y
         lsrb                    (the code / 2)
-        stb     <GOP
+        stb     <GMODE
         ldd     <TT
         LEAVE   R_ARITH
 o_mul   std     <TT
@@ -992,6 +1005,169 @@ callc0  clr     <GN
         beq     prim
         ldb     -1,y
         bra     callc2
+* a call at the end of a function: the new frame, with its arguments, takes the place of ours, and it returns to where we would.
+* If the function is not plain code with as many arguments, it is an ordinary call, and a RET follows
+o_tcall pshs    d
+        ldf     ,y+             bytes of our own arguments
+        stf     <TM
+        CONST
+        FAR
+        ldd     8,x
+        ldw     10,x
+        ldx     12,x
+        ON
+        cmpa    #T_CODE
+        bne     tc9
+        cmpb    ,y
+        bne     tc9
+        ste     <GNBLK
+        stx     <GPLACE
+        ldx     #0
+tail    tst     <GSTOP          (a loop, maybe)
+        bne     tbreak
+        stx     <TX
+        lslb
+        clra
+        tfr     d,w             so many bytes
+        leax    d,s
+        leax    -1,x            from their last one
+        ldb     <TM
+        addb    #7
+        clra
+        leay    d,u             to the last one of ours
+        ldd     ,u              our frame: that of who called us
+        sta     <GBLK
+        ldd     2,u
+        std     <GBASE
+        ldd     4,u
+        std     <TPC
+        ldu     6,u
+        tfm     x-,y-
+        leas    1,y
+        ldy     <TPC
+        ldx     <TX
+        lde     <GTPG
+        bra     entx
+tbreak  LEAVE   R_BREAK
+tc9     puls    d
+        lde     <GTPG
+        leay    -1,y
+        bra     o_call
+o_tcall0 ldf    ,y+
+        stf     <TM
+        CONST
+        FAR
+        ldd     8,x
+        ldw     10,x
+        ldx     12,x
+        ON
+        cmpd    #T_CODE*256
+        bne     tc8
+        ste     <GNBLK
+        stx     <GPLACE
+        ldx     #0
+        clrb
+        bra     tail
+tc8     lde     <GTPG
+        leay    -1,y
+        bra     o_call0
+o_tcallf pshs   d
+        ldf     ,y+
+        stf     <TM
+        ldb     ,y
+        stb     <GN
+        lslb
+        ldd     b,s
+        bitb    #1
+        bne     tc7
+        ldx     <GPAIRS
+        tst     a,x
+        bne     tc7
+        FAR
+        ldd     ,x
+        ldw     2,x
+        ste     <GNBLK
+        ldw     4,x
+        ldx     6,x
+        ON
+        stw     <GPLACE
+        cmpb    <GN
+        bne     tc7
+        cmpa    #T_CLO
+        beq     tcf1
+        ldx     #0
+        cmpa    #T_CODE
+        beq     tail
+tc7     puls    d
+        lde     <GTPG
+        bra     o_callf
+tcf1    tfr     x,d
+        FAR
+        ldx     2,x
+        ON
+        ldb     <GN
+        bra     tail
+* marks: see lisp.h
+o_mark  std     <TT
+        ldb     ,y+
+        stb     <TM
+        ldd     ,y
+        leax    d,y
+        tfr     x,d
+        subd    <GBASE
+        leay    2,y
+        pshs    d,u
+        ldd     ,s++            (U is to be below)
+        ldx     ,s
+        std     ,s
+        pshs    x
+        ldd     <TT
+        pshs    d
+        ldb     <TM
+        clra
+mark1   pshs    d
+        ldd     <GMARKS
+        pshs    d
+        sts     <GMARKS
+        NEXT
+o_unmark ldx    ,s
+        stx     <GMARKS
+        leas    MARK,s
+        NEXT
+o_bind  std     <TT
+        CONST
+        pshs    d
+        pshs    u
+        FAR
+        ldw     2,x
+        ldd     <TT
+        std     2,x
+        ON
+        pshsw
+        lde     <GTPG
+        ldd     #M_BIND
+        bra     mark1
+o_unbind std    <TT
+        ldd     8,s
+        FAR
+        ldd     4,s
+        std     2,x
+        ON
+        ldx     ,s
+        stx     <GMARKS
+        leas    MARK,s
+        ldd     <TT
+        NEXT
+o_exit  ldf     ,y+
+        stf     <GN
+        LEAVE   R_EXIT
+o_goon  puls    x
+        puls    d
+        cmpx    #0
+        bne     go1
+        NEXT
+go1     stx     <GPLACE
+        LEAVE   R_GOON
 * call the function that is on the stack, before its arguments
 o_callf pshs    d
         ldb     ,y+
@@ -1007,7 +1183,7 @@ o_callf pshs    d
         FAR
         ldd     ,x
         ldw     2,x
-        stw     <GNBLK
+        ste     <GNBLK
         ldw     4,x
         ldx     6,x
         ON

@@ -119,7 +119,7 @@ void markall(struct marker *m, void *from, void *to, int step)
 int machine(void)
 {
     val d = g.acc, w, *u = g.u, *s = g.sp;
-    int n, op;
+    int n, op, m;
     long r;
 #define CODE (mem[g.blk])
 #define BYTE() (CODE[g.pc++])
@@ -130,12 +130,13 @@ int machine(void)
 #define LOCAL(o) (*(val *)((byte *)u + (signed char)(o)))
 #define OUT(r) { g.acc = d; g.sp = s; g.u = u; return r; }
 #define TEST(yes) { if (yes) SKIP(); else HOP(); }
-#define COMPARE(o, rel) case O_##o: w = *s; if (!(w & d & 1)) { g.op = op; OUT(R_ARITH) } s++; TEST((short)w rel (short)d) break;
+#define COMPARE(o, rel) case O_##o: w = *s; if (!(w & d & 1)) { g.mode = op; OUT(R_ARITH) } s++; TEST((short)w rel (short)d) break;
 
     if (g.mode == M_ENTER) goto enter;
     if (g.mode == M_TEST) { if (d == NIL) HOP(); else SKIP(); }
     for (;;) {
         op = BYTE() >> 1;
+    again:
         switch (op) {
         case O_LOCP: *--s = d; case O_LOC: n = BYTE(); d = LOCAL(n); break;
         case O_CONP: *--s = d; case O_CON: d = CONSTANT(); break;
@@ -146,7 +147,7 @@ int machine(void)
         case O_PUSH: *--s = d; break;
         case O_SETLOC: n = BYTE(); LOCAL(n) = d; break;
         case O_SETBOX: n = BYTE(); store(LOCAL(n), 0, d); break;
-        case O_SETGLO: w = CONSTANT(); store(w, S_VALUE, d); break;
+        case O_SETGLO: w = CONSTANT(); if (fetch(w, S_VALUE) == UNBOUND) { d = w; OUT(R_UNBOUND) } store(w, S_VALUE, d); break;
         case O_MKBOX: if (!g.free) OUT(R_BOX) w = g.free; g.free = CDR(w); store(w, 0, d); store(w, 1, NIL); d = w; break;
         case O_DROP: n = BYTE(); s += n / 2; break;
         case O_LOOP: if (g.stop) { g.pc--; OUT(R_BREAK) } HOP(); break;
@@ -157,24 +158,55 @@ int machine(void)
         case O_JNEQ: w = *s++; TEST(w == d) break;
         COMPARE(JNLT, <) COMPARE(JNGT, >) COMPARE(JNLE, <=) COMPARE(JNGE, >=) COMPARE(JNNE, ==)
         case O_ADDK: w = WORD(); r = (long)(short)d + (short)w;
-            if (!ISNUM(d) || r != (short)r) { *--s = d; d = w + 1; g.op = O_ADD; OUT(R_ARITH) }
+            if (!ISNUM(d) || r != (short)r) { *--s = d; d = w + 1; g.mode = O_ADD; OUT(R_ARITH) }
             d = r; break;
         case O_ADD: case O_SUB:
             r = op == O_ADD ? (long)(short)*s + (short)d - 1 : (long)(short)*s - (short)d + 1;
-            if (!(*s & d & 1) || r != (short)r) { g.op = op; OUT(R_ARITH) }
+            if (!(*s & d & 1) || r != (short)r) { g.mode = op; OUT(R_ARITH) }
             s++; d = r; break;
         case O_MUL: r = (long)((short)*s >> 1) * (short)(d - 1) + 1;
-            if (!(*s & d & 1) || r != (short)r) { g.op = op; OUT(R_ARITH) }
+            if (!(*s & d & 1) || r != (short)r) { g.mode = op; OUT(R_ARITH) }
             s++; d = r; break;
         case O_DIV: case O_MOD:
-            if (!(*s & d & 1) || d == NUM(0)) { g.op = op; OUT(R_ARITH) }
+            if (!(*s & d & 1) || d == NUM(0)) { g.mode = op; OUT(R_ARITH) }
             n = INT(*s) / INT(d); r = INT(*s) % INT(d);
             if (r && (r < 0) != (INT(d) < 0)) { n--; r += INT(d); }
-            if (n == 16384) { g.op = op; OUT(R_ARITH) }
+            if (n == 16384) { g.mode = op; OUT(R_ARITH) }
             s++; d = NUM(op == O_DIV ? n : r); break;
-        case O_CAR: case O_CDR: if (!ISPAIR(d)) { g.op = op; OUT(R_PAIR) } d = fetch(d, op == O_CDR); break;
+        case O_CAR: case O_CDR: if (!ISPAIR(d)) { g.mode = op; OUT(R_PAIR) } d = fetch(d, op == O_CDR); break;
         case O_SETCAR: case O_SETCDR: if (!ISPAIR(d)) OUT(R_PAIR) store(d, op == O_SETCDR, *s); d = *s++; break;
         case O_CONS: if (!g.free) OUT(R_CONS) w = g.free; g.free = CDR(w); store(w, 0, *s++); store(w, 1, d); d = w; break;
+        case O_TCALL: case O_TCALL0:
+            m = BYTE();
+            w = getval(g.blk, g.base + CODE[g.pc]); n = op == O_TCALL ? CODE[g.pc + 1] : 0;
+            if (g.stop || fetch(w, S_WHAT) != (T_CODE << 8 | n)) { op = op == O_TCALL ? O_CALL : O_CALL0; goto again; }
+            if (n) *--s = d;
+            g.nblk = fetch(w, S_BLOCK) >> 8; g.place = fetch(w, S_PLACE); g.more = NIL;
+            goto tail;
+        case O_TCALLF:
+            m = BYTE(); n = CODE[g.pc]; w = n ? s[n - 1] : d;
+            if (g.stop || !ISOBJ(w) || (fetch(w, O_WHAT) != (T_CODE << 8 | n) && fetch(w, O_WHAT) != (T_CLO << 8 | n))) { op = O_CALLF; goto again; }
+            *--s = d;
+            g.more = TYPE(w) == T_CLO ? CDR(fetch(w, O_MORE)) : NIL;
+            g.nblk = fetch(w, O_BLOCK) >> 8; g.place = fetch(w, O_PLACE);
+        tail:                           /* the arguments over ours, and all is as before we were called */
+            g.blk = u[0] >> 8; g.base = u[1]; g.pc = u[2];
+            { val *to = u + FRAME + m / 2; u = TOU(u[3]); while (n) *--to = s[--n]; s = to; }
+            goto enter;
+        case O_POP: d = *s++; break;
+        case O_MARK:
+            n = BYTE(); w = g.pc + getval(g.blk, g.pc) - g.base; SKIP();
+            *--s = w; *--s = FROMU(u); *--s = d; *--s = n; *--s = FROMU(g.marks); g.marks = s;
+            break;
+        case O_UNMARK: if (g.marks != s) { fprintf(stderr, "model: a mark is lost\n"); abort(); } g.marks = TOU(*s); s += MARK; break;
+        case O_BIND:
+            w = CONSTANT();
+            *--s = w; *--s = FROMU(u); *--s = fetch(w, S_VALUE); *--s = M_BIND; *--s = FROMU(g.marks); g.marks = s;
+            store(w, S_VALUE, d);
+            break;
+        case O_UNBIND: if (g.marks != s) { fprintf(stderr, "model: a mark is lost\n"); abort(); } store(s[4], S_VALUE, s[2]); g.marks = TOU(*s); s += MARK; break;
+        case O_EXIT: g.n = BYTE(); OUT(R_EXIT)
+        case O_GOON: w = *s++; d = *s++; if (w) { g.place = w; OUT(R_GOON) } break;
         case O_CALL: *--s = d; case O_CALL0:
             d = CONSTANT(); n = op == O_CALL ? BYTE() : 0;
             w = fetch(d, S_WHAT); g.n = n;

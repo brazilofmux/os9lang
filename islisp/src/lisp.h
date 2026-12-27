@@ -1,4 +1,5 @@
 /* ISLISP for NitrOS-9: see ../docs/design.md. A value has 16 bits: a small integer * 2 + 1, or the number of a cell * 2 */
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -73,13 +74,13 @@ enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL };
 #define REST 128
 
 val cons(val a, val d);
+void closecorner(void);
 val object(int type, int small, val more);
 val bigobject(int type, int small, val more, unsigned size);    /* with size bytes in a block of its own */
 val string(char *s, int n);
 val intern(char *s, int n);
 val symbol(void);
 void setfun(val sym, val f);
-extern byte urgent;                     /* the reader or the compiler works: it may have the last pairs */
 void gc(int pack);
 void initcells(void);
 void *room(unsigned n);                 /* memory, for ever */
@@ -93,7 +94,7 @@ struct vm {
     val *sp, *u;                        /* the stack, the frame */
     unsigned pc, base;                  /* places in the block of code; + cwin */
     byte blk, n;                        /* that block, 0: C called; a number from or for the machine */
-    byte nblk, op;                      /* the function to call, or what the machine cannot do */
+    byte nblk;                          /* the function to call */
     unsigned place;
     val more;                           /* a closure's values */
     byte *any, *pairs;                  /* the middle of tables: for each first byte of a value its block; if it has pairs */
@@ -102,8 +103,9 @@ struct vm {
     unsigned cwin;                      /* the window for code */
     byte *creg, *cdesc;                 /* its register, its place in our process descriptor */
     byte mapd;                          /* the block that is there */
-    byte mode, stop;                    /* how to begin; Break */
+    byte mode, stop;                    /* how to begin, and at R_ARITH which code it is; Break */
     byte tpg;                           /* a page for the machine's table */
+    val *marks;                         /* the last mark on the stack */
 };
 #define PLACE(p) ((p) & 8191)
 #ifdef OS9
@@ -112,7 +114,7 @@ struct vm {
 extern struct vm g;
 #endif
 enum { M_GO, M_ENTER, M_TEST };         /* go on; call nblk, place with n arguments; go on as JNIL does */
-enum { R_STOP, R_CALL, R_ARITH, R_PAIR, R_CONS, R_BOX, R_UNBOUND, R_STACK, R_BREAK, R_CLO, R_PRIM };
+enum { R_STOP, R_CALL, R_ARITH, R_PAIR, R_CONS, R_BOX, R_UNBOUND, R_STACK, R_BREAK, R_CLO, R_PRIM, R_EXIT, R_GOON };
 void initmachine(void);
 #define FRAME 4                         /* words: block, base, pc, u */
 #define STACK 2200
@@ -125,7 +127,22 @@ extern val *stack;
 #define FROMU(p) ((p) ? (val)((p) - stack) : (val)0)
 #endif
 
+/* a mark: the one before it, its kind, what it is known by (M_BIND: the old value), the frame, where to go on, from the function's
+ * beginning (M_BIND: the symbol) */
+enum { M_DEAD, M_EXIT, M_PROTECT, M_BIND };     /* M_DEAD was M_EXIT, but an exit to one that is older is on its way */
+#define MARK 5
+
+#define LINE 128
+struct input { FILE *f; struct input *old; char *at; char buf[LINE]; };
+
 /* run.c */
+struct scope { val blocks, tags, funs; int fence; byte urgent; };      /* the compiler's: what an exit out of a macro must bring back */
+extern struct scope now;
+/* each time that C calls Lisp. from: from there to the level before, C's stack may have values that are needed; 0: it has none */
+struct level { jmp_buf b; struct level *old; val *u; struct scope then; struct input *in; char *from; };
+extern struct level *level;
+extern byte idle;                       /* for the next apply: those who call it need nothing any more */
+extern byte quiet;                      /* C's functions that run now have no values, but for those in g and on Lisp's stack */
 val apply(val f, int n);                /* the arguments are on the stack: push() */
 void push(val v);
 #define ARG(i) (g.sp[n - 1 - (i)])      /* in a primitive, which has n */
@@ -143,8 +160,6 @@ extern struct prim prims[];
 
 /* read.c, print.c, compile.c */
 extern val eof;
-#define LINE 128
-struct input { FILE *f; char *at; char buf[LINE]; };
 extern struct input *in;
 val readform(void);
 void print(val v, FILE *f, int quote);

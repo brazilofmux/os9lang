@@ -27,4 +27,14 @@ OP(CALL, 2)                     /* the symbol, how many arguments; D is the last
 OP(CALL0, 1)
 OP(CALLF, 1)                    /* the function is on the stack before its arguments */
 OP(MKCLO, 1)                    /* D is the code; so many values on the stack go along */
+OP(TCALL, 3)                    /* bytes of our own arguments, then as CALL: the new frame takes the place of ours. If that cannot be */
+OP(TCALL0, 2)                   /* it is an ordinary call; a RET comes after it */
+OP(TCALLF, 2)
+OP(POP, 0)
+OP(MARK, 3)                     /* its kind; how far to where to go on. D is what it is known by */
+OP(UNMARK, 0)
+OP(BIND, 1)                     /* a mark, too: D is the symbol's value until */
+OP(UNBIND, 0)
+OP(EXIT, 1)                     /* to the mark with the value on the stack, with D. 1: throw */
+OP(GOON, 0)                     /* the end of what unwind-protect does: an exit, if one is on its way */
 OP(RET, 1)                      /* so many bytes of arguments are dropped */
