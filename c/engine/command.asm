@@ -1,7 +1,6 @@
-* islisp: starts the P-code program @islisp0, which does the work, with the same command line:
-* it becomes crun. (As ../../c/engine/cc.asm)
-        nam     islisp
-        ttl     ISLISP
+* A command that starts a P-code program, which does the work, with the same command line: it becomes crun. (As cc.asm)
+* command.inc says which: NAME and PROG are macros, for "islisp" and "@islisp0 "
+        include command.inc
 
 F$Chain equ     $05
 F$Exit  equ     $06
@@ -17,11 +16,11 @@ line    rmb     256
 stack   rmb     300
 data    equ     .
 
-name    fcs     /islisp/
+name    NAME
         fcb     1
 crun    fcc     "crun"
         fcb     13
-prog    fcc     "@islisp0 "
+prog    PROG
 plen    equ     *-prog
 
 start   leay    line,u

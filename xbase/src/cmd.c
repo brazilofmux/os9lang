@@ -1,0 +1,353 @@
+/* Commands: a line at a time */
+#include "xb.h"
+
+struct settings set = { 1, 0, 0, 0, 1, 1, 2, 0, 1900 };
+char *theline;
+
+static void end(void) { skip(); if (*p) wrong(E_PHRASE, p); }
+
+/* a file's name: up to a blank, or in quotes. Without a point it gets ext */
+char *filename(char *to, char *ext)
+{
+    char *q = to, c = ' ';
+    int point = 0;
+
+    skip();
+    if (*p == '"' || *p == '\'') c = *p++;
+    while (*p && *p != c) {
+        if (q - to > 70) wrong(E_LONG, p);
+        if (*p == '.') point = 1;
+        if (*p == '/') point = 0;
+        *q++ = *p++;
+    }
+    if (c != ' ' && *p++ != c) wrong(E_STRING, p - 1);
+    *q = 0;
+    if (q > to && !point) strcpy(q, ext);
+    return to;
+}
+
+/* &name becomes what the variable has, also inside of quotes; a comment goes away */
+static char *expand(char *from, char *to)
+{
+    char n[NAME + 1], *s = from, *q = to, *was, quote = 0;
+    struct sym *y;
+    int k;
+
+    while (*s == ' ' || *s == '\t') s++;
+    if (*s == '*') { *to = 0; return to; }
+    if (!strchr(s, '&')) {
+        q = s + strlen(s);
+        while (q > s && (q[-1] == ' ' || q[-1] == '\t')) q--;
+        *q = 0;
+        return s;
+    }
+    while (*s) {
+        if (quote) { if (*s == quote) quote = 0; }
+        else if (*s == '"' || *s == '\'') quote = *s;
+        else if (*s == '&' && s[1] == '&') break;
+        if (*s == '&' && (isalpha(s[1] & 255) || s[1] == '_')) {
+            was = s; p = s + 1; name(n); s = p;
+            y = symbol(n);
+            if (y->v && y->v->v.t == 'C') {
+                if (*s == '.') s++;
+                k = y->v->v.len;
+                if (q - to + k >= LINE - 1) error(E_LINE);
+                memcpy(q, y->v->v.u.s, k); q += k;
+                continue;
+            }
+            if (!quote) { theline = from; wrong(E_VARIABLE, was); }
+            s = was;
+        }
+        if (q - to == LINE - 1) error(E_LINE);
+        *q++ = *s++;
+    }
+    while (q > to && (q[-1] == ' ' || q[-1] == '\t')) q--;
+    *q = 0;
+    return to;
+}
+
+static void talk(struct value *v)
+{
+    if (set.talk && prompting) { if (column > 0) newline(); show(v); newline(); }
+}
+
+static void query(int fresh)
+{
+    struct value *v = sp + 1;
+
+    skip();
+    if (*p) for (;;) {                  /* all of it first: a line with an error writes nothing */
+        eval(0);
+        if (*p != ',') break;
+        p++;
+    }
+    end();
+    if (fresh) newline();
+    for (; v <= sp; v++) { show(v); if (v < sp) out(" ", 1); }
+}
+
+static void store(void)
+{
+    struct value *v = eval(0);
+    char n[NAME + 1];
+
+    if (!word("TO")) wrong(E_SYNTAX, p);
+    do {
+        if (*p == ',') p++;
+        if (!name(n)) wrong(E_SYNTAX, p);
+        assign(symbol(n), v);
+        skip();
+    } while (*p == ',');
+    end();
+    talk(v);
+}
+
+/* name = , name := , name += and so on: is it that? */
+static int assignment(void)
+{
+    char n[NAME + 1], *was = p;
+    struct sym *s;
+    struct value *v;
+    char op = 0;
+
+    if (toupper(*p & 255) == 'M' && p[1] == '-' && p[2] == '>') p += 3;
+    if (!name(n)) return 0;
+    skip();
+    if (*p && strchr("+-*/:", *p) && p[1] == '=') { op = *p; p += 2; }
+    else if (*p == '=') p++;
+    else { p = was; return 0; }
+    s = symbol(n);
+    if (op && op != ':') {
+        if (!s->v) wrong(E_VARIABLE, p);
+        *++sp = s->v->v;
+        eval(0);
+        if (op == '+' || op == '-') plus(sp - 1, sp, op == '-');
+        else {
+            if (!NUMERIC(sp) || !NUMERIC(sp - 1)) error(E_TYPE);
+            if (op == '*') multiply(sp - 1, sp); else divide(sp - 1, sp);
+        }
+        v = --sp;
+    } else v = eval(0);
+    end();
+    assign(s, v);
+    talk(v);
+    return 1;
+}
+
+static void ask(int input)              /* ACCEPT, INPUT */
+{
+    char n[NAME + 1], buf[LONGEST + 2], *was;
+    struct sym *s;
+    struct value *v, w;
+    int k;
+
+    v = 0;
+    skip();
+    if (*p && !word("TO")) { v = eval('C'); if (!word("TO")) wrong(E_SYNTAX, p); }
+    if (!name(n)) wrong(E_SYNTAX, p);
+    end();
+    s = symbol(n);
+    for (;;) {
+        newline();
+        if (v) show(v);
+        k = getline1(buf, LONGEST + 1); typed();
+        if (k < 0) error(E_BREAK);
+        if (!input) { w.t = 'C'; w.len = k; w.dec = 0; w.u.s = buf; assign(s, &w); return; }
+        was = p; p = buf; skip();
+        if (*p) { theline = buf; assign(s, eval(0)); return; }
+        p = was;
+    }
+}
+
+static void await(void)
+{
+    char n[NAME + 1], c;
+    struct value *v = 0, w;
+    int to;
+
+    skip();
+    to = word("TO");
+    if (*p && !to) { v = eval('C'); to = word("TO"); }
+    if (to && !name(n)) wrong(E_SYNTAX, p);
+    end();
+    newline();
+    if (v) show(v); else outs("Press any key to continue...");
+    c = getkey();
+    if (to) { w.t = 'C'; w.len = c != '\n'; w.dec = 0; w.u.s = &c; assign(symbol(n), &w); }
+    newline(); typed();
+}
+
+static struct { char *name; byte *what; } flags[] = {
+    { "TALK", &set.talk }, { "FIXED", &set.fixed }, { "EXACT", &set.exact }, { "CENTURY", &set.century },
+    { "SAFETY", &set.safety }, { "BELL", &set.bell }, { 0, 0 }
+};
+extern struct form { char *name, order[4], sep; } forms[];
+
+static void setting(void)
+{
+    char f[70];
+    int k;
+
+    for (k = 0; flags[k].name; k++) if (word(flags[k].name)) {
+        if (word("ON")) *flags[k].what = 1;
+        else if (word("OFF")) *flags[k].what = 0;
+        else if (*p == '(') *flags[k].what = eval('L')->u.l;
+        else wrong(E_PHRASE, p);
+        return;
+    }
+    if (word("DECIMALS")) {
+        k = 0;
+        if (word("TO") && *p) k = integer(eval('N'));
+        if (k < 0 || k > 15) error(E_ARGUMENT);
+        set.decimals = k;
+    } else if (word("EPOCH")) {
+        if (!word("TO")) wrong(E_SYNTAX, p);
+        k = integer(eval('N'));
+        if (k < 100 || k > 9900) error(E_ARGUMENT);
+        set.epoch = k;
+    } else if (word("DATE")) {
+        word("TO");
+        for (k = 0; *forms[k].name; k++) if (word(forms[k].name)) { set.date = k; return; }
+        wrong(E_PHRASE, p);
+    } else if (word("DEFAULT")) {       /* TO a folder */
+        if (!word("TO")) wrong(E_SYNTAX, p);
+        filename(f, "");
+        if (!setfolder(f)) error(E_NOFILE);
+    } else wrong(E_PHRASE, p);
+}
+
+static void shell(void)
+{
+    char buf[40];
+    int k;
+
+    fflush(stdout);
+    k = system(p); typed();
+    if (k) { sprintf(buf, "Error #%d", k & 255); outs(buf); newline(); }
+}
+
+static void public(void)
+{
+    char n[NAME + 1];
+    struct sym *s;
+    struct value v;
+
+    do {
+        if (*p == ',') p++;
+        if (!name(n)) wrong(E_SYNTAX, p);
+        s = symbol(n);
+        whole(&v, 0L); v.t = 'L';
+        if (!s->v) assign(s, &v);
+        skip();
+    } while (*p == ',');
+}
+
+static char *verbs[] = {
+#define V(n) #n,
+#include "verbs.h"
+#undef V
+    0
+};
+enum {
+#define V(n) V_##n,
+#include "verbs.h"
+#undef V
+    VERBS
+};
+
+static int command1(char *line)
+{
+    static char buf[LINE];
+    int k;
+
+    sp = stack; forgetcode(); forgetchars();
+    theline = line; p = line;
+    theline = p = expand(line, buf);
+    skip();
+    if (!*p) return 1;
+    if (*p == '?') { p++; if (*p == '?') { p++; query(0); } else query(1); return 1; }
+    if (*p == '!') { p++; shell(); return 1; }
+    if (assignment()) return 1;
+    switch (k = oneof(verbs)) {
+    case V_NOTE: break;
+    case V_STORE: store(); break;
+    case V_SET: setting(); end(); break;
+    case V_ACCEPT: ask(0); break;
+    case V_INPUT: ask(1); break;
+    case V_WAIT: await(); break;
+    case V_PUBLIC: public(); end(); break;
+    case V_RELEASE: release(); end(); break;
+    case V_SAVE: save(); break;
+    case V_RESTORE: restore(); break;
+    case V_DISPLAY: case V_LIST:
+        if (!word("MEMORY")) wrong(E_PHRASE, p);
+        end(); newline(); display(k == V_DISPLAY && terminal1);
+        break;
+    case V_CLEAR:
+        if (word("MEMORY") || word("ALL")) { end(); clearmemory(); }
+        else { end(); if (terminal1) { putchar(12); typed(); } }
+        break;
+    case V_RUN: shell(); break;
+    case V_DO: { char f[80]; filename(f, ".prg"); end(); return runfile(f); }
+    case V_QUIT: end(); return 0;
+    default: wrong(E_VERB, p);
+    }
+    return 1;
+}
+
+/* 0: that was QUIT, 2: an error */
+int command(char *line)
+{
+    jmp_buf here, *old = home;
+    int k;
+
+    home = &here;
+    if (setjmp(here)) { report(); k = 2; }
+    else { p = line; theline = 0; k = command1(line); }
+    home = old;
+    return k;
+}
+
+/* a line, with those it goes on in: -1 at the end */
+static int readline1(FILE *f, char *to)
+{
+    int n = 0, k;
+
+    for (;;) {
+        if (!fgets(to + n, LINE - n, f)) { to[n] = 0; return n ? n : -1; }
+        k = n + strlen(to + n);
+        if (to[n] == '\r') { memmove(to + n, to + n + 1, k - n); k--; }      /* (CR and LF, from another computer) */
+        if (k && (to[k - 1] == '\n' || to[k - 1] == '\r')) k--;
+        else if (k == LINE - 1) { theline = 0; error(E_LINE); }
+        while (k > n && (to[k - 1] == '\r' || to[k - 1] == 0x1a)) k--;
+        to[k] = 0;
+        while (k > n && (to[k - 1] == ' ' || to[k - 1] == '\t')) k--;
+        to[k] = 0;
+        if (k == n || to[k - 1] != ';') return k;
+        for (n = 0; to[n] == ' ' || to[n] == '\t'; n++) ;
+        if (to[n] == '*') return k;
+        n = k - 1;
+    }
+}
+
+/* a program without IF and loops, so far */
+int runfile(char *name)
+{
+    static int depth = 0;
+    jmp_buf here, *old = home;
+    char line[LINE];
+    FILE *f = fopen(name, "r");
+    byte was = prompting;
+    int k = 1;
+
+    if (!f) error(E_NOFILE);
+    if (depth == 8) { fclose(f); error(E_DEEP); }
+    depth++; prompting = 0;
+    home = &here;
+    if (setjmp(here)) { report(); k = 2; }
+    while (k == 1 && readline1(f, line) >= 0) { checkbreak(); k = command(line); }
+    home = old;
+    fclose(f);
+    depth--; prompting = was;
+    return k;
+}

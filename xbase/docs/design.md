@@ -1,6 +1,6 @@
 # xBase: the design
 
-Written 2026-12-26, before anything is built. Figures were measured in VCC, a 6309 at 1.79 MHz; one marked "guess" was not. A floppy in VCC is faster than a
+Written 2026-12-26, before anything was built; step 1 is. Figures were measured in VCC, a 6309 at 1.79 MHz; one marked "guess" was not. A floppy in VCC is faster than a
 real one.
 
 A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2: a prompt with a dot, tables in files, indexes, screens to fill in,
@@ -88,6 +88,27 @@ should be there once:
 - **Pascal and BASIC on `crun`** are a question for later. Their engines share the core in `../../engine` already, but C uses 126 of the 128 instructions, and theirs have strings, sets and
   checks of their own. Those would become functions of a library, which costs time at each use. To be measured with one of them before it is decided.
 
+## How step 1 is made
+
+What Clipper and dBASE do was asked of Harbour, not taken from memory. The rules, where the manuals say little:
+
+- A number is shown 10 wide, and 1 more and its decimals if it has some; 20 if it does not fit. `VAL()`, `DAY()`, `MONTH()` and `YEAR()` give one that knows its own width, as a field does.
+- A quotient, a remainder, a power and a root always have `SET DECIMALS` decimals. Harbour shows `10 / 5` as 2, as it works that out while it compiles; with variables it shows 2.00, and so do we always.
+- A sign binds tighter than `**`: `-2 ** 2` is 4. Powers go from left to right: `2 ** 3 ** 2` is 64.
+- `"abc" = "ab"` is true and `"ab" = "abc"` is not. With `SET EXACT ON` only blanks at the end may differ.
+- `.AND.`, `.OR.` and `IIF()` do not look at what is not needed any more.
+
+Where we differ from Harbour, and mean to:
+
+- `0.1 * 3 = 0.3` is true. A remainder such as 0.765 is rounded to 0.77; Harbour's is a little less and gives 0.76.
+- `&name` puts text into the line, as dBASE does it: with `a + 1` in `c`, `&c * 2` is `a + 1 * 2`. Clipper works out the macro first.
+- 16 digits of a `double` are shown, then zeros. A date before the year 1 or after 9999 is an empty one.
+
+Compared with Harbour: 14,400 random lines (`tools/oracle.sh`), of which 12 differ, all for the reasons above or in the width of a number of more than 15 characters. The CoCo prints
+what the Mac prints: the tests, and 32 random programs of 100 lines.
+
+A line like `x = x + 1` takes 12 ms, reading and compiling it included; long lines go at 1,100 characters in a second. The program is 46K, and some 16K are left for variables.
+
 ## Memory
 
 The program is in pages outside the 64K. Inside are, at most 40K together: variables, the machine's stack, one record for each table that is open, the
@@ -105,7 +126,7 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 
 ## Steps
 
-1. **The prompt:** expressions, `?`, variables, dates, the functions for them, `SET` for what is shown.
+1. **Done.** The prompt: expressions, `?`, variables, dates, the functions for them, `SET` for what is shown.
 2. **Tables:** `CREATE` from a list of fields, `USE`, `LIST`, `DISPLAY`, `GO`, `SKIP`, `APPEND BLANK`, `REPLACE`, `DELETE`, `PACK`, `LOCATE`, `COUNT`, `SUM`, `COPY`, `APPEND FROM`; `FOR`, `WHILE` and
    the scopes; ten areas; the cache. Then the conditions in assembler.
 3. **Programs:** `DO`, `IF`, `DO CASE`, `DO WHILE`, `FOR`, procedures, parameters, functions, `LOCAL`, arrays, macros, `ON ERROR`, `BEGIN SEQUENCE`.

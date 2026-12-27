@@ -1,0 +1,68 @@
+/* What goes to the screen, errors, and what is typed */
+#include "xb.h"
+
+int column = 0;
+byte prompting = 0;
+jmp_buf *home;
+int failed;
+char *badat;
+
+static char *texts[] = {
+#define E(n, s) s,
+#include "errors.h"
+#undef E
+    0
+};
+
+void error(int e) { failed = e; badat = 0; longjmp(*home, 1); }
+void wrong(int e, char *at) { failed = e; badat = at; longjmp(*home, 1); }
+
+void out(char *s, int n)
+{
+    fwrite(s, 1, n, stdout);
+    if (column < 0) column = 0;
+    column += n;
+}
+void outs(char *s) { out(s, strlen(s)); }
+void newline(void) { if (column >= 0) putchar('\n'); column = 0; }
+
+/* a value as characters: how many */
+int text(struct value *v, char *to)
+{
+    int w, dec;
+
+    switch (v->t) {
+    case 'N': case 'F':
+        w = v->len ? v->len : width(v); dec = v->dec;
+        if (set.fixed && !v->len) { if (dec) w -= dec + 1; dec = set.decimals; if (dec) w += dec + 1; }
+        writenumber(v, w, dec, to);
+        return w;
+    case 'D': return writedate(v->u.l, to);
+    case 'L': strcpy(to, v->u.l ? ".T." : ".F."); return 3;
+    }
+    return 0;
+}
+
+void show(struct value *v)
+{
+    char buf[140];
+    int n;
+
+    if (v->t == 'C') { out(v->u.s, v->len); return; }
+    n = text(v, buf);
+    out(buf, n);
+}
+
+void report(void)
+{
+    int k;
+
+    if (column > 0) newline();
+    outs(texts[failed]); newline();
+    if (failed != E_BREAK && theline) {
+        for (k = (badat ? badat : p) - theline; k > 0; k--) out(" ", 1);
+        outs("?"); newline();
+        outs(theline); newline();
+    }
+    fflush(stdout);
+}

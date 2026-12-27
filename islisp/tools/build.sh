@@ -37,6 +37,7 @@ x = open("build/prtab.inc", "w"); x.write("prtab" + "".join("\tfcb\t%s\n" % ("pr
 w.write("CL_INT\tequ\t%d\nCL_CONS\tequ\t%d\n" % (2 * no["C_INTEGER"] + 1, 2 * no["C_CONS"] + 1))
 w.write("opsend\tequ\t*\n" + "".join("OP_%s\tequ\t%d\n" % (n, k) for k, n in enumerate(o)))
 EOF
+printf 'NAME\tmacro\n\tfcs\t/islisp/\n\tendm\nPROG\tmacro\n\tfcc\t"@islisp0 "\n\tendm\n' > build/command.inc
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     cd /w/islisp/build && lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -l -o machine ../src/machine.asm > machine.lst
     lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -o texts1 ../src/texts.asm
@@ -45,7 +46,7 @@ podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     lwasm -3 -f raw --pragma=nodollarlocal -I ../src -I ../../c/engine -I ../../engine -o fetch ../src/fetch.asm
     lwasm -3 -f raw --pragma=nodollarlocal -D STORE=1 -I ../src -I ../../c/engine -I ../../engine -o store ../src/fetch.asm
     lwasm -3 -f raw --pragma=nodollarlocal -D CONS=1 -I ../src -I ../../c/engine -I ../../engine -o cons ../src/fetch.asm
-    lwasm -3 -f os9 -o command ../src/command.asm'
+    lwasm -3 -f os9 -I . -o command ../../c/engine/command.asm'
 [ -s build/command ] && [ -s build/machine ] && python3 $C/tools/asmobj.py lm build/machine build/lm.o && python3 $C/tools/asmobj.py text1 build/texts1 build/text1.o && python3 $C/tools/asmobj.py text2 build/texts2 build/text2.o && python3 $C/tools/asmobj.py big build/bigs build/big.o && python3 $C/tools/asmobj.py fetch build/fetch build/fetch.o near && python3 $C/tools/asmobj.py store build/store build/store.o near && python3 $C/tools/asmobj.py cons build/cons build/cons.o near cons1 || exit 1
 o=; for f in $S os9; do $C/build/c1 -DOS9 -DBUILD=$N -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
 $C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o build/lm.o build/fetch.o build/store.o build/cons.o build/text1.o build/text2.o build/big.o $C/build/clib build/islisp.pc && ls -l build/islisp.pc

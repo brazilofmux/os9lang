@@ -1,0 +1,102 @@
+xBase 0.1 for NitrOS-9. QUIT ends it.
+. Hello
+.          1.67
+. Ada
+. 12/26/26
+. .T.
+.          1.67 Ada
+.  more
+. X           pub   N           1.67  (          1.66666667)
+NAME        pub   C  "Ada"
+OTHER       pub   C  "Ada"
+TODAY       pub   D  12/26/26
+YES         pub   L  .T.
+    5 variables defined,       30 bytes used
+  251 variables available
+. Variable not found.
+            ?
+? nosuch + 1
+. Unterminated string.
+      ?
+? "abc
+. Syntax error.
+     ?
+? 5 +
+. Unbalanced parentheses.
+        ?
+? (1 + 2
+. Invalid function name.
+  ?
+? sqt(4)
+. Invalid function argument.
+           ?
+? sqrt("a")
+. Data type mismatch.
+         ?
+? 1 + "a"
+. Division by zero.
+       ?
+? 1 / 0
+. Invalid function argument.
+          ?
+? sqrt(-1)
+. Unrecognized command verb.
+?
+lisst
+. Unrecognized phrase/keyword in command.
+         ?
+set talk maybe
+. Character string too long.
+                             ?
+? replicate("abcdefghij", 26)
+. Numeric overflow (data was lost).
+                         ?
+x = 10 ** 200 * 10 ** 200
+. Data type mismatch.
+              ?
+? iif(5, 1, 2)
+. Data type mismatch.
+         ?
+? .not. 5
+. Wrong number of arguments.
+         ?
+? at("a")
+. . a
+. . . . X           pub   N           1.67  (          1.66666667)
+TODAY       pub   D  12/26/26
+    2 variables defined,       18 bytes used
+  254 variables available
+. . U U
+. . X           pub   N           1.67  (          1.66666667)
+NAME        pub   C  "Ada"
+OTHER       pub   C  "Ada"
+TODAY       pub   D  12/26/26
+YES         pub   L  .T.
+    5 variables defined,       30 bytes used
+  251 variables available
+. . .     0 variables defined,        0 bytes used
+  256 variables available
+. File does not exist.
+                   ?
+restore from nosuch
+. . .F.
+. Variable not found.
+  ?
+? &nosuch
+. SQRT
+.          4.00
+. x = 3
+.          3
+.          3
+.          7.5
+.          8.5
+.          8.0
+.          4.00
+. a
+. ab
+. . . . Variable not found.
+       ?
+? today
+. . 01/02/2003
+. world Hx
+. 

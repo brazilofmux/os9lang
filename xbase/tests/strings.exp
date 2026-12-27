@@ -1,0 +1,20 @@
+
+val 12   12.50 -3.250   0 1.200   0  7 0.5  5   1          12345678901.25          0
+cmp .T. .F. .F. .T. .T. .T. .F. .F. .F. .T. .T. .F.
+exa .F. .T. .T. .T. .F. .F. .T. .T. .F.
+log .F. .T. .F. .F. .T. .T. .T. .F. .T.
+in  .T. .F. .F.
+sub [cdef] [cd] [ab] [ef] [] [] [] [abc] [] [bc] [abc] []
+at           3          0          0          6          0
+stu [aXYef] [abcX] [Xbc] [Xabc] [a]
+trm [ab] [ ab] [ab ] [a b] []          0          3
+rep [ababab] [] [] [   ] []
+cas ABC1 abc1 .T. .F. .F. .T. .T. .T. .F.
+asc         65          0         97          1 A A
+pad [   ab] [ab***] [ ab  ] [abc] [abc] [   12] [1.5   ]
+emp .T. .T. .T. .F. .T. .T. .F.
+cat [ab  c] [abc  ] [ab c   ]
+strt bXXa ba banXa bXana abc
+strz 005 -005 001.50 0000000012
+iif          1 b y
+typ N C L D U UE UE

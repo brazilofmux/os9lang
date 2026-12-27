@@ -1,0 +1,61 @@
+? "Hello"
+x = 5 / 3
+store "Ada" to name, other
+today = ctod("12/26/26")
+yes = .t.
+? x, name
+?? " more"
+display memory
+? nosuch + 1
+? "abc
+? 5 +
+? (1 + 2
+? sqt(4)
+? sqrt("a")
+? 1 + "a"
+? 1 / 0
+? sqrt(-1)
+lisst
+set talk maybe
+? replicate("abcdefghij", 26)
+x = 10 ** 200 * 10 ** 200
+? iif(5, 1, 2)
+? .not. 5
+? at("a")
+* a comment
+? "a" && and another
+save to test
+save all like x* to test2
+release all like *e*
+list memo
+release x
+? type("x"), type("name")
+restore from test
+list memory
+restore from test2 additive
+clear memory
+list memory
+restore from nosuch
+public new, new2
+? new
+? &nosuch
+f = "SQRT"
+? &f.(16)
+f = "x = 3"
+&f
+? x
+x *= 2.5
+x += 1
+x -= .5
+x /= 2
+name = "a"
+name += "b"
+set talk off
+x = 9
+set century on
+? today
+set epoch to 2000
+? ctod("1/2/3")
+? substr("hello world", 7), upper(left("hello", 1)) + "x"
+quit
+? "never"
