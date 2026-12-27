@@ -193,7 +193,7 @@ enum { PAINT = 1, PARAM, RAW, SHOW, SEP };
 
 struct macro {
     struct sym *sym;
-    int params;                 /* -1: there is no (; -2: __LINE__, -3: __FILE__ */
+    int params;                 /* -1: there is no (; -2: __LINE__, -3: __FILE__, -4: __DATE__, -5: __TIME__ */
     uchar on;                   /* its text is being read */
     char text[1];
 };
@@ -592,6 +592,24 @@ static int arguments(struct name *n, char **args)
     return count;
 }
 
+/* when we began: year - 1900, month, day, hour, minute, second. (Not by time.h: that takes memory that c1.c itself needs) */
+static uchar when[6];
+#ifdef OS9
+#define clocktime _now
+void _now(uchar *t);
+#else
+#include <time.h>
+static void clocktime(uchar *t)
+{
+    time_t now = time(0);
+    struct tm *l = localtime(&now);
+
+    t[0] = l->tm_year; t[1] = l->tm_mon + 1; t[2] = l->tm_mday; t[3] = l->tm_hour; t[4] = l->tm_min; t[5] = l->tm_sec;
+}
+#endif
+
+static void add2(int n) { add(n / 10 + '0'); add(n % 10 + '0'); }
+
 /* the word n was read: if it is a macro, its text comes next. 0 if not */
 static int replace(struct name *n)
 {
@@ -618,6 +636,16 @@ static int replace(struct name *n)
         add('"');
         for (p = fname; *p; p++) { if (*p == '\\' || *p == '"') add('\\'); add(*p); }
         add('"');
+    } else if (m->params == -4) {
+        add('"');
+        for (k = 0; k < 3; k++) add("JanFebMarAprMayJunJulAugSepOctNovDec"[when[1] * 3 - 3 + k]);
+        add(' ');
+        add2(when[2]);
+        if (when[2] < 10) workp[-2] = ' ';
+        add(' '); add2(19 + when[0] / 100); add2(when[0] % 100);
+        add('"');
+    } else if (m->params == -5) {
+        add('"'); add2(when[3]); add(':'); add2(when[4]); add(':'); add2(when[5]); add('"');
     } else for (p = m->text; (c = *p) != 0; p++) {
         if (c > SHOW || c <= PAINT) { add(c); continue; }
         k = *++p - 1;
@@ -3407,6 +3435,9 @@ int main(int argc, char *argv[])
     setmacro(word("__LINE__"), -2, "");
     setmacro(word("__FILE__"), -3, "");
     setmacro(word("__STDC__"), -1, "1");
+    setmacro(word("__DATE__"), -4, "");
+    setmacro(word("__TIME__"), -5, "");
+    clocktime(when);
     setmacro(word("OS9"), -1, "1");
     for (k = 1; k < argc && argv[k][0] == '-'; k++) {
         p = argv[k] + 2;

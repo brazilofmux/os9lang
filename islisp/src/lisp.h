@@ -73,8 +73,12 @@ void markall(struct marker *m, void *from, void *to, int step);
 #endif
 #define CAR(v) fetch(v, 0)
 #define CDR(v) fetch(v, 1)
-int newblock(void);                     /* a block of memory, or 0 */
-void freeblocks(void);
+#ifdef OS9
+int _block(void);
+#define newblock _block
+#else
+int newblock(void);                     /* a block of memory, or 0. They go back when the program ends */
+#endif
 
 /* a symbol's words. S_WHAT to S_PLACE are of its function, so that a call finds them at once */
 enum { S_NAME, S_VALUE, S_FUN, S_PLIST, S_WHAT, S_BLOCK, S_PLACE, S_NEXT };

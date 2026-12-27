@@ -58,8 +58,7 @@ void swallow(void)
 
     rawkeys();
     if (raw) while (c != 5) {
-        r.rg_a = 0; r.rg_b = SS_READY;
-        if (_os9(I_GETSTT, &r) < 0) return;
+        if (!_ready(0)) return;
         r.rg_a = 0; r.rg_x = (unsigned)&c; r.rg_y = 1;
         if (_os9(I_READ, &r) < 0) return;
     }
@@ -76,12 +75,11 @@ static int thekey(int wait)
 
     rawkeys(); fflush(stdout);
     if (screened && wait >= 0) for (;;) {
-        r.rg_a = 0; r.rg_b = SS_READY;
-        if (_os9(I_GETSTT, &r) >= 0) break;
+        if (_ready(0)) break;
         if (pressed()) { swallow(); return ESC; }
         if (wait <= 0) return 0;
         wait -= 6;
-        r.rg_x = 6; _os9(F_SLEEP, &r);
+        _sleep(6);
     }
     r.rg_a = 0; r.rg_x = (unsigned)&c; r.rg_y = 1;
     if (_os9(I_READ, &r) < 0) { if (pressed()) swallow(); return ESC; }

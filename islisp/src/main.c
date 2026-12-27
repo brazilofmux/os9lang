@@ -59,11 +59,11 @@ int main(int argc, char **argv)
     line = argv + argc;
     initmachine();
     initcells();
-    if (!begin(image)) { freeblocks(); return 1; }
+    if (!begin(image)) return 1;
     if (startup != NIL) { line = argv + 1; prompting = 0; }
     if (setjmp(top)) {                  /* after an error */
         for (; in; in = in->old) if (in->f && in->f != stdin) fclose(in->f);
-        if (!prompting) { freeblocks(); return 1; }
+        if (!prompting) return 1;
     }
     g.sp = stack + STACK; g.u = 0; g.blk = 0; g.marks = 0;
     forget();
@@ -76,6 +76,5 @@ int main(int argc, char **argv)
         fclose(f);
     }
     outend();
-    freeblocks();
     return bad;
 }

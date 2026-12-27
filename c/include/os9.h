@@ -31,4 +31,11 @@ int _os9(int code, struct registers *r);
 #define SS_SIZE 2
 #define SS_POS 5
 #define SS_EOF 6
+int _terminal(int path);                /* is it one? */
+int _ready(int path);                   /* is there something to read? */
+void _sleep(int ticks);                 /* 60ths of a second (or 50ths) */
+void _now(unsigned char *t);            /* 6 bytes: year - 1900, month, day, hour, minute, second */
+void _catch(char *flag);                /* a signal, as Break sends, does not end the program any more, but adds 1 to *flag */
+int _block(void);                       /* 8K of memory: the block's number, or 0. They go back when the program ends */
+void _giveback(int block);
 #endif

@@ -140,13 +140,15 @@ to a place that the caller gives.
   program, byte for byte.
 - **The command `cc`** starts `cc0`, in C as well, which runs the three and deletes what was between them.
 - **The library** is in C, but for what must be fast (`memcpy`, `strlen`, ...) or calls OS-9. `stdio.h`, `stdlib.h`, `string.h`, `ctype.h`, `math.h`, `setjmp.h`,
-  `stdarg.h`, `limits.h`, `float.h`, `errno.h`, `signal.h`, `time.h`, and `os9.h` for the system's calls.
+  `stdarg.h`, `limits.h`, `float.h`, `errno.h`, `time.h`, and `os9.h` for the system's calls. `signal.h` is still missing: a signal can come in the middle of one of `crun`'s instructions,
+  where no C function can be called. `_catch` in `os9.h` counts signals in a variable instead; that is what ISLISP and xBase do with Break.
 
 ## Several files, and the library
 
 - `c1` writes for each file which names others can use, and which it needs. The assembler puts files together; a library is several such files in one, and
   only the functions and variables that are used go into the program. A program may have its own function in place of one of the library's.
 - The engine has what must be fast: `fputc` and `fgetc`, `strlen`, `strcpy`, `memcpy` and the like, `setjmp`, and `_os9` for the system's calls. The rest of `lib/` is C.
+- `time.h` has no time zones: `gmtime` is `localtime`. The time goes from 1970 to 2105, as `time_t` is an `unsigned long`. `clock` counts 60ths of a second that went by, whoever used them.
 - A terminal gets a line at a time, a file 256 bytes. What waits for standard output is written before something is read.
 - "hello, world" with `printf` is 2K; `printf` itself is 1.2K. A `sprintf` with a number and a string takes 10 ms.
 - `rename` and `system` run the shell. `getenv` knows nothing, as OS-9 has no such thing.

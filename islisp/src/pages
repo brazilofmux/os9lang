@@ -2,7 +2,7 @@ fetch store cons
 page beside callof condition global gsize p_defgeneric p_eval rowsize setting soon special text1of
 page at1 go integral invoke length lm longof node object p_sin rest rootof slotfunction symbol vectorlength
 page arraykind call callable callgeneric check element fl further inch inlisp input lengthof list mapped methods natural ndims outend output outto p_apply p_arr p_callnext p_compile p_createarray p_elt p_equal p_length p_mapc p_mapcar p_methods p_openin p_put p_read p_readchar p_setglobal p_step p_stringout p_strlt passon primitive push readone run sequence setelement stringstream turn
-page below0 deliver done failed figureout freeblocks gellipse given gline grow isimage name outc outn outs p_format p_init p_print p_stdout print printnumber printradix tab
+page below0 deliver done failed figureout gellipse given gline grow isimage name outc outn outs p_format p_init p_print p_stdout print printnumber printradix tab
 page args blockform body cases closecorner compiled defgeneric expand fenced flag forform funcname gpaint inside lambda later let list2 named1 naming newblock1 newname p_quotient part quoted readrow reversed variable
 page array builtin classnamed classobject defclass generic opened openfile p_floor p_openout p_setfun setfun spelled sum thegeneric
 page badradii divided eql equal gen gencall isboxed keyword land p_assoc p_eql test

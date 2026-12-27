@@ -3,7 +3,7 @@ page opengate shutgate refresh letothers lend versionof low4 rawlock rest nextve
 page call fitted modulo openends real remainder1 room room4 same
 page add aliased align aschars compare element fieldno forgetchars getfield integer load logical more order parameter plus resolve result run true1 whole
 page atcommand coordinate ended2 labeling leap low2 mode number readkey1 rowout sortdone start2 takeback takecolumn target upto
-page begin calling daynumber flushothers header labelline list memo1 newcolumn now quicken readdate selecting setlow sizeofmemo sortbegin today treeend truncate1
+page begin calling daynumber flushothers header labelline list memo1 newcolumn quicken readdate selecting setlow sizeofmemo sortbegin today treeend truncate1
 page against aside callfile descend diskpeek diskread diskwrite down editmemo get4 getof keep lines1 names2 newget number8 page piece putpage readnumber rekey seek sorting there treeremove treesame treeseek treestep
 page another another1 assign below checkbreak count dayof execute fetch forgetroom freeargs getline1 known moved1 needed newline nextrecord openform otherspage out outs rawresize restmemo seeking setorder setvalue show sortput step store symbolno toindex
 page append bind command1 copyfields designs ended1 expand filename forgetcode initscreen noclauses read1 tell textform totalling

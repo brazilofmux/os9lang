@@ -19,15 +19,6 @@ static char registered = 0;
 /* for crun: a picture covers the terminal that errors go to, so show that first. (../engine/defs.asm says where) */
 #define PICT (*(char *)0xca)
 
-static int terminal(int path)
-{
-    struct registers r;
-    char s[32];
-
-    r.rg_a = path; r.rg_b = SS_OPT; r.rg_x = (unsigned)s;
-    return _os9(I_GETSTT, &r) >= 0 && !s[0];
-}
-
 static void put(int path, char *s, int n)
 {
     struct registers r;
@@ -111,13 +102,13 @@ int gopen(int width, int colors)
     fflush(stdout);
     for (k = 0; k < 2; k++) {
         saved[k] = 0;
-        if (!terminal(k)) continue;
+        if (!_terminal(k)) continue;
         saved[k] = dup1(k) + 1;
         if (!saved[k]) continue;
         close1(k);
         dup1(_g.path);                          /* (the lowest that is free) */
     }
-    PICT = terminal(2);
+    PICT = _terminal(2);
     gwidth = width; gheight = 200; gcolors = colors;
     if (!registered) { registered = 1; atexit(gclose); }
     return 0;
@@ -170,8 +161,7 @@ int gkey(void)
     int path = gwidth ? _g.path : 0, k;
 
     fflush(stdout);
-    r.rg_a = path; r.rg_b = SS_READY;
-    if (_os9(I_GETSTT, &r) < 0) return -1;
+    if (!_ready(path)) return -1;
     r.rg_a = path; r.rg_b = SS_OPT; r.rg_x = (unsigned)opt;
     _os9(I_GETSTT, &r);
     echo = opt[4]; opt[4] = 0;                  /* it is not shown */
@@ -185,11 +175,4 @@ int gkey(void)
     return k < 0 ? -1 : c & 255;
 }
 
-void gwait(int ticks)
-{
-    struct registers r;
-
-    if (ticks < 1) return;
-    r.rg_x = ticks;
-    _os9(F_SLEEP, &r);
-}
+void gwait(int ticks) { if (ticks > 0) _sleep(ticks); }

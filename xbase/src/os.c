@@ -6,28 +6,9 @@
 
 byte terminal1;
 static byte stop;
-static byte signal[4] = { 0x7c, 0, 0, 0x3b };   /* inc stop; rti */
 
-static int isterminal(int path)
-{
-    struct registers r;
-    char s[32];
-
-    r.rg_a = path; r.rg_b = SS_OPT; r.rg_x = (unsigned)s;
-    return _os9(I_GETSTT, &r) >= 0 && !s[0];
-}
-
-void initos(void)
-{
-    struct registers r;
-
-    terminal1 = isterminal(0) && isterminal(1);
-    *(byte **)(signal + 1) = &stop;
-    r.rg_x = (unsigned)signal; r.rg_u = 0;
-    _os9(F_ICPT, &r);
-}
-
-void rest(int ticks) { struct registers r; r.rg_x = ticks; _os9(F_SLEEP, &r); }
+void initos(void) { terminal1 = _terminal(0) && _terminal(1); _catch((char *)&stop); }
+void rest(int ticks) { _sleep(ticks); }
 int pressed(void) { byte s = stop; stop = 0; return s; }
 void checkbreak(void) { if (stop) { stop = 0; if (set.escape) { swallow(); error(E_BREAK); } } }
 char *_sbrk(int n);
@@ -51,16 +32,8 @@ int getline1(char *to, int n)
     return k;
 }
 
-/* year from 1900 on, month, day, hour, minute, second */
-static void now(byte *t)
-{
-    struct registers r;
-
-    r.rg_x = (unsigned)t;
-    _os9(F_TIME, &r);
-}
-i32 today(void) { byte t[6]; now(t); return daynumber(1900 + t[0], t[1], t[2]); }
-i32 seconds(void) { byte t[6]; now(t); return t[3] * 3600L + t[4] * 60 + t[5]; }
+i32 today(void) { byte t[6]; _now(t); return daynumber(1900 + t[0], t[1], t[2]); }
+i32 seconds(void) { byte t[6]; _now(t); return t[3] * 3600L + t[4] * 60 + t[5]; }
 int setfolder(char *name)
 {
     struct registers r;

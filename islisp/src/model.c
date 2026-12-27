@@ -20,7 +20,6 @@ void putbig(int b, unsigned p, void *from, int n) { if (p + n > 8192) abort(); m
 val getval(int b, unsigned p) { return mem[b][p] << 8 | mem[b][p + 1]; }
 void putval(int b, unsigned p, val v) { mem[b][p] = v >> 8; mem[b][p + 1] = v & 255; }
 int newblock(void) { return nblocks < maxblocks ? ++nblocks : 0; }
-void freeblocks(void) { }
 void initmachine(void) { }
 
 int text(int n, char *to)
