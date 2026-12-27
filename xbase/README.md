@@ -19,7 +19,7 @@ there: the prompt with expressions, variables and dates, tables in `.dbf` files 
   `CLEAR`, `CLEAR MEMORY`, `RUN` or `!`, `NOTE`, `*`, `&&`, `QUIT`.
 - **Programs:** `DO name WITH ...`, `IF`, `ELSEIF`, `ELSE`, `DO CASE`, `DO WHILE`, `FOR`, `LOOP`, `EXIT`, `PROCEDURE`, `FUNCTION`, `PARAMETERS`, `PRIVATE`, `LOCAL`, `PUBLIC`, `DECLARE` (arrays of one
   or two dimensions), `RETURN`, `CANCEL`, `SET PROCEDURE TO`, `TEXT`, `BEGIN SEQUENCE`, `BREAK`, `RECOVER`, `ON ERROR`, `ON ESCAPE`, `ON KEY`, `RETRY`,
-  `SUSPEND`, `RESUME`, `STATIC` (a variable that keeps its value from one call to the next). `xbase name` runs `name.prg`.
+  `SUSPEND`, `RESUME`, `STATIC` (a variable that keeps its value from one call to the next: `static n := 0`; without a value it has none yet, as with `LOCAL`). `xbase name` runs `name.prg`.
 - **Tables:** `CREATE` (with the fields in the line, or `FROM` a table that describes them), `USE`, `SELECT`, `CLOSE`, `LIST`, `DISPLAY`, `DISPLAY STRUCTURE`, `GO`, `SKIP`, `LOCATE`, `CONTINUE`,
   `APPEND BLANK`, `APPEND FROM`, `REPLACE`, `DELETE`, `RECALL`, `PACK`, `ZAP`, `COUNT`, `SUM`, `AVERAGE`, `COPY TO`, `COPY STRUCTURE`, `ERASE`, `RENAME`; with `ALL`, `NEXT`, `RECORD`, `REST`, `FOR`, `WHILE`.
 - **Order:** `INDEX ON ... TO ... UNIQUE`, `USE ... INDEX`, `SET INDEX TO`, `SET ORDER TO`, `REINDEX`, `SEEK`, `FIND`, `SET FILTER TO`, `SET RELATION TO ... INTO`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`, `DISPLAY STATUS`.
