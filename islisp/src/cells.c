@@ -346,7 +346,7 @@ val bigobject(int type, int small, val more, unsigned size)
 
     v = cell(K_OBJ);                    /* (a free one, until it is complete) */
     size = (size + 5) & ~1;
-    if (size > BLOCK) error(E_TOKEN, UNBOUND);
+    if (size > BLOCK) error(E_ROOM, UNBOUND);
     for (tries = 0; ; tries++) {
         for (k = lastbig; k < nbigs; k++) if (used[k] + size <= BLOCK) goto found;
         for (k = 0; k < lastbig; k++) if (used[k] + size <= BLOCK) goto found;

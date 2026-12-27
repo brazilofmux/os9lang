@@ -30,13 +30,38 @@ static int odd(val v)
     return *buf == '#' || lexeme(buf, n) || (n == 1 && *buf == '.');
 }
 
+/* an array's elements from number at on, with these dimensions; what comes after them */
+static unsigned elements(val v, val dims, unsigned at, FILE *f, int quote)
+{
+    unsigned n;
+
+    DEEP()
+    if (dims == NIL) { print(element(v, at), f, quote); return at + 1; }
+    putc('(', f);
+    for (n = arraykind(v) == 2 ? vectorlength(v) : ISNUM(CAR(dims)) ? INT(CAR(dims)) : (unsigned)longof(CAR(dims)); n; n--) {
+        at = elements(v, CDR(dims), at, f, quote);
+        if (n > 1) putc(' ', f);
+    }
+    putc(')', f);
+    return at;
+}
+
 void print(val v, FILE *f, int quote)
 {
     val w;
+    int k;
     char buf[TEXT];
 
     DEEP()
     if (ISNUM(v)) { fprintf(f, "%d", INT(v)); return; }
+    if (ISCHAR(v)) {
+        k = CODEOF(v);
+        if (quote) fputs("#\\", f);
+        if (quote && k == '\n') fputs("newline", f);
+        else if (quote && k == ' ') fputs("space", f);
+        else putc(k, f);
+        return;
+    }
     switch (KIND(v)) {
     case K_FLO: printnumber(v, f); return;
     case K_SYM:
@@ -59,6 +84,17 @@ void print(val v, FILE *f, int quote)
     case K_OBJ:
         switch (TYPE(v)) {
         case T_LONG: case T_BIG: printnumber(v, f); return;
+        case T_VEC:
+            fputs("#(", f);
+            for (k = 0; k < INT(fetch(v, O_MORE)); k++) { if (k) putc(' ', f); print(element(v, k), f, quote); }
+            putc(')', f);
+            return;
+        case T_ARRAY:
+            w = CAR(fetch(v, O_MORE));
+            putc('#', f);
+            if (arraykind(v) != 2) fprintf(f, "%da", count(w));
+            elements(v, w, 0, f, quote);
+            return;
         case T_STR:
             if (quote) putc('"', f);
             name(v, f, quote ? '"' : 0);

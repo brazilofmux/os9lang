@@ -19,7 +19,10 @@ enum { K_NONE, K_PAIR, K_SYM, K_OBJ, K_FLO, KINDS };    /* what a block has */
 extern byte kind[16];
 #define KIND(v) kind[(v) >> 12]
 #define ISPAIR(v) (!ISNUM(v) && KIND(v) == K_PAIR)
-#define ISSYM(v) (!ISNUM(v) && KIND(v) == K_SYM)
+#define ISSYM(v) (!((v) & 7) && KIND(v) == K_SYM)
+#define ISCHAR(v) (((v) & 0xf807) == 2) /* inside of a symbol: see seq.c */
+#define CHARACTER(c) ((val)((c) << 3 | 2))
+#define CODEOF(v) ((v) >> 3)
 #define ISOBJ(v) (!ISNUM(v) && KIND(v) == K_OBJ)
 
 /* what C gives to the machine. sweep looks from v to end for cells that are not marked, and links them; markall marks all that the
@@ -29,7 +32,7 @@ struct marker { byte *marks; val *waiting, *end; byte *kind; int lost; };
 /* machine.asm, or model.c. Word w of the cells of v. pairof is 0 if there are no free cells at hand */
 #ifdef OS9
 int lm(int what, ...);                  /* all of it is one function; L_ and so on: machine.asm knows */
-enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO };
+enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO, L_SPOT };
 #define fetch(v, w) (val)lm(L_FETCH, v, w)
 #define store(v, w, x) lm(L_STORE, v, w, x)
 #define getval(b, p) (val)lm(L_GETVAL, b, p)
@@ -71,12 +74,12 @@ void freeblocks(void);
 enum { S_NAME, S_VALUE, S_FUN, S_PLIST, S_WHAT, S_BLOCK, S_PLACE, S_NEXT };
 /* an object's: its type << 8 and something small; its block << 8; where it is there; one more */
 enum { O_WHAT, O_BLOCK, O_PLACE, O_MORE };
-enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS, T_LONG, T_BIG };
+enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL, T_INST, T_CLASS, T_LONG, T_BIG, T_VEC, T_ARRAY };
 #define TYPE(v) (fetch(v, O_WHAT) >> 8)
 #define ISTYPE(v, t) (ISOBJ(v) && TYPE(v) == (t))
 /* T_INST: (class . what it has); a class is NUM(its number), if it is one of texts.h. A condition: (class a b continuable), and the small thing is
  * the error's number, or 0. T_CLASS: its number is in O_PLACE */
-/* T_LONG, T_BIG, and K_FLO: see num.c */
+/* T_LONG, T_BIG, and K_FLO: see num.c; T_STR, T_VEC, T_ARRAY: seq.c */
 /* T_CODE and T_CLO: the small thing is how many arguments, + 128 if the last is the rest */
 #define REST 128
 
@@ -114,10 +117,20 @@ enum { SLOTS = 0
 #define P(text, min, max, f) + 1
 #include "texts.h"
     };
+enum { FORMS = 0
+#define F(name, text) + 1
+#include "texts.h"
+    };
+enum {
+#define L(name, text) L_##name,
+#include "texts.h"
+    LISPS };
 #define TX_SLOT (TX_CLASS + CLASSES)
 #define TX_PRIM (TX_SLOT + SLOTS)
 #define TX_FORM (TX_PRIM + PRIMS)
-#define TEXT 48                         /* none is longer */
+#define TX_LISP (TX_FORM + FORMS)
+#define TEXT 48                         /* none is longer, but for those in Lisp */
+#define SOURCE 320
 
 /* the machine: what it works with. On the CoCo it is in the direct page, and machine.asm knows the order */
 struct vm {
@@ -185,14 +198,17 @@ void raise(int e, val a, val b);
 /* in functions that call themselves: is there still room on C's stack? */
 #ifdef OS9
 #define DEEP() { char d; if ((unsigned)&d < *(unsigned *)5 + 700) error(E_DEEP, UNBOUND); }
+#define LEFT() ((unsigned)&l - *(unsigned *)5)         /* (l is a variable there) */
 #else
 extern char *cstack;
 #define DEEP() { char d; if (cstack - &d > 200000L) error(E_DEEP, UNBOUND); }
+#define LEFT() (200000L - (cstack - (char *)&l))
 #endif
 void initprims(void);
 struct prim { byte min, max; val (*f)(int n); };
 extern struct prim prims[];
 extern byte codes[];                    /* compile.c: the codes for the first ones */
+enum { P_CAR, P_CDR, P_CONS, P_EQ, P_NULL, P_NOT, P_CONSP, P_ADD, P_SUB, P_MUL, P_LT, P_GT, P_LE, P_GE, P_NE, P_DIV, P_MOD, P_SETCAR, P_SETCDR, P_ELT, P_AREF, P_SETELT, P_SETAREF, P_FUNCALL, P_LIST };
 void wrong(int e, int op, val a, val b);        /* an error in a op b */
 void wrongp(int e, int n);              /* in the primitive that runs, with its n arguments */
 #define TRUTH(x) ((x) ? T : NIL)
@@ -208,6 +224,8 @@ extern byte *code;                      /* compile.c: its room for codes, 2,000 
 val arith(int op, val a, val b);
 val integer(long x);
 double fl(val v);
+long longof(val v);
+val numberstring(val v), tofloat(val v);
 int numeric(val v), integral(val v), eql(val a, val b);
 void printnumber(val v, FILE *f);
 int lexeme(char *s, int n);             /* is this a number's text? 1: an integer's, 2: a float's */
@@ -221,6 +239,19 @@ val p_differ(int n), p_numberp(int n), p_integerp(int n), p_floatp(int n), p_flo
     p_gcd(int n), p_lcm(int n), p_isqrt(int n), p_sqrt(int n), p_expt(int n), p_exp(int n), p_log(int n), p_sin(int n), p_cos(int n),
     p_tan(int n), p_atan(int n), p_sinh(int n), p_cosh(int n), p_tanh(int n), p_atanh(int n), p_atan2(int n);
 val classnamed(val s);
+int classof(val v), theclass(val v), below(int a, int b);
+
+/* seq.c */
+val element(val v, unsigned k), vectorof(val l), arrayof(int n, val x);
+int arraykind(val v);
+unsigned vectorlength(val v);
+val p_basicarrayp(int n), p_generalarrayp(int n), p_basicvectorp(int n), p_generalvectorp(int n), p_createarray(int n),
+    p_createvector(int n), p_vector(int n), p_aref(int n), p_garef(int n), p_setaref(int n), p_setgaref(int n), p_dimensions(int n),
+    p_characterp(int n), p_chareq(int n), p_charne(int n), p_charlt(int n), p_chargt(int n), p_charle(int n), p_charge(int n),
+    p_streq(int n), p_strne(int n), p_strlt(int n), p_strgt(int n), p_strle(int n), p_strge(int n), p_createstring(int n),
+    p_stringappend(int n), p_charindex(int n), p_stringindex(int n), p_length(int n), p_elt(int n), p_setelt(int n), p_subseq(int n),
+    p_mapinto(int n), p_mapcar(int n), p_mapc(int n), p_mapcan(int n), p_maplist(int n), p_mapl(int n), p_mapcon(int n), p_heads(int n), p_step(int n), p_put(int n),
+    p_listp(int n), p_identity(int n), p_createlist(int n), p_assoc(int n), p_equal(int n), p_assure(int n), p_convert(int n);
 
 /* read.c, print.c, compile.c */
 extern val eof;
@@ -232,6 +263,8 @@ val original(val v);                    /* the name of a dynamic variable, v is 
 void report(val c, FILE *f);            /* what a condition says */
 extern val handlers;                    /* the symbol whose value is the list of handlers, the active one first */
 val load(FILE *f, int prompt);
+val written(int n);
+val passon(val f, int n);
 void initcompile(void);
 
 enum {

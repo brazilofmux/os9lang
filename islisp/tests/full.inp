@@ -6,3 +6,6 @@
 (progn (setq l nil) (gc) 5)
 (defun ints (n) (let ((l nil)) (while (> n 0) (setq l (cons n l)) (setq n (- n 1))) l))
 (length (ints 1000))
+(defun big () (block b (with-handler (lambda (c) (return-from b (class-of c))) (let ((k nil)) (while t (setq k (cons 1 k)))))))
+(big)
+(progn (gc) (length (ints 1000)))

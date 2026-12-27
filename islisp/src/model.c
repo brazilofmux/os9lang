@@ -31,6 +31,7 @@ int text(int n, char *to)
 #define S(class, which, text) { class, which, text },
 #define P(text, min, max, f) { min, max, text },
 #define F(name, text) { 0, 0, text },
+#define L(name, text) { 0, 0, text },
 #include "texts.h"
         { 0, 0, 0 } };
 
@@ -82,7 +83,8 @@ static int nwaiting;
 
 static void later(val v)
 {
-    if (ISNUM(v) || KIND(v) == K_NONE) return;
+    if (ISNUM(v) || KIND(v) == K_NONE || ISCHAR(v)) return;
+    if (mm->marks[v >> 4] & 1 << (v >> 1 & 7)) return;     /* (else a long vector is lost again each time) */
     if (mm->waiting + nwaiting < mm->end) mm->waiting[nwaiting++] = v;
     else mm->lost = 1;
 }
@@ -104,7 +106,12 @@ static void children(val v)
             if (p < 4 || getval(b, p - 4) != v) break;  /* it was free, and only some word looks like it */
             for (n = getval(b, p); n > 2; n -= 2) later(getval(b, p + n - 2));
         }
-        if (w == T_CODE || w == T_CLO || w == T_MACRO || w == T_INST) later(fetch(v, O_MORE));
+        if (w == T_VEC) {
+            b = fetch(v, O_BLOCK) >> 8; p = fetch(v, O_PLACE); n = fetch(v, O_MORE) >> 1;
+            if (p < 4 || getval(b, p - 4) != v) break;
+            for (; n; n--, p += 2) later(getval(b, p));
+        }
+        if (w == T_CODE || w == T_CLO || w == T_MACRO || w == T_INST || w == T_ARRAY) later(fetch(v, O_MORE));
         break;
     }
 }
@@ -190,6 +197,10 @@ int machine(void)
             if (r && (r < 0) != (INT(d) < 0)) { n--; r += INT(d); }
             if (n == 16384) { g.mode = op; OUT(R_ARITH) }
             s++; d = NUM(op == O_DIV ? n : r); break;
+        case O_ELT: *--s = d; g.place = P_ELT; g.n = 2; OUT(R_PRIM)
+        case O_AREF: *--s = d; g.place = P_AREF; g.n = 2; OUT(R_PRIM)
+        case O_SETELT: *--s = d; g.place = P_SETELT; g.n = 3; OUT(R_PRIM)
+        case O_SETAREF: *--s = d; g.place = P_SETAREF; g.n = 3; OUT(R_PRIM)
         case O_CAR: case O_CDR: if (!ISPAIR(d)) { g.mode = op; OUT(R_PAIR) } d = fetch(d, op == O_CDR); break;
         case O_SETCAR: case O_SETCDR: if (!ISPAIR(d)) OUT(R_PAIR) store(d, op == O_SETCDR, *s); d = *s++; break;
         case O_CONS: if (!g.free) OUT(R_CONS) w = g.free; g.free = CDR(w); store(w, 0, *s++); store(w, 1, d); d = w; break;

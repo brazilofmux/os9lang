@@ -1,8 +1,10 @@
-page callof flag global list2 setting special
-page arith below0 big builtin expo figured floated floats integer integral made num1 numeric open1 p_length p_setfun p_setglobal p_sqrt primitive product read1 row run short1 whole
+page callof flag global list2 p_quotient setting special
+page below classnamed classobject condition initcompile roots text written
 page bring clear constant drop gen gencall genconst genfunction hop land op put put2 settle slot test
-page args bigobject cell cons fl flonum grow initprims intern isboxed length lm longof more naming node object part rest rootof setfun string symbol variable
-page atom baseof condition digitof figures forget initmachine keep lexeme load name next nofigures number odd p_sin prefixed raise readany readform readlist readone readstring real real1 report setkind unhandled
-page apply body call closecorner eval expand inside lambda leave let named1 p_list p_print print printnumber push quit quoted root
-page divided eql exactly fixed larger notbelow p_floor p_quotient quotient1 quotients
-page constantly freeblocks initcells initcompile initnumbers initread main newblock room room8 roots signaled text
+page args bigobject cell cons fl initprims intern isboxed length lm longof ndims node object part quoted rest rootof setfun string symbol variable vectorlength
+page atom baseof big digitof divided figured figures lexeme load made next nofigures number odd prefixed product read1 readany readchar readform readlist readone readstring row
+page apply arith arraykind call integer integral lengthof natural numeric open1 p_apply p_arr p_length p_mapc p_mapcar p_mapinto p_put p_setaref p_setglobal p_step primitive push run sequence setelement short1 which
+page body builtin closecorner eval expand forform forget freeblocks initcells initmachine initread inside lambda let main more named1 naming p_setfun p_vector quit reversed room
+page array callable classof element elements figureout filled further list mapped name notbelow p_aref p_assoc p_convert p_createarray p_elt p_heads p_print p_setelt passon print printnumber rawvector theclass
+page aclass below0 character compared copied eql equal found larger newstring num1 p_charindex p_createstring p_equal p_streq p_stringappend p_stringindex p_subseq quotient1 raise report root setf signaled str strings strlength unhandled
+page constantly exactly expo fixed floated floats flonum grow initnumbers keep leave newblock p_floor p_sin p_sqrt quotients real real1 room8 setkind toolarge whole

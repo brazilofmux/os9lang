@@ -9,6 +9,7 @@ extern jmp_buf top;
 struct level *level = 0;
 byte idle = 0, quiet = 0;
 struct scope now;
+static int enough = 1200;               /* for apply: so much of C's stack must be left. When that was said to a handler, less will do */
 #define TOP ((val)1)                    /* where an exit goes that ends everything */
 
 /* The exit to mark `to` with value v; or it goes on. On the way variables get back their values, and what unwind-protect has is done: that
@@ -21,7 +22,7 @@ static void leave(val to, val v)
     g.mode = M_GO; quiet = idle = 0;
     for (;;) {
         m = g.marks;
-        if (!m) { level = 0; g.limit = stack + LIMIT; longjmp(top, 1); }
+        if (!m) { level = 0; g.limit = stack + LIMIT; enough = 1200; longjmp(top, 1); }
         if (FROMU(m) == to) break;
         g.marks = TOU(m[0]);
         if (m[1] == M_BIND) store(m[4], S_VALUE, m[2]);
@@ -34,6 +35,7 @@ static void leave(val to, val v)
     if (FROMU(m) != to) { g.sp += MARK; *--g.sp = v; *--g.sp = to; }
     else if (m[1] == M_SIGNAL) { g.marks = TOU(m[0]); n = INT(m[MARK]); g.sp += MARK + 1 + n; }     /* as if the function returned */
     if (g.sp > stack + LIMIT + 200) g.limit = stack + LIMIT;
+    enough = 1200;
     g.acc = v;
     longjmp(level->b, 1);
 }
@@ -62,7 +64,7 @@ static val spare;                       /* for when there is no room for a condi
 static val classes = NIL, objects = NIL;        /* (name . class) and (class . its object) of those that were asked for; the class is NUM(its number) */
 
 /* is class a class b, or below it? */
-static int below(int a, int b)
+int below(int a, int b)
 {
     char buf[TEXT];
 
@@ -137,16 +139,17 @@ void raise(int e, val a, val b)
         l = CDR(fetch(c, O_MORE));
         store(l, 0, a); l = CDR(l); store(l, 0, b); store(CDR(l), 0, NIL);
         /* a handler needs some of what there is no more */
+        if (e == E_CELLS) now.urgent = 1;       /* (the pairs that are kept back; an exit out of the handler ends that) */
         if (e == E_STACK) { hopeless = g.limit == stack + LOWEST; g.limit = stack + LOWEST; }
-#ifdef OS9
-        if (e == E_DEEP) hopeless = (unsigned)&hopeless < *(unsigned *)5 + 550;
-#endif
+        if (e == E_DEEP) { hopeless = enough < 1200; enough = 600; }
     } else {
         now.urgent = 1;
         c = condition(k, e, a, b);
         now.urgent = was;
     }
-    unhandled(c, hopeless ? 0 : signaled(c));
+    k = hopeless ? 0 : signaled(c);
+    now.urgent = was;
+    unhandled(c, k);
 }
 
 void push(val v)
@@ -284,6 +287,7 @@ val apply(val f, int n)
     val v, *u;
     int k;
 
+    if (LEFT() < enough) error(E_DEEP, UNBOUND);
     for (k = 0; k < FRAME; k++) push(NIL);
     for (k = 0; k < n; k++) g.sp[k] = g.sp[k + FRAME];
     u = g.sp + n;
@@ -299,7 +303,7 @@ val apply(val f, int n)
     level = &l;
     if (setjmp(l.b)) {                  /* an exit came to here */
         now = l.then;
-        while (in != l.in) { fclose(in->f); in = in->old; }
+        for (; in != l.in; in = in->old) if (in->f) fclose(in->f);
         v = g.u == l.u && !g.blk ? g.acc : run();       /* (the function that C called can be one of C) */
     } else {
         g.acc = f; g.n = n;
@@ -348,17 +352,6 @@ static val p_setcdr(int n) { store(pair(ARG(1)), 1, ARG(0)); return ARG(0); }
 static val p_symbolp(int n) { return TRUTH(ISSYM(ARG(0))); }
 static val p_stringp(int n) { return TRUTH(ISTYPE(ARG(0), T_STR)); }
 static val p_functionp(int n) { int t = ISOBJ(ARG(0)) ? TYPE(ARG(0)) : 0; return TRUTH(t == T_CODE || t == T_CLO || t == T_PRIM); }
-static val p_length(int n)
-{
-    val v = ARG(0);
-    int k = 0;
-
-    if (ISTYPE(v, T_STR)) return fetch(v, O_MORE);
-    k = count(v);
-    while (ISPAIR(v)) v = CDR(v);
-    if (v != NIL) error(E_SEQUENCE, ARG(0));
-    return integer(k);
-}
 static val p_reverse(int n) { val v, r = NIL; for (v = ARG(0); v != NIL; v = CDR(v)) r = cons(CAR(pair(v)), r); return r; }
 static val p_nreverse(int n) { val v = ARG(0), r = NIL, x; while (v != NIL) { x = CDR(pair(v)); store(v, 1, r); r = v; v = x; } return r; }
 static val p_append(int n)
@@ -376,6 +369,12 @@ static val p_append(int n)
     if (last == NIL) return r;
     store(last, 1, r);
     return first;
+}
+val passon(val f, int n)                  /* a primitive's result: what f gives for the n arguments that are on the stack instead of its own */
+{
+    g.acc = f; g.n = n;
+    again = 1;
+    return NIL;
 }
 static val p_funcall(int n)             /* its arguments come where they are to be */
 {
@@ -563,9 +562,10 @@ val classnamed(val s)                   /* its object; or nil */
     }
     return classobject(CDR(v));
 }
-static int classof(val v)
+int classof(val v)
 {
     if (ISNUM(v)) return C_INTEGER;
+    if (ISCHAR(v)) return C_CHARACTER;
     switch (KIND(v)) {
     case K_PAIR: return C_CONS;
     case K_SYM: return v == NIL ? C_NULL : C_SYMBOL;
@@ -573,13 +573,15 @@ static int classof(val v)
     }
     switch (TYPE(v)) {
     case T_STR: return C_STRING;
+    case T_VEC: return C_VECTOR;
+    case T_ARRAY: return arraykind(v) == 2 ? C_VECTOR : C_ARRAY;
     case T_LONG: case T_BIG: return C_INTEGER;
     case T_CLASS: return C_BUILTIN;
     case T_INST: return INT(CAR(fetch(v, O_MORE)));
     }
     return C_FUNCTION;
 }
-static int theclass(val v) { if (!ISTYPE(v, T_CLASS)) error(E_CLASS, v); return fetch(v, O_PLACE); }
+int theclass(val v) { if (!ISTYPE(v, T_CLASS)) error(E_CLASS, v); return fetch(v, O_PLACE); }
 static val p_classof(int n) { return classobject(NUM(classof(ARG(0)))); }
 static val p_instancep(int n) { int k = theclass(ARG(1)); return TRUTH(below(classof(ARG(0)), k)); }
 static val p_subclassp(int n) { int a = theclass(ARG(0)), b = theclass(ARG(1)); return TRUTH(a != b && below(a, b)); }

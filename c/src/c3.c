@@ -202,7 +202,7 @@ static int isasked(char *s, int add)
 {
     char *q;
     uchar *p;
-    int c = 0;
+    unsigned c = 0;
 
     for (q = s; *q; q++) c = c * 3 + *q;
     c = (c & 127) + 1;

@@ -12,8 +12,8 @@ struct input *in;                       /* what is read, a line or a part of one
 
 static int more(void)
 {
-    if (!fgets(in->buf, LINE, in->f)) {
-        if (g.stop) { g.stop = 0; clearerr(in->f); error(E_BREAK, UNBOUND); }
+    if (!in->f || !fgets(in->buf, LINE, in->f)) {
+        if (g.stop) { g.stop = 0; if (in->f) clearerr(in->f); error(E_BREAK, UNBOUND); }
         *in->buf = in->buf[1] = 0; in->at = in->buf + 1; return EOF; }
     in->at = in->buf + 1;
     return (byte)*in->buf;
@@ -140,9 +140,31 @@ static val readstring(void)
     return string(token, n);
 }
 
+/* a list without a point */
+static val proper(val l) { val v; for (v = l; ISPAIR(v); v = CDR(v)) ; if (v != NIL) error(E_DOT, UNBOUND); return l; }
+
+static val readchar(void)
+{
+    int c = GET(), n = 0;
+
+    if (c == EOF) error(E_ENDFORM, UNBOUND);
+    do {
+        if (n && IS(c, 4)) c += 'a' - 'A';
+        if (n < 20) token[n++] = c;
+        c = GET();
+    } while (c != EOF && !IS(c, 2));
+    if (c != EOF) BACK();
+    if (n == 1) return CHARACTER((byte)*token);
+    token[n] = 0;
+    if (!strcmp(token + 1, "ewline") && (*token == 'n' || *token == 'N')) return CHARACTER('\n');
+    if (!strcmp(token + 1, "pace") && (*token == 's' || *token == 'S')) return CHARACTER(' ');
+    error(E_CHARNAME, UNBOUND);
+    return NIL;
+}
+
 static val readany(void)
 {
-    int c;
+    int c, n;
 
     DEEP()
     c = next();
@@ -162,6 +184,13 @@ static val readany(void)
     case '#':
         c = GET();
         if (c == '\'') return prefixed(function);
+        if (c == '\\') return readchar();
+        if (c == '(') return vectorof(proper(readlist()));
+        if (IS(c, 8)) {
+            for (n = 0; IS(c, 8) && n < 100; c = GET()) n = 10 * n + c - '0';
+            if (c != 'a' && c != 'A') error(E_HASH, UNBOUND);
+            return arrayof(n, readone());
+        }
         if (strchr("bBoOxX", c) && c) { *token = '#'; return atom(c, 1); }
         error(E_HASH, UNBOUND);
     }

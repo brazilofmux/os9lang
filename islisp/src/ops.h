@@ -23,6 +23,8 @@ OP(ADDK, 2)                     /* 2 * the number is added */
 OP(ADD, 0)      OP(SUB, 0)      OP(MUL, 0)      OP(DIV, 0)      OP(MOD, 0)
 OP(CAR, 0)      OP(CDR, 0)      OP(CONS, 0)
 OP(SETCAR, 0)   OP(SETCDR, 0)   /* the value is on the stack, D is the pair; D gets the value */
+OP(ELT, 0)      OP(AREF, 0)     /* the sequence is on the stack, D says which element */
+OP(SETELT, 0)   OP(SETAREF, 0)  /* before those two, the value */
 OP(CALL, 2)                     /* the symbol, how many arguments; D is the last */
 OP(CALL0, 1)
 OP(CALLF, 1)                    /* the function is on the stack before its arguments */

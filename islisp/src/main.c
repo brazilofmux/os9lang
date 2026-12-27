@@ -24,7 +24,7 @@ int main(int argc, char **argv)
     initcompile();
     initnumbers();
     if (setjmp(top)) {                  /* after an error */
-        for (; in; in = in->old) if (in->f != stdin) fclose(in->f);
+        for (; in; in = in->old) if (in->f && in->f != stdin) fclose(in->f);
         if (!prompt) { freeblocks(); return 1; }
     }
     g.sp = stack + STACK; g.u = 0; g.blk = 0; g.marks = 0;

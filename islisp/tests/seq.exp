@@ -1,0 +1,11 @@
+(#\a #\space #\newline #\( #\space "a\"b\\" #(1 #(2) "x" #\y) #2a((a b) (c d)) #3a(((1) (2))) #0a5 #(1 2) #2a(() ()))
+244650
+244650
+(8995 2044 0 4088 9000 #<class <general-vector>> (9000) #<class <program-error>> 6993)
+(79 40 0 #<class <program-error>> #<class <program-error>> #<class <general-array*>>)
+#<class <storage-exhausted>>
+128
+((11 22 33) (4 5 7) ((1 2 3 4 1 2 1 2 3) (2 3 4 2 2 3)) out)
+(12 "1180591620717411303424" "1.5" 97 #(1 2) (#\a #\b) 5 #<class <domain-error>> #<class <domain-error>> ||x y||)
+(2 t nil 2 t 0 4)
+(#("xyx" 2 3) #<class <domain-error>> #<class <domain-error>> #<class <domain-error>>)

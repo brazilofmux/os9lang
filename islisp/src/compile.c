@@ -4,15 +4,14 @@
 
 /* a node: (what . the rest) */
 enum { N_CONST, N_LOC, N_GLO, N_SETL, N_SETG, N_IF, N_OR, N_SEQ, N_LET, N_WHILE, N_LAMBDA, N_CALL, N_CALLF, N_OP,
-    N_BLOCK, N_LEAVE, N_EXIT, N_TAGS, N_GO, N_CATCH, N_PROTECT, N_DYNLET, N_STEPS };
+    N_BLOCK, N_LEAVE, N_EXIT, N_TAGS, N_GO, N_CATCH, N_PROTECT, N_DYNLET, N_STEPS, N_LIST };
 /* the forms */
 enum {
 #define F(name, text) F_##name,
 #include "texts.h"
-    FORMS };
+    NFORMS };
 /* the primitives (by number: run.c) that have codes; a jump first tests, and T or nil is made of it if it is wanted */
-byte codes[] = { O_CAR, O_CDR, O_CONS, O_JNEQ, O_JNIL, O_JNIL, O_JNPAIR, O_ADD, O_SUB, O_MUL, O_JNLT, O_JNGT, O_JNLE, O_JNGE, O_JNNE, O_DIV, O_MOD, O_SETCAR, O_SETCDR };
-enum { P_CAR, P_CDR, P_CONS, P_EQ, P_NULL, P_NOT, P_CONSP, P_ADD, P_SUB, P_MUL, P_LT, P_GT, P_LE, P_GE, P_NE, P_DIV, P_MOD, P_SETCAR, P_SETCDR, P_FUNCALL };
+byte codes[] = { O_CAR, O_CDR, O_CONS, O_JNEQ, O_JNIL, O_JNIL, O_JNPAIR, O_ADD, O_SUB, O_MUL, O_JNLT, O_JNGT, O_JNLE, O_JNGE, O_JNNE, O_DIV, O_MOD, O_SETCAR, O_SETCDR, O_ELT, O_AREF, O_SETELT, O_SETAREF };
 
 #define NAMED 13
 static val named[NAMED];                /* symbols that we need */
@@ -394,6 +393,14 @@ static val setf(val x, val env, val fn)
     return expand(cons(intern(buf, n), l), env, fn);
 }
 
+static val aclass(val s)
+{
+    val c = classnamed(s);
+
+    if (c == NIL) error(E_NOCLASS, s);
+    return c;
+}
+
 static val special(int k, val x, val env, val fn)
 {
     val a, b;
@@ -483,9 +490,7 @@ static val special(int k, val x, val env, val fn)
         return node(N_PROTECT, cons(a, fenced(CDDR(x), env, fn)));
     case F_CLASS:
         if (n != 2) break;
-        a = classnamed(CADR(x));
-        if (a == NIL) error(E_NOCLASS, CADR(x));
-        return quoted(a);
+        return quoted(aclass(CADR(x)));
     case F_HANDLER:
         if (n < 2) break;
         a = cons(cons(handlers, node(N_CALL, list2(named[Y_HANDLER], expand(CADR(x), env, fn)))), NIL);
@@ -508,7 +513,15 @@ static val special(int k, val x, val env, val fn)
         b = cons(b, NIL);
         return node(N_LET, cons(a == NIL ? b : cons(a, b), x));
     case F_FOR: if (n < 3) break; return forform(x, env, fn);
-    case F_THE: if (n != 3) break; return expand(CAR(CDDR(x)), env, fn);
+    case F_THE: if (n != 3) break; aclass(CADR(x)); return expand(CAR(CDDR(x)), env, fn);
+    case F_ASSURE:
+        if (n != 3) break;
+        a = aclass(CADR(x));
+        return node(N_CALL, cons(intern("%assure", 7), list2(expand(CAR(CDDR(x)), env, fn), quoted(a))));
+    case F_CONVERT:
+        if (n != 3) break;
+        a = aclass(CAR(CDDR(x)));
+        return node(N_CALL, cons(intern("%convert", 8), list2(expand(CADR(x), env, fn), quoted(a))));
     case F_WHILE: if (n < 2) break; a = expand(CADR(x), env, fn); return node(N_WHILE, cons(a, body(CDDR(x), env, fn)));
     case F_PROGN: return body(CDR(x), env, fn);
     case F_AND:
@@ -581,10 +594,11 @@ static val expand(val x, val env, val fn)
     if (w >> 8 == T_PRIM) {
         k = fetch(a, S_PLACE); n = length(CDR(x));
         if (k == P_FUNCALL && n) { w = args(CDR(x), env, fn); return node(N_CALLF, w); }
+        if (k == P_LIST && n < 40) return node(N_LIST, args(CDR(x), env, fn));
         if ((k == P_ADD || k == P_MUL) && n > 2) {      /* two and two */
             return sum(k, args(CDR(x), env, fn), fn);
         }
-        if (k < sizeof codes && n == prims[k].min + (k >= P_ADD && k <= P_MUL ? k == P_SUB ? 1 : 2 : 0)) return node(N_OP, cons(NUM(k), args(CDR(x), env, fn)));
+        if (k < sizeof codes && n == (k >= P_ADD && k <= P_MUL ? 2 : prims[k].min + (k == P_AREF || k == P_SETAREF))) return node(N_OP, cons(NUM(k), args(CDR(x), env, fn)));
     }
     return node(N_CALL, cons(a, args(CDR(x), env, fn)));
 }
@@ -824,13 +838,18 @@ static void gen(val x, int tail)
         }
         if (a >= O_ADD) {
             gen(CAR(x), 0);
-            if (CDR(x) != NIL) { gen(CADR(x), 0); depth--; }
+            while ((x = CDR(x)) != NIL) { gen(CAR(x), 0); depth--; }
             op(a);
             break;
         }
         a = test(node(N_OP, cons(NUM(what), x))); d = depth;
         genconst(T); b = hop(O_JUMP);
         land(a); depth = d; full = 0; genconst(NIL); land(b);
+        break;
+    case N_LIST:
+        for (n = 0; x != NIL; x = CDR(x), n++) gen(CAR(x), 0);
+        genconst(NIL);
+        for (; n; n--) { op(O_CONS); depth--; }
         break;
     case N_BLOCK:
         clear();
@@ -952,6 +971,21 @@ val eval(val form)
     closecorner();
     idle = 1;
     return apply(x, 0);
+}
+
+/* the value of text n, a form */
+val written(int n)
+{
+    struct input new;
+    char buf[SOURCE];
+    val v;
+
+    new.old = in; in = &new;
+    new.f = 0; *new.buf = 0;
+    text(n, buf); new.at = buf;
+    v = readform();
+    in = new.old;
+    return eval(v);
 }
 
 val load(FILE *f, int prompt)

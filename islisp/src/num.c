@@ -34,7 +34,7 @@ int integral(val v)
 }
 
 /* ------------------------------------------------------------------ in and out */
-static long longof(val v) { return (long)(num32)((two)fetch(v, O_PLACE) << 16 | fetch(v, O_MORE)); }
+long longof(val v) { return (long)(num32)((two)fetch(v, O_PLACE) << 16 | fetch(v, O_MORE)); }
 
 /* is v one that a long has? Then *x */
 static int short1(val v, long *x)
@@ -472,32 +472,59 @@ int eql(val a, val b)
 }
 
 /* ------------------------------------------------------------------ as text */
-void printnumber(val v, FILE *f)
+/* v at buf, 0 at the end; 0: it is too long, and is in R from the result on, four figures each */
+static int figureout(val v, char *buf)
 {
-    char buf[40], *p;
+    char *p;
     int n, k, m;
     struct big b;
     double x;
 
+    if (ISNUM(v)) { sprintf(buf, "%d", INT(v)); return 0; }
     if (KIND(v) == K_FLO) {
         x = fl(v);
-        for (n = x < 1e-292 && x > -1e-292 ? 1 : 15; n < 18; n++) { sprintf(buf, "%.*g", n, x); errno = 0; if (strtod(buf, (char **)0) == x && (errno != ERANGE || (x < 1 && x > -1))) break; }
-        for (p = buf; *p && *p != '.' && *p != 'e'; p++) putc(*p, f);
-        if (*p != '.') fputs(".0", f);
-        for (; *p && *p != 'e'; p++) putc(*p, f);
-        if (*p) fprintf(f, "e%d", atoi(p + 1));
-        return;
+        for (n = x < 1e-292 && x > -1e-292 ? 1 : 15; n < 18; n++) {
+            sprintf(buf, "%.*g", n, x);
+            errno = 0;
+            if (strtod(buf, (char **)0) == x && (errno != ERANGE || (x < 1 && x > -1))) break;
+        }
+        for (p = buf; *p && *p != '.' && *p != 'e'; p++) ;
+        k = *p == 'e' ? atoi(p + 1) : 0;
+        if (*p != '.') { *p++ = '.'; *p++ = '0'; }
+        else while (*p && *p != 'e') p++;
+        if (*p == 'e' && !k) k = atoi(p + 1);
+        if (k) sprintf(p, "e%d", k); else *p = 0;
+        return 0;
     }
-    if (TYPE(v) == T_LONG) { fprintf(f, "%ld", longof(v)); return; }
+    if (TYPE(v) == T_LONG) { sprintf(buf, "%ld", longof(v)); return 0; }
     open1(&b, v);
-    if (b.neg) putc('-', f);
     read1(&b, 0, n = b.n, R);
     for (k = ROOM; n; ) {               /* four figures at a time, from the last, to the other end of the room */
         m = big(3, R, R, n, 10000, 0);
         while (n && !R[n - 1]) n--;
         R[--k] = m;
     }
-    for (m = k; m < ROOM; m++) fprintf(f, m == k ? "%d" : "%04d", R[m]);
+    sprintf(buf, "%s%d", b.neg ? "-" : "", R[k]);
+    return k + 1;
+}
+void printnumber(val v, FILE *f)
+{
+    char buf[40];
+    int k = figureout(v, buf);
+
+    fputs(buf, f);
+    if (k) for (; k < ROOM; k++) fprintf(f, "%04d", R[k]);
+}
+val numberstring(val v)
+{
+    char buf[40];
+    int k = figureout(v, buf), n = strlen(buf), p;
+
+    if (!k) return string(buf, n);
+    v = bigobject(T_STR, 0, NUM(n + 4 * (ROOM - k)), n + 4 * (ROOM - k));
+    putbig(fetch(v, O_BLOCK) >> 8, p = fetch(v, O_PLACE), buf, n);
+    for (p += n; k < ROOM; k++, p += 4) { sprintf(buf, "%04d", R[k]); putbig(fetch(v, O_BLOCK) >> 8, p, buf, 4); }
+    return v;
 }
 
 int digitof(int c) { return isdigit(c) ? c - '0' : isalpha(c) ? tolower(c) - 'a' + 10 : 99; }
@@ -576,6 +603,7 @@ val p_numberp(int n) { return TRUTH(numeric(ARG(0))); }
 val p_integerp(int n) { return TRUTH(integral(ARG(0))); }
 val p_floatp(int n) { return TRUTH(!ISNUM(ARG(0)) && KIND(ARG(0)) == K_FLO); }
 val p_float(int n) { val v = num1(ARG(0)); return integral(v) ? flonum(real(n, 0)) : v; }
+val tofloat(val v) { double x; if (!floated(v, &x)) error(E_CONVERT, v); return KIND(v) == K_FLO && !ISNUM(v) ? v : flonum(x); }
 val p_parsenumber(int n)
 {
     val v = ARG(0);

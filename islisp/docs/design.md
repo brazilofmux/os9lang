@@ -21,7 +21,7 @@ no pairs. One look there tells whether a value is a pair and where it is.
 - **A pair** is one cell, two values, nothing else: a list of 1,000 takes 4K.
 - **A symbol** is 4 cells: name, function, value, properties; and what a call wants to know of the function (see below).
 - **A float** is 2 cells, a `double`.
-- **All else** is 2 cells: what it is, and up to 6 bytes. Integers with 31 bits and a sign are there entirely; a character is one of 256 fixed ones.
+- **All else** is 2 cells: what it is, and up to 6 bytes. Integers with 31 bits and a sign are there entirely; characters need no cell (see Sequences).
 - **What has a length** (strings, vectors, compiled functions, long integers) is in blocks of its own, as many as there are. Its object
   says where. Nobody else knows, so these can be moved together when room is short.
 
@@ -130,13 +130,15 @@ the estimate is half a second.
 
 Measured: 1.7 seconds with a list of 10,000 pairs, strings and code moved together as well; 0.6 with nearly nothing. It took 2.6 with nearly nothing when marking was in C.
 256 pairs are kept back for the reader and the compiler, so that after "no room" there can be a command that makes some. They are closed again before a program runs.
+A handler for "no room" may use them, too.
 
 One thing to know when changing it: a word that only looks like a value can bring back a cell that was free, with what it had long ago. For pairs and symbols that
 does no harm. An object that says it is a function is believed only if its code says the same.
 
 Another: when memory is full of one long list, nearly every word looks like one of its pairs, and holds the rest of it; the 300 bytes of C's stack once held 27,162 of
 27,200 pairs. So C's stack is searched only where values can be (`cstacks` in `cells.c`), and the pairs kept back are cleared. What remains: a block goes to
-another kind of cell only when it is empty. After memory was full of pairs, a program that needs many closures may be told "no room" once although there are pairs.
+another kind of cell only when it is empty. The Mac's addresses have such words, too: there a program may be told "no room" for a while after
+memory was full, where the CoCo's goes on. After memory was full of pairs, a program that needs many closures may be told "no room" once although there are pairs.
 
 ## Numbers
 
@@ -159,13 +161,31 @@ Measured as above, with the loop around it:
 
 Floats are `double` by the routines of `crunlib`, printed with as few digits as read back the same.
 
+## Characters, strings, vectors, arrays
+
+- A character is an address inside of one of the first symbols, where no symbol begins: 256 of them, as the CoCo has, no Unicode. They need no cell, `eq` compares them,
+  and marking one marks a symbol that is there anyway.
+- A string is its characters in a block, up to 8,188. A vector is words in a block, up to 4,094; a longer one is made of parts of 2,044, and so is an
+  array with other than one dimension, which has a list of them, too. Up to 59,999 elements. More is a `<storage-exhausted>`.
+- The collector follows vectors in vectors on the machine's stack 8 deep; what is deeper waits.
+- `elt` and `aref` of a string or a vector in one piece, and storing there, are codes of the machine: 0.3 ms with the loop around. `aref` with two
+  indices is a call of C: about 4 ms.
+- `mapcar` and all others that call a function for each element are written in Lisp, as text in `texts.h` that is compiled when it is first wanted. When they were in C, each one that was
+  inside of another took some of C's small stack, and a tree 60 deep was too much. Now it is Lisp's stack that says how deep.
+- `(list a b c)` is compiled as three `cons`.
+- An index that is too large, or too many of them, is a `<program-error>`, one below 0 a `<domain-error>`. `char-index` and `string-index` may start at
+  the end of the string: the answer is `nil`. (Easy-ISLisp's suite wants an error there.)
+
 ## Is it right
 
 - The verification suite of the standard's working group, as Easy-ISLisp has it: some 9,600 checks. It stays outside this repository. All of it on the Mac, and in parts
   at the same time in VCC. A part that we leave out is named here.
-- What of that suite needs only steps 1 and 2 was tried: `block`, `control`, `cond`, `formeval`, `unwind`, `macro`, `list`, `pred`, `symbol`.
+- What of that suite needs only steps 1 and 2 was tried: `block`, `control`, `cond`, `formeval`, `unwind`, `macro`, `list`, `pred`, `symbol`. After step 4 also
+  `char`, `string`, `array`, `vector`, `seq`, `declare`, `number`. What differs: a million elements do not fit; `(convert nil <string>)` is "nil" here, not "NIL"; and some
+  errors have another class.
 - Random programs (`tools/randomlisp.py`), whose results a separate evaluator in Python knows, on the CoCo and on the Mac; the collector running at every
   allocation, and moving everything each time.
+- Random programs with strings, vectors, arrays and lists that are in one another (`tools/randomseq.py`), in the same ways.
 - As always, no real machine until somebody tries.
 
 ## Steps
@@ -174,7 +194,7 @@ Floats are `double` by the routines of `crunlib`, printed with as few digits as 
    Then times: `fib`, `tak`, queens, sorting a list, the collector. If a design figure is wrong, it is changed here.
 2. (Done, 2026-12-26.) All special forms but those of steps 3 and 5, macros, dynamic variables, non-local exits, tail calls.
 3. (Done, 2026-12-26.) Conditions and handlers; errors with their classes. The prompt lives on after any of them.
-4. (Numbers done, 2026-12-26.) Integers of any size, floats, characters, strings, vectors, arrays, sequences.
+4. (Done, 2026-12-26.) Integers of any size, floats, characters, strings, vectors, arrays, sequences.
 5. Classes, generic functions, methods.
 6. Streams, files, `format`. The whole suite.
 7. The image, `save-image`, compiled files; graphics and sound from C's library. The disk.

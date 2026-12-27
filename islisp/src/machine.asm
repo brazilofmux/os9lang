@@ -58,6 +58,7 @@ MT      rmb     1               its kind, 0: a pair
 MX      rmb     2
 MN      rmb     2
 CB      rmb     16              what is in it
+MDEP    rmb     1               vectors in vectors
         ifgt    .-DRES
         error   too much scratch
         endc
@@ -68,7 +69,10 @@ T_MACRO equ     6
 T_INST  equ     8
 K_SYM   equ     2
 K_OBJ   equ     3
+T_STR   equ     4
 T_LONG  equ     10
+T_VEC   equ     12
+T_ARRAY equ     13
 KINDSAT equ     224             in the page of the table: the kind of each block,
 FREEOBJ equ     246             some free objects
 FREEFLO equ     248             and floats
@@ -126,7 +130,7 @@ LEAVE   macro
         ldd     b,x
         jmp     d,x
 whats   fdb     l_fetch-whats,l_store-whats,l_getv-whats,l_putv-whats,l_getb-whats,l_putb-whats,l_init-whats
-        fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats,l_two-whats,l_newf-whats
+        fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats,l_two-whats,l_newf-whats,l_spot-whats
 * ------------------------------------------------------------------ cells for C: 8,u and on are the arguments
 * X: where word 10,u of cell 8,u is; F: its block
 cell    ldd     8,u
@@ -277,6 +281,64 @@ l_cons  ldd     <GFREE
         stw     <GFREE
         ldd     <TT
         bra     in8
+* the array 8,u with the numbers at 10,u, 12,u of them, each below the one before: where the element is to 14,u: its block, its place. 0: C
+* must look: it is no array in one piece, or they are not right
+l_spot  ldd     8,u
+        lbsr    cell1
+        ldd     ,x
+        cmpd    #T_ARRAY*256
+        bne     sp9
+        ldd     6,x
+        lbsr    cell1
+        ldq     ,x              its dimensions, its elements
+        std     <MX
+        stw     <MN
+        clrd
+        std     <MV
+sp1     ldd     <MX
+        beq     sp5
+        tst     13,u
+        beq     sp9
+        dec     13,u
+        lbsr    cell1
+        ldd     ,x
+        ldx     2,x
+        stx     <MX
+        std     <TT
+        bitb    #1
+        beq     sp9
+        ldy     10,u
+        ldd     ,y
+        leay    -2,y
+        sty     10,u
+        bitb    #1
+        beq     sp9
+        cmpd    <TT             (one below 0 is a large one)
+        bhs     sp9
+        lsrd
+        std     <TU
+        ldd     <TT
+        lsrd
+        muld    <MV
+        addw    <TU
+        stw     <MV
+        bra     sp1
+sp5     tst     13,u
+        bne     sp9
+        ldd     <MN
+        lbsr    cell1
+        ldf     2,x
+        ldd     4,x
+        addd    <MV
+        addd    <MV
+        ldx     14,u
+        std     2,x
+        clr     ,x
+        stf     1,x
+        ldd     #1
+        lbra    l_back
+sp9     clrd
+        lbra    l_back
 * the floats 8,u and 10,u to the double at 12,u and the one after it
 l_two   ldy     12,u
         ldd     8,u
@@ -458,6 +520,7 @@ l_mark  ldx     8,u
         stq     <MWAIT
         ldd     6,x
         std     <MKIND
+        clr     <MDEP
         ldy     10,u
 mk1     cmpy    12,u
         bhs     mk9
@@ -579,8 +642,12 @@ mother  ldy     #CB
         beq     mmore
         cmpa    #T_INST
         beq     mmore
+        cmpa    #T_ARRAY
+        beq     mmore
+        cmpa    #T_VEC
+        lbeq    mvec
         cmpa    #T_CODE
-        bne     mnext
+        lbne    mnext
         ldd     <CB+4           its constants
         ora     <GCWIN
         std     <MX
@@ -609,6 +676,78 @@ mget    lda     <CB+2
         ldd     ,x
         andcc   #$AF
         rts
+* a vector: its elements one after another, and all that they refer to; below some others they wait instead, since the stack is small
+mvec    ldd     <CB+4
+        ora     <GCWIN
+        tfr     d,x
+        leax    -4,x
+        bsr     mget
+        cmpd    <MV
+        lbne    mnext           (as below, for code)
+        leax    4,x
+        ldd     <CB+6
+        lsrd                    so many
+        lbeq    mnext
+        tfr     d,y
+        lda     <MDEP
+        cmpa    #8
+        bhs     mv8
+        inc     <MDEP
+        ldd     <MWAIT
+        pshs    d
+        ldd     <MNOW
+        std     <MWAIT
+        ldb     <CB+2
+        pshs    b
+mv5     lda     ,s
+        orcc    #$50
+        sta     [GCREG]
+        ldd     ,x++
+        andcc   #$AF
+        bitb    #1
+        bne     mv6
+        pshs    x,y
+        lbsr    mv1
+        puls    x,y
+mv6     leay    -1,y
+        bne     mv5
+        puls    b
+        puls    d
+        std     <MWAIT
+        dec     <MDEP
+        lbra    mnext
+mv8     lbsr    mget
+        leax    2,x
+        pshs    x
+        bitb    #1
+        bne     mv9
+        std     <MX
+        anda    #$F8            (a character)
+        andb    #7
+        cmpd    #2
+        beq     mv9
+        ldd     <MX             only those that are not marked: if some are lost, there will be less of them the next time
+        lsrd
+        lsrd
+        lsrd
+        lsrd
+        addd    <MARKS
+        tfr     d,x
+        ldb     <MX+1
+        lsrb
+        andb    #7
+        pshs    y
+        leay    bits,pcr
+        lda     b,y
+        puls    y
+        bita    ,x
+        bne     mv9
+        ldd     <MX
+        lbsr    mpush
+mv9     puls    x
+        leay    -1,y
+        bne     mv8
+        lbra    mnext
 msym    orcc    #$50
         stf     [GCREG]
         ldw     #16
@@ -1080,6 +1219,118 @@ di1     lsld
         leas    2,s
         lde     <GTPG
         NEXT
+* elt and aref of a string or a vector in one piece; else C does it
+o_elt   ldx     #PR_ELT
+        bra     vr1
+o_aref  ldx     #PR_AREF
+vr1     stx     <TU
+        bsr     where
+        bcs     vr8
+        beq     vr2
+        ldd     ,x
+        ON
+        leas    2,s
+        NEXT
+vr2     ldb     ,x
+        ON
+        lda     #8              the character
+        mul
+        orb     #2
+        leas    2,s
+        NEXT
+vr8     lda     #2
+vr9     sta     <GN
+        ldd     <TT
+        pshs    d
+        ldx     <TU
+        lbra    prim
+o_setelt ldx     #PR_SETELT
+        bra     vs1
+o_setaref ldx     #PR_SETAREF
+vs1     stx     <TU
+        bsr     where
+        bcs     vs8
+        beq     vs2
+        ldd     2,s
+        std     ,x
+        ON
+        leas    4,s
+        NEXT
+vs2     ldd     2,s
+        anda    #$F8
+        andb    #7
+        cmpd    #2
+        bne     vs7
+        ldd     2,s
+        lsrd
+        lsrd
+        lsrd
+        stb     ,x
+        ON
+        ldd     2,s
+        leas    4,s
+        NEXT
+vs7     ON
+vs8     lda     #3
+        bra     vr9
+* X: where element D of the string or vector at 2,s is, interrupts are masked, and its block is there; Z: a string. C: neither
+where   std     <TT
+        bitb    #1
+        beq     wh9
+        tsta
+        bmi     wh9
+        ldd     2,s
+        bitb    #1
+        bne     wh9
+        std     <TX
+        lsra
+        lsra
+        lsra
+        lsra
+        adda    #KINDSAT
+        tfr     a,b
+        lda     <GTPG
+        tfr     d,x
+        ldb     ,x
+        cmpb    #K_OBJ
+        bne     wh9
+        ldd     <TX
+        FAR
+        lda     ,x
+        sta     <MT
+        ldf     2,x
+        ldd     4,x
+        std     <MN
+        ldd     6,x
+        ON
+        cmpd    <TT
+        bls     wh9
+        ldb     <MT
+        cmpb    #T_VEC
+        beq     wh2
+        cmpb    #T_STR
+        bne     wh9
+        ldd     <TT
+        lsrd
+        addd    <MN
+        ora     <DWIN
+        tfr     d,x
+        orcc    #$54            Z, too
+        andcc   #$FE
+        stf     [DREG]
+        orcc    #4
+        rts
+wh2     ldd     <TT
+        decd
+        addd    <MN
+        ora     <DWIN
+        tfr     d,x
+        orcc    #$50
+        stf     [DREG]
+        andcc   #$FA
+        rts
+wh9     orcc    #1
+        rts
 CARCDR  macro
         bitb    #1
         bne     notpair

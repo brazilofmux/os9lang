@@ -3,7 +3,7 @@
 # by our C (build that first), with machine.asm in it
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
 rm -f build/islisp build/islisp.pc build/machine build/texts build/bigs build/*.o
-S="cells run num read print compile main"
+S="cells run num seq read print compile main"
 m=; for f in $S model; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-unused-parameter -Wno-comment -Wno-empty-body -Wno-implicit-fallthrough -Wno-sign-compare -Wno-deprecated-declarations -g -O1 \
     -fsanitize=address,undefined -fno-sanitize-recover=all -o build/islisp $m || exit 1
@@ -13,13 +13,15 @@ o = re.findall(r"OP\((\w+), \d\)", open("src/ops.h").read())
 w = open("build/ops.inc", "w")
 for n in o: w.write(("ops" if n == o[0] else "") + "\tfdb\to_%s-ops\n" % n.lower())
 x = open("build/texts.inc", "w"); t = []; no = {}
-for m in re.finditer(r'^([ECSPF])\((.*)\)$', open("src/texts.h").read(), re.M):
+for m in re.finditer(r'^([ECSPFL])\((.*)\)$', open("src/texts.h").read(), re.M):
     s = re.search(r'"(.*)"', m[2]); a = [v.strip() for v in (m[2][:s.start()] + m[2][s.end():]).split(",") if v.strip()]
     if m[1] == "C": no["C_" + a[0]] = len(no)
-    t.append((s[1], {"E": a[1:3], "C": a[1:] + ["0"], "S": a, "P": a[:2], "F": ["0", "0"]}[m[1]]))
+    t.append((s[1], {"E": a[1:3], "C": a[1:] + ["0"], "S": a, "P": a[:2], "F": ["0", "0"], "L": ["0", "0"]}[m[1]]))
 x.write("texts\n" + "".join("\tfdb\tt%d-texts\n" % i for i in range(len(t))))
 for i, (s, ab) in enumerate(t):
     x.write("t%d\tfcb\t" % i + ",".join(str(no.get(v, v)) for v in ab) + "\n" + "".join("\tfcb\t%d\n" % ord(c) for c in s) + "\tfcb\t0\n")
+p = [m[1] for m in re.finditer(r'^P\("([^"]*)"', open("src/texts.h").read(), re.M)]
+for n, s in ("ELT", "elt"), ("AREF", "aref"), ("SETELT", "set-elt"), ("SETAREF", "set-aref"): w.write("PR_%s\tequ\t%d\n" % (n, p.index(s)))
 w.write("opsend\tequ\t*\n" + "".join("OP_%s\tequ\t%d\n" % (n, k) for k, n in enumerate(o)))
 EOF
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
