@@ -53,7 +53,9 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
 ## In which order
 
 1. Room in `crun`: the finding of lines moves out. The versions stay as they are. *Done 2026-12-27: it is behind `crunlib`'s page and read over the program's data; 164 bytes are free.*
-2. The instructions for checks, in `crun` and `c2n`; a new version of programs. *Done 2026-12-27: `rng addv subv mulv negv`, written by `cc -g`, too. Programs are version 5; 60 bytes and one code are free.*
+2. The instructions for checks, in `crun` and `c2n`; a new version of programs. *Done 2026-12-27: `rng addv subv mulv negv`, written by `cc -g`, too. Programs are version 5; 60 bytes and one code are free. The
+   prototype with them, so with overflow checked as well: sieve 65.0 as P-code and 14.2 native, quicksort 63.4 and 22.1, `fib` 14.1 and 6.8, queens 59.0 and 27.6. Still missing are the ranges of `for` and
+   ISO's `mod`.*
 3. The runtime, in C and assembler, tested by itself.
 4. `p7` for `crun`, beside the one for `prun`, until all tests of Pascal pass with both and it is nowhere slower.
 5. Only then `basic` and the end of `prun`.
