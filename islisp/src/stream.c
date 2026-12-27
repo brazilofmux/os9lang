@@ -165,6 +165,12 @@ val p_read(int n)
 
     return v == eof ? ended(n, s) : v;
 }
+val p_compile(int n)                    /* (%compile stream): the codes of the next form, or nil */
+{
+    val v = readfrom(input(1, 0, 0));
+
+    return v == eof ? NIL : compiled(v);
+}
 val p_readchar(int n) { val s = input(n, 0, 0); int c = inch(s); return c == EOF ? ended(n, s) : CHARACTER(c); }
 val p_preview(int n)
 {
@@ -339,6 +345,7 @@ static int thefile(val s)               /* its number */
     if (FLAGS(s) & S_CLOSED) error(E_CLOSED, s);
     return fetch(s, O_PLACE);
 }
+FILE *bytefile(val s) { int k; outend(); check(s, S_OUT, S_BYTES); turn(k = fetch(s, O_PLACE), S_OUT); return files[k].f; }
 val p_position(int n) { return integer(ftell(files[thefile(ARG(0))].f)); }
 val p_setposition(int n)
 {

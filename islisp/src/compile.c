@@ -235,7 +235,7 @@ static val fenced(val l, val env, val fn)       /* forms inside of a mark */
 }
 
 /* the symbol that has the value of the dynamic variable s */
-static val dynamic(val s)
+val dynamic(val s)
 {
     val v = assq(s, dynamics);
 
@@ -1135,7 +1135,7 @@ static void genfunction(val f, val name)
     op(O_MKCLO); put(k); depth -= k;
 }
 
-val eval(val form)
+val compiled(val form)                  /* its codes: a function without arguments */
 {
     val f, x;
     struct scope was;
@@ -1150,9 +1150,10 @@ val eval(val form)
     x = consts[firstconst];
     now = was; now.urgent = 0;
     closecorner();
-    idle = 1;
-    return apply(x, 0);
+    return x;
 }
+
+val eval(val form) { val x = compiled(form); idle = 1; return apply(x, 0); }
 
 /* the value of text n, a form */
 val written(int n)
@@ -1176,6 +1177,15 @@ val load(FILE *f, int prompt)
 
     new.old = in; in = &new;
     new.f = f; new.s = NIL; new.at = new.buf; *new.buf = 0;
+    if (!prompt && iscompiled(f)) {     /* v: the symbols without names. It is on the stack, as nobody looks for it here */
+        for (push(NIL); ; ) {
+            now.urgent = 1;
+            v = nextcompiled(f, g.sp);
+            if (v == NIL) { g.sp++; now.urgent = 0; in = new.old; return T; }
+            now.urgent = 0; closecorner(); idle = 1;
+            apply(v, 0);
+        }
+    }
     for (;;) {
         if (prompt) { screen(); outs("> "); shown(); }
         now.urgent = 1;

@@ -145,7 +145,7 @@ void push(val v)
 }
 
 /* the function that is primitive k */
-static val function(int k)
+val primitive1(int k)
 {
     char buf[TEXT];
 
@@ -160,7 +160,7 @@ void wrong(int e, int op, val a, val b)
 
     for (k = 0; codes[k] != op; k++) ;
     a = cons(a, cons(b, NIL));
-    raise(e, function(k), a);
+    raise(e, primitive1(k), a);
 }
 void wrongp(int e, int n)
 {
@@ -168,7 +168,7 @@ void wrongp(int e, int n)
     int k = g.place, j;
 
     for (j = n; j; j--) v = cons(ARG(j - 1), v);
-    raise(e, function(k), v);
+    raise(e, primitive1(k), v);
 }
 
 static byte again;                      /* a primitive wants g.acc called, with g.n arguments */
@@ -180,7 +180,7 @@ static int primitive(void)
     struct prim *p = &prims[g.place];
     val v;
 
-    if (n < p->min || (n > p->max && p->max != 255)) error(E_WRONGN, function(g.place));
+    if (n < p->min || (n > p->max && p->max != 255)) error(E_WRONGN, primitive1(g.place));
     again = 0;
     g.mode = M_GO;
     v = p->f(n);
@@ -540,7 +540,7 @@ static val p_handler(int n)             /* the handlers with one more */
 }
 static val p_ignore(int n) { return cons(NIL, fetch(handlers, S_VALUE)); }
 
-static val classobject(val k)           /* NUM(k), or it is one already */
+val classobject(val k)           /* NUM(k), or it is one already */
 {
     val v;
 

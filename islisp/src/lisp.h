@@ -6,6 +6,11 @@
 
 typedef unsigned short val;
 typedef unsigned char byte;
+#ifdef OS9
+typedef long int32;                     /* 32 bits */
+#else
+typedef int int32;
+#endif
 
 #define NIL ((val)0)                    /* the first symbols */
 #define T ((val)8)
@@ -283,7 +288,7 @@ void clocks(byte *t);
 
 /* image.c; and cells.c, for it */
 extern byte loaded;
-extern val startup;
+extern val startup, symbols;
 int saveimage(FILE *f), loadimage(FILE *f);
 val p_saveimage(int n), p_line(int n);
 #define BIGS 100
@@ -291,6 +296,10 @@ extern byte bigs[];
 extern unsigned short usedof[];
 extern int nbigs;
 void rooted(void (*f)(void *p, int n)), collected(void), corner(void), reached(void), setkind(int b, int k), firstcells(void);
+val made(int neg, int n), rawvector(unsigned n), classobject(val k), primitive1(int k), dynamic(val s), compiled(val form), nextcompiled(FILE *f, val *names);
+int iscompiled(FILE *f);
+FILE *bytefile(val s);
+val p_write(int n), p_compile(int n), p_compilefile(int n), flonum(double x);
 FILE *beside(char *name);               /* os9.c: a file where the commands are */
 
 /* objects.c */

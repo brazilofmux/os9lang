@@ -76,7 +76,7 @@ static void read1(struct big *b, int from, int n, digit *to)
 }
 
 /* the n digits in R as a value */
-static val made(int neg, int n)
+val made(int neg, int n)
 {
     val v;
     long x;

@@ -27,7 +27,7 @@ static unsigned natural(val v)
 }
 
 /* ------------------------------------------------------------------ vectors and arrays */
-static val rawvector(unsigned n) { return bigobject(T_VEC, 0, NUM((int)n), 2 * n); }
+val rawvector(unsigned n) { return bigobject(T_VEC, 0, NUM((int)n), 2 * n); }
 
 static val filled(unsigned n, val x)    /* n of x */
 {
@@ -421,6 +421,7 @@ val inlisp(int k)
     if (are[k] == NIL) are[k] = written(TX_LISP + k);
     return are[k];
 }
+val p_compilefile(int n) { return passon(inlisp(L_COMPILE), n); }
 /* the n arguments that are on the stack now are for number k */
 static val further(int k, int n) { return passon(inlisp(k), n); }
 #define LISTS 1                         /* the function gets what is left of the lists, not their elements */

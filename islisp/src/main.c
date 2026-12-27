@@ -31,7 +31,7 @@ static int begin(char *image)
     FILE *f;
     int k;
 
-    init(0); roots(&startup, 1);
+    init(0); roots(&startup, 1); roots(&symbols, 1);
     f = image ? fopen(image, "r") : beside("islisp.img");
     if (f) {
         k = loadimage(f);
