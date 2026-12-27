@@ -1,0 +1,30 @@
+xBase 0.2 for NitrOS-9. QUIT ends it.
+.          1
+. Not suspended.
+      ?
+resume
+. Unrecognized phrase/keyword in command.
+       ?
+static x = 1
+. before
+Do suspended
+.          7 at the prompt
+.          8
+. Variable not found.
+        ?
+? nosuch
+. other          8
+. Unrecognized phrase/keyword in command.
+       ?
+static q = 1
+. resumed          9
+. after
+. before
+Do suspended
+. . U
+. before
+Do suspended
+. Unrecognized command verb.
+?
+return to master
+. 

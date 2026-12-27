@@ -345,6 +345,15 @@ void typeahead(char *s, int n)
     for (; n > 0 && nahead < sizeof typedahead; n--) typedahead[nahead++] = *s++;
 }
 int nextkey(void) { return nahead ? *typedahead & 255 : 0; }
+int waiting(void)
+{
+#ifdef OS9
+    if (!nahead && screened) { rawkeys(); return _ready(0); }
+#else
+    if (!nahead && screened && !tracing) { rawkeys(); return comes(0); }
+#endif
+    return nahead;
+}
 
 /* 0: none came. The next one is taken */
 int ready(int ticks)

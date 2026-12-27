@@ -62,7 +62,7 @@ int text(struct value *v, char *to)
     case 'N': case 'F':
         w = v->len ? v->len : width(v); dec = v->dec;
         if (set.fixed && !v->len) { if (dec) w -= dec + 1; dec = set.decimals; if (dec) w += dec + 1; }
-        writenumber(v, w, dec, to);
+        fieldnumber(v, w, dec, to);
         return w;
     case 'D': return writedate(v->u.l, to);
     case 'L': strcpy(to, v->u.l ? ".T." : ".F."); return 3;

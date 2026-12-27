@@ -70,6 +70,50 @@ void parameter(struct sym *s, struct var *v, int local)
     s->v = v->v.t == 'R' ? v->v.u.v : v;
 }
 
+/* STATIC: a variable that stays. It belongs to the statement that made it; a call that comes there gets one of its own with this name, that says
+ * which (its t is 'R'), and so others do not see it. done: all of the statement have their first values */
+static struct fixed { struct fixed *next; unsigned at; byte done; struct var v; } *statics = 0;
+
+static void lay(struct var *to)
+{
+    struct var *v = bind(to->name, 1);
+
+    freevalue(&v->v);
+    v->v.t = 'R'; v->v.u.v = to; to->name->v = to;
+}
+static unsigned stat1;
+static void fix(struct sym *s)
+{
+    struct fixed *q;
+
+    for (q = statics; q && !(q->at == stat1 && q->v.name == s); q = q->next) ;
+    if (!q) {
+        if (nvars == VARS) error(E_SLOTS);
+        if (!(q = calloc(1, sizeof *q))) error(E_MEMORY);
+        q->at = stat1; q->v.name = s; q->v.local = 1; q->v.v.t = 'U';
+        q->next = statics; statics = q; nvars++;
+    }
+    lay(&q->v);
+}
+/* the statement at this place. Only the first time it is worked out */
+void static1(unsigned at)
+{
+    struct fixed *q;
+    int k = 0;
+
+    for (q = statics; q; q = q->next) if (q->at == at && q->done) { lay(&q->v); k = 1; }
+    if (k) return;
+    stat1 = at; declare('S');
+    for (q = statics; q; q = q->next) if (q->at == at) q->done = 1;
+}
+/* those from this place on, when the program is not kept any more */
+void forgetstatics(unsigned from)
+{
+    struct fixed **q = &statics, *s;
+
+    while ((s = *q) != 0) if (s->at >= from) { *q = s->next; freevalue(&s->v.v); free(s); nvars--; } else q = &s->next;
+}
+
 void leave(void)
 {
     struct var *v, *w;
@@ -158,7 +202,8 @@ void declare(int how)
         if (how == 'G') {
             if (!s->v) { level = 0; w = bind(s, 0); level = was; } else w = s->v;       /* (if it is there already, it stays) */
             if (w->v.t == 'U') { whole(&v, 0L); v.t = 'L'; setvalue(&w->v, &v); }
-        } else if (how != 'D' || !s->v) bind(s, how == 'L');
+        } else if (how == 'S') fix(s);
+        else if (how != 'D' || !s->v) bind(s, how == 'L');
         skip();
         if (*p == '[') {
             at = mark(-1); k = indexes(); put(K_END);
@@ -169,7 +214,8 @@ void declare(int how)
             setvalue(&s->v->v, &v);
         } else if (*p == '=' || (*p == ':' && p[1] == '=')) {
             p += *p == ':' ? 2 : 1;
-            setvalue(&s->v->v, run(expression())); sp--;
+            at = stat1; run(expression()); stat1 = at;          /* (a function in it may have some, too) */
+            setvalue(&s->v->v, sp); sp--;
         }
         skip();
     } while (*p == ',');

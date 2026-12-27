@@ -27,14 +27,9 @@ int main(int argc, char **argv)
         return k == 2;
     }
     prompting = 1;
-    outs("xBase 0.1 for NitrOS-9. QUIT ends it."); newline();
+    outs("xBase 0.2 for NitrOS-9. QUIT ends it."); newline();
     do {
-        if (column > 0) newline();
-        outs(". ");
-        k = getline1(line, LINE);
-        typed(); if (k > 0) echoed(line);
-        if (k == -2) k = 1;
-        else if (k >= 0) k = command(line);
+        k = prompt1(line);
     } while (k > 0);
     home = &now;
     if (setjmp(now)) report(); else { theline = 0; closeall(); closeothers(); }

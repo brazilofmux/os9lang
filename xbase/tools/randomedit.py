@@ -28,7 +28,10 @@ if r.random() < .15: out.insert(1, "set confirm on")
 if r.random() < .2: out.insert(1, "set delimiters on")
 if r.random() < .25 and what != "browse": out.append("index on " + r.choice([f[0] for f in fields if f[1] in "CN" and f[2] < 60] or ["recno()"]).lower() + " to i")
 if r.random() < .5: out.append(f"goto {r.randint(1, n)}")
-out += [what, "@ 18, 0", "? readkey(), recno(), eof(), reccount()", "set status off", "clear", "goto top", "list next 12 off " + ", ".join(f[0].lower() for f in fields[:5]), "wait", "quit"]
+how = what
+if what == "browse" and r.random() < float(os.environ.get("FIELDS", ".4")): how += " fields " + ", ".join(f[0].lower() for f in r.sample(fields, r.randint(1, len(fields))))
+if len(how) > 240: how = how[:240].rsplit(",", 1)[0]
+out += [how, "@ 18, 0", "? readkey(), recno(), eof(), reccount()", "set status off", "clear", "goto top", "list next 12 off " + ", ".join(f[0].lower() for f in fields[:5]), "wait", "quit"]
 keys = []
 for _ in range(K):
     x = r.random()

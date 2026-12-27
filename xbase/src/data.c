@@ -156,7 +156,7 @@ static void quicken(int at)
                 if (v.dec != f->dec) rescale(&v, f->dec);
                 if (v.t != 'N' || v.dec != f->dec) break;
                 q->text = room1(f->len + 1);
-                writenumber(&v, f->len, f->dec, q->text);
+                fieldnumber(&v, f->len, f->dec, q->text);
                 if (*q->text == '*') break;
                 q->number = 1; q->len = f->len; q->point = f->dec != 0;
                 q->units = f->len - 1 - (f->dec ? f->dec + 1 : 0);

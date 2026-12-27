@@ -1,0 +1,432 @@
+== 1 cursor 9 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+London        36
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 4C
+== 2 cursor 9 2
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+London        36
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 65
+== 3 cursor 9 3
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Lendon        36
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 65
+== 4 cursor 9 4
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedon        36
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 64
+== 5 cursor 9 5
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedon        36
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 73
+== 6 cursor 9 6
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn        36
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 0D
+== 7 cursor 9 14
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn        36
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 33
+== 8 cursor 9 15
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn       336
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 37
+== 9 cursor 9 16
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn       376
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 0D
+== 10 cursor 10 14
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn        37
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 2/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 05
+== 11 cursor 9 14
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn        37
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 1A
+== 12 cursor 9 14
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn        37
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 1/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 0D
+== 13 cursor 10 14
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn        37
+Paris         41
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 2/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 34
+== 14 cursor 10 15
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn        37
+Paris        441
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 2/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 32
+== 15 cursor 10 16
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|                    |
++==================+=====================+==============+====================+
+CITY-------- AGE
+Leedsn        37
+Paris        421
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |M                      |Rec: 2/2           |      |
+
+                             View and edit fields.
+-- bright 8,0-11 8,13-15 9,0-11 9,13-15 21,0-79
+-- key 17
+== 16 cursor 7 29
+Do suspended
+.
+421 Paris
+.
+.
+on          5
+Press any key to continue...
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- end

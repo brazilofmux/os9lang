@@ -18,12 +18,13 @@ there: the prompt with expressions, variables and dates, tables in `.dbf` files 
 - **Commands:** `?`, `??`, `name = ...` (also `+=`, `-=`, `*=`, `/=`), `STORE`, `ACCEPT`, `INPUT`, `WAIT`, `PUBLIC`, `RELEASE`, `LIST MEMORY`, `DISPLAY MEMORY`, `SAVE TO`, `RESTORE FROM`,
   `CLEAR`, `CLEAR MEMORY`, `RUN` or `!`, `NOTE`, `*`, `&&`, `QUIT`.
 - **Programs:** `DO name WITH ...`, `IF`, `ELSEIF`, `ELSE`, `DO CASE`, `DO WHILE`, `FOR`, `LOOP`, `EXIT`, `PROCEDURE`, `FUNCTION`, `PARAMETERS`, `PRIVATE`, `LOCAL`, `PUBLIC`, `DECLARE` (arrays of one
-  or two dimensions), `RETURN`, `CANCEL`, `SET PROCEDURE TO`, `TEXT`, `BEGIN SEQUENCE`, `BREAK`, `RECOVER`, `ON ERROR`, `RETRY`. `xbase name` runs `name.prg`. No `STATIC`, `SUSPEND` or `ON KEY` yet.
+  or two dimensions), `RETURN`, `CANCEL`, `SET PROCEDURE TO`, `TEXT`, `BEGIN SEQUENCE`, `BREAK`, `RECOVER`, `ON ERROR`, `ON ESCAPE`, `ON KEY`, `RETRY`,
+  `SUSPEND`, `RESUME`, `STATIC` (a variable that keeps its value from one call to the next). `xbase name` runs `name.prg`.
 - **Tables:** `CREATE` (with the fields in the line, or `FROM` a table that describes them), `USE`, `SELECT`, `CLOSE`, `LIST`, `DISPLAY`, `DISPLAY STRUCTURE`, `GO`, `SKIP`, `LOCATE`, `CONTINUE`,
   `APPEND BLANK`, `APPEND FROM`, `REPLACE`, `DELETE`, `RECALL`, `PACK`, `ZAP`, `COUNT`, `SUM`, `AVERAGE`, `COPY TO`, `COPY STRUCTURE`, `ERASE`, `RENAME`; with `ALL`, `NEXT`, `RECORD`, `REST`, `FOR`, `WHILE`.
 - **Order:** `INDEX ON ... TO ... UNIQUE`, `USE ... INDEX`, `SET INDEX TO`, `SET ORDER TO`, `REINDEX`, `SEEK`, `FIND`, `SET FILTER TO`, `SET RELATION TO ... INTO`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`, `DISPLAY STATUS`.
 - **Screens:** `@ row, column SAY ... GET ...` with `PICTURE`, `FUNCTION`, `RANGE`, `VALID`, `WHEN`, `MESSAGE`; `@ ... CLEAR`, `TO`, `BOX`, `PROMPT`; `READ`, `MENU TO`, `CLEAR GETS`, `KEYBOARD`, `SET FORMAT TO`;
-  `APPEND`, `EDIT`, `INSERT` and `BROWSE` to look at a table and change it, `CREATE name` with a form for the fields. No `BROWSE FIELDS` yet.
+  `APPEND`, `EDIT`, `INSERT` and `BROWSE` to look at a table and change it, `CREATE name` with a form for the fields. `BROWSE FIELDS a, b` shows only these, in this order.
   The arrows go from letter to letter and from field to field, with `SHIFT` up and down by pages, with `CTRL` by words; `CTRL-W` ends and keeps, `BREAK` leaves; the box on the screen says the rest.
 - **Memos:** fields of type `M`. `CTRL-O` (`CTRL-Home` on a PC) in such a field opens the text editor; `REPLACE note WITH ...`, `APPEND MEMO note FROM file`, `COPY MEMO note TO file`, `MEMOLINE()`, `MLCOUNT()`,
   `SET MEMOWIDTH TO`; `LEN()`, `LEFT()`, `SUBSTR()`, `AT()`, `EMPTY()` and `$` take a memo of any length. As an ordinary text value it has at most 254 characters, in the editor 5,000.

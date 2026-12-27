@@ -309,6 +309,16 @@ int width(struct value *v)
     return v->dec ? n + 1 + v->dec : n;
 }
 
+/* as dBASE has it in its fields and on the screen: if one place is missing, the 0 before the point is */
+void fieldnumber(struct value *v, int width, int dec, char *to)
+{
+    char buf[130];
+    int n = decimal(v, dec, buf), k = *buf == '-';
+
+    if (n == width + 1 && dec && buf[k] == '0') { memmove(buf + k, buf + k + 1, n - k); strcpy(to, buf); }
+    else writenumber(v, width, dec, to);
+}
+
 void writenumber(struct value *v, int width, int dec, char *to)
 {
     char buf[130];

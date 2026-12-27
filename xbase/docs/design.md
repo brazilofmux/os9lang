@@ -321,4 +321,11 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 6. **Done.** Paper and the rest: memos, `REPORT FORM`, `LABEL FORM`, `SET PRINT`, text files in and out, `RUN`.
 7. **Done.** Sharing with locks, disks to publish, examples.
 
-What is left out for now: `STATIC`, `SUSPEND`, `ON KEY` and `BROWSE FIELDS`.
+8. **Done** (2026-12-27). What was left out before:
+   - `STATIC` belongs to the statement that made it: the first time that is reached its values are worked out, later a call only gets a variable that refers to the one that is kept. It goes when the program is forgotten.
+     Clipper wants constants there and works them out before the program starts; ours may be anything. `STATIC FUNCTION` and `STATIC PROCEDURE` are taken as if `STATIC` were not there.
+   - `SUSPEND`, or `S` after an error, is a prompt inside of the program: `RESUME` goes on with the next statement, `CANCEL` ends all.
+   - `ON KEY command` is as dBASE III PLUS has it, which was tried: between two statements, if there is a key that nobody has read, the command runs; it must read the key (`INKEY()`), or it comes again and again.
+     It is not called while it runs already. Different: BREAK is not a key for it, in dBASE `ESC` is `ON ESCAPE`'s and then `ON KEY`'s, too.
+   - A number that lacks one place loses the 0 before its point, as in dBASE: -0.3 is `-.3` in a field that is three wide, and there is no error. Only `STR()` gives `***`, as Clipper's does.
+   - `BROWSE FIELDS`: 60 random programs with 40 keys each showed the same as dBASE III PLUS, key by key.

@@ -322,7 +322,8 @@ void call(int f, int n)
         for (k = 0; k < l && s[k] != '.'; k++) ;
         k = l > k ? l - k - 1 : 0;
         if (k > a->dec) rescale(a, k > 15 ? 15 : k);
-        if (a->t == 'N') a->len = l && l < k + 2 ? k + 2 - !k : l - (k ? k + 1 : 0) > 10 ? 0 : l;
+        m = k + 2 - !k + (a->t == 'N' && a->u.l < 0);
+        if (a->t == 'N') a->len = l && l < m ? m : l - (k ? k + 1 : 0) > 10 ? 0 : l;
         break;
     case F_STR: case F_STRZERO:
         k = b ? integer(b) : a->len ? a->len : width(a); m = c ? integer(c) : b ? 0 : a->dec;

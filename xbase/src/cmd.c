@@ -354,7 +354,7 @@ static int designs(void)
     return 1;
 }
 
-/* 1; 0: that was QUIT, 2: CANCEL, 4: RETRY */
+/* 1; 0: that was QUIT, 2: CANCEL, 4: RETRY, 5: RESUME, 6: SUSPEND; 3: see execute */
 int command1(char *line)
 {
     int k;
@@ -380,6 +380,9 @@ int command1(char *line)
     case V_PRIVATE: declare('P'); end(); break;
     case V_LOCAL: declare('L'); end(); break;
     case V_DECLARE: declare('D'); end(); break;
+    case V_STATIC: staticvars(); break;
+    case V_SUSPEND: end(); return 6;
+    case V_RESUME: end(); return 5;
     case V_ON: onwhat(); break;
     case V_CANCEL: end(); return 2;
     case V_RETRY: end(); return 4;
@@ -462,7 +465,7 @@ int command1(char *line)
     return 1;
 }
 
-/* a line at the prompt. 0: that was QUIT, 2: an error */
+/* a line at the prompt. The same, and 7: an error */
 int command(char *line)
 {
     jmp_buf now, *old = home;
@@ -470,12 +473,12 @@ int command(char *line)
 
     home = &now;
     if (setjmp(now)) {
-        k = 2; if (failed == E_INUSE) neterr = 1;
+        k = 7; if (failed == E_INUSE) neterr = 1;
         if (failed == E_UNWIND) { if (!pending) k = 0; pending = 1; }
         else report();
-        letgo(0); freegets();
-    } else { p = line; theline = 0; k = command1(line); }
-    if (setjmp(now)) { report(); k = 2; }
+        letgo(running ? running + 1 : 0); freegets();
+    } else { p = line; theline = 0; k = command1(line); if (k == 5 && !running) error(E_NOTSUSPENDED); }
+    if (setjmp(now)) { report(); k = 7; }
     else {
         tidy(was);
         forgetprograms();
@@ -483,4 +486,16 @@ int command(char *line)
     }
     home = old;
     return k;
+}
+
+/* the prompt, and what is typed there: as command; -1: that was the end */
+int prompt1(char *line)
+{
+    int k;
+
+    if (column > 0) newline();
+    outs(". ");
+    k = getline1(line, LINE);
+    typed(); if (k > 0) echoed(line);
+    return k == -2 ? 1 : k >= 0 ? command(line) : -1;
 }

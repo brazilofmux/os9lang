@@ -70,6 +70,7 @@ void function1(struct value *a, int what);
 int compare(struct value *a, struct value *b);
 int readnumber(char *s, int n, struct value *v);
 void writenumber(struct value *v, int width, int dec, char *to);        /* and a 0 */
+void fieldnumber(struct value *v, int width, int dec, char *to);        /* the same, but .5 if there is no room for 0.5 */
 int width(struct value *v);
 
 /* ---- date.c */
@@ -144,7 +145,7 @@ char *filename(char *to, char *ext);    /* the name of a file that is next in th
 
 /* ---- cmd.c */
 int exists(char *file), mayreplace(char *file), asked(char *q);
-int command(char *line);                /* 0: that was QUIT */
+int command(char *line), prompt1(char *line);           /* 0: that was QUIT */
 int command1(char *line);
 char *expand(char *from, char *to, int raw);
 extern char macros[];                   /* a line with macros is there */

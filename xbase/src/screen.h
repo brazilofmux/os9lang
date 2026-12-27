@@ -21,6 +21,7 @@ int ready(int ticks);                   /* the next one is taken; 0: none came. 
 void typeahead(char *s, int n);
 extern int lastkey;
 extern int nextkey(void);
+int waiting(void);                      /* is there a key that nobody has read? */
 void cooked(void), swallow(void);                      /* a whole line will be read, or another program comes */
 /* Clipper's numbers of keys, which are those of a PC */
 #define UP 5

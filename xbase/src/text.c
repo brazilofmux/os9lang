@@ -319,7 +319,7 @@ static void fromtext(struct area *a, int k, char *s, int n)
     case 'N':
         {
             char b[132];
-            readnumber(s, n, &v); writenumber(&v, x->len, x->dec, b);
+            readnumber(s, n, &v); fieldnumber(&v, x->len, x->dec, b);
             touch(a); memcpy(to, b, x->len); a->dirty = a->changed = 1;     /* (stars if it does not fit) */
             return;
         }

@@ -1,0 +1,21 @@
+
+counts          1       1001
+f          0          2
+counts          2       1003
+f         20          4
+counts          3       1006
+f         20          6
+U U
+counts          4       1010
+       100
+depth          5
+depth          3
+       120          6
+- - abc
+start          2          1
+x         21
+x         22
+p          6
+p          7
+counts          5       1015
+         7

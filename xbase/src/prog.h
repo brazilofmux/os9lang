@@ -9,7 +9,8 @@ unsigned find1(struct sym *s, int files);        /* where that procedure is, 0: 
 int deep(void);                         /* is the machine's stack nearly full? */
 void setprocedure(char *file);          /* 0: none */
 void forgetprograms(void);
-void onwhat(void);                      /* ON ERROR, ON ESCAPE */
+void onwhat(void);                      /* ON ERROR, ON ESCAPE, ON KEY */
+void staticvars(void);
 int execute(int floor1);
 int isverb(char *line);
 int progfunction(int f, struct value *a, int n);
@@ -27,7 +28,8 @@ void setvalue(struct value *to, struct value *from);
 void freevalue(struct value *v);
 void setto(struct sym *s, struct value *element, struct value *v);
 struct value *target(struct sym **s);   /* the variable or element that is next in the line */
-void declare(int how);                  /* D: DECLARE, P: PRIVATE, L: LOCAL, G: PUBLIC */
+void declare(int how);                  /* D: DECLARE, P: PRIVATE, L: LOCAL, G: PUBLIC, S: STATIC */
+void static1(unsigned at), forgetstatics(unsigned from);
 struct value *element(struct value *a, struct value *index, int n);
 extern int level;
 

@@ -423,7 +423,7 @@ void putfield(struct area *a, int k, struct value *v)
         else memmove(s, v->u.s, n);
         break;
     case 'N':
-        writenumber(v, n, f->dec, buf);
+        fieldnumber(v, n, f->dec, buf);
         if (*buf == '*') error(E_OVERFLOW);
         memcpy(s, buf, n);
         break;

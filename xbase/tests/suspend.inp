@@ -1,0 +1,17 @@
+? 1
+resume
+static x = 1
+do susp
+? v, "at the prompt"
+v = 8
+? nosuch
+do other
+static q = 1
+resume
+? "after"
+do susp
+cancel
+? type("v")
+do susp
+return to master
+quit

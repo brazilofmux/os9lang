@@ -8,6 +8,7 @@
 #include "table.h"
 #include "prog.h"
 #include "memo.h"
+#include "screen.h"
 #ifdef OS9
 #include <far.h>
 #else
@@ -45,8 +46,9 @@ static int unwindto;                    /* BREAK, RETURN TO MASTER: the frame, a
 static unsigned unwindpc;
 static struct value back, backs[4];
 static int nback = 0;
-static char *onerror = 0, *onescape = 0;
+static char *onerror = 0, *onescape = 0, *onkey = 0;
 static byte handling = 0;
+static int keying = 0;                  /* the level of what ON KEY calls, while that runs */
 static int lasterror = 0;
 
 /* ---------------------------------------------------------------- the store */
@@ -452,6 +454,7 @@ static void forgetfrom(unsigned a)
     int k;
 
     if (ctop == a) return;
+    forgetstatics(a);
     for (k = 0; k < nsyms; k++) if (symbolno(k)->proc >= a) symbolno(k)->proc = 0;
     while (nunits && units[nunits - 1].from >= a) { free(units[--nunits].name); if (procunit == nunits) procunit = -1; }
     ctop = a; wn = 0;
@@ -476,6 +479,11 @@ static int fileline(FILE *f, char *line, int at)
     if (!*line) return 1;
     checkbreak();
     p = line;
+    if (word("STATIC")) {               /* STATIC FUNCTION: as if it were not there */
+        char *was = p;
+        skip(); k = oneof(statements);
+        if ((k == T_PROCEDURE || k == T_FUNCTION) && *p != '=') p = was; else p = line;
+    }
     k = oneof(statements);
     if (k == T_TEXT && !*p) { intext = begun = 1; return 1; }
     if ((k == T_PROCEDURE || k == T_FUNCTION) && *p != '=') {
@@ -695,7 +703,7 @@ int dofile(void)
     skip(); if (*p) wrong(E_PHRASE, p);
     args = making; making = 0;
     enter(s, a, args, k);
-    return running ? 1 : execute(level - 1);
+    return running && !prompting ? 1 : execute(level - 1);
 }
 
 int runprogram(char *file, int argc, char **argv)
@@ -802,6 +810,32 @@ static int retry(int floor1)
     return 1;
 }
 
+/* SUSPEND: the prompt, until RESUME; the program waits. The answer is as execute's */
+static int suspend(int floor1)
+{
+    char *line;
+    int k;
+    byte was = prompting;
+
+    if (deep()) error(E_NESTED);
+    if (!(line = malloc(LINE))) error(E_MEMORY);
+    if (column > 0) newline();
+    outs("Do suspended"); newline();
+    prompting = 1;
+    do k = prompt1(line); while (k == 1 || k > 5);      /* (one is enough) */
+    prompting = was; free(line);
+    return k == 5 ? 1 : k < 0 ? 0 : k == 3 ? arrive(floor1) : k == 4 ? retry(floor1) : k;
+}
+
+static int command2(char *t, int floor1)
+{
+    int k = command1(t);
+
+    return k == 4 ? retry(floor1) : k == 6 ? suspend(floor1) : k == 5 ? (error(E_NOTSUSPENDED), 1) : k;
+}
+
+void staticvars(void) { if (!running || prompting) error(E_PHRASE); static1(now1); }
+
 /* 1: go on */
 static int step(int floor1)
 {
@@ -821,9 +855,14 @@ static int step(int floor1)
     frames[level].area = current;
     checkbreak();
     if (gates && !--gates) { gates = 1; settle(); rest(1); }
+    if (level < keying) keying = 0;
+    if (onkey && !keying && waiting()) {                /* it stays there until the program reads it, and this statement comes when that is done */
+        pc = now1; keying = level + 1;
+        return command2(onkey, floor1);
+    }
     if (w[2] == S_LET || w[2] == S_STEP || w[2] == S_FOR) { s = symbolno(w[HEAD] << 8 | w[HEAD + 1]); at += 2; }
     switch (w[2]) {
-    case S_TEXT: k = command1(t); return k == 4 ? retry(floor1) : k;
+    case S_TEXT: return command2(t, floor1);
     case S_RAW:
         newline(); outs(expand(t, macros, 1));
         break;
@@ -932,7 +971,7 @@ static void callers(void)
 static int caught(int floor1)
 {
     char *t;
-    int k;
+    int k, k1;
 
     letgo(running + 1);
     if (failed == E_UNWIND) {
@@ -950,10 +989,11 @@ static int caught(int floor1)
         tidy(frames[level].area);
         k = level;
         theline = p = t;
-        switch (command1(t)) {
-        case 0: return 0;
-        case 2: return 2;
+        switch (k1 = command1(t)) {
+        case 0: case 2: return k1;
         case 4: handling = 0; pc = now1; return 1;
+        case 5: error(E_NOTSUSPENDED);
+        case 6: handling = 0; return suspend(floor1);
         }
         if (level > k) frames[level].retry = now1; else handling = 0;
         return 1;
@@ -962,10 +1002,11 @@ static int caught(int floor1)
     report(); callers();
     tidy(frames[level].area);
     if (terminal1) {
-        outs("Cancel or Ignore? (C, I) ");
-        do k = toupper(getkey()); while (k != 'C' && k != 'I' && k > 0);
+        outs("Cancel, Ignore, or Suspend? (C, I, or S) ");
+        do k = toupper(getkey()); while (k != 'C' && k != 'I' && k != 'S' && k > 0);
         newline();
         if (k == 'I') return 1;
+        if (k == 'S') return suspend(floor1);
     }
     return 2;
 }
@@ -990,18 +1031,19 @@ int execute(int floor1)
     base = base0; topfloor = topfloor0; codefloor = codefloor0; roomfloor = roomfloor0;
     sp = sp0; prompting = prompting0;
     home = old;
-    if (!--running) handling = 0;
+    if (!--running) handling = keying = 0;
     return st;
 }
 
 void onwhat(void)
 {
-    char **t;
+    char **t, *s = 0;
 
-    if (word("ERROR")) t = &onerror; else if (word("ESCAPE")) t = &onescape; else { wrong(E_PHRASE, p); return; }
-    if (*t) { free(*t); *t = 0; }
+    if (word("ERROR")) t = &onerror; else if (word("ESCAPE")) t = &onescape; else if (word("KEY")) t = &onkey; else { wrong(E_PHRASE, p); return; }
     skip();
-    if (*p) { if (!(*t = malloc(strlen(p) + 1))) error(E_MEMORY); strcpy(*t, p); }
+    if (*p) { if (!(s = malloc(strlen(p) + 1))) error(E_MEMORY); strcpy(s, p); }
+    if (*t) free(*t);                   /* (not before: p may be in it) */
+    *t = s;
 }
 
 int progfunction(int f, struct value *a, int n)

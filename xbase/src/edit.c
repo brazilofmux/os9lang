@@ -246,11 +246,14 @@ void editing(int how)                   /* 0: EDIT, 1: APPEND */
 static i32 recs[TALLEST];               /* the records on the screen */
 static int nrecs, now1, left, right, field2;  /* how many, the current one; the fields that can be seen, the current one */
 static byte at2[FIELDS];                /* where each is */
+static byte shown[FIELDS];              /* the fields that there are, in this order: left, right, field2 count these */
+static int nshown;
+#define FLD(n) here->f[shown[n]]
 static byte quest, lost;               /* lost: the record was left, or nearly: ESC no longer changes it back */
 
 static int wide(int f)
 {
-    int n = strlen(here->f[f].name->name), m = here->f[f].type == 'M' ? 4 : here->f[f].len;
+    int n = strlen(FLD(f).name->name), m = FLD(f).type == 'M' ? 4 : FLD(f).len;
 
     if (m < n) m = n;
     return m < cols ? m : cols;
@@ -261,12 +264,12 @@ static void names(void)                 /* the line above, from the field left o
     int f, c = 0, n;
 
     memset(s, ' ', cols);
-    for (f = left; f < here->fields; f++) {
+    for (f = left; f < nshown; f++) {
         n = wide(f);
         if (f > left && c + n >= cols) break;
         at2[f] = c;
         memset(s + c, '-', n);
-        memcpy(s + c, here->f[f].name->name, strlen(here->f[f].name->name));
+        memcpy(s + c, FLD(f).name->name, strlen(FLD(f).name->name));
         c += n + 1;
     }
     right = f - 1;
@@ -276,10 +279,10 @@ static struct get *cell(int f)
 {
     struct get *g;
 
-    freegets(); getof(f, top1 + 1 + now1, at2[f]);
+    freegets(); getof(shown[f], top1 + 1 + now1, at2[f]);
     g = gets1;
-    g->c = at2[f] + (here->f[f].type == 'N' ? wide(f) - here->f[f].len : 0);
-    if (here->f[f].len > wide(f)) g->q.wide = wide(f);
+    g->c = at2[f] + (FLD(f).type == 'N' ? wide(f) - FLD(f).len : 0);
+    if (FLD(f).len > wide(f)) g->q.wide = wide(f);
     return g;
 }
 static void row1(void)                  /* the current record's line */
@@ -288,7 +291,7 @@ static void row1(void)                  /* the current record's line */
 
     wipe(top1 + 1 + now1, 0, top1 + 1 + now1, cols - 1);
     for (f = left; f <= right; f++)
-        if (here->f[f].type == 'M') put1(top1 + 1 + now1, at2[f], "memo", 4, 1); else showget(cell(f));
+        if (FLD(f).type == 'M') put1(top1 + 1 + now1, at2[f], "memo", 4, 1); else showget(cell(f));
 }
 static void rows1(int from)             /* the records from this line on; the first one is recs[from] */
 {
@@ -380,7 +383,8 @@ void browsing(void)
     i32 r;
     byte all = 0, noadd = 0;
 
-    for (;;) { if (word("NOAPPEND")) noadd = 1; else if (!word("NOFOLLOW") && !word("NOMENU")) break; }
+    for (nshown = 0; nshown < a->fields; nshown++) shown[nshown] = nshown;
+    for (;;) { if (word("NOAPPEND")) noadd = 1; else if (word("FIELDS")) nshown = fieldlist(a, shown); else if (!word("NOFOLLOW") && !word("NOMENU")) break; }
     lineend();
     if (!screened) error(E_PHRASE);
     if (readonly(a->file)) error(E_READONLY);
@@ -395,9 +399,9 @@ void browsing(void)
         go(a, recs[now1]); load(a);
         if (n != now1) { left1(a); load(a); memcpy(was, a->buf, a->length); any = 0; n = now1; seen = was; }
         bar();
-        { changed1 = 0; k = field1(cell(field2), s, mask, inbrowse); any |= changed1; if (a->f[field2].type == 'L' && *s == '?') quest = 1; }
+        { changed1 = 0; k = field1(cell(field2), s, mask, inbrowse); any |= changed1; if (FLD(field2).type == 'L' && *s == '?') quest = 1; }
         if (k == OPTIONS) {
-            if (mayedit(a) && editmemo(a, field2)) any = 1;
+            if (mayedit(a) && editmemo(a, shown[field2])) any = 1;
             all |= any; m = now1;
             wipeall(); help(1); names();
             for (now1 = 0; now1 < nrecs; now1++) { go(a, recs[now1]); row1(); }
@@ -438,7 +442,7 @@ void browsing(void)
             if (k < bottom1 - top1 - 1) rows1(0);
             break;
         case PGDN: leaving(); if (nrecs > 1) { *recs = recs[nrecs - 1]; k = now1; rows1(0); if (k >= nrecs) now1 = 0; } break;
-        case PANRIGHT: if (right < a->fields - 1) { left++; names(); if (field2 < left) field2 = left; rows1(0); } else if (quest) leaving(); break;
+        case PANRIGHT: if (right < nshown - 1) { left++; names(); if (field2 < left) field2 = left; rows1(0); } else if (quest) leaving(); break;
         case PANLEFT: if (left) { left--; names(); if (field2 > right) field2 = right; rows1(0); } else if (quest) leaving(); break;
         default:
             if (field2 < right) field2++;
