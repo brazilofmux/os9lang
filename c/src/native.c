@@ -159,8 +159,8 @@ static void pop(void)
 /* local variable a has a new value */
 static void changed(int a)
 {
-    if (dvar - a < 2 && a - dvar < 2) dvar = NONE;
-    if (xvar - a < 2 && a - xvar < 2) xvar = NONE;
+    if (dvar != NONE && dvar - a < 2 && a - dvar < 2) dvar = NONE;
+    if (xvar != NONE && xvar - a < 2 && a - xvar < 2) xvar = NONE;
 }
 
 /* something has been stored by a pointer */
@@ -199,7 +199,8 @@ static signed char change[] = {
     -3, -3, -1, 1, NONE & 127,                                                  /* lcmp to push */
     -2, -2, -2, -2, 0, -3, -1, 0, 0, 0, 0,                                      /* fadd to f2ul */
     3, -5, -5, -1, 4, -4, 0, -7, -3, -4, 4,                                     /* dld to dres */
-    -4, -4, -4, -4, 2, 2, -2, -2, 2, -2 };                                      /* dadd to d2f */
+    -4, -4, -4, -4, 2, 2, -2, -2, 2, -2,                                        /* dadd to d2f */
+    -1, -1, -1, 0, 0, 0 };                                                      /* addv to erng */
 
 static void pcode(struct ins *i)
 {
@@ -298,7 +299,7 @@ static uchar how[256];
 static void prepare(void)
 {
     static uchar list[] = {
-        E_addp, 1, E_sub, 1, E_mul, 1, E_and, 1, E_or, 1, E_xor, 1,
+        E_addp, 1, E_sub, 1, E_mul, 1, E_addv, 1, E_subv, 1, E_and, 1, E_or, 1, E_xor, 1,
         E_jeq, 1, E_jne, 1, E_jlt, 1, E_jle, 1, E_jgt, 1, E_jge, 1, E_jltu, 1, E_jleu, 1, E_jgtu, 1, E_jgeu, 1,
         E_ldi, 2, E_ldo, 2, E_ldc, 2, E_ldu, 2, E_pinc, 2, E_incm, 2, E_pincc, 2, E_incmc, 2, E_lld, 2,
         E_sai, 4, E_sao, 4, E_sac, 4 | LOW, E_lsa, 4,
@@ -428,6 +429,13 @@ static int binary(int v)
     return 0;
 }
 
+/* an error by crun, P-code o, unless a jump by cond goes beyond it */
+static void unlesserror(int cond, int o)
+{
+    raw(cond); raw(4);
+    raw2(0x9d00 + NVEC); raw(2 * E_lop); raw((o - 128) * 3);
+}
+
 /* x = local variable a, compared with a constant or variable b: jump by condition c */
 static void looped(struct ins *i, int c, int isvar)
 {
@@ -524,6 +532,17 @@ static void translate(struct ins *i)
     case E_subl: local(SUBD, a); dvar = NONE; flags = 1; return;
     case E_addp: binary(ADDD); opnd = 0; dvar = NONE; flags = 1; return;
     case E_sub: if (!binary(SUBD)) op(0x1040); opnd = 0; dvar = NONE; flags = 1; return;
+    case E_addv: binary(ADDD); unlesserror(0x28, E_eovf); opnd = 0; dvar = NONE; flags = 1; return;
+    case E_subv:
+        if (r) operand(SUBD, r);
+        else { quiet(0x1f06); quiet(0x3506); op(0x1032); raw(0x60); depth--; }      /* (-32768 is not to be negated) */
+        unlesserror(0x28, E_eovf); opnd = 0; dvar = NONE; flags = 1;
+        return;
+    case E_negv: op(0x1040); unlesserror(0x28, E_eovf); dvar = NONE; flags = 1; return;
+    case E_rng:
+        if (a) { constant(SUBD, 0, a); dvar = NONE; }
+        constant(CMPD, 0, b); unlesserror(0x25, E_erng); flags = 0;
+        return;
     case E_and: binary(ANDD); opnd = 0; dvar = NONE; flags = 1; return;
     case E_or: binary(ORD); opnd = 0; dvar = NONE; flags = 1; return;
     case E_xor: binary(EORD); opnd = 0; dvar = NONE; flags = 1; return;
@@ -622,7 +641,8 @@ static int isfar(struct ins *i)
     switch (i->op) {
     case E_call: case E_calli: case E_rt: case E_div: case E_mod: case E_mov: case E_swp: case E_chk: case E_retl: return 1;
     case E_shl: case E_shr: case E_shru: case E_divu: case E_modu: return !opnd;
-    case E_lld: case E_lsa: case E_lsti: case E_ldup: case E_ltst: case E_i2l: case E_ladd: return 0;
+    case E_lld: case E_lsa: case E_lsti: case E_ldup: case E_ltst: case E_i2l: case E_ladd:
+    case E_addv: case E_subv: case E_negv: return 0;
     }
     return i->op >= 128 && i->op < 200;
 }

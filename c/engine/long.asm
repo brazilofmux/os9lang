@@ -19,6 +19,10 @@ l_lsti  pulsw
         stq     ,x
         puls    d
         NEXTE
+        zmb     lops2+127-*
+lops    equ     *
+        include lops.inc
+
 l_ltei  pulsw
         puls    x
         stq     ,x
@@ -28,9 +32,6 @@ l_ldup  ldx     ,s
         pshs    d
         pshs    x
         NEXT
-        zmb     lops2+127-*
-lops    equ     *
-        include lops.inc
 
 l_ladd  ldw     ,s++
         addw    2,s
@@ -264,3 +265,30 @@ l_push  puls    x
         tfm     x+,d+
         puls    d
         NEXTE
+* what stops if a result does not fit
+o_rng   subd    ,y++
+        cmpd    ,y++
+        bhs     l_erng
+        NEXT
+l_erng  ldb     #E.RNG
+        bra     er1
+l_mulv  muld    ,s++
+        tstw
+        bpl     mv1             the high word must be the sign
+        incd
+mv1     tstd
+        bne     l_eovf
+        tfr     w,d
+        NEXTE
+l_subv  tfr     d,w
+        puls    d
+        subr    w,d
+        bvs     l_eovf
+        NEXTE
+l_negv  negd
+        bra     av1
+l_addv  addd    ,s++
+av1     bvs     l_eovf
+        NEXT
+l_eovf  ldb     #E.INT
+er1     lbra    operr

@@ -55,7 +55,7 @@ struct name {                   /* every word in the source, once */
 enum { N_CON, N_REAL, N_ADR, N_IND, N_HOLE,
     N_ADD, N_SUB, N_MUL, N_DIV, N_DIVU, N_MOD, N_MODU, N_AND, N_OR, N_XOR, N_SHL, N_SHR, N_SHRU,
     N_EQ, N_NE, N_LT, N_LE, N_GT, N_GE, N_LTU, N_LEU, N_GTU, N_GEU,
-    N_NEG, N_COM, N_NOT, N_CAST,
+    N_NEG, N_COM, N_NOT, N_ADDV, N_SUBV, N_MULV, N_NEGV, N_RNG, N_CAST,
     N_ANDAND, N_OROR, N_COND, N_COMMA, N_FIRST, N_ASG, N_OPASG, N_PRE, N_POST, N_CALL, N_ARG };
 
 struct node {
@@ -66,7 +66,8 @@ struct node {
     long val;                   /* N_IND: of a bit field, "given" */
 };
 
-/* N_REAL, a constant: l points to its value. N_FIRST: l, whose value it is, and then r */
+/* N_REAL, a constant: l points to its value. N_FIRST: l, whose value it is, and then r.
+ * With -g: N_ADDV to N_NEGV: an int that must fit; N_RNG: the index l, which must be below val */
 #define real(n) (*(double *)(n)->l)
 
 /* --------------------------------------------------------------- tokens */
@@ -1168,7 +1169,7 @@ static void outs(char *s)
     do putc(*s, out); while (*s++);
 }
 
-static int checks = 0;           /* -g: each pointer is checked before it is used */
+static int checks = 0;           /* -g: each pointer is checked before it is used, an index, and whether an int fits */
 static char *procfile;          /* the file of the function before */
 
 static void op0(int op)
@@ -1691,6 +1692,7 @@ static struct node *binary(int op, struct node *l, struct node *r)
         case N_GT: op = N_GTU; break;
         case N_GE: op = N_GEU; break;
         }
+    if (checks && op <= N_MUL && t->kind == INT && (l->op != N_CON || r->op != N_CON)) return node(op + (N_ADDV - N_ADD), t, l, r);
     return make(op, t, l, r);
 }
 
@@ -1754,7 +1756,7 @@ static struct node *change(int op, struct node *n, int down)
         k = n->t->to->size;
         if (!k) fail("the size of what this points to is not known", 0);
     } else numeric(n);
-    if (n->val || isreal(n->t)) {       /* n += k; the value before is taken first */
+    if (n->val || isreal(n->t) || (checks && n->t->kind == INT)) {      /* n += k; the value before is taken first */
         n = stable(n, &before);
         m = binary(N_ADD, value(n), con(&tint, (long)(down ? -k : k)));
         m = n->val ? setbits(n, m) : node(N_ASG, n->t, n, m);
@@ -1973,13 +1975,28 @@ static struct node *string(void)
     return n;
 }
 
+/* n, an index of an array of type t, to be checked; but [1], at the end of a struct, often has more */
+static struct node *within(struct type *t, struct node *n)
+{
+    unsigned k;
+
+    if (t->kind != ARRAY || !t->size || (k = t->size / t->to->size) == 1) return n;
+    n = operand(n);
+    integer(n);
+    n = cast(n, &tint);
+    if (n->op == N_CON && n->val >= 0 && n->val <= k) return n;
+    n = node(N_RNG, &tint, n, 0);
+    n->val = k;
+    return n;
+}
+
 static struct node *after(struct node *n)
 {
     for (;;)
         switch (tok) {
         case '[':
             next();
-            n = binary(N_ADD, n, expr());
+            n = binary(N_ADD, n, checks ? within(n->t, expr()) : expr());
             want(']');
             if (!isptr(n->t)) fail("this is not an array", 0);
             n = ind(n);
@@ -2037,6 +2054,15 @@ static struct node *primary(void)
     return after(n);
 }
 
+/* &a[n] may be the address behind the last element: is that index in n? */
+static int beyond(struct node *n)
+{
+    if (n->op == N_MUL || n->op == N_SHL) n = n->l;
+    if (n->op != N_RNG) return 0;
+    n->val++;
+    return 1;
+}
+
 static struct node *unary(void)
 {
     struct node *n;
@@ -2056,7 +2082,9 @@ static struct node *unary(void)
         next();
         n = unary();
         if (n->op != N_IND || n->val) fail("this has no address", 0);
-        return n->l;
+        n = n->l;
+        if (checks && n->op == N_ADD && !beyond(n->r)) beyond(n->l);
+        return n;
     case '+': case '-': case '~':
         next();
         n = operand(unary());
@@ -2065,7 +2093,7 @@ static struct node *unary(void)
         if (k == '+') return n;
         if (n->op == N_REAL) return realcon(n->t, -real(n));
         if (n->op == N_CON) return con(n->t, k == '-' ? -n->val : ~n->val);
-        return node(k == '-' ? N_NEG : N_COM, n->t, n, 0);
+        return node(k == '~' ? N_COM : checks && n->t->kind == INT ? N_NEGV : N_NEG, n->t, n, 0);
     case '!':
         next();
         n = operand(unary());
@@ -2268,7 +2296,8 @@ static int ifvalue(void)
 /* ----------------------------------------------------------- expressions: code */
 static uchar opnames[] = { 0, 0, 0, 0, 0,
     O_addp, O_sub, O_mul, O_div, O_divu, O_mod, O_modu, O_and, O_or, O_xor, O_shl, O_shr, O_shru,
-    O_eq, O_ne, O_lt, O_le, O_gt, O_ge, O_ltu, O_leu, O_gtu, O_geu, O_neg, O_com, O_not };
+    O_eq, O_ne, O_lt, O_le, O_gt, O_ge, O_ltu, O_leu, O_gtu, O_geu, O_neg, O_com, O_not,
+    O_addv, O_subv, O_mulv, O_negv };
 
 static uchar longnames[] = { 0, 0, 0, 0, 0,
     O_ladd, O_lsub, O_lmul, O_ldiv, O_ldivu, O_lmod, O_lmodu, O_land, O_lor, O_lxor, O_lshl, O_lshr, O_lshru };
@@ -2499,7 +2528,11 @@ static void gen(struct node *n, int used)
         gen(n->r->r, used);
         label(m);
         return;
-    case N_NEG: case N_COM: case N_NOT:
+    case N_RNG:
+        gen(n->l, used);
+        if (used) opa(O_rng, 0, 0, (int)n->val);
+        return;
+    case N_NEG: case N_COM: case N_NOT: case N_NEGV:
         gen(n->l, used);
         if (!used) return;
         if (isreal(n->l->t)) {

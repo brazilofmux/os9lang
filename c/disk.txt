@@ -28,12 +28,14 @@ times as large. It runs with crun, too. "cc -f list prog.c" does that only for
 the functions whose names are in the file list.
 
 With -g each pointer is checked before it is used. One that is null, or points
-to no memory of the program, ends it with a message:
+to no memory of the program, ends it with a message. So does an index outside
+its array, and an int that overflows (unsigned ones wrap, as C says):
 
   crun: prog.c line 12: null or wild pointer
 
 Such a program is larger and slower, so do it while you look for errors. An
-index that is too large is found only if it leads out of all that memory.
+index used with a pointer, or with an array that is a function's parameter, is
+found only if it leads out of all the program's memory.
 
 graph.h draws: 320 x 200 dots with 16 or 4 colours, 640 x 200 with 4 or 2;
 lines, boxes, ellipses, filling, images. sound.h has sound(440, 500), a tone

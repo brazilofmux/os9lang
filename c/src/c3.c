@@ -735,7 +735,7 @@ int main(int argc, char *argv[])
     out = fopen(argv[argc - 1], "wb");
     if (!out) fail("cannot write", argv[argc - 1]);
     codelen = (long)(npages - 1) * PAGE + pages[npages - 1];
-    fwrite("ccP4", 1, 4, out);       /* the 4 is FVER of ../engine/defs.asm */
+    fwrite("ccP5", 1, 4, out);       /* the 5 is FVER of ../engine/defs.asm */
     put2(DATA0); put2(data); put2(addr);
     putc(npages | (floats ? 128 : 0), out); putc(mainpage, out); put2(mainat);
     put4(HEADER + data + codelen);

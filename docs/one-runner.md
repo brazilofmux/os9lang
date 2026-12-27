@@ -53,9 +53,9 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
 ## In which order
 
 1. Room in `crun`: the finding of lines moves out. The versions stay as they are. *Done 2026-12-27: it is behind `crunlib`'s page and read over the program's data; 164 bytes are free.*
-2. The instructions for checks, in `crun` and `c2n`; a new version of programs.
+2. The instructions for checks, in `crun` and `c2n`; a new version of programs. *Done 2026-12-27: `rng addv subv mulv negv`, written by `cc -g`, too. Programs are version 5; 60 bytes and one code are free.*
 3. The runtime, in C and assembler, tested by itself.
 4. `p7` for `crun`, beside the one for `prun`, until all tests of Pascal pass with both and it is nowhere slower.
 5. Only then `basic` and the end of `prun`.
 
-If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` could check sums and indexes.
+If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` checks sums and indexes.

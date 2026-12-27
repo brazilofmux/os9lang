@@ -17,7 +17,7 @@ On the CoCo itself, with the disk that `../tools/release-c.sh` makes ([disk.txt]
     cc hello.c
     crun hello
 
-`cc -g` checks each pointer before it is used, and an error says in which file and line. `cc -n` makes native code: 2 to 4 times as fast in loops, and about 1.3 times as large. It can be chosen for each function (`-f list`), and the two kinds call each
+`cc -g` checks each pointer before it is used, the index of an array whose size is known, and that `+ - * ++ --` of `int` do not overflow; an error says in which file and line. `cc -n` makes native code: 2 to 4 times as fast in loops, and about 1.3 times as large. It can be chosen for each function (`-f list`), and the two kinds call each
 other. The compiler itself is native code.
 
 - `src/c1.c` is the compiler, `c2.c` the assembler, `native.c` the part of it that makes native code (then it is `c2n`), `c3.c` the linker, `cc0.c` the command `cc`: all in the C that they compile.

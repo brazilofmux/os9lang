@@ -151,6 +151,8 @@ zx2 b w
 nat
 # cc -g: is D the address of data? (after nat, which keeps its number)
 chk
+# D less w, and an error if that is not below the second w, without signs: an index, or with adi w a value's range
+rng w w
 
 # instructions that are seldom needed: lop and a byte, 3 times the number
 %lop
@@ -220,6 +222,13 @@ d2l
 d2ul
 f2d
 d2f
+# sums that must fit, else it is an error; and these errors, for native code
+addv
+subv
+mulv
+negv
+eovf
+erng
 
 # native routines, for rt: the library's fast parts, and the bytes of their arguments. All but
 # _exit have a result

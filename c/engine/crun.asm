@@ -10,7 +10,7 @@
 CC      equ     1
 FASTMAP equ     1               setpage changes the blocks itself
         include defs.asm
-MAGIC   equ     $6363           ccP4: the file's first bytes; the 4 is FVER
+MAGIC   equ     $6363           ccP5: the file's first bytes; the 5 is FVER
 MAGIC2  equ     $5000
 E.PTR   equ     4
 E.MEM   equ     9

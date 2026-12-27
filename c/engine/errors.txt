@@ -3,5 +3,7 @@
 3 division by zero
 4 null or wild pointer
 6 this number is too large
+7 overflow
+8 out of range
 9 out of memory
 25 stack overflow

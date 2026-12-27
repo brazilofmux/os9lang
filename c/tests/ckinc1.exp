@@ -1,0 +1,3 @@
+before
+exit 2
+crun: ckinc1.c line 9: overflow

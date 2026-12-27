@@ -39,7 +39,11 @@ re1     cmpu    #0
         ldb     #24
 re2     lda     ,x
         cmpa    <PAGE
+        ifdef   CC
+        blo     re2a            (a file's number counts for the pages after it, too)
+        else
         blo     re4
+        endc
         bhi     re8
         pshs    d
         ldd     1,x
@@ -55,6 +59,13 @@ re2     lda     ,x
 re3     equ     *
         endc
         std     <LFOUND
+        ifdef   CC
+        bra     re3a
+re2a    pshs    d
+        ldd     3,x
+        bpl     re3a
+        std     <LFILE
+        endc
 re3a    puls    d
 re4     leax    5,x
         leau    -1,u

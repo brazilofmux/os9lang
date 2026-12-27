@@ -54,7 +54,17 @@ By hand, the sieve came to 8.4 with a variable in Y: that is not done.
 With `-g`, `c1` writes `chk` after each address that a pointer or an index gave, before something is taken from there or put there, and before a call by a
 pointer. It is right from `$0200` (below are the engine's variables and its jump table) to the end of the heap, and from S to the top of memory. So these are
 found: a null pointer, also with an offset of up to 511; most that were never set; and one to a variable of a function that has ended, as long as no other call
-has taken the place. Not found: an index that is too large but still in the program's memory, and memory that was given back by `free`.
+has taken the place. Not found by this: an index that is too large but still in the program's memory (see below), and memory that was given back by `free`.
+
+Since 2026-12-27 `-g` also finds:
+
+- An index that is not in its array, if the array's size is known there (`rng`): not through a pointer, nor a parameter. `&a[n]` with n the number of elements is allowed, as C says; so is the constant
+  index n, which is not found. An array of one element is not checked: at the end of a struct it often stands for more.
+- `int` sums that do not fit: `+ - *`, the sign, `+=` and the like, `++` and `--` (`addv subv mulv negv`). `unsigned` and `long` wrap as ever, and so does what is worked out while compiling.
+  A program that wants `int` to wrap must use `unsigned`, or no `-g`.
+
+This costs about half as much time again as P-code (sieve 63.8 seconds for 41.5, 8 queens 21.8 for 14.7), but little in native code (24.4 for 22.9, 9.8 for 9.2): there the check is done in place. The first program
+in which it found something was `c2n`. All of the compiler, compiled with `-g`, compiles itself.
 
 The library is not compiled with `-g`. Instead `c1` checks the pointers that its functions are given, for those that take no null pointer (`takers` in
 `c1.c`): `fgetc(f)` after an `fopen` that failed is the most frequent mistake of all.
@@ -200,7 +210,7 @@ off, for a row at a time. A program of a single page has no other: then its page
 | | | the same, filled | 280 |
 
 - `crun` shows the text window before it reports an error: else the message stays behind the picture, and once something is written there NitrOS-9 does not
-  show that window again when the program ends. With this `crun` is full: 7,680 bytes. (It still is.)
+  show that window again when the program ends. With this `crun` was full: 7,680 bytes. (Not since the finding of lines went to `crunlib`'s file.)
 - **Sound** is as BASIC's (`../../basic/docs/design.md`): the program measures once how much time the clock's interrupts leave. 18 tones from 65 to 9,000 Hz were
   within 11 cents (hundredths of a semitone), and a tune of 6.3 seconds was 0.4% too long. The twelve pitches are divided once and then shifted: with three `long` divisions for each note eighths came
   6 ms late.
@@ -214,9 +224,10 @@ large for `c1` to be linked on the CoCo. Now it opens the tables only of the fil
 
 One `crun` serves C, ISLISP and xBase, and disks get mixed. So the fourth byte of a program is a version, `FVER` in `engine/defs.asm`:
 
-- `3` is C 0.1 to 0.5, ISLISP 0.1 and 0.2, xBase 0.1; `4` is all since then.
+- `3` is C 0.1 to 0.5, ISLISP 0.1 and 0.2, xBase 0.1; `4` is xBase 0.1 and 0.2 on the common disks 0.1 to 0.3, with their C and ISLISP; `5` has the checks of sums and indexes.
 - `crun` runs programs of its own version and of those before; for a later one it says "needs a newer crun". The ones up to 0.5 take only `3` and call the others no program.
-- `crunlib` begins with a number, too, `LIBVER`, and must be the one that `crun` was built with: else "needs its crunlib". It has not changed since C 0.2.
+- `crunlib` begins with a number, too, `LIBVER`, and must be the one that `crun` was built with: else "needs its crunlib". It has not changed since C 0.2. Behind its page the file has what finds an error's line (`crunerr.asm`, with `FVER`); with an older
+  `crunlib` a program runs, but an error is only "run-time error".
 - `tools/versions.py` keeps this true: the build stops if the instructions, the layout of memory or `crunlib` are others than `engine/versions.txt` has for these numbers. Instructions are only added at the end.
 - Programs from all the C disks, ISLISP 0.2 and xBase 0.1 were run with this `crun`. **ISLISP 0.1 does not work** with a `crun` later than that on its own disk: it takes a window without telling `crun`, which has a table of them since C 0.5. Use ISLISP 0.2.
 
