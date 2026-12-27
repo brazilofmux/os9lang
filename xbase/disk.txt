@@ -6,7 +6,8 @@ It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
 
   chd /d1
   chx /d1/cmds
-  xbase               the prompt; it takes some 5 seconds
+  xbase               the prompt; it takes some 5 seconds in the emulator VCC,
+                      half of it from a hard disk
   xbase club          runs the program club.prg
 
 It is a database language as dBASE III PLUS was, with much of what Clipper

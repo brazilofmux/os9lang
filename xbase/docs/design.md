@@ -74,6 +74,18 @@ A table of 1,000 records of 100 characters, read once, in seconds:
 
 The goal was 5 seconds for `COUNT FOR AMOUNT > 1000` over the table above. It takes 3.0 when the table is in the cache, and about 5 with reading it from a floppy in VCC.
 
+### Where the time goes
+
+All cycles counted in VCC, 2026-12-27, from the shell's prompt back to it, `crun` and the program included:
+
+| | floppy | hard disk |
+|---|---|---|
+| start, `? 1`, end | 6.0 s, 94 % of it in the system | 3.0 s |
+| the same with `COUNT FOR AMOUNT > 1000` | 13.0 s, 59 % | 9.6 s |
+
+- The system's share is reading, one sector at a time: some 970 sectors to start, nearly all of them xBase itself, then each sector of the table once. A second `COUNT` reads none.
+- Loading a page only when it is needed was looked at and left out: `? 1` alone touches 22 of the 27 pages. It would save a second at the start, and the disk would have to stay in the drive.
+
 ## On `crun`, and one `crun` for all
 
 xBase is a C program in pages that `crun` runs, as ISLISP is. It gets no engine of its own. In time as much as possible of what our languages have in common
