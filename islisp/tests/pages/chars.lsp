@@ -1,0 +1,7 @@
+(defun count-char (c s) (let ((n 0)) (for ((i 0 (+ i 1)) (e (length s))) ((= i e) n) (if (char= c (elt s i)) (setq n (+ n 1))))))
+(defun up (s) (map-into (create-string (length s)) (lambda (c) (if (char= c #\a) #\A c)) s))
+(defglobal s "the quick brown fox jumps over a lazy dog and an ape")
+(let ((n 0)) (for ((i 0 (+ i 1))) ((= i 4)) (setq n (+ n (count-char #\a s)))) (print n))
+(for ((i 0 (+ i 1))) ((= i 1)) (up s)) (print (up s))
+(let ((r "")) (for ((i 0 (+ i 1))) ((= i 20)) (setq r (string-append r (subseq s i (+ i 3)) ))) (print (list (length r) (string-index "dog" s))))
+(let ((n 0)) (for ((i 0 (+ i 1))) ((= i 30)) (if (string< "the quick brown" s) (setq n (+ n 1)))) (print n))

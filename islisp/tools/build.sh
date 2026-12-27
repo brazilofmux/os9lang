@@ -30,6 +30,10 @@ for i, (s, ab) in enumerate(t):
 assert all(len(s) < 48 for m, (s, ab) in zip(re.finditer(r'^([ECSPFL])\(', open("src/texts.h").read(), re.M), t) if m[1] != "L"), "a text is too long"
 p = [m[1] for m in re.finditer(r'^P\("([^"]*)"', open("src/texts.h").read(), re.M)]
 for n, s in ("ELT", "elt"), ("AREF", "aref"), ("SETELT", "set-elt"), ("SETAREF", "set-aref"): w.write("PR_%s\tequ\t%d\n" % (n, p.index(s)))
+here = {"char=": "ceq", "char/=": "cne", "char<": "clt", "char>": "cgt", "char<=": "cle", "char>=": "cge", "characterp": "chr", "listp": "list",
+    "integerp": "num", "numberp": "num", "symbolp": "sym", "stringp": "str", "length": "len", "eql": "eql"}      # the machine does these itself
+last = max(p.index(s) for s in here); w.write("PR_LAST\tequ\t%d\n" % last)
+x = open("build/prtab.inc", "w"); x.write("prtab" + "".join("\tfcb\t%s\n" % ("pr_%s-prims" % here[s] if s in here else "0") for s in p[:last + 1])); x.close()
 w.write("CL_INT\tequ\t%d\nCL_CONS\tequ\t%d\n" % (2 * no["C_INTEGER"] + 1, 2 * no["C_CONS"] + 1))
 w.write("opsend\tequ\t*\n" + "".join("OP_%s\tequ\t%d\n" % (n, k) for k, n in enumerate(o)))
 EOF

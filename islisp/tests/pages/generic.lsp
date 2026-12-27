@@ -1,0 +1,7 @@
+(defclass <shape> () ((n :initarg n :accessor shape-n))) (defclass <sq> (<shape>) ()) (defclass <ci> (<shape>) ())
+(defgeneric area (s)) (defmethod area ((s <sq>)) (* (shape-n s) (shape-n s))) (defmethod area ((s <ci>)) (* 3 (shape-n s)))
+(defmethod area ((s <shape>)) 0) (defmethod area :before ((s <ci>)) nil)
+(defglobal l (list (create (class <sq>) 'n 5) (create (class <ci>) 'n 7)))
+(let ((s 0)) (for ((i 0 (+ i 1))) ((= i 60)) (mapc (lambda (x) (setq s (mod (+ s (area x)) 1000)) (setf (shape-n x) (+ 1 (mod i 9)))) l)) (print s))
+(for ((i 0 (+ i 1))) ((= i 20)) (create (class <sq>) 'n i))
+(let ((n 0)) (for ((i 0 (+ i 1))) ((= i 10)) (block b (with-handler (lambda (c) (setq n (+ n 1)) (return-from b nil)) (car i)))) (print n))

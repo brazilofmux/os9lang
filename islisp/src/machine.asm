@@ -1387,7 +1387,18 @@ callc   ldb     ,y+
         bne     callc1
         stb     <GN
 prim    stx     <GPLACE         one that is written in C: which
-        LEAVE   R_PRIM
+        cmpx    #PR_LAST
+        bhi     prim9
+        tfr     x,d             a few are done here, if there is nothing unusual about the arguments
+        leax    prtab,pcr
+        abx
+        ldb     ,x
+        beq     prim9
+        lde     <GTPG           (o_call had W for something else)
+        leax    prims,pcr
+        abx
+        jmp     ,x
+prim9   LEAVE   R_PRIM
 callc1  ldb     -1,y
         stb     <GN
         cmpa    #T_GENER
@@ -1793,6 +1804,163 @@ cfgen   ldd     <TT
         lbra    gener
 cf9     ldd     <TT
         LEAVE   R_CALL
+* ------------------------------------------------------------------ functions written in C that are done here: GN arguments are on the stack.
+* prim9 if C is to do it, or to say what is wrong. prtab, from tools/build.sh, says where each begins: a byte from prims, 0: not here
+prims   equ     *-1
+* two characters: Z and C are as after the first less the second
+pchars  ldb     <GN
+        cmpb    #2
+        bne     pcno
+        ldd     2,s
+        anda    #$F8
+        andb    #7
+        cmpd    #2
+        bne     pcno
+        ldd     4,s
+        anda    #$F8
+        andb    #7
+        cmpd    #2
+        bne     pcno
+        ldd     4,s
+        cmpd    2,s
+        rts
+pcno    leas    2,s
+        bra     prim9
+pr_ceq  bsr     pchars
+        beq     prt
+prnil   clrd
+prdone  ldf     <GN             D is the value
+        addr    f,f
+        leas    f,s
+        NEXT
+pr_cne  bsr     pchars
+        beq     prnil
+prt     ldd     #8
+        bra     prdone
+pr_clt  bsr     pchars
+        blo     prt
+        bra     prnil
+pr_cgt  bsr     pchars
+        bhi     prt
+        bra     prnil
+pr_cle  bsr     pchars
+        bls     prt
+        bra     prnil
+pr_cge  bsr     pchars
+        bhs     prt
+        bra     prnil
+pr_chr  bsr     pone
+        anda    #$F8
+        andb    #7
+        cmpd    #2
+        beq     prt
+        bra     prnil
+pr_list bsr     pone
+        beq     prt
+        ldx     <GPAIRS
+        bitb    #1
+        bne     prnil
+        tst     a,x
+        bne     prt
+        bra     prnil
+pr_num  bsr     pone            a small integer
+        bitb    #1
+        bne     prt
+        bra     prim9
+pr_sym  bsr     pone
+        bitb    #7
+        bne     prnil
+        bsr     pkind
+        cmpb    #K_SYM
+        beq     prt
+        bra     prnil
+pr_str  bsr     pone
+        bsr     pobj
+        cmpa    #T_STR
+        beq     prt
+        bra     prnil
+pr_eql  bra     eql1
+pr_len  bsr     pone
+        ldx     #1              a small integer, so far 0
+        stx     <MN
+pl1     cmpd    #0
+        beq     pl3
+        bitb    #1
+        bne     pr9b
+        ldx     <GPAIRS
+        tst     a,x
+        beq     pl4
+        FAR
+        ldd     2,x
+        ON
+        ldx     <MN
+        leax    2,x
+        stx     <MN
+        cmpx    #$7FFF          (a circle, perhaps)
+        bne     pl1
+pr9b    lbra    prim9
+pl3     ldd     <MN
+        bra     prdone
+pl4     ldx     <MN
+        cmpx    #1
+        bne     pr9b            the end is something else
+        bsr     pobj
+        cmpa    #T_STR
+        beq     pl5
+        cmpa    #T_VEC
+        bne     pr9b
+pl5     tfr     x,d
+        lbra    prdone
+eql1    ldb     <GN
+        cmpb    #2
+        bne     pr9b
+        ldd     ,s
+        cmpd    2,s
+        lbeq    prt
+        bitb    #1
+        bne     pe9
+        bsr     pkind           (numbers that are cells: C compares them)
+        cmpb    #K_OBJ
+        bhs     pr9b
+pe9     lbra    prnil
+* the only argument
+pone    ldb     <GN
+        decb
+        bne     pono
+        ldd     2,s
+        rts
+pono    leas    2,s
+        bra     pr9b
+* B: the kind of cell D (with a small integer: anything); TX: D
+pkind   std     <TX
+        lsra
+        lsra
+        lsra
+        lsra
+        adda    #KINDSAT
+        tfr     a,b
+        lda     <GTPG
+        tfr     d,x
+        ldb     ,x
+        rts
+* A: the type of the object D, 0 if it is none; X its last word
+pobj    bitb    #1
+        bne     po9
+        bsr     pkind
+        cmpb    #K_OBJ
+        bne     po9
+        ldd     <TX
+        FAR
+        lda     ,x
+        ldx     6,x
+        ON
+        rts
+po9     clra
+        rts
+        include prtab.inc
+        ifgt    pr_len-prims-255
+        error   prtab has bytes
+        endc
 * the new frame
 enter   ldx     <GMORE
 entx    cmps    <GLIMIT

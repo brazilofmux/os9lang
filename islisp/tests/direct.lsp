@@ -1,0 +1,28 @@
+; what the machine does itself and what C does: called by its name, and by funcall, a function must give the same, errors too
+(defclass <thing> () ())
+(defglobal circle nil)
+(defglobal values (list nil t 0 1 -1 16383 -16384 16384 123456789 123456789 -99999999999999999999 99999999999999999999 99999999999999999999 1.5 1.5 0.0
+  'a 'b (gensym) #\a #\b #\A #\space "" "abc" "abc" "b" #() #(1 2 3) (vector) (create-array '(2 3) 0) (create-array '() 7)
+  '(1) '(1 2 3) '(1 . 2) '(1 2 . 3) (create-list 300 'x) #'car (lambda (x) x) (class <thing>) (create (class <thing>)) (standard-output)))
+(defglobal n 0) (defglobal bad 0)
+(defmacro safe (form) `(block b (with-handler (lambda (c) (return-from b (class-of c))) ,form)))
+(defun same (a b) (or (eql a b) (and (consp a) (consp b) (same (car a) (car b)) (same (cdr a) (cdr b)))))
+(defmacro one (f) `(for ((l values (cdr l))) ((null l)) (setq n (+ n 1))
+  (let ((x (safe (,f (car l)))) (y (safe (funcall (function ,f) (car l))))) (if (same x y) nil (progn (setq bad (+ bad 1)) (print (list ',f (car l) x y)))))))
+(defmacro two (f) `(for ((l values (cdr l))) ((null l)) (for ((m values (cdr m))) ((null m)) (setq n (+ n 1))
+  (let ((x (safe (,f (car l) (car m)))) (y (safe (funcall (function ,f) (car l) (car m))))) (if (same x y) nil (progn (setq bad (+ bad 1)) (print (list ',f (car l) (car m) x y))))))))
+(one length) (one characterp) (one listp) (one integerp) (one numberp) (one symbolp) (one stringp)
+(print (list n bad))
+(two eql)
+(print (list n bad))
+(defglobal values (list #\a #\b #\A #\space (elt "~" 0) 'a 1 nil "a" 2.0 '(1)))
+(two char=) (two char/=) (two char<) (two char>) (two char<=) (two char>=)
+(print (list n bad))
+; too few and too many
+(defun wrong () (list (safe (length)) (safe (length nil nil)) (safe (char= #\a)) (safe (char< #\a #\b #\c)) (safe (eql 1)) (safe (listp)) (safe (stringp "a" 1))))
+(print (wrong))
+; at a function's end, and as arguments among others
+(defun tail (x) (length x)) (defun tail2 (x y) (char< x y)) (defun tail3 (x y) (eql x y))
+(print (list (tail "four") (tail '(1 2)) (tail2 #\a #\b) (tail2 #\b #\a) (tail3 'a 'a) (tail3 1.5 1.5) (tail3 99999999999 99999999999)))
+(defun among (s) (list 1 (length s) 2 (stringp s) 3 (let ((k (length s))) (+ k (length s))) (eql (length s) 3)))
+(print (among "abc")) (print (among '(a b)))

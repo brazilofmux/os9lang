@@ -22,7 +22,7 @@ static long changes(void)
             for (j = 0; j < windows && w[j] != p; j++) ;
             if (j == windows) {         /* not that which we come from */
                 do v = (v + 1) % windows; while (w[v] == was && windows > 1);
-                w[v] = p; m += cross ? 2 : 1;
+                w[v] = p; m += cross ? 4 : 1;
             }
             was = p;
         }
@@ -35,7 +35,7 @@ int main(int c, char **v)
     int id, s, p;
     if (c < 7 || c - 6 > 64) return 2;
     if (getenv("WINDOWS")) windows = atoi(getenv("WINDOWS"));
-    if (getenv("CROSS")) cross = 1;             /* a call or return to another page counts, too: half as much */
+    if (getenv("CROSS")) cross = 1;             /* a call or return to another page counts, too: a quarter */
     FILE *f = fopen(v[1], "r");
     if (!f) return 2;
     cap = atoi(v[2]); pages = atoi(v[3]); srandom(atoi(v[4]));
