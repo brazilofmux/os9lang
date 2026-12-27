@@ -1,0 +1,58 @@
+
+both of them
+screen only
+
+both of them
+file only
+
+Record#  NAME         QTY    PRICE D        L
+      1  bolt          12     1.50 01/02/90 .T.
+      2  he "x"                      /  /   .F.
+      3   a,b          -3    -0.25   /  /   .F.
+
+bolt         12    1.5019900102T
+he "x"                         F
+ a,b         -3   -0.25        F
+
+"bolt",12,1.50,19900102,T
+"he "x"",,,,
+" a,b",-3,-0.25,,
+
+'bolt',12,1.50,19900102,T
+
+bolt 12
+he "x" 
+ a,b -3
+
+ NAME         QTY    PRICE D        L
+ bolt          12     1.50 01/02/90 .T.
+ he "x"                      /  /   .F.
+  a,b          -3    -0.25   /  /   .F.
+ bolt          12     1.50 01/02/90 .T.
+ he "x"                      /  /   .F.
+  a,b          -3    -0.25   /  /   .F.
+ bolt          12     1.50 01/02/90 .T.
+  a,b          -3    -0.25   /  /   .F.
+ bolt          12            /  /   .F.
+ he             0            /  /   .F.
+ a,b           -3            /  /   .F.
+ bolt          12     1.50 01/02/90 .T.
+
+Record#  name         qty
+      1  bolt          12
+      2  he "x"         0
+
+on paper     4     0
+    0     0
+
+    Record#  name         qty
+          1  bolt          12
+          2  he "x"         0
+
+    on paper     4     0
+
+
+
+         nine            12.50
+
+    next page

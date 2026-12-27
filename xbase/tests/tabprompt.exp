@@ -16,7 +16,7 @@ Field  Field Name  Type       Width    Dec
     4  BORN        Date           8
     5  OK          Logical        1
     6  ABOUT       Memo          10
-** Total **                       43
+** Total **                      43
 . .       1 record replaced
 . .       1 record replaced
 . . Numeric overflow (data was lost).
@@ -32,7 +32,7 @@ replace name with 1
 . Record#  NAME         AGE      PAY BORN     OK  ABOUT
       1  Ada           36  1234.50 12/10/15 .T. Memo
       2  Bob the buil   8    -5.00   /  /   .F. Memo
-      3  Cy            77     0.00   /  /   .F. Memo
+      3  Cy            77            /  /   .F. Memo
 .  name               pay * 2
  Ada                2469.00
  Cy                    0.00
@@ -113,7 +113,7 @@ Field  Field Name  Type       Width    Dec
     4  BORN        Date           8
     5  OK          Logical        1
     6  ABOUT       Memo          10
-** Total **                       43
+** Total **                      43
 .       0 records copied
 . File is already open.
                           ?

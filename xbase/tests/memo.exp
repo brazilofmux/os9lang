@@ -1,0 +1,120 @@
+
+Record#  NAME NOTE
+      1  r0   Memo
+      2  r1   Memo
+      3  r2   Memo
+      4  r3   Memo
+      5  r4   Memo
+
+Record#  name note                            len(note)
+      1  r0   (and) (and) yes to no memo            509
+              index so the field  a table 
+              index index  index old
+              x the washer
+              end, screen computer table
+              a paper
+              x a 12 so yes bolt washer old
+              the screen start. computer 7.5
+              no 12 of an to no (and) x 
+              field
+              x 12  yes computer paper nut 
+              no no bolt so to start. an old
+              table nut an 7.5 an x start. 
+              computer table no end, so x 
+              7.5  index 7.5 table no field 
+              no yes the screen
+              paper memo to old washer field
+              7.5 table index screen paper 
+              12 washer of start.  table old
+              computer old end, old
+              fie
+      2  r1   nut to field no 7.5 memo              700
+              field computer a (and) a memo 
+              a 12 7.5 paper (and) so
+              a old old nut  nut to
+              of the (and) paper memo memo 
+              old table table
+              index
+              memo an
+              washer 12 computer screen to 
+              washer nut the so  of paper 
+              7.5 to 12 yes bolt
+              (and) x memo no 12 old screen 
+              (and) 7.5 bolt
+              washer the index no x 12 yes 
+              table
+              paper nut table to so start.
+              yes memo yes table
+              start.
+              of start. yes start. table 7.5
+              an
+              to table
+              nut washer the the of to
+              x to start. nut memo  table 
+              index screen paper a yes  nut 
+              the paper the x an
+              start. old the so old washer
+              field a an nut table computer 
+              so memo
+              field an of index washer memo 
+              7.5 x computer 12 so no memo 
+              end,
+              a
+              washer screen an bolt of end, 
+              1
+
+x nut to field no 7.5 memo       y
+  field computer a (and) a memo 
+  a 12 7.5 paper (and) so
+  a old old nut  nut to
+  of the (and) paper memo memo 
+  old table table
+  index
+  memo an
+  washer 12 computer screen to 
+  washer nut the so  of paper 
+  7.5 to 12 yes bolt
+  (and) x memo no 12 old screen 
+  (and) 7.5 bolt
+  washer the index no x 12 yes 
+  table
+  paper nut table to so start.
+  yes memo yes table
+  start.
+  of start. yes start. table 7.5
+  an
+  to table
+  nut washer the the of to
+  x to start. nut memo  table 
+  index screen paper a yes  nut 
+  the paper the x an
+  start. old the so old washer
+  field a an nut table computer 
+  so memo
+  field an of index washer memo 
+  7.5 x computer 12 so no memo 
+  end,
+  a
+  washer screen an bolt of end, 
+  1
+one line                      
+and two
+        18          2 [line ] .T.         11
+.T. M .F.
+.T.          0 [                                ]
+        54 one line one line
+one line
+and two!
+
+Record#  name  len(note) left(note, 8)
+      1  r1           18 one line
+      2  r2           40 of table
+      3  new          54 one line
+
+Record#  name  len(note)
+      1  r1           18
+      2  r2           40
+      3  new          54
+
+File does not exist.
+.DBT file cannot be opened.

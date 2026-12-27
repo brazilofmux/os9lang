@@ -1,6 +1,8 @@
 /* Tables: .dbf files as dBASE III writes them, in ten areas */
 #include "xb.h"
 #include "table.h"
+#include "text.h"
+#include "memo.h"
 #include "codes.h"
 #include "ndx.h"
 #include "prog.h"
@@ -382,7 +384,9 @@ void getfield(struct area *a, int k, struct value *v)
         }
         break;
     case 'L': v->len = 0; v->u.l = *s == 'T' || *s == 't' || *s == 'Y' || *s == 'y'; break;
-    default: v->u.l = 0;                /* a memo */
+    default:                            /* a memo: where it is in its file */
+        v->pad = a->no + 1; v->len = 0; v->u.l = 0;
+        for (n = 0; n < f->len; n++) if (s[n] >= '0' && s[n] <= '9' && v->u.l < 100000000L) v->u.l = v->u.l * 10 + s[n] - '0';
     }
 }
 
@@ -393,9 +397,11 @@ void putfield(struct area *a, int k, struct value *v)
     int n;
 
     if (readonly(a->file)) error(E_READONLY);
-    if (f->type == 'N' ? !NUMERIC(v) : v->t != f->type || f->type == 'M') error(E_TYPE);
+    if (f->type == 'N' ? !NUMERIC(v) : f->type == 'C' || f->type == 'M' ? v->t != 'C' && v->t != 'M' : v->t != f->type) error(E_TYPE);
     if (a->stale) resolve(a);
     if (a->eof) return;
+    if (f->type == 'M') { memofrom(a, k, v); return; }
+    aschars(v);
     load(a); touch(a);
     s = a->buf + f->at; n = f->len;
     switch (f->type) {
@@ -439,9 +445,10 @@ void settle(void)
     int k, j;
     struct area *a;
 
+    flushothers();
     for (k = 0; k <= AREAS; k++) if ((a = areas[k]) != 0) {
         keep(a);
-        if (a->changed) { header(a); disksettle(a->file); }
+        if (a->changed) { header(a); disksettle(a->file); if (a->memo == 2) disksettle(a->memofile); }
         for (j = 0; j < a->nix; j++) indexsettle(a->ix[j]);
     }
 }
@@ -465,10 +472,10 @@ void closearea(int k)
     if (!a) return;
     if (a->held) error(E_BUSY);
     home = &now;
-    if (!setjmp(now)) { unrelate(a, 1); indexclose(a); keep(a); if (a->changed) header(a); disksettle(a->file); } else bad = failed;
+    if (!setjmp(now)) { unrelate(a, 1); indexclose(a); keep(a); if (a->changed) header(a); disksettle(a->file); if (a->memo == 2) disksettle(a->memofile); } else bad = failed;
     home = old;
     if (bad) while (a->nix) indexlost(a);
-    diskclose(a->file);
+    diskclose(a->file); if (a->memo == 2) diskclose(a->memofile);
     areas[k] = 0;
     if (k == current) here = 0;
     freearea(a);
@@ -568,6 +575,8 @@ void opentable(char *name, int k, struct sym *alias)
         if (a->length != i) error(E_NOTDBF);
         if (a->count < 0 || a->head + a->count * a->length > size) a->count = (size - a->head) / a->length;     /* what is there */
         setalias(a, alias, k);
+        a->no = k;
+        if (a->memo) openmemo(a, 0);
     }
     home = old;
     if (a) a->place = a->head - a->length;      /* of record 0 */
@@ -612,6 +621,7 @@ void maketable(char *name, struct field *x, int n, int k)
     }
     h[0] = 0x0d; h[1] = 0;
     diskwrite(a->file, 32L * n + 32, h, 2);
+    if (a->memo) openmemo(a, 1);
     header(a);
     go(a, 0L); a->bof = 1;
 }
@@ -622,6 +632,7 @@ void shorten(struct area *a, i32 n)
     a->dirty = 0; a->loaded = 0; a->keyed = 0;
     a->count = n;
     disktrim(a->file, a->head + n * a->length);
+    if (!n && a->memo) zapmemo(a);
     header(a);
     indexagain(a);
     gotop(a);

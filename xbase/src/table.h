@@ -21,7 +21,8 @@ struct area {
     struct relation *relations, *how;
     struct area *parent;
     int block, moved; unsigned off;     /* where the record is in memory, if moved is that of disk.c */
-    byte eof, bof, found, loaded, dirty, changed, memo, stamp, held;             /* held: by a command that calls a function (data.c) */
+    int memofile; i32 memonext;         /* memos: the first block that is free */
+    byte eof, bof, found, loaded, dirty, changed, memo /* 2: its file is open */, stamp, held;             /* held: by a command that calls a function (data.c) */
 };
 extern struct area *areas[], *here;
 extern int current;

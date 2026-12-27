@@ -1,0 +1,3807 @@
+== 1 cursor 8 13
+Record No.      1
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Field  up   down     |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|                  |Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|Memo       CTRL-Home|
++==================+=====================+==============+====================+
+NAME        one
+NOTE        memo
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 7,12-16 8,12-15
+-- key 18
+== 2 cursor 9 13
+Record No.      1
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Field  up   down     |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|                  |Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|Memo       CTRL-Home|
++==================+=====================+==============+====================+
+NAME        one
+NOTE        memo
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 7,12-16 8,12-15
+-- key 1D
+== 3 cursor 9 1
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 61
+== 4 cursor 9 2
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+afirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 5 cursor 9 3
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6C
+== 6 cursor 9 4
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a lfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 69
+== 7 cursor 9 5
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a lifirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 8 cursor 9 6
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a linfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 9 cursor 9 7
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a linefirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 10 cursor 9 8
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 11 cursor 9 9
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line tfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 68
+== 12 cursor 9 10
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line thfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 61
+== 13 cursor 9 11
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line thafirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 14 cursor 9 12
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line thatfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 15 cursor 9 13
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 67
+== 16 cursor 9 14
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that gfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 17 cursor 9 15
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that gofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 18 cursor 9 16
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goefirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 73
+== 19 cursor 9 17
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goesfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 20 cursor 9 18
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 21 cursor 9 19
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes ofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 22 cursor 9 20
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes onfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 23 cursor 9 21
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 61
+== 24 cursor 9 22
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on afirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 25 cursor 9 23
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on anfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 64
+== 26 cursor 9 24
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on andfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 27 cursor 9 25
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 28 cursor 9 26
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and ofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 29 cursor 9 27
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and onfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 30 cursor 9 28
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 75
+== 31 cursor 9 29
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on ufirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 32 cursor 9 30
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on unfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 33 cursor 9 31
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on untfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 69
+== 34 cursor 9 32
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on untifirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6C
+== 35 cursor 9 33
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on untilfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 36 cursor 9 34
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 69
+== 37 cursor 9 35
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until ifirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 38 cursor 9 36
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until itfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 39 cursor 9 37
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 68
+== 40 cursor 9 38
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it hfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 61
+== 41 cursor 9 39
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it hafirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 73
+== 42 cursor 9 40
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it hasfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 43 cursor 9 41
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 44 cursor 9 42
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has tfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 45 cursor 9 43
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has tofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 46 cursor 9 44
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 62
+== 47 cursor 9 45
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to bfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 48 cursor 9 46
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to befirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 49 cursor 9 47
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 62
+== 50 cursor 9 48
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be bfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 72
+== 51 cursor 9 49
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be brfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 52 cursor 9 50
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be brofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6B
+== 53 cursor 9 51
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be brokfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 54 cursor 9 52
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be brokefirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 55 cursor 9 53
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be brokenfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 56 cursor 9 54
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 62
+== 57 cursor 9 55
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken bfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 79
+== 58 cursor 9 56
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken byfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 59 cursor 9 57
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 60 cursor 9 58
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by tfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 68
+== 61 cursor 9 59
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by thfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 62 cursor 9 60
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by thefirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 63 cursor 9 61
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 64 cursor 9 62
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the efirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 64
+== 65 cursor 9 63
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the edfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 69
+== 66 cursor 9 64
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the edifirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 67 cursor 9 65
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 68 cursor 9 66
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 72
+== 69 cursor 9 67
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editorfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 2C
+== 70 cursor 9 68
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor,first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 71 cursor 9 69
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 61
+== 72 cursor 9 70
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, afirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 73
+== 73 cursor 9 71
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, asfirst
+text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 74 cursor 9 72
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as first
+text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 69
+== 75 cursor 9 73
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as ifirst
+text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 76 cursor 9 74
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as itfirst
+text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 77 cursor 9 75
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it first
+text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 69
+== 78 cursor 10 2
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it
+ifirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 73
+== 79 cursor 10 3
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it
+isfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 80 cursor 10 1
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 81 cursor 10 2
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+tfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 82 cursor 10 3
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+tofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 83 cursor 10 4
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+toofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 84 cursor 10 5
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6C
+== 85 cursor 10 6
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too lfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 86 cursor 10 7
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too lofirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 87 cursor 10 8
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too lonfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 67
+== 88 cursor 10 9
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too longfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 0D
+== 89 cursor 11 1
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long
+first text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 90 cursor 11 2
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long
+nfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 91 cursor 11 3
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long
+nefirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 78
+== 92 cursor 11 4
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long
+nexfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 93 cursor 11 5
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 05
+== 94 cursor 10 5
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 02
+== 95 cursor 10 9
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 20
+== 96 cursor 10 10
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 97 cursor 10 11
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long e
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 98 cursor 10 12
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long en
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 64
+== 99 cursor 10 13
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 16
+== 100 cursor 10 13
+Memo: NOTE
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 01
+== 101 cursor 10 10
+Memo: NOTE
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 01
+== 102 cursor 10 5
+Memo: NOTE
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too long end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 58
+== 103 cursor 10 6
+Memo: NOTE
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too Xong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 16
+== 104 cursor 10 6
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too Xong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 17
+== 105 cursor 9 13
+Record No.      1
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Field  up   down     |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|                  |Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|Memo       CTRL-Home|
++==================+=====================+==============+====================+
+NAME        one
+NOTE        memo
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright 7,12-16 8,12-15
+-- key 17
+== 106 cursor 9 1
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|Memo       CTRL-Home|
++==================+=====================+==============+====================+
+NAME- NOTE
+one   memo
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |NOTES                  |Rec: 1/1           |      |
+
+                             View and edit fields.
+-- bright 8,0-4 8,6-9 21,0-79
+-- key 0D
+== 107 cursor 9 7
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|Memo       CTRL-Home|
++==================+=====================+==============+====================+
+NAME- NOTE
+one   memo
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |NOTES                  |Rec: 1/1           |      |
+
+                             View and edit fields.
+-- bright 8,0-4 8,6-9 21,0-79
+-- key 1D
+== 108 cursor 9 1
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too Xong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 18
+== 109 cursor 10 1
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+too Xong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 14
+== 110 cursor 10 1
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+Xong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 07
+== 111 cursor 10 1
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it is
+ong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 08
+== 112 cursor 9 77
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it isong
+end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 21
+== 113 cursor 10 4
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it
+is!ong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 17
+== 114 cursor 9 7
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|Memo       CTRL-Home|
++==================+=====================+==============+====================+
+NAME- NOTE
+one   memo
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |NOTES                  |Rec: 1/1           |      |
+
+                             View and edit fields.
+-- bright 8,0-4 8,6-9 21,0-79
+-- key 1D
+== 115 cursor 9 1
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+a line that goes on and on until it has to be broken by the editor, as it
+is!ong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 7A
+== 116 cursor 9 2
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+za line that goes on and on until it has to be broken by the editor, as it
+is!ong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 7A
+== 117 cursor 9 3
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+zza line that goes on and on until it has to be broken by the editor, as it
+is!ong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 1B
+== 118 cursor 24 26
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+zza line that goes on and on until it has to be broken by the editor, as it
+is!ong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+Leave it as it was? (Y/N)
+-- bright
+-- key 6E
+== 119 cursor 9 3
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+zza line that goes on and on until it has to be broken by the editor, as it
+is!ong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 1B
+== 120 cursor 24 26
+Memo: NOTE                                                  Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+zza line that goes on and on until it has to be broken by the editor, as it
+is!ong end
+nextfirst text
+
+
+
+
+
+
+
+
+
+
+
+
+Leave it as it was? (Y/N)
+-- bright
+-- key 79
+== 121 cursor 9 7
+
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Record up   down     |Letter     Del|Insert          Ins |
+|Field Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Columns  CTRL-B, Z|Help         F1      |Rest    CTRL-Y|Leave as was    Esc |
+|                  |                     |Record  CTRL-U|Memo       CTRL-Home|
++==================+=====================+==============+====================+
+NAME- NOTE
+one   memo
+
+
+
+
+
+
+
+
+
+
+
+
+BROWSE          |    |NOTES                  |Rec: 1/1           |      |
+
+                             View and edit fields.
+-- bright 8,0-4 8,6-9 21,0-79
+-- key 17
+== 122 cursor 9 1
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 123 cursor 9 2
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+o
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6E
+== 124 cursor 9 3
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+on
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 125 cursor 9 4
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 0D
+== 126 cursor 10 1
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 127 cursor 10 2
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+t
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 77
+== 128 cursor 10 3
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+tw
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 6F
+== 129 cursor 10 4
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+two
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 0D
+== 130 cursor 11 1
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+two
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 74
+== 131 cursor 11 2
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+two
+t
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 68
+== 132 cursor 11 3
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+two
+th
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 72
+== 133 cursor 11 4
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+two
+thr
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 134 cursor 11 5
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+two
+thre
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 65
+== 135 cursor 11 6
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+two
+three
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 05
+== 136 cursor 10 4
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+two
+three
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 19
+== 137 cursor 10 1
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+three
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 06
+== 138 cursor 10 6
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+three
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 04
+== 139 cursor 10 6
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+three
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 0D
+== 140 cursor 11 1
+new.txt                                                     Ins
++==================+=====================+==============+====================+
+|Letter   <-   ->  |Line  up   down      |Letter     Del|Insert          Ins |
+|Word  Home   End  |Page  PgUp  PgDn     |Word    CTRL-T|Save, end    CTRL-W |
+|Line   CTRL-Z, B  |                     |Line    CTRL-Y|Leave as was    Esc |
+|                  |                     |              |                    |
++==================+=====================+==============+====================+
+
+one
+three
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- bright
+-- key 17
+== 141 cursor 17 29
+
+
+
+
+
+
+
+
+
+
+
+
+
+one
+three
+
+Press any key to continue...
+
+
+
+
+
+
+
+-- bright
+-- key 78

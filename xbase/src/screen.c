@@ -117,6 +117,9 @@ void initscreen(void)
     row = rows - 1;
     for (k = 0; k < 64; k++) memset(cells[k], ' ', 256);
 }
+#ifdef CHECK
+char *onscreen(int r) { return cells[r]; }
+#endif
 void scrolled(void)
 {
     if (!tracing) return;
@@ -170,7 +173,7 @@ static int thekey(int wait)
     while ((k = byte1()) >= 0 && (isdigit(k) || k == ';')) n = k == ';' ? n * 100 : n * 10 + k - '0';
     switch (k) {
     case 'A': return UP; case 'B': return DOWN; case 'C': return n ? PANRIGHT : RIGHT; case 'D': return n ? PANLEFT : LEFT;
-    case 'H': return HOME; case 'F': return END; case 'P': return HELP;
+    case 'H': return n ? OPTIONS : HOME; case 'F': return END; case 'P': return HELP;
     case '~': return n == 2 ? INS : n == 3 ? DEL : n == 5 ? PGUP : n == 6 ? PGDN : n == 1 ? HOME : n == 4 ? END : 0;
     }
     return 0;

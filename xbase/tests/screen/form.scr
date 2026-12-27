@@ -1362,9 +1362,9 @@ red ones
  A          7
          7
 Record#  NAME    AGE+
-      1  zero      0|
-      2  half      0|
-      3  one       0+
+      1  zero       |
+      2  half       |
+      3  one        +
 
 Press any key to continue...
 

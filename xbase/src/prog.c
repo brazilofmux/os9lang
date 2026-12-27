@@ -7,6 +7,7 @@
 #include "codes.h"
 #include "table.h"
 #include "prog.h"
+#include "memo.h"
 #ifdef OS9
 #include <far.h>
 #else
@@ -574,6 +575,8 @@ static struct var *newarg(struct var **list)
 static struct var *making = 0;          /* arguments: they are nobody's while the next one is worked out */
 
 static unsigned given = 0;              /* where it is, if it is a file */
+void forgetunits(void) { if (!running && nunits) forgetfrom(units[0].from); }     /* a file has changed */
+
 static unsigned loadfile(char *file)
 {
     int k;
@@ -834,6 +837,7 @@ static int step(int floor1)
         for (n = small >> 1, k = 0; k < n; k++) { run(at); at = ended; }
         if (small & 1) newline();
         for (v = sp - n + 1; v <= sp; v++) { show(v); if (v < sp) out(" ", 1); }
+        restmemo();
         break;
     case S_CALL: run(at); break;
     case S_IF:

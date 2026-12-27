@@ -4,12 +4,14 @@
 #include "table.h"
 #include "prog.h"
 #include "screen.h"
+#include "text.h"
 #include "get.h"
 #include "scope.h"
 
 char *format = 0;                       /* SET FORMAT's file */
 static int page1 = 0, wanted1;          /* 0: it is not running; the page it is at, the one that is wanted */
 struct get *gets1 = 0;                  /* those that wait for READ */
+static struct get *mine = 0;            /* those of the last one */
 static struct get *busy1 = 0;           /* those of READs that run */
 byte wordless = 0;                      /* HOME and END lead to other fields (BROWSE) */
 char delimiter[2] = { ':', ':' };
@@ -140,9 +142,21 @@ static int textof(struct get *g, char *s, char *mask)
     sp--;
     return g->n;
 }
+int (*memokey)(struct get *g) = 0;
+int memoof(struct get *g)
+{
+    int k;
+
+    if (!g->area) return -1;
+    k = fieldno(areas[g->area - 1], g->name);
+    return k >= 0 && areas[g->area - 1]->f[k].type == 'M' ? k : -1;
+}
 void showget(struct get *g)
 {
-    int n = textof(g, text1, (char *)0);
+    int n;
+
+    if (memoof(g) >= 0) { put1(g->r, g->c, "memo", 4, 1); return; }
+    n = textof(g, text1, (char *)0);
 
     if (set.delimiters && !wordless) { put1(g->r, g->c - 1, delimiter, 1, 0); }
     if (g->q.wide && n > g->q.wide) n = g->q.wide;
@@ -415,6 +429,13 @@ int field1(struct get *g, char *s, char *mask, int (*special)(int k))
 {
     int k, n, m, bad;
 
+    if (memoof(g) >= 0) for (;;) {
+        place(g->r, g->c);
+        k = key();
+        if (k == OPTIONS) { if (wordless) return k; if (!memokey) bell(); else if ((*memokey)(g)) changed1 = 1; }
+        else if (k == DELREC || k == HELP || k == PANLEFT || k == PANRIGHT) { if (special && !(*special)(k)) return k; }
+        else if (k == ESC || k == UP || k == DOWN || k == LEFT || k == RIGHT || k == HOME || k == END || k == ENTER || k == PGUP || k == PGDN || k == SAVE) return k;
+    }
     n = textof(g, s, mask);
     if (g->q.wide && n > g->q.wide) part(g, s, 0, g->q.wide, 0);
     for (bad = touched = 0; ; ) {
@@ -449,15 +470,17 @@ static struct get *earlier(struct get *l, struct get *g)        /* the one befor
 }
 
 /* the fields that wait, from the one with this number on (-1: the last one). They go away, if keep1 is 0. The key that ended it */
+void showbusy(void) { struct get *g; for (g = mine; g; g = g->next) showget(g); }
 int reading(int keep1, int first, int (*special)(int k))
 {
     struct get *l = gets1, *g, **end;
     char *s, *mask;
     struct sym *was = reads;
+    struct get *mine0 = mine;
     int k = ENTER;
 
     if (!l) { k = key(); ending(k, 0); return k; }
-    gets1 = 0;
+    gets1 = 0; mine = l;
     for (end = &busy1; *end; end = &(*end)->next) ;             /* (after an error they go away with those) */
     *end = l;
     s = room1(LONGEST + 8); mask = room1(LONGEST + 8);
@@ -477,7 +500,7 @@ int reading(int keep1, int first, int (*special)(int k))
             g = earlier(l, g);
         } else g = g->next;
     }
-    reads = was;
+    reads = was; mine = mine0;
     ending(k, k == SAVE || (changed1 && k != ESC));
     for (end = &busy1; *end != l; end = &(*end)->next) ;
     *end = 0;
@@ -551,7 +574,7 @@ int formatpage(int n)                   /* shows page n, from 1 on. How many the
     k = page1; page1 = 0;
     return k;
 }
-void screentidy(void) { page1 = 0; redraw = 0; wordless = untouched = 0; }     /* after an error */
+void screentidy(void) { page1 = 0; redraw = 0; memokey = 0; wordless = untouched = 0; }     /* after an error */
 
 void atcommand(void)
 {
@@ -564,8 +587,8 @@ void atcommand(void)
     struct area *a;
 
     if (page1 && page1 != wanted1) { p += strlen(p); return; }
-    r = coordinate(rows);
-    comma(); c = coordinate(cols); skip();
+    r = coordinate(device ? 32000 : rows);
+    comma(); c = coordinate(device ? 255 : cols); skip();
     if (*p == ',') { p++; goto sides; } /* @ 1, 2, 3, 4 BOX: a frame */
     if (word("CLEAR")) {
         r2 = rows - 1; c2 = cols - 1;
@@ -608,7 +631,8 @@ sides:
         p = was;
         picture(&q, f, nf, s, np);
         n = formatted(&q, say, buf);
-        if (screened) { for (k = 0; k < n; k += nf) { nf = cols - c; if (nf > n - k) nf = n - k; put1(r, c, buf + k, nf, 0); c += nf; if (c >= cols) { r++; c = 0; if (r >= rows) break; } } }
+        if (device) paperat(r, c, buf, n);
+        else if (screened) { for (k = 0; k < n; k += nf) { nf = cols - c; if (nf > n - k) nf = n - k; put1(r, c, buf + k, nf, 0); c += nf; if (c >= cols) { r++; c = 0; if (r >= rows) break; } } }
         else { while (r > row || column < 0) { newline(); if (row >= r) break; } if (c < column) newline(); while (column < c) out(" ", 1); row = r; out(buf, n); c = column; }
         done = 1; nf = np = 0; s = f = "";
         if (*p) c++;
@@ -649,7 +673,7 @@ sides:
         }
         lineend();
         if (low.t == 'C' || high.t == 'C') error(E_TYPE);
-        if (!screened) return;
+        if (!screened || device) return;
         n = (nf ? nf + 1 : 0) + np + nv + nw + nm + 8;
         g = newget(n);
         g->name = name1; g->area = area; g->r = r; g->c = c; g->i = i; g->j = j;
@@ -667,7 +691,7 @@ sides:
         return;
     }
     lineend();
-    if (!done && screened) { wipe(r, c, r, cols - 1); place(r, c); }
+    if (!done && screened && !device) { wipe(r, c, r, cols - 1); place(r, c); }
 }
 
 /* ---------------------------------------------------------------- menus */
@@ -728,6 +752,8 @@ int screenfunction(int f, struct value *a, int n)
         top = s + k;
         result(s, k);
         break;
+    case F_PROW: whole(a, (i32)prow); a->len = 5; break;
+    case F_PCOL: whole(a, (i32)pcol); a->len = 5; break;
     case F_ROW: whole(a, (i32)row); break;
     case F_COL: whole(a, column < 0 ? 0L : (i32)column); break;
     case F_MAXROW: whole(a, (i32)rows - 1); break;

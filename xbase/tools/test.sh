@@ -15,7 +15,7 @@ for n in "$@"; do mkdir "$W/$n"; for f in tests/$n.*; do [ -d "$f" ] && cp "$f"/
 [ -n "$TABLES_FROM" ] && for i in $(seq 8); do n=tables$i; mkdir "$W/$n"; python3 tools/randomtable.py $((TABLES_FROM+i-1)) ${LINES1:-60} "$W/$n" > "$W/$n/$n.prg"; set -- "$@" $n; done
 [ -n "$INDEXES_FROM" ] && for i in $(seq 8); do n=indexes$i; mkdir "$W/$n"; python3 tools/randomindex.py $((INDEXES_FROM+i-1)) ${LINES1:-30} "$W/$n" > "$W/$n/$n.prg"; set -- "$@" $n; done
 cp build/xbase build/xbase.pc ../c/build/crun ../c/build/crunlib "$W/"
-one() { n=$1; cd "$W/$n" || exit; mkdir before after; ls *.dbf > /dev/null 2>&1 && cp *.dbf before/
+one() { n=$1; cd "$W/$n" || exit; mkdir before after; ls *.dbf > /dev/null 2>&1 && cp *.dbf before/; ls *.dbt > /dev/null 2>&1 && cp *.dbt before/
     if [ -f $n.prg ]; then perl -e "alarm 60; exec @ARGV" ../xbase $n > got0 2>&1; else ../xbase < $n.inp > got0 2>&1; fi; day() { sed -i.x 's/^\(Date of last update   : \).*/\1today/' $1; }; day got0
     [ -f $n.exp ] || cp got0 $n.exp                 # (random ones)
     cmp -s got0 $n.exp || { echo "FAIL  $n here: $(diff got0 $n.exp | head -6)"; exit; }
@@ -35,8 +35,9 @@ $(p 60)$x /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go
 " > log 2>&1; rm -f hd.vhd
-    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 copy -l d.dsk,x got; sed -i "s/^\(Date of last update   : \).*/\1today/" got; os9 copy d.dsk,y y; for f in *.dbf *.ndx; do [ -f $f ] && os9 copy d.dsk,$f after/$f; done' $1 > /dev/null 2>&1
+    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 copy -l d.dsk,x got; sed -i "s/^\(Date of last update   : \).*/\1today/" got; os9 copy d.dsk,y y; for f in *.dbf *.ndx *.dbt; do [ -f $f ] && os9 copy d.dsk,$f after/$f; done' $1 > /dev/null 2>&1
     if [ ! -f y ]; then echo "FAIL  $n did not finish: $(sed '/^ *$/d' screen | tail -5)"; elif cmp -s got $n.exp; then
+        for f in *.dbt; do [ ! -f $f ] || cmp -s $f after/$f || { echo "FAIL  $n: $f"; return; }; done
         for f in *.dbf; do [ -f $f ] && { cmp $f after/$f 2>&1 | grep -q EOF || [ "$(cmp -l $f after/$f 2>&1 | awk '$1 < 2 || $1 > 4' | wc -l)" -gt 0 ]; } && { echo "FAIL  $n: $f"; return; }; done
         for f in *.ndx; do [ -f $f ] && ! cmp -s $f after/$f && { echo "FAIL  $n: $f"; return; }; done
         echo "ok $n"; else echo "FAIL  $n: $(diff got $n.exp | head -${V:-6})"; fi; }

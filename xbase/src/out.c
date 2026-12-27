@@ -2,6 +2,7 @@
 #include "xb.h"
 #include "table.h"
 #include "screen.h"
+#include "text.h"
 
 int column = 0;
 byte prompting = 0;
@@ -31,6 +32,7 @@ void wrong(int e, char *at) { back(); failed = e; badat = at; longjmp(*home, 1);
 
 void out(char *s, int n)
 {
+    if (sinks) { others(s, n); if (!console) return; }
 #ifndef OS9
     if (picture1()) { printed(s, n); return; }
 #endif
@@ -40,6 +42,7 @@ void out(char *s, int n)
 void outs(char *s) { out(s, strlen(s)); }
 void newline(void)
 {
+    if (sinks) { othersline(); if (!console) return; }
     if (column >= 0) {
 #ifndef OS9
         if (picture1()) { if (row >= rows - 1) scrolled(); } else
@@ -72,6 +75,7 @@ void show(struct value *v)
     char buf[140];
     int n;
 
+    if (v->t == 'M') { showmemo(v); return; }
     if (v->t == 'C') { out(v->u.s, v->len); return; }
     n = text(v, buf);
     out(buf, n);
@@ -82,6 +86,7 @@ void report(void)
     int k;
 
     if (failed == E_UNWIND) return;
+    if (!console) { console = 1; }
     if (column > 0) newline();
     outs(texts[failed]); newline();
     if (failed != E_BREAK && theline) {

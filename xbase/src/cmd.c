@@ -5,8 +5,10 @@
 #include "ndx.h"
 #include "screen.h"
 #include "get.h"
+#include "text.h"
+#include "memo.h"
 
-struct settings set = { 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 2, 0, 1900 };
+struct settings set = { 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 50, 0, 2, 0, 1900 };
 char *theline, macros[LINE];
 static byte none;
 
@@ -104,6 +106,7 @@ static void query(int fresh)
     end();
     if (fresh) newline();
     for (; v <= sp; v++) { show(v); if (v < sp) out(" ", 1); }
+    restmemo();
 }
 
 static void store(void)
@@ -171,7 +174,7 @@ static void ask(int input)              /* ACCEPT, INPUT */
         newline();
         if (v) show(v);
         settle();
-        k = getline1(buf, LONGEST + 1); typed();
+        k = getline1(buf, LONGEST + 1); typed(); if (k >= 0) echoed(buf);
         if (k < 0) error(E_BREAK);
         if (!input) { w.t = 'C'; w.len = k; w.dec = 0; w.u.s = buf; setto(s, e, &w); return; }
         was = p; p = buf; skip();
@@ -223,7 +226,7 @@ static void setting(void)
         else wrong(E_PHRASE, p);
         return;
     }
-    if (setorder()) return;
+    if (setorder() || setothers()) return;
     if (word("DELIMITERS")) {
         if (word("ON")) set.delimiters = 1;
         else if (word("OFF")) set.delimiters = 0;
@@ -243,6 +246,7 @@ static void setting(void)
     if (word("CURSOR")) { k = word("ON"); if (!k && !word("OFF")) wrong(E_PHRASE, p); cursor(k); return; }
     if (word("COLOR") || word("COLOUR")) { word("TO"); skip(); colour(p, strlen(p)); p += strlen(p); return; }
     if (word("MESSAGE")) { word("TO"); skip(); k = 0; if (*p) k = integer(eval('N')); if (k < 0 || k >= rows) error(E_SCREEN); set.message = k; return; }
+    if (word("MEMOWIDTH")) { word("TO"); k = integer(eval('N')); if (k < 1 || k > LONGEST) error(E_ARGUMENT); set.memowidth = k; return; }
     if (word("DECIMALS")) {
         k = 0;
         if (word("TO") && *p) k = integer(eval('N'));
@@ -286,6 +290,17 @@ int exists(char *file)
     return f != 0;
 }
 
+/* the memos that belong to a table: 1: it is one, and has some, or could have */
+static int memofile(char *to, char *table)
+{
+    char *q = strrchr(table, '.');
+
+    if (!q || (strcmp(q, ".dbf") && strcmp(q, ".DBF"))) return 0;
+    if (to != table) strcpy(to, table);
+    strcpy(to + (q - table), ".dbt");
+    return 1;
+}
+
 static void erase(void)
 {
     char f[80];
@@ -293,6 +308,7 @@ static void erase(void)
     filename(f, ""); end();
     theopen(f, -1);
     if (remove(f)) error(E_NOFILE);
+    if (memofile(f, f) && exists(f)) remove(f);
 }
 
 static void renaming(void)
@@ -305,6 +321,7 @@ static void renaming(void)
     theopen(f, -1);
     if (!exists(f)) error(E_NOFILE);
     if (exists(t) || rename(f, t)) error(E_CREATE);
+    if (memofile(f, f) && memofile(t, t) && exists(f)) rename(f, t);
 }
 
 static char *verbs[] = {
@@ -355,9 +372,10 @@ int command1(char *line)
     case V_SAVE: save(); break;
     case V_RESTORE: restore(); break;
     case V_DISPLAY: case V_LIST:
-        if (word("MEMORY")) { end(); newline(); display(k == V_DISPLAY && terminal1); }
-        else if (word("STATUS")) { end(); status(k == V_DISPLAY && terminal1); }
+        if (word("MEMORY")) { int o = whereto(); end(); newline(); display(k == V_DISPLAY && terminal1 && !o); }
+        else if (word("STATUS")) { int o = whereto(); end(); status(k == V_DISPLAY && terminal1 && !o); }
         else list(k == V_DISPLAY, k == V_DISPLAY && terminal1);
+        usual(0);
         break;
     case V_CLEAR:
         if (word("MEMORY")) { end(); clearmemory(); }
@@ -381,6 +399,7 @@ int command1(char *line)
     case V_SELECT: selecting(); break;
     case V_CLOSE: if (word("PROCEDURE")) { end(); setprocedure((char *)0); break; }
         if (word("FORMAT")) { end(); setformat((char *)0); break; }
+        if (word("ALTERNATE")) { end(); closealternate(); break; }
         if (word("INDEXES")) { end(); indexclose(needed()); break; }
         if (!word("ALL")) word("DATABASES"); end(); closeall(); break;
     case V_CREATE: create(); break;
@@ -398,8 +417,15 @@ int command1(char *line)
     case V_COUNT: count(); break;
     case V_SUM: sum(0); break;
     case V_AVERAGE: sum(1); break;
-    case V_COPY: copy(); break;
-    case V_APPEND: append(); break;
+    case V_COPY: if (word("FILE")) copyfile(); else if (word("MEMO")) copymemo(); else copy(); break;
+    case V_TYPE: type1(); break;
+    case V_MODIFY:
+        if (word("COMMAND")) modifyfile((char *)0, ".prg");
+        else if (word("FILE")) modifyfile((char *)0, ".txt");
+        else wrong(E_PHRASE, p);
+        break;
+    case V_EJECT: end(); eject(); break;
+    case V_APPEND: if (word("MEMO")) appendmemo(); else append(); break;
     case V_INDEX: indexing(); break;
     case V_SEEK: seeking(0); break;
     case V_FIND: seeking(1); break;

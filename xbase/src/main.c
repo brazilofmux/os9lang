@@ -3,6 +3,7 @@
 #include "table.h"
 #include "prog.h"
 #include "screen.h"
+#include "text.h"
 
 void typed(void) { column = -1; }
 
@@ -22,7 +23,7 @@ int main(int argc, char **argv)
         if (setjmp(now)) { report(); cooked(); return 1; }
         theline = 0; closeall();
         if (column > 0) newline();
-        cooked();
+        closeothers(); cooked();
         return k == 2;
     }
     prompting = 1;
@@ -31,12 +32,12 @@ int main(int argc, char **argv)
         if (column > 0) newline();
         outs(". ");
         k = getline1(line, LINE);
-        typed();
+        typed(); if (k > 0) echoed(line);
         if (k == -2) k = 1;
         else if (k >= 0) k = command(line);
     } while (k > 0);
     home = &now;
-    if (setjmp(now)) report(); else { theline = 0; closeall(); }
+    if (setjmp(now)) report(); else { theline = 0; closeall(); closeothers(); }
     if (column > 0) newline();
     cooked();
     return 0;

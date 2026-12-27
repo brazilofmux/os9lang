@@ -10,8 +10,13 @@ static int top1, bottom1;               /* the lines that the fields may have */
 static byte new1, any;                  /* a record that is not wanted yet; something was changed */
 static char *doing;
 
+#ifdef OS9
+#define OPENMEMO "Memo         CTRL-O "
+#else
+#define OPENMEMO "Memo       CTRL-Home"
+#endif
 /* the keys, as they are on this computer: six lines from the second one on */
-static void help(int browse)
+void help(int browse)                   /* 0: a record, 1: BROWSE, 2: a text */
 {
     static char *lines[] = {
         "+==================+=====================+==============+====================+",
@@ -30,7 +35,16 @@ static void help(int browse)
 
     if (!set.menu) return;
     for (k = 0; k < 6; k++) put1(k + 1, 0, lines[k], 78, 0);
-    if (browse) { put1(2, 20, "Record up   down     ", 21, 0); put1(3, 1, "Field ", 6, 0); put1(4, 1, "Columns  CTRL-B, Z", 18, 0); }
+    if (browse == 2) {
+        put1(2, 20, "Line  up   down      ", 21, 0); put1(4, 1, "Line   CTRL-Z, B  ", 18, 0); put1(4, 20, "                     ", 21, 0);
+        put1(5, 42, "              ", 14, 0);
+#ifdef OS9
+        put1(4, 42, "Line   SHIFT> ", 14, 0);
+#else
+        put1(4, 42, "Line    CTRL-Y", 14, 0);
+#endif
+    } else if (here && here->memo) put1(5, 57, OPENMEMO, 20, 0);
+    if (browse == 1) { put1(2, 20, "Record up   down     ", 21, 0); put1(3, 1, "Field ", 6, 0); put1(4, 1, "Columns  CTRL-B, Z", 18, 0); }
 }
 
 static void bar(void)                   /* the line of SET STATUS ON; BROWSE always has it */
@@ -82,22 +96,41 @@ static void getof(int f, int r, int c)
     g->name = here->f[f].name; g->area = here->no + 1; g->r = r; g->c = c + set.delimiters;
 }
 
+static void lines1(void)
+{
+    top1 = set.menu ? 7 : 1; bottom1 = rows - (set.status ? 8 : 4);
+    wipeall(); help(0);
+}
 /* the fields from this one on, as many as there is room for. The one after the last */
-static int page(int f)
+static int names2(int f, int gets)
 {
     int r = top1, n, w;
 
-    freegets();
     wipe(top1, 0, bottom1, cols - 1);
     for (; f < here->fields; f++, r += n) {
         w = here->f[f].len; n = w / (cols - 12 - set.delimiters) + 1;
         if (r > top1 && r + n - 1 > bottom1) break;
         put1(r, 0, here->f[f].name->name, strlen(here->f[f].name->name), 0);
-        if (here->f[f].type == 'M') { put1(r, 12, "memo", 4, 1); continue; }
-        getof(f, r, 12);
+        if (gets) getof(f, r, 12);
     }
-    { struct get *g; for (g = gets1; g; g = g->next) showget(g); }
     return f;
+}
+static int page1 = 0;
+static int page(int f)
+{
+    struct get *g;
+
+    freegets(); page1 = f;
+    f = names2(f, 1);
+    for (g = gets1; g; g = g->next) showget(g);
+    return f;
+}
+static int memo1(struct get *g)         /* CTRL-HOME in a memo field of EDIT */
+{
+    int k = editmemo(here, memoof(g));
+
+    lines1(); names2(page1, 0); showbusy(); heading();
+    return k;
 }
 
 /* the record on the screen: the key it was left with */
@@ -132,11 +165,6 @@ static int record1(void)
     }
 }
 
-static void lines1(void)
-{
-    top1 = set.menu ? 7 : 1; bottom1 = rows - (set.status ? 8 : 4);
-    wipeall(); help(0);
-}
 
 void editing(int how)                   /* 0: EDIT, 1: APPEND */
 {
@@ -151,7 +179,7 @@ void editing(int how)                   /* 0: EDIT, 1: APPEND */
     if (!(was = malloc(a->length))) error(E_MEMORY);
     doing = how ? "APPEND" : "EDIT";
     startat = 0;
-    if (!format) { lines1(); redraw = heading; }
+    if (!format) { lines1(); redraw = heading; memokey = memo1; }
     for (;;) {
         load(a); memcpy(was, a->buf, a->length);
         any = 0; startat = 0;
@@ -178,7 +206,7 @@ void editing(int how)                   /* 0: EDIT, 1: APPEND */
             if (new1 || a->eof) { if (!how) break; appendblank(a); new1 = 1; }
         }
     }
-    free(was); redraw = 0;
+    free(was); redraw = 0; memokey = 0;
     ending(k, k == SAVE || (all && k != ESC));
     if (untouched == 2) readkey1(16);
     untouched = 0;
@@ -320,7 +348,7 @@ void browsing(void)
 {
     struct area *a = here;
     char *was, *s, *mask;
-    int k = ESC, n;
+    int k = ESC, n, m;
     i32 r;
     byte all = 0, noadd = 0;
 
@@ -339,8 +367,15 @@ void browsing(void)
         go(a, recs[now1]); load(a);
         if (n != now1) { memcpy(was, a->buf, a->length); any = 0; n = now1; }
         bar();
-        if (here->f[field2].type == 'M') { place(top1 + 1 + now1, at2[field2]); k = key(); }
-        else { changed1 = 0; k = field1(cell(field2), s, mask, inbrowse); any |= changed1; if (*s == '?' && a->f[field2].type == 'L') quest = 1; }
+        { changed1 = 0; k = field1(cell(field2), s, mask, inbrowse); any |= changed1; if (a->f[field2].type == 'L' && *s == '?') quest = 1; }
+        if (k == OPTIONS) {
+            if (editmemo(a, field2)) any = 1;
+            all |= any; m = now1;
+            wipeall(); help(1); names();
+            for (now1 = 0; now1 < nrecs; now1++) { go(a, recs[now1]); row1(); }
+            now1 = m; go(a, recs[now1]); both();
+            continue;
+        }
         all |= any;
         if (new1 && (k == ESC || (!any && (k == UP || k == DOWN || k == PGUP || (k == END && field2 == right) || (field2 == left && (k == ENTER || k == LEFT || k == HOME)))))) {
             takeback(a); new1 = 0;      /* it was not wanted */
@@ -416,9 +451,9 @@ void insert(void)                       /* INSERT [BLANK] [BEFORE] */
     }
     if (!blank1) {
         doing = "INSERT"; any = new1 = 0;
-        if (!format) { lines1(); redraw = heading; }
+        if (!format) { lines1(); redraw = heading; memokey = memo1; }
         load(here); touch(here);
-        k = record1(); wanted = k == SAVE || (any && k != ESC); redraw = 0;
+        k = record1(); wanted = k == SAVE || (any && k != ESC); redraw = 0; memokey = 0;
         ending(k, wanted);
         if (!wanted) {
             if (here->keyed == 1) here->dirty = 0;

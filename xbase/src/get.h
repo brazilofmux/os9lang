@@ -15,6 +15,7 @@ struct get *newget(int extra);          /* at the end of the list */
 extern struct get *gets1;
 void showget(struct get *g);
 void readkey1(int k), ending(int k, int changed);        /* what READKEY() says */
+void showbusy(void);
 int reading(int keep1, int first, int (*special)(int k)), field1(struct get *g, char *s, char *mask, int (*special)(int k));
 extern int startat;                     /* where the cursor begins in a field: -1: at its end */
 extern byte changed1, inserting, untouched, wordless;
@@ -27,6 +28,12 @@ void marks(void);
 extern char *format;
 void setformat(char *file), screentidy(void);
 int formatpage(int n);
+/* word.c */
+int edittext(char *text, int size, int most, char *title), editmemo(struct area *a, int k);
+void modifyfile(char *file, char *ext);
 /* edit.c */
+void help(int what);
+extern int (*memokey)(struct get *g);    /* what CTRL-HOME does in a memo field; 0: nothing. 1: it is changed */
+int memoof(struct get *g);               /* which field that is; -1: another */
 void editing(int how), browsing(void), insert(void);
 int form(char *file, struct field *f);

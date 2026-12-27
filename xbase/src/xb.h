@@ -20,6 +20,7 @@ typedef int i32;                        /* as large as on the CoCo, so that both
 /* a value. 'N': a number, l is it without its point, dec how many decimals; 'F': one that does not fit, d is it, dec how many to
  * show. For both len is how wide to show it, 0: as wide as usual. 'C': len characters at s; 'D': l is the day's number, 0 for none; 'L': l is 1 or 0;
  * 'A': an array; 'R': another variable, that is, a parameter that is the caller's; 'U': none yet */
+/* ('M': a memo: see memo.c) */
 struct value {
     byte t, dec, len, pad;
     union { i32 l; double d; char *s; struct array *a; struct var *v; } u;
@@ -105,6 +106,8 @@ extern struct value stack[], *sp, *base;       /* sp is the top, base where this
 #define STACK 64
 struct value *run(int at);              /* the result is on the stack */
 struct value *eval(int type);           /* an expression that is next in the line; type: 0 or what it must be */
+void aschars(struct value *v);          /* a memo, if it is one and not too long */
+void showmemo(struct value *v);
 char *room(int n);                      /* for characters, until the command is done */
 extern char *top, *topfloor;
 void forgetchars(void);
@@ -146,5 +149,5 @@ char *expand(char *from, char *to, int raw);
 extern char macros[];                   /* a line with macros is there */
 
 /* what SET says */
-struct settings { byte bell, confirm, delimiters, intensity, menu, scoreboard, status, unique, softseek, escape, deleted, heading, talk, fixed, exact, century, safety, wrap, message, decimals, date; int epoch; };
+struct settings { byte bell, confirm, delimiters, intensity, menu, scoreboard, status, unique, softseek, escape, deleted, heading, talk, fixed, exact, century, safety, wrap, memowidth, message, decimals, date; int epoch; };
 extern struct settings set;

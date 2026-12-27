@@ -1,6 +1,8 @@
 /* The commands for tables */
 #include "xb.h"
 #include "table.h"
+#include "text.h"
+#include "memo.h"
 #include "codes.h"
 #include "prog.h"
 #include "ndx.h"
@@ -209,6 +211,7 @@ static int another1(void)
     }
 }
 
+int wanted(void) { return c.whether < 0 || true1(c.whether); }
 int another(void) { return another1() ? 1 : (busy = 0); }
 
 void tell(i32 n, char *what)
@@ -227,6 +230,12 @@ static void place(char *what)
     if (!set.talk || !prompting) return;
     if (column > 0) newline();
     sprintf(buf, "%s %7ld", what, (long)here->rec); outs(buf); newline();
+}
+
+static void after(char *f, char *ext)  /* a file's name without a point gets that */
+{
+    char *s = strrchr(f, '/');
+    if (*f && !strchr(s ? s : f, '.')) strcat(f, ext);
 }
 
 static void end(void) { skip(); if (*p) wrong(E_PHRASE, p); }
@@ -653,6 +662,7 @@ static void structure(int stop)
     char buf[100];
     int k, lines = 3, d;
 
+    if (whereto()) stop = 0;
     end();
     newline();
     sprintf(buf, "Structure for database: %.70s", a->name); outs(buf); newline();
@@ -669,7 +679,7 @@ static void structure(int stop)
         if (f->dec) { sprintf(buf, "    %3d", f->dec); outs(buf); }
         newline();
     }
-    sprintf(buf, "** Total **                    %5d", a->length); outs(buf); newline();
+    sprintf(buf, "** Total **                   %5d", a->length); outs(buf); newline();
 }
 
 void list(int one, int stop)            /* one: DISPLAY, without a scope the current record; stop: at each screenful */
@@ -677,12 +687,15 @@ void list(int one, int stop)            /* one: DISPLAY, without a scope the cur
     struct { int at, w; char *from; int n; byte right; } *t;
     struct area *a;
     int off, m, k, w, lines = 0, begun = 0;
-    char buf[140];
+    char buf[140], *was;
     struct value v;
 
     if (word("STRUCTURE")) { structure(stop); return; }
     a = needed();
-    noclauses(); clauses(); off = word("OFF"); clauses(); skip();
+    noclauses();
+#define AROUND() do { clauses(); if (word("OFF")) off = 1; skip(); was = p; if (whereto()) stop = 0; clauses(); } while (p != was)
+    off = 0;
+    AROUND();
     if (*p && !atclause()) {
         for (k = 0, m = 1; p[k]; k++) if (p[k] == ',') m++;
         t = (void *)room1(m * sizeof *t);
@@ -698,8 +711,7 @@ void list(int one, int stop)            /* one: DISPLAY, without a scope the cur
         t = (void *)room1(m * sizeof *t);
         for (k = 0; k < m; k++) { t[k].at = -1; t[k].from = a->f[k].name->name; t[k].n = strlen(t[k].from); }
     }
-    clauses(); if (word("OFF")) off = 1;
-    clauses();
+    AROUND();
     for (begin(one ? NOTHING : ALL); another(); ) {
         if (!begun) {                   /* the first one says how wide the columns are */
             begun = 1;
@@ -708,7 +720,7 @@ void list(int one, int stop)            /* one: DISPLAY, without a scope the cur
             for (k = 0; k < m; k++) {
                 sp = base; forgetchars();
                 if (t[k].at < 0) getfield(a, k, &v); else v = *run(t[k].at);
-                w = v.t == 'C' ? v.len : v.t == 'M' ? 4 : text(&v, buf);
+                w = v.t == 'C' ? v.len : v.t == 'M' ? t[k].at < 0 ? 4 : set.memowidth : text(&v, buf);
                 t[k].right = NUMERIC(&v);
                 t[k].w = w > t[k].n ? w : t[k].n;
                 if (!set.heading) continue;
@@ -727,7 +739,11 @@ void list(int one, int stop)            /* one: DISPLAY, without a scope the cur
             sp = base; forgetchars();
             if (k) out(" ", 1);
             if (t[k].at < 0) getfield(a, k, &v); else v = *run(t[k].at);
-            if (v.t == 'C') { out(v.u.s, v.len); w = v.len; }
+            if (t[k].at < 0 && a->f[k].type == 'N' && (blankfield(a, k) || a->buf[a->f[k].at] == '*')) {        /* as it is */
+                for (w = a->f[k].len; w < t[k].w; w++) out(" ", 1);
+                out(a->buf + a->f[k].at, a->f[k].len);
+            } else if (v.t == 'C') { out(v.u.s, v.len); w = v.len; }
+            else if (v.t == 'M' && t[k].at >= 0) { showmemo(&v); w = set.memowidth; }
             else {
                 w = v.t == 'M' ? (strcpy(buf, "Memo"), 4) : text(&v, buf);
                 if (t[k].right && w < t[k].w) { memmove(buf + t[k].w - w, buf, w); memset(buf, ' ', t[k].w - w); w = t[k].w; }
@@ -735,6 +751,7 @@ void list(int one, int stop)            /* one: DISPLAY, without a scope the cur
             }
             if (k < m - 1) for (; w < t[k].w; w++) out(" ", 1);
         }
+        restmemo();
         newline();
     }
 }
@@ -750,6 +767,7 @@ void copyfields(struct area *from, struct area *to, byte *map)
     for (k = 0; k < from->fields; k++) if (map[k] != 255) {
         struct field *f = from->f + k, *g = to->f + map[k];
         if (f->type != g->type) continue;
+        if (f->type == 'M') { getfield(from, k, &v); putfield(to, map[k], &v); continue; }
         if (f->len == g->len && f->dec == g->dec) memcpy(to->buf + g->at, from->buf + f->at, f->len);
         else {
             for (n = 0; n < f->len && from->buf[f->at + n] == ' '; n++) ;
@@ -775,7 +793,7 @@ void copy(void)
     char file[80];
     struct area *a = needed(), *b;
     byte *map = (byte *)room1(FIELDS), *which = (byte *)room1(FIELDS);
-    int structure1, extended = 0, k, m, was = current;
+    int structure1, extended = 0, k, m, was = current, text1 = 0;
     struct field *f;
     i32 n = 0;
 
@@ -783,16 +801,18 @@ void copy(void)
     if ((structure1 = word("STRUCTURE")) != 0) extended = word("EXTENDED");
     else clauses();
     if (!word("TO")) wrong(E_SYNTAX, p);
-    filename(file, ".dbf");
+    filename(file, "");
     if (!*file) wrong(E_SYNTAX, p);
     if (structure1 && !extended) extended = word("EXTENDED");
-    if (!structure1) clauses();
+    if (!structure1) { text1 = textform(); clauses(); }
     m = a->fields;
     for (k = 0; k < m; k++) which[k] = k;
     if (word("FIELDS")) m = fieldlist(a, which);
-    if (!structure1) clauses();
+    if (!structure1) { clauses(); if (textform()) text1 = 1; clauses(); }
     end();
+    after(file, text1 ? ".txt" : ".dbf");
     if (!mayreplace(file)) return;
+    if (text1) { tell(copytext(file, which, m), " copied"); return; }
     if (extended) {
         static char *names2[] = { "FIELD_NAME", "FIELD_TYPE", "FIELD_LEN", "FIELD_DEC" };
         f = newfields(4);
@@ -837,9 +857,12 @@ void append(void)
     if (word("BLANK")) { end(); appendblank(a); return; }
     skip(); if (!*p) { editing(1); return; }
     if (!word("FROM")) wrong(E_PHRASE, p);
-    filename(file, ".dbf");
-    noclauses(); clauses();
+    filename(file, "");
+    noclauses(); k = textform(); clauses(); if (textform()) k = 1;
+    clauses(); end();
+    after(file, k ? ".txt" : ".dbf");
     if (readonly(a->file)) error(E_READONLY);
+    if (k) { tell(appendtext(file), " added"); return; }
     opentable(file, AREAS, (struct sym *)0);
     select1(AREAS);
     map = (byte *)room1(FIELDS);
@@ -854,7 +877,7 @@ void append(void)
 void screentidy(void);
 void tidy(int was)
 {
-    screentidy();
+    screentidy(); usual(1);
     busy = 0;
     sortdone();
     if (areas[AREAS] && areas[AREAS]->held) return;

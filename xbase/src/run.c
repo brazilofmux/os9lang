@@ -5,6 +5,7 @@
 #include "prog.h"
 #include "ndx.h"
 #include "screen.h"
+#include "memo.h"
 
 struct value stack[STACK], *sp = stack, *base = stack;
 int ended;
@@ -67,6 +68,7 @@ void plus(struct value *a, struct value *b, int minus)
     int n, m;
     i32 d;
 
+    aschars(a); aschars(b);
     if (NUMERIC(a) && NUMERIC(b)) add(a, b, minus);
     else if (a->t == 'C' && b->t == 'C') {
         n = a->len; m = b->len;
@@ -93,6 +95,7 @@ void plus(struct value *a, struct value *b, int minus)
 int order(struct value *a, struct value *b)
 {
     if (NUMERIC(a) && NUMERIC(b)) return compare(a, b);
+    aschars(a); aschars(b);
     if (a->t != b->t || a->t == 'U' || a->t == 'A') error(E_TYPE);
     if (a->t == 'C') return same(a, b, set.exact);
     return a->u.l < b->u.l ? -1 : a->u.l > b->u.l;
@@ -133,6 +136,7 @@ struct value *run(int at)
                 else if (k == K_MOD) remainder1(sp, b); else power(sp, b);
                 continue;
             case K_SAME:
+                aschars(sp); aschars(b);
                 if (sp->t == 'C' && b->t == 'C') { logical(sp->len == b->len && !memcmp(sp->u.s, b->u.s, sp->len)); continue; }
             case K_EQ: logical(order(sp, b) == 0); continue;
             case K_NE: logical(order(sp, b) != 0); continue;
@@ -141,6 +145,8 @@ struct value *run(int at)
             case K_LE: logical(order(sp, b) <= 0); continue;
             case K_GE: logical(order(sp, b) >= 0); continue;
             case K_IN:
+                aschars(sp);
+                if (sp->t == 'C' && b->t == 'M') { logical(inmemo(sp, b) != 0); continue; }
                 if (sp->t != 'C' || b->t != 'C') error(E_TYPE);
                 logical(find(sp->u.s, sp->len, b->u.s, b->len, 0) >= 0);
                 continue;
@@ -200,6 +206,7 @@ struct value *eval(int type)
 {
     struct value *v = run(expression());
 
+    if (type == 'C') aschars(v);
     if (type && (type == 'N' ? !NUMERIC(v) : v->t != type)) error(type == 'N' ? E_NOTNUMERIC : type == 'C' ? E_NOTCHARACTER : type == 'L' ? E_NOTLOGICAL : E_TYPE);
     return v;
 }
@@ -285,8 +292,10 @@ void call(int f, int n)
 
     if (!n) { if (sp == stack + STACK - 1) error(E_DEEP); sp[1].t = 0; }
     a = n ? sp - n + 1 : sp + 1; b = n > 1 ? a + 1 : 0; c = n > 2 ? a + 2 : 0;
+    if (n && memofunction(f, a, n)) { sp = a; return; }
     for (k = 0, form = fargs[f]; k < n; k++) {
         j = toupper(form[k]);
+        if (j == 'C') aschars(a + k);
         if (a[k].t == 'R' || (a[k].t == 'A' && f != F_LEN && f != F_EMPTY && (f < F_ACOPY || f > F_ASORT))) error(E_ARGUMENT);
         if (j != 'X' && (j == 'N' ? !NUMERIC(a + k) : a[k].t != j)) error(E_ARGUMENT);
     }

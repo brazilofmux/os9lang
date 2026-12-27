@@ -28,7 +28,9 @@ void freevalue(struct value *v)
 void setvalue(struct value *to, struct value *from)
 {
     char *t = 0;
+    struct value memo;
 
+    if (from->t == 'M') { memo = *from; from = &memo; aschars(from); }
     if (from->t == 'C') {
         t = malloc(from->len + 1);
         if (!t) error(E_MEMORY);
