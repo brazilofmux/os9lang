@@ -1,0 +1,5 @@
+page error forget freeblocks initcells initcompile initmachine initread keep main newblock room roots setkind
+page apply call flag inside let name odd p_length p_print p_setfun p_setglobal primitive print push run special
+page
+page args bigobject body callof cell cons expand grow initprims intern isboxed lambda list2 lm node object part quoted rootof setfun string symbol variable
+page bring constant drop eval gen gencall genconst genfunction hop land load more next op prefixed put put2 readany readform readlist readone readstring settle slot test token

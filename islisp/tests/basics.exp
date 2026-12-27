@@ -1,0 +1,18 @@
+3
+(a b . c)
+(1 2 3 4 5)
+610
+15
+20
+(1 2 nil)
+(1 2 (3 4))
+(1 2 (3))
+10
+3
+4950
+7
+b
+(2 nil 3 nil t nil t)
+"a\"b"
+a"b|A b|
+error: there is no variable: fib

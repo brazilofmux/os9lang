@@ -1,0 +1,373 @@
+/* The cells, what is in blocks beside them, and the collector: it marks what is used, and a cell that is not marked is free. It never
+ * moves a cell, so any word that looks like a value may count as one: both stacks are searched without knowing what is what */
+#include "lisp.h"
+#include <setjmp.h>
+
+#define BLOCK 8192u
+#define PERBLOCK 2048                   /* cells */
+#define BIGS 100
+byte kind[16];
+static byte numbers[16];                /* the blocks of memory */
+static byte *marks;                    /* a bit for each cell */
+static byte step[KINDS] = { 1, 1, 4, 2, 2 };    /* cells for one */
+static val chain[KINDS];                /* some free ones, linked by their second word; pairs: g.free, for the machine */
+static unsigned nextfree[KINDS];        /* where the search for more goes on: a cell's number */
+unsigned ncells[KINDS], gcs = 0;
+byte always = 0;
+static byte bigs[BIGS];                 /* the blocks with strings and such */
+static unsigned used[BIGS];
+static int nbigs = 0, lastbig = 0;
+static val table[64];                   /* the symbols by name */
+static struct { val *v; int n; } root[8];
+static int nroots = 0;
+static jmp_buf regs;                    /* (static: what is in it is a root) */
+
+void roots(val *v, int n)
+{
+    root[nroots].v = v;
+    root[nroots++].n = n;
+}
+
+/* ------------------------------------------------------------------ the collector */
+#define MARKS 200
+static struct marker m;
+#define ismarked(v) (marks[(v) >> 4] & bits[(v) >> 1 & 7])
+static byte bits[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+
+static void mark(val v)
+{
+    static val one[1];
+
+    one[0] = v;
+    markall(&m, one, one + 1, 2);
+}
+
+/* the functions that run: the frames have their blocks and places. to: the function itself instead, or back */
+static void frames(int to)
+{
+    val *u = g.u, v;
+
+    if (g.blk) {
+        if (to == 1) { v = getval(g.blk, PLACE(g.base) - 4); g.pc -= g.base; g.base = v; }
+        else if (to == 2) { v = g.base; g.blk = fetch(v, O_BLOCK) >> 8; g.base = fetch(v, O_PLACE) + g.cwin; g.pc += g.base; }
+        else mark(getval(g.blk, PLACE(g.base) - 4));
+    }
+    for (; u; u = TOU(u[3])) {
+        if (!(u[0] & 0xff00u)) continue;
+        if (to == 1) { v = getval(u[0] >> 8, PLACE(u[1]) - 4); u[2] -= u[1]; u[1] = v; }
+        else if (to == 2) { v = u[1]; u[0] = fetch(v, O_BLOCK) & 0xff00u; u[1] = fetch(v, O_PLACE) + g.cwin; u[2] += u[1]; }
+        else mark(getval(u[0] >> 8, PLACE(u[1]) - 4));
+    }
+}
+
+/* items are: the object, how long (with these 4 bytes), the bytes */
+static void move(int b1, unsigned p1, int b2, unsigned p2, unsigned n)
+{
+    static char buf[128];
+    int k;
+
+    if (b1 == b2 && p1 == p2) return;
+    for (; n; n -= k, p1 += k, p2 += k) {
+        k = n > 128 ? 128 : n;
+        getbig(b1, p1, buf, k);
+        putbig(b2, p2, buf, k);
+    }
+}
+
+/* the strings and such that are left, together */
+static void pack(void)
+{
+    int from, to = 0;
+    unsigned p, q = 0, n;
+    val v;
+
+    frames(1);
+    for (from = 0; from < nbigs; from++) {
+        for (p = 0; p < used[from]; p += n) {
+            v = getval(bigs[from], p); n = getval(bigs[from], p + 2);
+            if (KIND(v) != K_OBJ || fetch(v, O_PLACE) != p + 4 || fetch(v, O_BLOCK) >> 8 != bigs[from]) continue;   /* there is another there now */
+            if (!ismarked(v)) { store(v, O_WHAT, T_FREE << 8); store(v, O_PLACE, 0); continue; }
+            if (q + n > BLOCK) { used[to++] = q; q = 0; }
+            move(bigs[from], p, bigs[to], q, n);
+            store(v, O_BLOCK, (val)bigs[to] << 8); store(v, O_PLACE, q + 4);
+            q += n;
+        }
+    }
+    if (nbigs) used[to++] = q;
+    for (; to < nbigs; to++) used[to] = 0;
+    lastbig = 0;
+    /* who has their places, too */
+    for (n = 0; n < 32768u; n += 2) {
+        v = n << 1;
+        if (KIND(v) != K_OBJ) { n = (n | 2047) - 1; continue; }
+        if (!marks[n >> 3]) { n = (n | 7) - 1; continue; }
+        if (ismarked(v) && TYPE(v) == T_CLO) {
+            p = fetch(v, O_MORE);
+            if (!ISPAIR(p) || !ISOBJ(p = CAR(p))) continue;     /* it was free, and only some word looks like it */
+            store(v, O_BLOCK, fetch(p, O_BLOCK)); store(v, O_PLACE, fetch(p, O_PLACE));
+        }
+    }
+    for (from = 0; from < 64; from++) for (v = table[from]; v; v = fetch(v, S_NEXT)) setfun(v, fetch(v, S_FUN));
+    frames(2);
+}
+
+/* 256 pairs, 32 bytes of marks, are kept for the reader and the compiler: when the memory is full there can be another command, that
+ * makes something free. They are at the end of the first block of pairs, and look as if they were in use */
+static byte *kept = 0;                  /* where their marks are; 0: there are none */
+static byte truly[32];                  /* what those really are */
+byte urgent = 0;
+
+static void keep(void)
+{
+    int b;
+
+    for (b = 0; b < 16 && kind[b] != K_PAIR; b++) ;
+    if (kept || b == 16) return;
+    kept = marks + b * 256 + 224;
+    memcpy(truly, kept, 32);
+    memset(kept, 255, 32);
+}
+
+static void setkind(int b, int k)
+{
+    int i;
+
+    kind[b] = k;
+    for (i = b * 16; i < b * 16 + 16; i++) {
+        g.any[(signed char)i] = k == K_NONE ? 0 : numbers[b];
+        g.pairs[(signed char)i] = k == K_PAIR ? numbers[b] : 0;
+    }
+}
+
+#ifndef OS9
+#ifdef __clang__
+__attribute__((no_sanitize("address")))
+#endif
+#endif
+void gc(int dopack)
+{
+    int k, i;
+    byte *c;
+    char here;
+#ifdef OS9
+    byte *end = *(byte **)0x24;
+#else
+    byte *end = (byte *)cstack;
+#endif
+
+    gcs++;
+    setjmp(regs);
+    memset(marks, 0, 4096);
+    m.lost = 0;
+    mark(T); mark(UNBOUND);
+    markall(&m, table, table + 64, 2);
+    for (k = 0; k < nroots; k++) markall(&m, root[k].v, root[k].v + root[k].n, 2);
+    mark(g.acc); mark(g.more);
+    markall(&m, g.sp, stack + STACK, 2);
+    frames(0);
+#ifdef OS9
+    markall(&m, &here, end - 1, 1);
+#else
+    markall(&m, (void *)((size_t)&here & ~(size_t)1), end - 1, 2);
+    markall(&m, regs, regs + 1, 2);
+#endif
+    while (m.lost) {                    /* there was no room for some: all that are marked once more */
+        m.lost = 0;
+        for (i = 0; i < 4096; i++) if (marks[i]) for (k = 0; k < 8; k++) if (marks[i] & bits[k]) {
+            marks[i] &= ~bits[k];
+            mark((val)((i << 3 | k) << 1));
+        }
+    }
+    g.free = 0;
+    for (k = 0; k < KINDS; k++) { chain[k] = 0; nextfree[k] = 0; ncells[k] = 0; }
+    for (k = 0; k < 16; k++) if (kind[k]) {     /* a block without any can be for others */
+        c = marks + k * 256;
+        for (i = 0; i < 256 && !c[i]; i++) ;
+        if (i == 256) setkind(k, K_NONE);
+    }
+    if (dopack) pack();
+    kept = 0; keep();
+}
+
+/* ------------------------------------------------------------------ cells */
+/* some free cells of kind k, linked; no: there are none */
+static int more(int k)
+{
+    static struct sweep s;
+    unsigned b;
+
+    s.want = always ? 1 : 32; s.marks = marks; s.pairs = k == K_PAIR; s.step = step[k] * 2; s.chain = chain[k];
+    for (b = nextfree[k] >> 11; b < 16 && s.want; b++, nextfree[k] = b << 11) if (kind[b] == k) {
+        s.v = nextfree[k] << 1; s.end = (b << 12) + 4095;
+        sweep(&s);
+        if (!s.want) { nextfree[k] = (s.v & 4095) ? s.v >> 1 : (b + 1) << 11; break; }
+    }
+    chain[k] = s.chain;
+    ncells[k] += b = (always ? 1 : 32) - s.want;
+    return b;
+}
+
+static int grow(int k)
+{
+    static char none[128];
+    unsigned p;
+    int b;
+
+    for (b = 0; b < 16 && kind[b]; b++) ;
+    if (b == 16) return 0;
+    if (!numbers[b]) numbers[b] = newblock();
+    if (!numbers[b]) return 0;
+    for (p = 0; p < BLOCK; p += 128) putbig(numbers[b], p, none, 128);
+    setkind(b, k);
+    if (k == K_PAIR) keep();
+    if (nextfree[k] > b * 2048u) nextfree[k] = b * 2048u;
+    return 1;
+}
+
+static int last(void)                   /* now they are needed */
+{
+    if (!kept) return 0;
+    memcpy(kept, truly, 32);
+    nextfree[K_PAIR] = (unsigned)(kept - marks) << 3;
+    kept = 0;
+    return more(K_PAIR);
+}
+
+static val cell(int k)
+{
+    val v;
+
+    if (k == K_PAIR) { chain[k] = g.free; g.free = 0; }
+    if (always && !chain[k]) gc(always > 1);
+    if (!chain[k] && !more(k) && !(grow(k) && more(k))) {
+        gc(0);
+        if (!more(k) && !(grow(k) && more(k)) && !(urgent && k == K_PAIR && last()))
+            error("there is no room for more cells", UNBOUND);
+    }
+    v = chain[k];
+    chain[k] = fetch(v, 1);
+    if (k == K_PAIR) g.free = chain[k];
+    return v;
+}
+
+val cons(val a, val d)
+{
+    val v = pairof(a, d);
+
+    if (v) return v;
+    v = cell(K_PAIR);
+    store(v, 0, a); store(v, 1, d);
+    return v;
+}
+
+val object(int type, int small, val more)
+{
+    val v = cell(K_OBJ);
+
+    store(v, O_BLOCK, 0); store(v, O_PLACE, 0); store(v, O_MORE, more);
+    store(v, O_WHAT, (val)(type << 8 | small));
+    return v;
+}
+
+val bigobject(int type, int small, val more, unsigned size)
+{
+    val v;
+    int k, tries;
+
+    v = cell(K_OBJ);                    /* (a free one, until it is complete) */
+    size = (size + 5) & ~1;
+    if (size > BLOCK) error("this is too large", UNBOUND);
+    for (tries = 0; ; tries++) {
+        for (k = lastbig; k < nbigs; k++) if (used[k] + size <= BLOCK) goto found;
+        for (k = 0; k < lastbig; k++) if (used[k] + size <= BLOCK) goto found;
+        if (nbigs < BIGS && (bigs[nbigs] = newblock()) != 0) { k = nbigs++; goto found; }
+        if (tries) error("there is no room for this", UNBOUND);
+        gc(1);
+    }
+found:
+    lastbig = k;
+    putval(bigs[k], used[k], v); putval(bigs[k], used[k] + 2, size);
+    store(v, O_BLOCK, (val)bigs[k] << 8); store(v, O_PLACE, used[k] + 4); store(v, O_MORE, more);
+    store(v, O_WHAT, (val)(type << 8 | small));
+    used[k] += size;
+    return v;
+}
+
+val string(char *s, int n)
+{
+    val v = bigobject(T_STR, 0, NUM(n), n);
+
+    if (n) putbig(fetch(v, O_BLOCK) >> 8, fetch(v, O_PLACE), s, n);
+    return v;
+}
+
+/* ------------------------------------------------------------------ symbols */
+val symbol(void)
+{
+    val v = cell(K_SYM);
+    int k;
+
+    for (k = 0; k < 8; k++) store(v, k, NIL);
+    store(v, S_VALUE, UNBOUND); store(v, S_FUN, UNBOUND);
+    return v;
+}
+
+val intern(char *s, int n)
+{
+    unsigned h = n;
+    int k;
+    val v, w;
+
+    if (n == 3 && memcmp(s, "nil", 3) == 0) return NIL;
+    if (n == 1 && *s == 't') return T;
+    for (k = 0; k < n; k++) h = (h << 2) + h + (byte)s[k];
+    h = (h ^ h >> 8) & 255;
+    v = find(table[h & 63], h, s, n);
+    if (v != NIL) return v;
+    w = string(s, n);
+    v = symbol();
+    store(v, S_NAME, w); store(v, S_BLOCK, h);
+    store(v, S_NEXT, table[h & 63]);
+    table[h & 63] = v;
+    return v;
+}
+
+/* what a call wants to know is in the symbol, too */
+void setfun(val s, val f)
+{
+    val h = fetch(s, S_BLOCK) & 255;
+
+    store(s, S_FUN, f);
+    if (ISOBJ(f)) {
+        store(s, S_WHAT, fetch(f, O_WHAT));
+        store(s, S_BLOCK, (fetch(f, O_BLOCK) & 0xff00u) | h);
+        store(s, S_PLACE, fetch(f, O_PLACE));
+    }
+}
+
+void *room(unsigned n)
+{
+    void *p = malloc(n);
+
+    if (!p) { fprintf(stderr, "islisp: there is no memory\n"); exit(1); }
+    return p;
+}
+
+void initcells(void)
+{
+    val v;
+
+    marks = room(4096); m.marks = marks; m.kind = kind;
+    m.waiting = room(200 * sizeof(val)); m.end = m.waiting + 200;
+    stack = room(STACK * sizeof(val));
+    g.any = (byte *)room(512) + 128; g.pairs = g.any + 256;
+    memset(g.any - 128, 0, 512);
+    g.limit = stack + 200;
+    g.sp = stack + STACK; g.u = 0; g.blk = 0; g.acc = g.more = NIL;
+    if (!grow(K_SYM) || !more(K_SYM)) { fprintf(stderr, "islisp: there is no memory\n"); exit(1); }
+    /* the first three: the chain has the last on top */
+    chain[K_SYM] = 0; nextfree[K_SYM] = 12;
+    for (v = NIL; v <= UNBOUND; v += 8) { store(v, S_VALUE, UNBOUND); store(v, S_FUN, UNBOUND); }
+    store(NIL, S_NAME, string("nil", 3)); store(T, S_NAME, string("t", 1)); store(UNBOUND, S_NAME, string("#<unbound>", 10));
+    store(NIL, S_VALUE, NIL); store(T, S_VALUE, T);
+}

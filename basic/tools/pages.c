@@ -1,22 +1,30 @@
 /* pages SIZES CAP PAGES SEED SECONDS TRACE...: which routines share a page of code, so that
-   there are the fewest page changes, with two windows that are replaced in turn as in
-   engine/code.asm. SIZES has lines: number, size, page now. Simulated annealing. */
+   there are the fewest page changes, with two windows (or WINDOWS) that are replaced in turn as in
+   engine/start.asm. SIZES has lines: number, size, page now. Simulated annealing. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-static int n, size[512], page[512], best[512], load[32], pages, cap, len[64], traces;
+static int windows = 2, cross = 0, n, size[512], page[512], best[512], load[32], pages, cap, len[64], traces;
 static unsigned short *trace[64];
 
 static long changes(void)
 {
     long m = 0;
     for (int k = 0; k < traces; k++) {
-        int a = 0, b = 1, v = 0;
+        int w[8], v = 0, was = 0, j;
+        for (j = 0; j < windows; j++) w[j] = j;
         for (int i = 0; i < len[k]; i++) {
             int p = page[trace[k][i]];
-            if (p != a && p != b) { if (v) b = p; else a = p; v ^= 1; m++; }
+            if (p == was && i) continue;
+            m += cross;
+            for (j = 0; j < windows && w[j] != p; j++) ;
+            if (j == windows) {         /* not that which we come from */
+                do v = (v + 1) % windows; while (w[v] == was && windows > 1);
+                w[v] = p; m += cross ? 2 : 1;
+            }
+            was = p;
         }
     }
     return m;
@@ -26,6 +34,8 @@ int main(int c, char **v)
 {
     int id, s, p;
     if (c < 7 || c - 6 > 64) return 2;
+    if (getenv("WINDOWS")) windows = atoi(getenv("WINDOWS"));
+    if (getenv("CROSS")) cross = 1;             /* a call or return to another page counts, too: half as much */
     FILE *f = fopen(v[1], "r");
     if (!f) return 2;
     cap = atoi(v[2]); pages = atoi(v[3]); srandom(atoi(v[4]));

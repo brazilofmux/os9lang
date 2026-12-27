@@ -1,6 +1,7 @@
 # ISLISP: the design
 
-Nothing of it is built yet. The two measurements below were made first, in VCC (2026-12-26), as everything rests on them.
+Step 1 of 7 (see the end) is built: `tools/build.sh`, `tools/test.sh`. Two measurements were made before anything else, in VCC (2026-12-26), as
+everything rests on them; the figures of what is built are beside them.
 
 ISLISP is the small ISO Lisp (ISO/IEC 13816): functions and variables are apart, integers have any size, there are classes with
 generic functions, conditions and handlers, `format`. We work from the public domain draft 23.0 of the standard, 2007, 134 pages.
@@ -55,6 +56,23 @@ A trial machine with 13 codes, functions found by way of their symbol, all check
 three sums. That is half as fast as C's P-code, which checks nothing. It reads two cells for each call, the symbol and the function object; with
 what is needed of the function in the symbol it will be one.
 
+The machine as it is built, with that and with frames that remember their block (seconds in VCC, a 6309 at 1.79 MHz, without the start of 2.5 seconds, most of which is
+the disk):
+
+| | seconds |
+|---|---|
+| `(fib 20)`, 21,891 calls, 580 cycles each | 7.1 |
+| `(tak 14 8 3)` and `(tak 12 8 4)` | 6.9 |
+| 7 queens, all solutions, with lists | 6.9 |
+| 1,000 random numbers made and sorted by merging | 6.5 |
+| a loop that counts to 16,000: 200 cycles each time | 1.8 |
+| a list of 10,000 | 4.5 |
+
+- A function that is written in C costs about 2,500 cycles, ten times a code of the machine. `div`, `mod`, `set-car`, `set-cdr` became codes for that reason.
+- Compiling: some 340 characters of source in a second. It was 110 at first. Most of the time went into calls from C into the machine, so what C does with
+  many cells is one call now: a pair, a symbol looked up by name, a list searched, a list's length. `tools/pages.sh` puts what is
+  called together into the same page.
+
 ## How it is made
 
 With our C. The machine is one function in assembler, as `gfx.asm` is; reader, printer, compiler, numbers and the rest are C, in pages. The machine returns to C
@@ -64,7 +82,7 @@ when a code wants something slow, and is called again. Memory:
 |---|---|
 | `crun` | 8K |
 | windows: the machine, its code, cells, C | 4 x 8K |
-| Lisp's stack, C's stack, marks for the collector, tables, buffers | 24K |
+| Lisp's stack (4.4K), C's stack, marks for the collector, tables, buffers | 24K |
 
 - C uses cells by small routines in assembler (`car`, `cons`), which cost more than the machine's own codes. So what runs often is in the machine or
   in Lisp; C has what is long and rare.
@@ -78,6 +96,12 @@ without knowing what is what. The marks are bits in the program's memory, 4K for
 swept at once. Then strings and vectors are moved together if there is a need. How long it takes must be measured in step 1: for 5,000 live cells
 the estimate is half a second.
 
+Measured: 1.7 seconds with a list of 10,000 pairs, strings and code moved together as well; 0.6 with nearly nothing. It took 2.6 with nearly nothing when marking was in C.
+256 pairs are kept back for the reader and the compiler, so that after "no room" there can be a command that makes some.
+
+One thing to know when changing it: a word that only looks like a value can bring back a cell that was free, with what it had long ago. For pairs and symbols that
+does no harm. An object that says it is a function is believed only if its code says the same.
+
 ## Numbers
 
 Small integers, then up to 48 bits in the object, then any size. Floats are `double` by the routines of `crunlib`, printed with as few digits as read back the same.
@@ -86,12 +110,13 @@ Small integers, then up to 48 bits in the object, then any size. Floats are `dou
 
 - The verification suite of the standard's working group, as Easy-ISLisp has it: some 9,600 checks. It stays outside this repository. All of it on the Mac, and in parts
   at the same time in VCC. A part that we leave out is named here.
-- Random forms, on the CoCo and on the Mac; the collector running at every allocation, for a while of each test.
+- Random programs (`tools/randomlisp.py`), whose results a separate evaluator in Python knows, on the CoCo and on the Mac; the collector running at every
+  allocation, and moving everything each time.
 - As always, no real machine until somebody tries.
 
 ## Steps
 
-1. Cells, collector, reader, printer; the machine; the compiler with `quote`, `if`, `let`, `setq`, `lambda`, `defun`, `defglobal`, `while`, small integers. The prompt.
+1. (Done, 2026-12-26.) Cells, collector, reader, printer; the machine; the compiler with `quote`, `if`, `let`, `setq`, `lambda`, `defun`, `defglobal`, `while`, small integers. The prompt.
    Then times: `fib`, `tak`, queens, sorting a list, the collector. If a design figure is wrong, it is changed here.
 2. All special forms, macros, dynamic variables, non-local exits, tail calls.
 3. Conditions and handlers; errors with their classes. The prompt lives on after any of them.

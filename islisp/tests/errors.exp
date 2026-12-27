@@ -1,0 +1,57 @@
+> 3
+> error: not a pair: 5
+> error: there is no function: foo
+> error: there is no function: foo
+> k
+> l
+> error: the stack is full
+> error: there is no variable: abc
+> error: not a variable and a form in: (let ((x)) 1)
+> error: integers beyond 16383 are not there yet
+> error: integers beyond 16383 are not there yet
+> error: integers beyond 16383 are not there yet
+> error: there is a . or ) too many
+> (1 . 2)
+> error: there is too much after a .
+> error: not a function: 7
+> error: the stack is full
+> error: a wrong number of arguments for: cons
+> error: a wrong number of arguments for: #<function k>
+> error: a wrong number of arguments for: #<function k>
+> error: a wrong number of arguments for: #<function>
+> error: too few arguments for: #<function>
+> error: a wrong number of arguments for: #<function>
+> error: division by zero
+> error: not a number: a
+> error: not a number: a
+> error: not a number: nil
+> error: not a pair: a
+> error: this form is not right: (if)
+> error: not a variable's name in: (lambda (1) 2)
+> error: this form is not right: (setq 1 2)
+> error: a wrong number of arguments for: car
+> (1 2)
+> x
+> 5
+> 6
+> 6
+> after
+> "a string
+of two lines"
+> |Odd Name|
+> (quote x)
+> (quote x)
+> m
+> (3 (+ 1 2))
+> (1 (quasiquote (2 (unquote (3 4)))))
+> 3
+> 4
+> error: not a sequence: 5
+> (3 2 1)
+> (1 2 3 4 . 5)
+> 3
+> 8
+> (#<function car> #<function> #<function k>)
+> error: not a pair: #<function car>
+> error: the file ends within a list
+> 

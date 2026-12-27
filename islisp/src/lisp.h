@@ -1,0 +1,159 @@
+/* ISLISP for NitrOS-9: see ../docs/design.md. A value has 16 bits: a small integer * 2 + 1, or the number of a cell * 2 */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef unsigned short val;
+typedef unsigned char byte;
+
+#define NIL ((val)0)                    /* the first symbols */
+#define T ((val)8)
+#define UNBOUND ((val)16)
+#define ISNUM(v) ((v) & 1)
+#define NUM(n) ((val)((n) * 2 + 1))
+#define INT(v) ((int)(short)(v) >> 1)
+#define FITS(n) ((n) >= -16384 && (n) <= 16383)
+
+enum { K_NONE, K_PAIR, K_SYM, K_OBJ, K_FLO, KINDS };    /* what a block has */
+extern byte kind[16];
+#define KIND(v) kind[(v) >> 12]
+#define ISPAIR(v) (!ISNUM(v) && KIND(v) == K_PAIR)
+#define ISSYM(v) (!ISNUM(v) && KIND(v) == K_SYM)
+#define ISOBJ(v) (!ISNUM(v) && KIND(v) == K_OBJ)
+
+/* what C gives to the machine. sweep looks from v to end for cells that are not marked, and links them; markall marks all that the
+ * words from .. to refer to: there is one at each step bytes */
+struct sweep { val v, end, chain; byte *marks; int want, step, pairs; };
+struct marker { byte *marks; val *waiting, *end; byte *kind; int lost; };
+/* machine.asm, or model.c. Word w of the cells of v. pairof is 0 if there are no free cells at hand */
+#ifdef OS9
+int lm(int what, ...);                  /* all of it is one function; L_ and so on: machine.asm knows */
+enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND };
+#define fetch(v, w) (val)lm(L_FETCH, v, w)
+#define store(v, w, x) lm(L_STORE, v, w, x)
+#define getval(b, p) (val)lm(L_GETVAL, b, p)
+#define putval(b, p, v) lm(L_PUTVAL, b, p, v)
+#define getbig(b, p, to, n) lm(L_GETBIG, b, p, to, n)
+#define putbig(b, p, from, n) lm(L_PUTBIG, b, p, from, n)
+#define machine() lm(L_RUN)
+#define pairof(a, d) (val)lm(L_CONS, a, d)
+#define assq(x, l) (val)lm(L_ASSQ, x, l)
+#define count(l) lm(L_COUNT, l)
+#define find(v, h, s, n) (val)lm(L_FIND, v, h, s, n)
+#define sweep(s) lm(L_SWEEP, s)
+#define markall(m, from, to, step) lm(L_MARK, m, from, to, step)
+#else
+val fetch(val v, int w);
+void store(val v, int w, val x);
+val getval(int block, unsigned place);
+void putval(int block, unsigned place, val v);
+void getbig(int block, unsigned place, void *to, int n);        /* bytes; words are made by getval */
+void putbig(int block, unsigned place, void *from, int n);
+int machine(void);
+val pairof(val a, val d);
+val assq(val x, val l);                 /* the pair in the list l (of pairs) that begins with x, or nil */
+val find(val v, unsigned h, char *s, int n);    /* the symbol with this name and hash, in the chain that begins with v, or nil */
+int count(val l);                       /* the pairs of a list */
+void sweep(struct sweep *s);
+void markall(struct marker *m, void *from, void *to, int step);
+#endif
+#define CAR(v) fetch(v, 0)
+#define CDR(v) fetch(v, 1)
+int newblock(void);                     /* a block of memory, or 0 */
+void freeblocks(void);
+
+/* a symbol's words. S_WHAT to S_PLACE are of its function, so that a call finds them at once */
+enum { S_NAME, S_VALUE, S_FUN, S_PLIST, S_WHAT, S_BLOCK, S_PLACE, S_NEXT };
+/* an object's: its type << 8 and something small; its block << 8; where it is there; one more */
+enum { O_WHAT, O_BLOCK, O_PLACE, O_MORE };
+enum { T_FREE, T_CODE, T_CLO, T_PRIM, T_STR, T_CHAR, T_MACRO, T_SPECIAL };
+#define TYPE(v) (fetch(v, O_WHAT) >> 8)
+#define ISTYPE(v, t) (ISOBJ(v) && TYPE(v) == (t))
+/* T_CODE and T_CLO: the small thing is how many arguments, + 128 if the last is the rest */
+#define REST 128
+
+val cons(val a, val d);
+val object(int type, int small, val more);
+val bigobject(int type, int small, val more, unsigned size);    /* with size bytes in a block of its own */
+val string(char *s, int n);
+val intern(char *s, int n);
+val symbol(void);
+void setfun(val sym, val f);
+extern byte urgent;                     /* the reader or the compiler works: it may have the last pairs */
+void gc(int pack);
+void initcells(void);
+void *room(unsigned n);                 /* memory, for ever */
+void roots(val *v, int n);              /* here are values, too */
+extern unsigned ncells[KINDS], gcs;
+extern byte always;                     /* 1: collect at each allocation: for tests */
+
+/* the machine: what it works with. On the CoCo it is in the direct page, and machine.asm knows the order */
+struct vm {
+    val acc;                            /* D */
+    val *sp, *u;                        /* the stack, the frame */
+    unsigned pc, base;                  /* places in the block of code; + cwin */
+    byte blk, n;                        /* that block, 0: C called; a number from or for the machine */
+    byte nblk, op;                      /* the function to call, or what the machine cannot do */
+    unsigned place;
+    val more;                           /* a closure's values */
+    byte *any, *pairs;                  /* the middle of tables: for each first byte of a value its block; if it has pairs */
+    val *limit;                         /* of the stack */
+    val free;                           /* pairs, linked by their second word */
+    unsigned cwin;                      /* the window for code */
+    byte *creg, *cdesc;                 /* its register, its place in our process descriptor */
+    byte mapd;                          /* the block that is there */
+    byte mode, stop;                    /* how to begin; Break */
+    byte tpg;                           /* a page for the machine's table */
+};
+#define PLACE(p) ((p) & 8191)
+#ifdef OS9
+#define g (*(struct vm *)0xcb)
+#else
+extern struct vm g;
+#endif
+enum { M_GO, M_ENTER, M_TEST };         /* go on; call nblk, place with n arguments; go on as JNIL does */
+enum { R_STOP, R_CALL, R_ARITH, R_PAIR, R_CONS, R_BOX, R_UNBOUND, R_STACK, R_BREAK, R_CLO, R_PRIM };
+void initmachine(void);
+#define FRAME 4                         /* words: block, base, pc, u */
+#define STACK 2200
+extern val *stack;
+#ifdef OS9
+#define TOU(w) ((val *)(w))
+#define FROMU(p) ((val)(p))
+#else
+#define TOU(w) ((w) ? stack + (w) : (val *)0)
+#define FROMU(p) ((p) ? (val)((p) - stack) : (val)0)
+#endif
+
+/* run.c */
+val apply(val f, int n);                /* the arguments are on the stack: push() */
+void push(val v);
+#define ARG(i) (g.sp[n - 1 - (i)])      /* in a primitive, which has n */
+void error(char *what, val v);          /* v: UNBOUND if there is nothing to show */
+/* in functions that call themselves: is there still room on C's stack? */
+#ifdef OS9
+#define DEEP() { char d; if ((unsigned)&d < *(unsigned *)5 + 500) error("this goes too deep", UNBOUND); }
+#else
+extern char *cstack;
+#define DEEP() { char d; if (cstack - &d > 200000L) error("this goes too deep", UNBOUND); }
+#endif
+void initprims(void);
+struct prim { char *name; byte min, max; val (*f)(int n); };
+extern struct prim prims[];
+
+/* read.c, print.c, compile.c */
+extern val eof;
+#define LINE 128
+struct input { FILE *f; char *at; char buf[LINE]; };
+extern struct input *in;
+val readform(void);
+void print(val v, FILE *f, int quote);
+val eval(val form);
+val load(FILE *f, int prompt);
+void initcompile(void);
+
+enum {
+#define OP(name, n) O_##name,
+#include "ops.h"
+#undef OP
+    OPS };

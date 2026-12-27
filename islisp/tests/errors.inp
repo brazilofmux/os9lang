@@ -1,0 +1,57 @@
+(+ 1 2)
+(car 5) 7
+(foo)
+(foo 1 2)
+(defun k (x) (k (+ x 1)))
+(defun l (x) (+ 1 (l x)))
+(l 1)
+abc
+(let ((x)) 1)
+(+ 16000 16000)
+(* 200 200)
+(- -16384)
+)
+'(1 . 2)
+'(1 . 2 3)
+(funcall 7 1)
+(k 1)
+(cons 1)
+(k)
+(k 1 2)
+(funcall (lambda (x) x))
+(funcall (lambda (x &rest y) (list x y)))
+((lambda (x) x) 1 2)
+(div 1 0)
+(mod 'a 2)
+(< 'a 1)
+(+ 1 nil)
+(cdr 'a)
+(if)
+(lambda (1) 2)
+(setq 1 2)
+(apply #'car '(1 2))
+(apply #'list '(1 2))
+(defglobal x 5)
+x
+(setq x 6)
+x
+#| a (comment
+on two lines |# 'after ; and this
+"a string
+of two lines"
+'|Odd Name|
+'(quote x)
+''x
+(defmacro m (a) `(list ,a ',a))
+(m (+ 1 2))
+`(1 `(2 ,(3 ,(+ 1 3))))
+(length '(1 2 3))
+(length "four")
+(length 5)
+(reverse '(1 2 3))
+(append '(1 2) '(3) nil '(4 . 5))
+(eval '(+ 1 2))
+(eval (list '+ 1 '(car '(7))))
+(list #'car (lambda (x) x) #'k)
+(car #'car)
+(quote

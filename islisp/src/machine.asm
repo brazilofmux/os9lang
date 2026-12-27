@@ -1,0 +1,1093 @@
+* int lm(int what, ...): the machine, and the cells for C: a native function, as c/lib/gfx.asm is one.
+*   D  the value      S  the stack      U  the frame      Y  the next code
+*   E  the page of the table of codes; W is a place in it
+* A frame, from U: the caller's block of code (and a byte), its base, Y, its U; then the arguments, the last one lowest.
+* Below U are the local variables. A function: its constants, after a word that says where its code is; the code.
+* A cell is seen through a window for a moment, with interrupts masked: only the MMU's register changes, the system does not
+* know, and after another process had its turn it has set the register as it was. So each time it is set anew.
+* From C that is the window for code, from the machine another one, which has a page of the C program
+CC      equ     1
+        include defs.asm
+MMU     equ     $FFA8
+* struct vm in lisp.h
+        org     PICT+1
+GACC    rmb     2
+GSP     rmb     2
+GU      rmb     2
+GPC     rmb     2
+GBASE   rmb     2
+GBLK    rmb     1
+GN      rmb     1
+GNBLK   rmb     1
+GOP     rmb     1
+GPLACE  rmb     2
+GMORE   rmb     2
+GANY    rmb     2
+GPAIRS  rmb     2
+GLIMIT  rmb     2
+GFREE   rmb     2
+GCWIN   rmb     2
+GCREG   rmb     2
+GCDESC  rmb     2
+GMAPD   rmb     1
+GMODE   rmb     1
+GSTOP   rmb     1
+GTPG    rmb     1
+        ifgt    .-NVEC
+        error   the direct page is full
+        endc
+* scratch
+        org     SRET
+DWIN    rmb     2               the window for cells: its first byte (the second is 0)
+DREG    rmb     2               its register
+DOWN    rmb     1               and the block that belongs there
+SSAVE   rmb     2
+TT      rmb     2
+TU      rmb     2
+MARKS   rmb     2               markall: the struct's
+MWAIT   rmb     2
+MEND    rmb     2
+MKIND   rmb     2
+MSTR    rmb     2               and where it is
+MNOW    rmb     2               the end of those that wait
+MV      rmb     2               the cell
+MT      rmb     1               its kind, 0: a pair
+MX      rmb     2
+MN      rmb     2
+CB      rmb     16              what is in it
+        ifgt    .-DRES
+        error   too much scratch
+        endc
+T_CODE  equ     1
+T_CLO   equ     2
+T_PRIM  equ     3
+T_MACRO equ     6
+K_SYM   equ     2
+K_OBJ   equ     3
+UNBOUND equ     16
+R_STOP  equ     0
+R_CALL  equ     1
+R_ARITH equ     2
+R_PAIR  equ     3
+R_CONS  equ     4
+R_BOX   equ     5
+R_UNBND equ     6
+R_STACK equ     7
+R_BREAK equ     8
+R_CLO   equ     9
+R_PRIM  equ     10
+* the cell of D at X, and interrupts masked: its first word can be had at once
+FAR     macro
+        ldx     <GANY
+        ldf     a,x
+        lsld
+        anda    #$1F
+        ora     <DWIN
+        tfr     d,x
+        orcc    #$50
+        stf     [DREG]
+        endm
+ON      macro
+        andcc   #$AF
+        endm
+* the constant that the next byte says
+CONST   macro
+        ldb     ,y+
+        ldx     <GBASE
+        abx
+        ldd     ,x
+        endm
+LEAVE   macro
+        ldf     #\1
+        lbra    leave
+        endm
+
+        org     0
+        fdb     2               the frame, as c2n has it
+        fcb     $F8             nat
+        pshs    u
+        ldb     7,u
+        beq     run
+        leax    whats,pcr
+        decb
+        lslb
+        ldd     b,x
+        jmp     d,x
+whats   fdb     l_fetch-whats,l_store-whats,l_getv-whats,l_putv-whats,l_getb-whats,l_putb-whats,l_init-whats
+        fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats
+* ------------------------------------------------------------------ cells for C: 8,u and on are the arguments
+* X: where word 10,u of cell 8,u is; F: its block
+cell    ldd     8,u
+        ldx     <GANY
+        ldf     a,x
+        lsld
+        anda    #$1F
+        addd    10,u
+        addd    10,u
+        ora     <GCWIN
+        tfr     d,x
+        rts
+l_fetch bsr     cell
+        orcc    #$50
+        stf     [GCREG]
+        ldd     ,x
+back    ldf     <GMAPD
+        stf     [GCREG]
+        andcc   #$AF
+        puls    u
+        jmp     <NVEC+9
+l_store bsr     cell
+        ldd     12,u
+        orcc    #$50
+        stf     [GCREG]
+        std     ,x
+        bra     back
+* X: place 10,u of block 8,u; F: the block
+place   ldd     10,u
+        ora     <GCWIN
+        tfr     d,x
+        ldf     9,u
+        rts
+l_getv  bsr     place
+        orcc    #$50
+        stf     [GCREG]
+        ldd     ,x
+        bra     back
+l_putv  bsr     place
+        ldd     12,u
+        orcc    #$50
+        stf     [GCREG]
+        std     ,x
+        bra     back
+* 14,u bytes, to 12,u; not too many with interrupts masked
+l_getb  bsr     place
+        ldy     12,u
+gb1     bsr     some
+        beq     gbdone
+        lda     9,u
+        orcc    #$50
+        sta     [GCREG]
+        tfm     x+,y+
+        bsr     away
+        bra     gb1
+l_putb  bsr     place
+        ldy     12,u
+pb1     bsr     some
+        beq     gbdone
+        lda     9,u
+        orcc    #$50
+        sta     [GCREG]
+        tfm     y+,x+
+        bsr     away
+        bra     pb1
+gbdone  puls    u
+        jmp     <NVEC+9
+away    lda     <GMAPD
+        sta     [GCREG]
+        andcc   #$AF
+        rts
+* W: how many now, of 14,u
+some    ldw     14,u
+        cmpw    #128
+        bls     so1
+        ldw     #128
+so1     ldd     14,u
+        subr    w,d
+        std     14,u
+        tstw
+        rts
+* ------------------------------------------------------------------ the beginning: a window of crun's becomes ours. 0: it cannot be
+l_init  ldw     <FOFF
+        beq     in9
+        ldb     <NWIN
+        cmpb    #3
+        blo     in9
+        decb
+        stb     <NWIN
+        lda     #3
+        mul
+        ldx     #WINS
+        abx                     the last one,
+        ldy     #WINS-3
+in1     leay    3,y             or that which does not have this function
+        lda     ,y
+        cmpa    <PAGE
+        beq     in1
+        ldd     1,y
+        std     <GCWIN
+        lda     ,y
+        adda    <CODE+1
+        sta     <GMAPD
+        lda     ,x
+        sta     ,y
+        ldd     1,x
+        std     1,y
+        lda     <GCWIN
+        lsra
+        lsra
+        lsra
+        lsra
+        lsra
+        ldx     #MMU
+        leax    a,x
+        stx     <GCREG
+        lsla
+        ldx     <GCWIN
+        leax    a,x
+        addr    w,x
+        stx     <GCDESC
+        ldd     #1
+        bra     in8
+in9     clrd
+in8     puls    u
+        jmp     <NVEC+9
+* ------------------------------------------------------------------ cells: to have and to free
+* a pair of 8,u and 10,u; 0 if there is none at hand
+l_cons  ldd     <GFREE
+        beq     in8
+        std     <TT
+        ldx     <GANY
+        ldf     a,x
+        lsld
+        anda    #$1F
+        ora     <GCWIN
+        tfr     d,x
+        ldy     8,u
+        ldd     10,u
+        orcc    #$50
+        stf     [GCREG]
+        ldw     2,x
+        std     2,x
+        sty     ,x
+        lda     <GMAPD
+        sta     [GCREG]
+        andcc   #$AF
+        stw     <GFREE
+        ldd     <TT
+        bra     in8
+* the pair in the list 10,u that begins with 8,u, or nil. (No other pairs are in it, and it ends with nil)
+l_assq  ldd     10,u
+as1     std     <MX
+        beq     as9
+        bsr     cell1
+        ldd     ,x              the pair,
+        ldx     2,x             the rest
+        stx     <MX
+        std     <MV
+        bsr     cell1
+        ldd     ,x
+        cmpd    8,u
+        beq     as8
+        ldd     <MX
+        bra     as1
+as8     ldd     <MV
+as9     equ     *
+l_back  ldf     <GMAPD
+        stf     [GCREG]
+        andcc   #$AF
+        puls    u
+        jmp     <NVEC+9
+* the cell of D at X, interrupts masked
+cell1   andcc   #$AF            (between two)
+        ldx     <GANY
+        ldf     a,x
+        lsld
+        anda    #$1F
+        ora     <GCWIN
+        tfr     d,x
+        orcc    #$50
+        stf     [GCREG]
+        rts
+* how many pairs the list 8,u has
+l_count ldy     #0
+        ldd     8,u
+ln1     bitb    #1
+        bne     ln9
+        ldx     <GPAIRS
+        tst     a,x
+        beq     ln9
+        leay    1,y
+        bsr     cell1
+        ldd     2,x
+        bra     ln1
+ln9     tfr     y,d
+        bra     l_back
+* the symbol with the name at 12,u, 14,u long, and hash 10,u, in the chain from 8,u, or nil
+l_find  ldd     14,u
+        lsld
+        incd
+        std     <MN             (its length is a small integer)
+        ldd     8,u
+fi1     std     <MV
+        beq     l_back
+        bsr     cell1
+        lda     11,x
+        cmpa    11,u
+        beq     fi3
+        ldd     14,x
+        bra     fi1
+fi2     ldd     <MV
+        bsr     cell1
+        ldd     14,x
+        bra     fi1
+fi3     ldd     ,x              its name: a string
+        bsr     cell1
+        ldd     6,x
+        cmpd    <MN
+        bne     fi2
+        ldf     2,x
+        ldd     4,x
+        ora     <GCWIN
+        tfr     d,x
+        stf     [GCREG]
+        ldy     12,u
+        ldb     15,u
+        beq     fi5
+fi4     lda     ,x+
+        cmpa    ,y+
+        bne     fi2
+        decb
+        bne     fi4
+fi5     ldd     <MV
+        bra     l_back
+* struct sweep: 0 v, 2 end, 4 chain, 6 marks, 8 want, 10 step, 12 pairs
+l_sweep ldy     8,u
+        ldd     ,y
+sw1     cmpd    2,y
+        bhs     sw8
+        std     <TT
+        lsrd
+        lsrd
+        lsrd
+        lsrd
+        addd    6,y
+        tfr     d,x
+        lda     ,x
+        cmpa    #$FF
+        beq     sw6
+        ldb     <TT+1
+        lsrb
+        andb    #7
+        leax    bits,pcr
+        bita    b,x
+        bne     sw5
+        ldd     <TT
+        ldx     <GANY
+        ldf     a,x
+        lsld
+        anda    #$1F
+        ora     <GCWIN
+        tfr     d,x
+        ldd     4,y
+        orcc    #$50
+        stf     [GCREG]
+        std     2,x
+        tst     13,y
+        bne     sw3
+        clrd
+        std     ,x
+sw3     ldf     <GMAPD
+        stf     [GCREG]
+        andcc   #$AF
+        ldd     <TT
+        std     4,y
+        ldd     8,y
+        decd
+        std     8,y
+        beq     sw7
+sw5     ldd     <TT
+        addd    10,y
+        bcs     sw8
+        bra     sw1
+sw6     ldd     <TT             these eight are all in use
+        orb     #15
+        addd    #1
+        bcs     sw8
+        bra     sw1
+sw7     ldd     <TT
+        addd    10,y
+sw8     std     ,y
+        puls    u
+        jmp     <NVEC+9
+bits    fcb     1,2,4,8,16,32,64,128
+* markall: struct marker (0 marks, 2 waiting, 4 end, 6 kind, 8 lost), from, to, step
+l_mark  ldx     8,u
+        stx     <MSTR
+        ldd     ,x
+        std     <MARKS
+        ldq     2,x
+        stq     <MWAIT
+        ldd     6,x
+        std     <MKIND
+        ldy     10,u
+mk1     cmpy    12,u
+        bhs     mk9
+        ldd     ,y
+        bitb    #1
+        bne     mk2
+        ldx     <MWAIT
+        stx     <MNOW
+        pshs    y
+        bsr     mv1
+        puls    y
+mk2     ldd     14,u
+        leay    d,y
+        bra     mk1
+mk9     lda     <GMAPD
+        sta     [GCREG]
+        puls    u
+        jmp     <NVEC+9
+* mark D, then those that wait
+mv1     bitb    #1
+        bne     mnext
+        ldx     <GANY
+        tst     a,x
+        beq     mnext
+        std     <MV
+        clr     <MT
+        ldx     <GPAIRS
+        tst     a,x
+        bne     mbit
+        lsra
+        lsra
+        lsra
+        lsra
+        ldx     <MKIND
+        lda     a,x
+        sta     <MT
+        cmpa    #K_SYM          (it may be a place within one)
+        bne     mv2
+        andb    #$F8
+        bra     mv3
+mv2     andb    #$FC
+mv3     stb     <MV+1
+mbit    ldd     <MV
+        lsrd
+        lsrd
+        lsrd
+        lsrd
+        addd    <MARKS
+        tfr     d,x
+        ldb     <MV+1
+        lsrb
+        andb    #7
+        leay    bits,pcr
+        lda     b,y
+        bita    ,x
+        bne     mnext
+        ora     ,x
+        sta     ,x
+        ldd     <MV
+        ldx     <GANY
+        ldf     a,x
+        lsld
+        anda    #$1F
+        ora     <GCWIN
+        tfr     d,x
+        lda     <MT
+        bne     mother
+        orcc    #$50
+        stf     [GCREG]
+        ldd     ,x
+        ldx     2,x
+        andcc   #$AF
+        exg     d,x             the list's rest waits: so a long one needs no room
+        pshs    x
+        lsr     1,s
+        bcs     mnum
+        lsl     1,s
+        bsr     mpush
+        puls    d
+        bra     mv1
+mnum    leas    2,s             but if there is nothing in between, it goes on at once
+        bra     mv1
+mnext   ldx     <MNOW
+        cmpx    <MWAIT
+        beq     mdone
+        ldd     ,--x
+        stx     <MNOW
+        bra     mv1
+mdone   rts
+mpush   bitb    #1
+        bne     mdone
+        ldx     <GANY
+        tst     a,x
+        beq     mdone
+        ldx     <MNOW
+        cmpx    <MEND
+        bhs     mlost
+        std     ,x++
+        stx     <MNOW
+        rts
+mlost   ldx     <MSTR
+        ldb     #1
+        stb     9,x
+        rts
+mother  ldy     #CB
+        cmpa    #K_SYM
+        beq     msym
+        cmpa    #K_OBJ
+        bne     mnext
+        orcc    #$50
+        stf     [GCREG]
+        ldw     #8
+        tfm     x+,y+
+        andcc   #$AF
+        lda     <CB
+        cmpa    #T_CLO
+        beq     mmore
+        cmpa    #T_MACRO
+        beq     mmore
+        cmpa    #T_CODE
+        bne     mnext
+        ldd     <CB+4           its constants
+        ora     <GCWIN
+        std     <MX
+        tfr     d,x
+        leax    -4,x
+        bsr     mget
+        cmpd    <MV             is it? It could have been free, and only some word looks like it
+        lbne    mnext
+        ldx     <MX
+        bsr     mget
+        std     <MN
+mc1     ldd     <MN
+        subd    #2
+        std     <MN
+        beq     mmore
+        addd    <MX
+        tfr     d,x
+        bsr     mget
+        bsr     mpush
+        bra     mc1
+mmore   ldd     <CB+6
+        lbra    mv1
+mget    lda     <CB+2
+        orcc    #$50
+        sta     [GCREG]
+        ldd     ,x
+        andcc   #$AF
+        rts
+msym    orcc    #$50
+        stf     [GCREG]
+        ldw     #16
+        tfm     x+,y+
+        andcc   #$AF
+        ldd     <CB+2
+        bsr     mpush
+        ldd     <CB+4
+        bsr     mpush
+        ldd     <CB+6
+        bsr     mpush
+        ldd     <CB+14
+        bsr     mpush
+        ldd     <CB
+        lbra    mv1
+* ------------------------------------------------------------------ in and out
+run     ldx     #WINS           a window for cells: not ours
+        lda     ,x
+        cmpa    <PAGE
+        bne     ru1
+        leax    3,x
+        lda     ,x
+ru1     adda    <CODE+1
+        sta     <DOWN
+        ldd     1,x
+        std     <DWIN
+        lsra
+        lsra
+        lsra
+        lsra
+        lsra
+        ldx     #MMU
+        leax    a,x
+        stx     <DREG
+        sts     <SSAVE
+        leay    ops,pcr         is the table right? It has addresses, and we can be in another window
+        lda     <GTPG
+        clrb
+        tfr     d,x
+        cmpy    254,x
+        beq     ru3
+        sty     254,x
+        sty     <TT
+        lde     #(opsend-ops)/2
+ru2     ldd     ,y++
+        addd    <TT
+        std     ,x++
+        dece
+        bne     ru2
+ru3     lda     <GBLK
+        beq     ru4
+        cmpa    <GMAPD
+        beq     ru4
+        lbsr    mapcode
+ru4     lde     <GTPG
+        lds     <GSP
+        ldu     <GU
+        ldb     <GMODE
+        beq     ru5
+        clr     <GMODE
+        ldy     <GPC
+        decb
+        lbeq    enter
+        ldd     <GACC
+        lbra    o_jnil
+ru5     ldy     <GPC
+        ldd     <GACC
+        NEXT
+leave   std     <GACC
+        sts     <GSP
+        stu     <GU
+        sty     <GPC
+        lda     <DOWN
+        sta     [DREG]
+        lds     <SSAVE
+        clra
+        tfr     f,b
+        puls    u
+        jmp     <NVEC+9
+* block A into the window for code; A and Y, U stay
+mapcode sta     <GMAPD
+        tfr     a,b
+        clra
+        ldx     <GCREG
+        ldf     <FBLK
+        orcc    #$50
+        stf     ,x
+        std     [GCDESC]
+        stb     ,x
+        andcc   #$AF
+        tfr     b,a
+        rts
+* ------------------------------------------------------------------ the codes
+        include ops.inc
+o_locp  pshs    d
+o_loc   ldb     ,y+
+        ldd     b,u
+        NEXT
+o_conp  pshs    d
+o_con   CONST
+        NEXT
+o_numbp pshs    d
+o_numb  ldd     ,y++
+        NEXT
+o_nilcp pshs    d
+o_nilc  clrd
+        NEXT
+o_lboxp pshs    d
+o_lbox  ldb     ,y+
+        ldd     b,u
+        FAR
+        ldd     ,x
+        ON
+        NEXT
+o_glop  pshs    d
+o_glo   CONST
+        FAR
+        ldd     2,x
+        ON
+        cmpd    #UNBOUND
+        beq     nothere
+        NEXT
+nothere ldb     -1,y
+        ldx     <GBASE
+        abx
+        ldd     ,x
+        LEAVE   R_UNBND
+o_push  pshs    d
+        NEXT
+o_setloc ldf    ,y+
+        std     f,u
+        NEXT
+o_setbox std    <TT
+        ldf     ,y+
+        ldd     f,u
+        FAR
+        ldd     <TT
+        std     ,x
+        ON
+        NEXT
+o_setglo std    <TT
+        CONST
+        FAR
+        ldd     <TT
+        std     2,x
+        ON
+        NEXT
+o_mkbox std     <TT
+        ldd     <GFREE
+        beq     mb9
+        std     <TU
+        FAR
+        ldd     2,x
+        std     <GFREE
+        ldd     <TT
+        std     ,x
+        clrd
+        std     2,x
+        ON
+        ldd     <TU
+        NEXT
+mb9     ldd     <TT
+        LEAVE   R_BOX
+o_cons  std     <TT
+        ldd     <GFREE
+        beq     co9
+        std     <TU
+        FAR
+        ldd     2,x
+        std     <GFREE
+        puls    d
+        std     ,x
+        ldd     <TT
+        std     2,x
+        ON
+        ldd     <TU
+        NEXT
+co9     ldd     <TT
+        LEAVE   R_CONS
+o_drop  ldf     ,y+
+        leas    f,s
+        NEXT
+o_loop  tst     <GSTOP
+        bne     broken
+hop     ldd     ,y              (where the value is not needed any more)
+        leay    d,y
+        NEXT
+o_jump  ldw     ,y
+        leay    w,y
+        lde     <GTPG
+        NEXT
+broken  leay    -1,y
+        LEAVE   R_BREAK
+o_jnil  tstd
+        beq     hop
+        leay    2,y
+        NEXT
+o_jtrue tstd
+        bne     o_jump
+        leay    2,y
+        NEXT
+o_jnpair bitb   #1
+        bne     hop
+        ldx     <GPAIRS
+        tst     a,x
+        beq     hop
+        leay    2,y
+        NEXT
+o_jneq  cmpd    ,s++
+        bne     hop
+        leay    2,y
+        NEXT
+* a jump if it is not so: with \1 it is; \2 is a label
+COMPARE macro
+        std     <TT
+        andb    1,s
+        lsrb
+        lbcc    slowtt
+        puls    d
+        cmpd    <TT
+        \1      \2
+        ldd     ,y
+        leay    d,y
+        NEXT
+\2    leay    2,y
+        NEXT
+        endm
+o_jnlt  COMPARE blt,cm1
+o_jngt  COMPARE bgt,cm2
+o_jnle  COMPARE ble,cm3
+o_jnge  COMPARE bge,cm4
+o_jnne  COMPARE beq,cm5
+o_addk  bitb    #1
+        beq     ak8
+        addd    ,y++
+        bvs     ak9
+        NEXT
+ak9     subd    -2,y
+        bra     ak7
+ak8     leay    2,y
+ak7     pshs    d
+        ldd     -2,y
+        incd
+        ldf     #ADDCODE
+        stf     <GOP
+        LEAVE   R_ARITH
+o_add   std     <TT
+        andb    1,s
+        lsrb
+        bcc     slowtt
+        ldd     <TT
+        decd
+        addd    ,s
+        bvs     slowtt
+        leas    2,s
+        NEXT
+o_sub   std     <TT
+        andb    1,s
+        lsrb
+        bcc     slowtt
+        ldd     ,s
+        subd    <TT
+        bvs     slowtt          (even, so the one more cannot be too much)
+        incd
+        leas    2,s
+        NEXT
+slowtt  ldb     -1,y
+        lsrb                    (the code / 2)
+        stb     <GOP
+        ldd     <TT
+        LEAVE   R_ARITH
+o_mul   std     <TT
+        andb    1,s
+        lsrb
+        bcc     slowtt
+        ldd     ,s
+        asrd
+        std     <TU
+        ldd     <TT
+        decd
+        muld    <TU
+        tfr     w,x             is it the same with 16 bits?
+        tste
+        bpl     mu1
+        incd
+mu1     tstd
+        bne     mu9
+        tfr     x,d
+        incd
+        leas    2,s
+        lde     <GTPG
+        NEXT
+mu9     lde     <GTPG
+        bra     slowtt
+* / and what is left, down and not to 0: W and D
+divide  ldd     <TT
+        asrd
+        beq     dv9
+        std     <TU
+        ldd     2,s
+        asrd
+        tfr     d,w
+        sexw
+        divq    <TU
+        tstd
+        beq     dv1
+        eora    <TU
+        bpl     dv0
+        eora    <TU
+        addd    <TU
+        decw
+        bra     dv1
+dv0     eora    <TU
+dv1     andcc   #$FB
+        rts
+dv9     orcc    #4
+        rts
+o_div   std     <TT
+        andb    1,s
+        lsrb
+        lbcc    slowtt
+        bsr     divide
+        lbeq    slowtt
+        cmpw    #16384
+        lbeq    slowtt
+        tfr     w,d
+        bra     di1
+o_mod   std     <TT
+        andb    1,s
+        lsrb
+        lbcc    slowtt
+        bsr     divide
+        lbeq    slowtt
+di1     lsld
+        incd
+        leas    2,s
+        lde     <GTPG
+        NEXT
+CARCDR  macro
+        bitb    #1
+        bne     notpair
+        ldx     <GPAIRS
+        ldf     a,x
+        beq     notpair
+        lsld
+        anda    #$1F
+        ora     <DWIN
+        tfr     d,x
+        orcc    #$50
+        stf     [DREG]
+        ldd     \1,x
+        ON
+        NEXT
+        endm
+o_car   CARCDR  0
+o_cdr   CARCDR  2
+notpair LEAVE   R_PAIR
+SETCXR  macro
+        bitb    #1
+        bne     notpair
+        ldx     <GPAIRS
+        ldf     a,x
+        beq     notpair
+        lsld
+        anda    #$1F
+        ora     <DWIN
+        tfr     d,x
+        puls    d
+        orcc    #$50
+        stf     [DREG]
+        std     \1,x
+        ON
+        NEXT
+        endm
+o_setcar SETCXR 0
+o_setcdr SETCXR 2
+* call the function of a symbol. All that it takes to know is in the symbol
+o_call  pshs    d
+        CONST
+        FAR
+        ldd     8,x             what it is, how many arguments
+        ldw     10,x            the block of its code
+        ldx     12,x            and the place there
+        ON
+        cmpa    #T_CODE
+        bne     callc
+        cmpb    ,y+
+        bne     callc1
+        ste     <GNBLK
+        stx     <GPLACE
+        ldx     #0
+        lde     <GTPG
+        bra     entx
+callc   ldb     ,y+
+        cmpa    #T_PRIM
+        bne     callc1
+        stb     <GN
+prim    stx     <GPLACE         one that is written in C: which
+        LEAVE   R_PRIM
+callc1  ldb     -1,y
+        stb     <GN
+        ldb     -2,y
+callc2  ldx     <GBASE
+        abx
+        ldd     ,x
+        LEAVE   R_CALL
+o_call0 CONST
+        FAR
+        ldd     8,x
+        ldw     10,x
+        ldx     12,x
+        ON
+        cmpd    #T_CODE*256
+        bne     callc0
+        ste     <GNBLK
+        stx     <GPLACE
+        ldx     #0
+        lde     <GTPG
+        bra     entx
+callc0  clr     <GN
+        cmpa    #T_PRIM
+        beq     prim
+        ldb     -1,y
+        bra     callc2
+* call the function that is on the stack, before its arguments
+o_callf pshs    d
+        ldb     ,y+
+        stb     <GN
+        lslb
+        ldd     b,s
+        std     <TT
+        bitb    #1
+        bne     cf9
+        ldx     <GPAIRS         (a pair could look like a function)
+        tst     a,x
+        bne     cf9
+        FAR
+        ldd     ,x
+        ldw     2,x
+        stw     <GNBLK
+        ldw     4,x
+        ldx     6,x
+        ON
+        stw     <GPLACE
+        lde     <GTPG
+        cmpb    <GN
+        bne     cf9
+        cmpa    #T_CODE
+        beq     cf1
+        cmpa    #T_CLO
+        bne     cf9
+        tfr     x,d             a closure: the pair of its code and its values
+        FAR
+        ldx     2,x
+        ON
+        bra     entx
+cf1     ldx     #0
+        bra     entx
+cf9     ldd     <TT
+        LEAVE   R_CALL
+* the new frame
+enter   ldx     <GMORE
+entx    cmps    <GLIMIT
+        blo     full
+        pshs    x,y,u           (X is in the place of the base)
+        ldd     <GBASE
+        std     ,s
+        ldd     <GBLK
+        pshs    d
+        tfr     s,u
+        lda     <GNBLK
+        sta     <GBLK
+        cmpa    <GMAPD
+        beq     en1
+        pshs    x
+        lbsr    mapcode
+        puls    x
+en1     tfr     x,y             its values, if it is a closure
+        ldd     <GPLACE
+        ora     <GCWIN
+        std     <GBASE
+        cmpy    #0
+        beq     en3
+en2     tfr     y,d
+        FAR
+        ldd     ,x
+        ldy     2,x
+        ON
+        pshs    d
+        cmpy    #0
+        bne     en2
+en3     ldx     <GBASE
+        ldd     ,x
+        leay    d,x
+        NEXT
+full    stx     <GMORE
+        LEAVE   R_STACK
+o_mkclo ldf     ,y+
+        stf     <GN
+        LEAVE   R_CLO
+o_ret   ldf     ,y+
+        tfr     u,s
+        std     <TT
+        puls    d
+        sta     <GBLK
+        cmpa    <GMAPD
+        bne     re2
+re1     puls    x,y,u
+        stx     <GBASE
+        leas    f,s
+        ldd     <TT
+        NEXT
+re2     tsta
+        beq     re3
+        pshsw
+        lbsr    mapcode
+        pulsw
+        bra     re1
+re3     puls    x,y,u
+        stx     <GBASE
+        leas    f,s
+        ldd     <TT
+        LEAVE   R_STOP

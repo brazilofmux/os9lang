@@ -1,0 +1,17 @@
+5
+10
+t
+60
+60
+("string" zz 900 4)
+("string" zz 800 4)
+("string" zz 700 4)
+("string" zz 600 4)
+("string" zz 500 4)
+("string" zz 400 4)
+("string" zz 300 4)
+("string" zz 200 4)
+("string" zz 100 4)
+(a 5 (x) (a x))
+4
+error: not a pair: 2
