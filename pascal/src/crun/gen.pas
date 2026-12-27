@@ -83,7 +83,11 @@ begin
       if yes then raw1(oolabel, ltrue[i]) else raw1(oolabel, lfalse[i])
 end;
 
-{ the waiting condition as 1 or 0 on the stack }
+{ the set that waits, made }
+procedure setmake; forward;
+
+{ what waits, a condition or a set, becomes a value: the condition 1 or 0
+  on the stack }
 procedure condvalue;
 var
    no, over: integer;
@@ -101,7 +105,8 @@ begin
       rawlabels(nfalse, false);
       raw1(oocon, 0);
       raw1(oolabel, over)
-   end
+   end;
+   if setpend <> 0 then setmake
 end;
 
 { the source line, when it has changed: for run-time errors }
@@ -467,6 +472,14 @@ begin
    end
 end;
 
+{ the address of x, which has a fixed place, for what follows at once }
+procedure gplace(var x: item);
+begin
+   if x.mode = mglob then eglob(oolag, x.adr, x.lev)
+   else if x.mode = mtemp then e1(oolal, gtempoff(x.adr))
+   else e1(oolal, x.adr)
+end;
+
 { the addresses of x and then y on the stack, taking what they held }
 procedure gtwo(var x, y: item);
 var
@@ -494,9 +507,33 @@ begin
    if swapped then gswp
 end;
 
-{ n bytes of constants follow: item x, a static one }
-procedure glitbegin(var x: item; n: integer);
+{ the bytes of set bits: element k at bit k mod 8 of byte k div 8 }
+procedure gsetbytes(var bits: setbits);
+var
+   i, j, b: integer;
 begin
+   for i := 0 to setsize - 1 do begin
+      b := 0;
+      for j := 7 downto 0 do b := b * 2 + ord(bits[8 * i + j]);
+      wbyte(b)
+   end
+end;
+
+{ the constant set that waits is wanted }
+procedure glitflush;
+begin
+   if waiting then begin
+      waiting := false;
+      raw1(oostr, litnum);
+      wword(setsize);
+      gsetbytes(waitset)
+   end
+end;
+
+{ room for n bytes of constants: item x, a static one }
+procedure glitplace(var x: item; n: integer);
+begin
+   glitflush;
    if (litnum = 0) or (litlen > litmax) then begin
       litnum := gnewnum;
       litlen := 0
@@ -506,7 +543,13 @@ begin
    x.lev := litlen;
    x.r := 0;
    x.pk := false;
-   litlen := litlen + n;
+   litlen := litlen + n
+end;
+
+{ the same, and the bytes follow }
+procedure glitbegin(var x: item; n: integer);
+begin
+   glitplace(x, n);
    raw1(oostr, litnum);
    wword(n)
 end;
@@ -992,6 +1035,8 @@ begin
       else if cop = oolt then cop := ooge
       else if cop = ooge then cop := oolt
       else if cop = oogt then cop := oole
+      else if cop = ooleu then cop := oogtu
+      else if cop = oogtu then cop := ooleu
       else cop := oogt;
       for i := 1 to condmax do begin
          l := lfalse[i];
@@ -1324,6 +1369,7 @@ end;
 procedure gframeend;
 begin
    condvalue;
+   glitflush;
    if usesreal then raw0(ooflt);
    raw1(ooendp, curframe + maxdepth);
    litnum := 0
@@ -1494,6 +1540,9 @@ begin
    nrt := 0;
    cpend := false;
    litnum := 0;
+   waiting := false;
+   setpend := 0;
+   setempty := false;
    mainbuf := 0;
    for i := 1 to labmax do labtarget[i] := false;
    for i := 1 to condmax do begin
@@ -1647,10 +1696,32 @@ end;
 
 { x := y, n bytes, both addressable }
 procedure gcopy(var x, y: item; n: integer);
+var
+   same: boolean;
 begin
-   gtwo(x, y);
-   e1(oomov, n);
-   gpush(-2)
+   same := (setpend = 2) and (y.mode = mtemp) and (x.mode = setx.mode);
+   if same then
+      same := (y.adr = sett.adr) and (x.adr = setx.adr) and
+              (x.lev = setx.lev);
+   if same then begin                      { x := x + or - [element] }
+      setpend := 0;
+      if setminus then begin
+         gplace(x);
+         ecall(rtof('sdel    '), 4, false)
+      end else if setchk then begin
+         e1(oocon, setlo);
+         e1(oocon, sethi);
+         gplace(x);
+         ecall(rtof('sadr    '), 8, false)
+      end else begin
+         gplace(x);
+         ecall(rtof('sadd    '), 4, false)
+      end
+   end else begin
+      gtwo(x, y);
+      e1(oomov, n);
+      gpush(-2)
+   end
 end;
 
 { a structured value parameter: copy what its slot points at into the
@@ -1927,16 +1998,49 @@ begin
    for i := 1 to strlen do wbyte(gchar(strbuf[i]))
 end;
 
-{ a constant set, as data: element k at bit k mod 8 of byte k div 8 }
+{ a constant set, as data, once it is clear that it must be }
 procedure gconstset(var bits: setbits; var x: item);
-var
-   i, j, b: integer;
 begin
-   glitbegin(x, setsize);
-   for i := 0 to setsize - 1 do begin
-      b := 0;
-      for j := 7 downto 0 do b := b * 2 + ord(bits[8 * i + j]);
-      wbyte(b)
+   glitplace(x, setsize);
+   waitset := bits;
+   waiting := true
+end;
+
+{ is x the set that waits? }
+function iswaiting(var x: item): boolean;
+begin
+   iswaiting := false;
+   if waiting and (x.mode = mglob) then
+      iswaiting := (x.adr = litnum) and (x.lev = litlen - setsize)
+end;
+
+{ A set of one element, which is on the stack, is not made before
+  something else comes: setpend is 1 for that, 2 for setx + or - it, and
+  3 when setx is a temporary, which becomes the result.  sett is the
+  temporary where the result has to be.  setcheck: it must be in
+  setlo..sethi then }
+procedure setmake;
+var
+   k: integer;
+begin
+   k := setpend;
+   setpend := 0;
+   if k = 1 then begin
+      gplace(sett);
+      ecall(rtof('szero   '), 2, false)
+   end else if k = 2 then begin
+      gplace(sett);
+      gplace(setx);
+      e1(oomov, setsize)
+   end;
+   gplace(sett);
+   if setminus then ecall(rtof('sdel    '), 4, false)
+   else ecall(rtof('sadd    '), 4, false);
+   if setchk then begin
+      gplace(sett);
+      e1(oocon, setlo);
+      e1(oocon, sethi);
+      ecall(rtof('schk    '), 6, false)
    end
 end;
 
@@ -1948,24 +2052,36 @@ begin
    if anybits then gconstset(bits, c);
    gtemp(t);
    d := t;
+   setempty := not anybits;                { gsetadd is next, or gsetrange }
    if anybits then gcopy(d, c, setsize)
-   else begin
-      gaddr(d);
-      grt('szero   ', 1, 0)
-   end
 end;
 
 { the element e (loaded) into the set temporary t }
 procedure gsetadd(var t, e: item);
 begin
-   gaddrcopy(t);
-   grt('sadd    ', 2, 0)
+   if setempty then begin
+      setempty := false;
+      condvalue;
+      setpend := 1;
+      sett := t;
+      setminus := false;
+      setchk := false;
+      gpush(-1)
+   end else begin
+      gaddrcopy(t);
+      grt('sadd    ', 2, 0)
+   end
 end;
 
 { the elements a..b (loaded, b above a) into the set temporary t }
 procedure gsetrange(var t, a, b: item);
 begin
    if a.r > b.r then gswp;       { a constant, loaded last }
+   if setempty then begin
+      setempty := false;
+      gplace(t);
+      ecall(rtof('szero   '), 2, false)
+   end;
    gaddrcopy(t);
    grt('srng    ', 3, 0)
 end;
@@ -1974,7 +2090,23 @@ end;
 procedure gsetop(op: symbol; var x, y: item);
 var
    t: item;
+   one: boolean;
 begin
+   one := false;
+   if (setpend = 1) and (op <> sstar) and (y.mode = mtemp) then
+      if y.adr = sett.adr then
+         one := (x.mode = mglob) or (x.mode = mtemp) or
+                (x.mode = mlocal) and (x.lev = level);
+   if one then begin
+      setx := x;
+      setminus := op = sminus;
+      if x.mode = mtemp then setpend := 3
+      else begin
+         setpend := 2;
+         gtemp(x)
+      end;
+      sett := x
+   end else begin
    gtemp(t);
    gtwo(x, y);
    gaddrcopy(t);
@@ -1983,6 +2115,7 @@ begin
    else grt('sint    ', 3, 0);
    t.typ := x.typ;
    x := t
+   end
 end;
 
 { x := x rel y, sets: = <> <= >= }
@@ -1998,12 +2131,94 @@ begin
    x.pk := false
 end;
 
+{ the top word is in lo..hi: a condition }
+procedure gwithin(lo, hi: integer);
+begin
+   if lo = hi then begin
+      e1(oocon, lo);
+      ecmp(ooeq)
+   end else begin
+      gmoveadr(-lo);
+      e1(oocon, hi - lo);
+      ecmp(ooleu)
+   end
+end;
+
+{ x := x in the constant set that waits, by comparisons; else false: too
+  many }
+function ginline(var x: item): boolean;
+const
+   most = 6;
+var
+   lo, hi: array [1..most] of integer;
+   n, i, lab, t: integer;
+   single, ok: boolean;
+   tx: item;
+begin
+   n := 0;
+   single := true;
+   ok := true;
+   for i := 0 to setmax do
+      if waitset[i] and ok then begin
+         if n > 0 then
+            if hi[n] = i - 1 then begin
+               hi[n] := i;
+               single := false
+            end;
+         if n = 0 then t := -1 else t := hi[n];
+         if t <> i then
+            if n = most then ok := false
+            else begin
+               n := n + 1;
+               lo[n] := i;
+               hi[n] := i
+            end
+      end;
+   if not single and (n > 3) then ok := false;
+   if ok then begin
+      waiting := false;
+      litlen := litlen - setsize;
+      if n = 0 then begin
+         e0(oodrop);
+         e1(oocon, 0)
+      end else if n = 1 then gwithin(lo[1], hi[1])
+      else begin
+         lab := gnewlabel;
+         if single then
+            for i := 1 to n - 1 do e2(oocaseq, lo[i], lab)
+         else begin
+            gtempn(tx, 2);
+            e1(oostl, gtempoff(tx.adr));
+            for i := 1 to n - 1 do begin
+               e1(ooldl, gtempoff(tx.adr));
+               gwithin(lo[i], hi[i]);
+               condjump(lab, true)
+            end;
+            e1(ooldl, gtempoff(tx.adr))
+         end;
+         gwithin(lo[n], hi[n]);
+         ntrue := 1;
+         ltrue[1] := lab
+      end;
+      x.mode := mreg;
+      x.r := rh;
+      x.pk := false
+   end;
+   ginline := ok
+end;
+
 { x := x in y; x loaded, y a set above it }
 procedure gin(var x, y: item);
+var
+   done: boolean;
 begin
-   gaddr(y);
-   grt('in      ', 2, 1);
-   x.r := rh
+   done := false;
+   if iswaiting(y) then done := ginline(x);
+   if not done then begin
+      gaddr(y);
+      grt('in      ', 2, 1);
+      x.r := rh
+   end
 end;
 
 { x := x rel y, strings of n characters }
@@ -2396,13 +2611,31 @@ end;
 
 { the set y (addressable) has no element outside lo..hi }
 procedure gsetcheck(var y: item; lo, hi: integer);
+var
+   i: integer;
+   wrong: boolean;
 begin
-   if rangecheck then begin
-      gaddrcopy(y);
-      gconst(lo);
-      gconst(hi);
-      grt('schk    ', 3, 0)
-   end
+   if rangecheck then
+      if (setpend <> 0) and (y.mode = mtemp) and (y.adr = sett.adr) then
+      begin
+         setchk := true;
+         setlo := lo;
+         sethi := hi
+      end else begin
+         wrong := true;
+         if iswaiting(y) then begin
+            wrong := false;
+            for i := 0 to setmax do
+               if waitset[i] then
+                  if (i < lo) or (i > hi) then wrong := true
+         end;
+         if wrong then begin
+            gaddrcopy(y);
+            gconst(lo);
+            gconst(hi);
+            grt('schk    ', 3, 0)
+         end
+      end
 end;
 
 { a with statement's record x (made selectable): an address on the stack

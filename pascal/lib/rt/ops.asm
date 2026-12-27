@@ -48,6 +48,44 @@ bad     jsr     <NVEC+3         p7_seterr
 bits    fcb     1,2,4,8,16,32,64,128
         endc
 
+        ifdef   F_sdel          sdel(set, e)
+        lda     8,u
+        bne     bad
+        BIT
+        comb
+        andb    ,x
+        stb     ,x
+        jmp     <NVEC+6
+bad     jsr     <NVEC+3         p7_seterr
+        fcb     0,0,0,0,$F8
+        jmp     <NVEC+6
+bits    fcb     1,2,4,8,16,32,64,128
+        endc
+
+        ifdef   F_sadr          sadr(set, hi, lo, e): and e must be one of lo to hi, which are below 256
+        ldd     12,u
+        cmpd    10,u
+        blt     bad
+        cmpd    8,u
+        bgt     bad
+        ldx     6,u
+        lsrb
+        lsrb
+        lsrb
+        abx
+        ldb     13,u
+        andb    #7
+        leay    bits,pcr
+        ldb     b,y
+        orb     ,x
+        stb     ,x
+        jmp     <NVEC+6
+bad     jsr     <NVEC+3         p7_seterr
+        fcb     0,0,0,0,$F8
+        jmp     <NVEC+6
+bits    fcb     1,2,4,8,16,32,64,128
+        endc
+
         ifdef   F_szero         szero(set)
         ldx     6,u
         leay    zero,pcr

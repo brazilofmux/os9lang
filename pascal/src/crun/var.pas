@@ -29,6 +29,14 @@
      and how many bytes }
    litnum, litlen: integer;
    realoff: array [1..realmax] of integer;
+   { a constant set, the last one, which is not written yet: perhaps
+     nothing needs it }
+   waiting: boolean;
+   waitset: setbits;
+   { a set of one element, see setmake }
+   setpend, setlo, sethi: integer;
+   setempty, setminus, setchk: boolean;
+   setx, sett: item;
    { labels which a goto in an inner routine goes to }
    labtarget: array [1..labmax] of boolean;
    mainbuf: integer;   { the number of the program block's jmp_buf }
