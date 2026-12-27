@@ -442,18 +442,25 @@ callg   leau    ,s
 callf   tfr     b,a
         ldw     ,y++
         pshs    x,y,u
-        tfr     w,x
-callh   lbsr    setpage
-        ldy     <WBASE
-        addr    x,y
+callh   ldx     #PMAP           in a window? Then without setpage
+        ldb     a,x
+        beq     callm
+        std     <PGW
+        stb     <WBASE
+calln   ldy     <WBASE
+        addr    w,y
         lde     #TAB/256
         bra     callg
+callm   pshsw
+        lbsr    setpage
+        pulsw
+        bra     calln
 * D: the address of a function's page and place
 o_calli tfr     d,w
         ldx     <PGW
         pshs    x,y,u
         lda     ,w
-        ldx     1,w
+        ldw     1,w
         bra     callh
 n_ovf   puls    y
 stkovf  leay    1,y             in its first instruction
@@ -479,9 +486,16 @@ o_retf  leas    ,u
 rf7     ldf     ,y+
         leas    f,s
         NEXT
-rf8     std     <T1
+rf8     tfr     x,w             it is mostly where it was
+        ldx     #PMAP
+        cmpf    e,x
+        bne     rf9
+        stw     <PGW
+        stf     <WBASE
+        lde     #TAB/256
+        bra     rf7
+rf9     tfr     w,x
         bsr     again
-        ldd     <T1
         bra     rf7
 o_retl  ldx     ,s              the low word
         stx     <T2
@@ -494,16 +508,17 @@ rl7     ldf     ,y+
         ldx     <T2
         pshs    x
         NEXT
-rl8     std     <T1
-        bsr     again
-        ldd     <T1
+rl8     bsr     again
         bra     rl7
-* back to page and place X: Y was right when that was so
-again   tfr     x,d
-        clr     <T0+1
+* back to page and place X: Y was right when that was so. D stays
+again   std     <T1
+        tfr     x,d
         stb     <T0
         lbsr    setpage
-        ldd     <WBASE
-        subd    <T0
+        lda     <WBASE
+        suba    <T0
+        clrb
         leay    d,y
+        ldd     <T1
+        lde     #TAB/256
         rts

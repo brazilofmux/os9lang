@@ -61,6 +61,7 @@ LFILE   rmb     2               an error's file
 FBLK    rmb     1               see fastmap: the block with our process descriptor
 FOFF    rmb     2               and where in it the blocks we have are; 0: ask the system
 PICT    rmb     1               a picture covers the terminal that errors go to (c/lib/window.c)
+PMAP    equ     WORK+63         where each page is: its address's first byte, or 0. 64 pages and crunlib (PARMS follows)
 NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/native.c knows where, and
 *                               where PGW and HLIM are)
         ifne    PGW-$3D

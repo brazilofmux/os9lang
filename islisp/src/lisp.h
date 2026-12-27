@@ -37,9 +37,9 @@ struct marker { byte *marks; val *waiting, *end; byte *kind; int lost; };
 /* machine.asm, or model.c. Word w of the cells of v. pairof is 0 if there are no free cells at hand */
 #ifdef OS9
 int lm(int what, ...);                  /* all of it is one function; L_ and so on: machine.asm knows */
-enum { L_RUN, L_FETCH, L_STORE, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO, L_SPOT, L_SLOT };
-#define fetch(v, w) (val)lm(L_FETCH, v, w)
-#define store(v, w, x) lm(L_STORE, v, w, x)
+enum { L_RUN, L_GETVAL, L_PUTVAL, L_GETBIG, L_PUTBIG, L_INIT, L_CONS, L_SWEEP, L_MARK, L_ASSQ, L_COUNT, L_FIND, L_TWOFLOS, L_NEWFLO, L_SPOT, L_SLOT };
+val fetch(val v, int w);                /* these two are in every page: fetch.asm */
+int store(val v, int w, val x);
 #define getval(b, p) (val)lm(L_GETVAL, b, p)
 #define putval(b, p, v) lm(L_PUTVAL, b, p, v)
 #define getbig(b, p, to, n) lm(L_GETBIG, b, p, to, n)
@@ -275,7 +275,8 @@ val p_basicarrayp(int n), p_generalarrayp(int n), p_basicvectorp(int n), p_gener
 extern val standard[3];
 void screen(void), shown(void), typed(void), outto(val s), outc(int c), outs(char *s), outend(void), unused(void), uninch(val s, int c),
     filename(val v, char *name), formatted(val s, val *next, int n, val l), initstreams(int step), shut(int on);
-int inch(val s);
+int inch(val s), athand(val s, char *to, int n);
+void pass(val s, int n), giveback(void);
 val output(val s), stringstream(void), taken(val s), readfrom(val s);
 val p_read(int n), p_readchar(int n), p_preview(int n), p_readbyte(int n), p_readline(int n), p_ready(int n), p_stringin(int n), p_stringout(int n),
     p_getstring(int n), p_openin(int n), p_openout(int n), p_openio(int n), p_close(int n), p_finish(int n), p_writebyte(int n), p_position(int n),

@@ -1,3 +1,4 @@
+fetch store
 page callof global list2 list3 p_quotient screen special
 page args at1 cons go gpoint inch isboxed length lm longof moved node part quoted rest rootof slot strlength symbol turn variable
 page among append1 between callable color ended eql further gdot initcells inlisp list mapped num1 p_create p_defclass p_draw p_eql p_heads p_mapcar p_mapinto p_vector room theclass

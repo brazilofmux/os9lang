@@ -151,6 +151,44 @@ int inch(val s)                         /* the next character, or byte; or EOF *
     }
     return c;
 }
+/* What can be had at once of what comes next, at most n characters: they are still to be read, see pass. Of a file it is what is in its buffer
+ * (so nothing is asked for, and it is still there when some are given back); from the terminal inch reads, which looks after Break */
+int athand(val s, char *to, int n)
+{
+    int k = fetch(s, O_PLACE), m;
+    val w;
+    FILE *f;
+
+    if (FLAGS(s) & S_STRING) {
+        w = fetch(s, O_MORE);
+        m = INT(fetch(w, O_MORE)) - k;
+        if (n > m) n = m;
+        if (n > 0) getbig(fetch(w, O_BLOCK) >> 8, fetch(w, O_PLACE) + k, to, n);
+        return n;
+    }
+    if (!k || files[k].way != S_IN) return 0;
+    f = files[k].f;
+#ifdef OS9
+    if (n > f->_n) n = f->_n;
+    memcpy(to, f->_p, n);
+#else
+    if (fseek(f, 0L, SEEK_CUR)) return 0;
+    n = fread(to, 1, n, f);
+    fseek(f, (long)-n, SEEK_CUR);
+#endif
+    return n;
+}
+void pass(val s, int n)                 /* n of these were read; or -n are given back */
+{
+    int k = fetch(s, O_PLACE);
+
+    if (FLAGS(s) & S_STRING) { store(s, O_PLACE, k + n); return; }
+#ifdef OS9
+    files[k].f->_p += n; files[k].f->_n -= n;
+#else
+    if (n) fseek(files[k].f, (long)n, SEEK_CUR);
+#endif
+}
 void uninch(val s, int c)
 {
     int k = fetch(s, O_PLACE);
@@ -187,11 +225,18 @@ val p_readbyte(int n) { val s = input(n, 0, S_BYTES); int c = inch(s); return c 
 val p_readline(int n)
 {
     val s = input(n, 0, 0), o = NIL;
-    int c, k = 0;
+    int c, k = 0, j;
+    char *e;
 
     while ((c = inch(s)) != EOF && c != '\n') {
         if (o == NIL && k == LONGLINE) { o = stringstream(); outto(o); for (k = 0; k < LONGLINE; k++) outc(code[k]); }
-        if (o == NIL) code[k++] = c; else outc(c);
+        if (o != NIL) { outc(c); continue; }
+        code[k++] = c;
+        j = athand(s, (char *)code + k, LONGLINE - k);
+        if (j <= 0) continue;
+        e = memchr(code + k, '\n', j);
+        if (e) j = e - (char *)(code + k);
+        pass(s, j); k += j;
     }
     if (o != NIL) { outend(); return taken(o); }
     if (c == EOF && !k) return ended(n, s);

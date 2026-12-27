@@ -51,7 +51,12 @@ I$Close equ     $8F
 WBASE   rmb     2               where the current page of code is mapped
 RBASE   rmb     2               3 less that: added to Y in a call, it gives
 *                               the place after the call
+        ifdef   CC
+        rmb     1
+PAGE    equ     $3D             its number: PGW's first byte
+        else
 PAGE    rmb     1               its number
+        endc
 HLIM    rmb     2               the stack must stay above
 HTOP    rmb     2               the heap's end
 FREEL   rmb     2               its free blocks, by address

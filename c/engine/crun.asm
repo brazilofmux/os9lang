@@ -49,7 +49,7 @@ bf1     equ     *
         bra     quit
 m_bad   fcc     "crun: not a program"
         fcb     13
-m_lib   fcc     "crun: crunlib is missing or old"
+m_lib   fcc     "crun: bad crunlib"
         fcb     13
 badmem  ldb     #$CF            E$MemFul
 oserr   equ     *

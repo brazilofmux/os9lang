@@ -22,6 +22,7 @@ start   sty     <STOP
         std     <STDIN
         std     <ERRP
         std     <LSP
+        std     <FREEL
         leax    lend,pcr
         stx     <LEND
         leax    lerr,pcr
@@ -44,10 +45,11 @@ start   sty     <STOP
         stx     <NVEC+10
         leax    n_ovf,pcr
         stx     <NVEC+13
-        ldx     <T2
         endc
         endc
+        ifndef  CC
         ldd     #0
+        endc
         ifndef  BASIC
         ifndef  CC
         std     <OUTF
@@ -117,11 +119,18 @@ st2i    ldd     WORK
         lbne    badfile
         ldd     WORK+8          the end of static storage
         std     <HTOP
+        ifdef   CC
+        inca
+        std     <HLIM
+        deca
+        else
         addd    #256
         std     <HLIM
         ldd     #0
         std     <FREEL
-        ldd     WORK+8          room for the heap and the stack: STKBIG if
+        ldd     WORK+8
+        endc
+*                               room for the heap and the stack: STKBIG if
         addd    #STKBIG         that is not beyond MEMBIG, and at least what
         bcs     st2a            the file says that it needs
         ifdef   BASIC
@@ -217,6 +226,10 @@ st5     pshs    a
         ldy     #PGSIZE
         SYS     I$Read
         lbcs    oserr
+        ifdef   CC
+        ldd     ,u              (the last one's first word: crunlib's version)
+        std     <T0
+        endc
         ldb     #1
         SYS     F$ClrBlk
         puls    a
@@ -247,12 +260,7 @@ libname fcc     /crunlib/
         fcb     13
 st5c    tst     WORK+10
         bpl     st5d
-        lda     <LIBP           is it of this version?
-        lbsr    mapblk
-        lbcs    oserr
-        ldx     ,u
-        ldb     #1
-        SYS     F$ClrBlk
+        ldx     <T0             is it of this version?
         cmpx    #LIBVER
         lbne    badlib
 st5d    equ     *
@@ -295,6 +303,14 @@ st5b    equ     *
 windows clr     <NWIN
         clr     <VICT
         ldx     #WINS
+        ifdef   CC
+        ldy     #PMAP+65
+        ldb     #65
+st6a    clr     ,-y
+        decb
+        bne     st6a
+        stb     <WBASE+1
+        endc
 st6     lda     <NWIN
         ifdef   BASIC
         cmpa    <T2
@@ -309,6 +325,10 @@ st6     lda     <NWIN
         puls    x
         bcs     st7
         lda     <NWIN
+        ifdef   CC
+        tfr     u,w
+        ste     ,y+             (PMAP)
+        endc
         sta     ,x+
         stu     ,x++
         inc     <NWIN
@@ -320,6 +340,14 @@ st7     tst     <NWIN
         tfr     x,d
         std     <T0
         ldu     #TAB
+        ifdef   CC
+st8     ldd     ,x++
+        addd    <T0
+        std     ,u++
+        cmpu    #TAB+2*OPS
+        bne     st8
+        rts
+        else
         ldb     #OPS
         pshs    b
 st8     ldd     ,x++
@@ -328,6 +356,7 @@ st8     ldd     ,x++
         dec     ,s
         bne     st8
         puls    b,pc
+        endc
 * the program
 st9     equ     *
         lda     #$FF
@@ -384,16 +413,11 @@ D.Proc  equ     $50             and the descriptor of the process that runs
 P$DATImg equ    $40             in that: 8 words, the blocks
 fastmap clrd
         std     <FOFF
-        SYS     F$ID
-        lbcs    oserr
+        SYS     F$ID            (which does not fail)
         sta     <T2
         ldx     WINS+1
         tfr     x,d
-        lsra
-        lsra
-        lsra
-        lsra
-        lsra
+        bsr     sh5
         sta     <T2+1           which of the 8 it is
         ldu     #MMU
         leau    a,u
@@ -405,11 +429,7 @@ fastmap clrd
         bhs     fm9
         leax    d,x
         tfr     y,d
-        lsra
-        lsra
-        lsra
-        lsra
-        lsra
+        bsr     sh5
         lsla
         ldd     a,x             its block
         tsta
@@ -453,15 +473,35 @@ fm9     lda     <CODE+1
         sta     ,u
         andcc   #$AF
 sp0     rts
+sh5     lsra
+        lsra
+        lsra
+        lsra
+        lsra
+        rts
         endc
 
 * make page A the current one; X, Y, U and B stay
-setpage cmpa    <PAGE
+setpage equ     *
+        ifdef   CC
+        else
+        cmpa    <PAGE
         ifdef   FASTMAP
         beq     sp0             (sp9 is too far away)
         else
         beq     sp9
         endc
+        endc
+        ifdef   CC
+        pshs    b,x
+        ldx     #PMAP
+        ldb     a,x
+        beq     sp0a
+sp3     std     <PGW            the page (PAGE, too), and where it is
+        stb     <WBASE
+        puls    b,x,pc
+sp0a    pshs    y,u
+        else
         pshs    b,x,y,u
         ldx     #WINS
         ldb     <NWIN
@@ -470,6 +510,7 @@ sp1     cmpa    ,x
         leax    3,x
         decb
         bne     sp1
+        endc
 * not there: in place of the window whose turn it is, but not of the page that
 * we are in: a call soon returns to it
         ldb     <VICT
@@ -528,20 +569,28 @@ sp4     equ     *
         endc
         lbcs    oserr
 sp5     puls    a,x
+        ifdef   CC
+        ldy     #PMAP
+        ldb     ,x              what was there is away
+        clr     b,y
+        sta     ,x
+        stu     1,x
+        ldb     1,x
+        stb     a,y
+        lde     #TAB/256        in case the system kept only D
+        puls    y,u
+        bra     sp3
+        else
         sta     ,x
         stu     1,x
         lde     #TAB/256        in case the system kept only D
 sp3     sta     <PAGE
         ldx     1,x
         stx     <WBASE
-        ifdef   CC
-        sta     <PGW            the page, and where it is
-        tfr     x,d
-        sta     <PGW+1
-        endc
         ldd     #3
         subr    x,d
         std     <RBASE
         puls    b,x,y,u
+        endc
 sp9     rts
 

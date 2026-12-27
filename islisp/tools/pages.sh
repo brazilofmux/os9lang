@@ -34,27 +34,32 @@ size = {}
 for f in glob.glob("build/*.o") + ["../c/build/l_graphn.o"]: size.update(sizes(f))
 ids = {t[:-2]: {int(m[1]): m[2] for m in re.finditer(r"@(\d+) (\S+)", open(t[:-1] + "i", errors="replace").read())} for t in glob.glob(T + "/*.t")}
 own = {n for d in ids.values() for n in d.values()}
-names = sorted(n for n in size if n in own or n == "lm"); num = {n: i + 1 for i, n in enumerate(names)}
+each = open("src/pages").read().split("page")[0].split()         # these are in every page: they stay so
+names = sorted(n for n in size if (n in own or n == "lm") and n not in each); num = {n: i + 1 for i, n in enumerate(names)}
 load = [0] * pages
 with open(T + "/sizes", "w") as f:
     for n in sorted(names, key=lambda n: -size[n]):
         k = min(range(pages), key=lambda k: load[k]); load[k] += size[n]; f.write(f"{num[n]} {size[n]} {k}\n")
 print(sum(load), "bytes,", max(load), "in a page")
-if max(load) > 7670: sys.exit("more pages, please")
+room = 7670 - sum(size[n] for n in each); open(T + "/room", "w").write(str(room))
+if max(load) > room: sys.exit("more pages, please")
 open(T + "/names", "w").write("\n".join(names))
 for p in ids:
     b = open(p + ".t", "rb").read(); o = bytearray(); was = 0
     for i in range(0, len(b), 2):
-        k = num.get(ids[p][b[i] * 256 + b[i + 1]], num["lm"])       # what the CoCo does not have is in model.c
+        k = ids[p][b[i] * 256 + b[i + 1]]
+        if k in each: continue
+        k = num.get(k, num["lm"])       # what the CoCo does not have is in model.c
         if k != was: o += bytes((k >> 8, k & 255)); was = k
     open(p + ".tr", "wb").write(o); print(p.split("/")[-1], len(o) // 2, "calls and returns")
 E2
-for j in 1 2 3 4 5 6 7 8; do "$T/pages" "$T/sizes" 7670 "$N" $j "${SECS:-40}" "$T"/*.tr > "$T/r$j" & done; wait
+for j in 1 2 3 4 5 6 7 8; do "$T/pages" "$T/sizes" $(cat "$T/room") "$N" $j "${SECS:-40}" "$T"/*.tr > "$T/r$j" & done; wait
 r=$(for j in 1 2 3 4 5 6 7 8; do echo "$(head -1 "$T/r$j") $j"; done | sort -n | head -1); echo "page changes (now, before, search): $r"
 python3 - "$T" "${r##* }" "$N" <<'E2' > "$T/new" && [ -s "$T/new" ] && mv "$T/new" "src/pages"
 import sys
 T, j, n = sys.argv[1:]; names = open(T + "/names").read().split(); page = {}
 for l in open(f"{T}/r{j}").read().split("\n")[1:-1]:
     a, b = map(int, l.split()); page.setdefault(b, []).append(names[a - 1])
+print(*open("src/pages").read().split("page")[0].split())
 for k in range(int(n)): print("page", *page.get(k, []))
 E2

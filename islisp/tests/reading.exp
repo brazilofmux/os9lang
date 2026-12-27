@@ -1,0 +1,57 @@
+(a b)
+#\x
+12
+#\(
+"(c) the rest of it"
+"second line"
+(error " after it")
+dot
+") more"
+"string
+in two lines"
+#\space
+9
+end
+(a b)
+#\x
+12
+#\(
+"(c) the rest of it"
+"second line"
+(error " after it")
+dot
+") more"
+"string
+in two lines"
+#\space
+9
+end
+(60 60 60 #\newline)
+(67 67 67 #\newline)
+(74 74 74 #\newline)
+(81 81 81 #\newline)
+(88 88 88 #\newline)
+(95 95 95 #\newline)
+(102 102 102 #\newline)
+(109 109 109 #\newline)
+(116 116 116 #\newline)
+(123 123 123 #\newline)
+(130 130 130 #\newline)
+""
+(2290 "0-1-2-3-4" "7-598-599-")
+"end"
+nil
+(174 #\0)
+(195 #\7)
+(216 #\4)
+(237 #\1)
+(258 #\8)
+(279 #\5)
+(303 #\2)
+(331 #\9)
+(359 #\6)
+(387 #\3)
+(415 #\0)
+60
+#\0
+0

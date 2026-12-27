@@ -1,7 +1,8 @@
 /* c3: makes a program for crun from what c2 wrote.   c3 prog.o ... library prog
  *                                                    c3 -l library file.o ...   makes a library
  * c3 -p list prog.o ...: the list says which functions share a page of code. Each of its lines is "page"
- * and names; what it does not name goes where there is room.
+ * and names; what it does not name goes where there is room. Names before the first "page" are of small native functions
+ * that go into every page, so that native code reaches them by the short call.
  *
  * A library is ccL2, how many files are in it, how long its directory is, the length of each file (4 bytes), the directory,
  * the files. The directory has for each file which files it needs, itself included (a bit each), its names, and the names that
@@ -50,7 +51,7 @@ enum { NONE, FUNC, DATA, ROOM, FAR, NATIVE, LOST };
 
 struct thing {
     uchar kind;
-    uchar flag;                 /* 1: used, 2: there is a pointer to it, 16: it uses floats, 32: native code */
+    uchar flag;                 /* 1: used, 2: there is a pointer to it, 8: in every page, 16: it uses floats, 32: native code */
     uchar page;
     uchar file;
     unsigned size;
@@ -99,6 +100,7 @@ static int nwants = 0;
 static int *order, norder = 0;  /* the functions as they are in the pages */
 static unsigned pages[PAGES];
 static int npages = 0;
+static unsigned each = 0;       /* the size of what is in every page, at its beginning */
 
 static void fail(char *msg, char *what)
 {
@@ -480,7 +482,7 @@ static unsigned place(unsigned size, uchar *page, int want)
         for (k = 0; k < npages && pages[k] + size > PAGE; k++) ;
     while (k >= npages) {
         if (npages == PAGES) fail("the program is too large", 0);
-        pages[npages++] = 0;
+        pages[npages++] = each;
     }
     *page = k;
     pages[k] += size;
@@ -554,7 +556,7 @@ static void copy(struct thing *t)
         if (t->kind == FUNC && (reloff[k] & 0x4000)) {          /* native code calls: jsr <, page, place */
             n = getc(in); w = getc(in);
             getc(in); get2();
-            if ((things[v].flag & 32) && things[v].page == t->page) {   /* or pshs d, lbsr */
+            if ((things[v].flag & 32) && (things[v].page == t->page || (things[v].flag & 8))) {   /* or pshs d, lbsr */
                 put2(0x3406); putc(0x17, out);
                 put2(things[v].addr + 5 - (t->addr + at + 5));
             } else { putc(n, out); putc(w, out); putfar(&things[v]); }
@@ -694,8 +696,16 @@ int main(int argc, char *argv[])
 
     /* where all goes */
     order = (int *)room((nthings + 1) * sizeof(int));
+    for (k = 0; k < nwants && wants[k].page < 0; k++) {
+        p = wants[k].first;
+        if (!p || !(things[p].flag & 1)) continue;
+        if (things[p].nref || npages) fail("this cannot be in every page:", wants[k].s);
+        things[p].addr = each; things[p].page = 0; things[p].flag |= 12;
+        each += things[p].size;
+        order[norder++] = p;
+    }
     for (k = 0; k < nwants; k++)
-        for (p = wants[k].first; p; p = things[p].pointer) if (things[p].flag & 1) { placefunc(p, wants[k].page); things[p].flag |= 4; }
+        for (p = wants[k].first; p; p = things[p].pointer) if ((things[p].flag & 5) == 1) { placefunc(p, wants[k].page); things[p].flag |= 4; }
     for (t = things; t < end; t++) {
         if (!(t->flag & 1) || (t->kind != FUNC && t->kind != NATIVE)) continue;
         if (!(t->flag & 4)) placefunc(t - things, -1);
@@ -737,7 +747,7 @@ int main(int argc, char *argv[])
     for (p = 0; p < npages; p++) {
         for (k = 0; k < norder; k++) {
             t = things + order[k];
-            if (t->page != p) continue;
+            if (t->page != p && !(t->flag & 8)) continue;
             if (t->kind == FUNC) copy(t);
             else stub(t->refs);
         }
@@ -748,7 +758,7 @@ int main(int argc, char *argv[])
     for (p = 0; p < npages; p++) {
         for (m = 0; m < norder; m++) {
             t = things + order[m];
-            if (t->page != p) continue;
+            if (t->page != p && !(t->flag & 8)) continue;
             if (t->kind == NATIVE || files[t->file].islib) { putc(p, out); put2(t->addr + 2); put2(0); lines++; continue; }
             in = files[t->file].f;
             fseek(in, t->where + t->size + 4L * t->nref, SEEK_SET);

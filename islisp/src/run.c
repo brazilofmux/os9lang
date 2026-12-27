@@ -117,6 +117,8 @@ void raise(int e, val a, val b)
     int t = text(e, buf), k = t >> 8, was = now.urgent, hopeless = 0;
     val c, l;
 
+    giveback();
+
     quiet = idle = 0;
     if (k == C_OBJECT) { if (!prompting) gclose(); screen(); outs("error: "); outs(buf); outc('\n'); shown(); quit(0, NIL); }     /* Break: no handler can stop it */
     if (b == UNBOUND) b = NUM(t & 255);

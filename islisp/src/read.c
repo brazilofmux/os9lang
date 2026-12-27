@@ -7,17 +7,24 @@ val eof;
 static val quote, function, quasi, unq, splice;
 static char token[256];
 struct input *in;                       /* what is read, a line or a part of one at a time. After its end EOF comes again and again */
-/* A stream is read character by character, since others read on where this ends: after it, the last one can go back */
+/* Of a stream, too: but others read on where this ends, so what is left of the part then goes back, see giveback */
 #define GET() (*in->at ? (byte)*in->at++ : more())
 #define BACK() (in->at--)
 
 static int more(void)
 {
-    int c;
+    int c, n = 0;
 
     if (in->s != NIL) {
         c = inch(in->s);
-        *in->buf = c == EOF ? 0 : c; in->buf[1] = 0; in->at = in->buf + 1;
+        *in->buf = in->buf[1] = 0; in->at = in->buf + 1;
+        if (c != EOF) {
+            *in->buf = c;
+            n = athand(in->s, in->buf + 1, LINE - 2);
+            if (n < 0) n = 0;
+            in->buf[n + 1] = 0;
+            if (n) { n = strlen(in->buf + 1); pass(in->s, n); }      /* (up to a character 0: that comes by itself) */
+        }
         return c;
     }
     if (!in->f || !fgets(in->buf, LINE, in->f)) {
@@ -215,6 +222,17 @@ val readform(void)
     return v;
 }
 
+/* what was not read of a part of a stream, at the end or before an error */
+void giveback(void)
+{
+    int n;
+
+    if (!in || in->s == NIL) return;
+    n = strlen(in->at);
+    if (n == 1) uninch(in->s, (byte)*in->at); else if (n) pass(in->s, -n);
+    *in->at = 0;
+}
+
 val readfrom(val s)
 {
     struct input new;
@@ -223,7 +241,7 @@ val readfrom(val s)
     new.old = in; in = &new;
     new.f = 0; new.s = s; new.at = new.buf; *new.buf = 0;
     v = readform();
-    if (*new.at) uninch(s, (byte)*new.at);
+    giveback();
     in = new.old;
     return v;
 }

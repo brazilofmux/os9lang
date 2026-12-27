@@ -9,33 +9,7 @@
 CC      equ     1
         include defs.asm
 MMU     equ     $FFA8
-* struct vm in lisp.h
-        org     PICT+1
-GACC    rmb     2
-GSP     rmb     2
-GU      rmb     2
-GPC     rmb     2
-GBASE   rmb     2
-GBLK    rmb     1
-GN      rmb     1
-GNBLK   rmb     1
-GPLACE  rmb     2
-GMORE   rmb     2
-GANY    rmb     2
-GPAIRS  rmb     2
-GLIMIT  rmb     2
-GFREE   rmb     2
-GCWIN   rmb     2
-GCREG   rmb     2
-GCDESC  rmb     2
-GMAPD   rmb     1
-GMODE   rmb     1
-GSTOP   rmb     1
-GTPG    rmb     1
-GMARKS  rmb     2
-        ifgt    .-NVEC
-        error   the direct page is full
-        endc
+        include vm.inc
 * scratch
         org     SRET
 DWIN    rmb     2               the window for cells: its first byte (the second is 0)
@@ -132,35 +106,14 @@ LEAVE   macro
         lslb
         ldd     b,x
         jmp     d,x
-whats   fdb     l_fetch-whats,l_store-whats,l_getv-whats,l_putv-whats,l_getb-whats,l_putb-whats,l_init-whats
+whats   fdb     l_getv-whats,l_putv-whats,l_getb-whats,l_putb-whats,l_init-whats
         fdb     l_cons-whats,l_sweep-whats,l_mark-whats,l_assq-whats,l_count-whats,l_find-whats,l_two-whats,l_newf-whats,l_spot-whats,l_slot-whats
 * ------------------------------------------------------------------ cells for C: 8,u and on are the arguments
-* X: where word 10,u of cell 8,u is; F: its block
-cell    ldd     8,u
-        ldx     <GANY
-        ldf     a,x
-        lsld
-        anda    #$1F
-        addd    10,u
-        addd    10,u
-        ora     <GCWIN
-        tfr     d,x
-        rts
-l_fetch bsr     cell
-        orcc    #$50
-        stf     [GCREG]
-        ldd     ,x
 back    ldf     <GMAPD
         stf     [GCREG]
         andcc   #$AF
         puls    u
         jmp     <NVEC+9
-l_store bsr     cell
-        ldd     12,u
-        orcc    #$50
-        stf     [GCREG]
-        std     ,x
-        bra     back
 * X: place 10,u of block 8,u; F: the block
 place   ldd     10,u
         ora     <GCWIN
@@ -235,7 +188,11 @@ in1     leay    3,y             or that which does not have this function
         ldd     1,y
         std     <GCWIN
         lda     ,y
-        adda    <CODE+1
+        ldu     #PMAP
+        cmpa    #$FF
+        beq     in2
+        clr     a,u
+in2     adda    <CODE+1
         sta     <GMAPD
         lda     ,x
         sta     ,y

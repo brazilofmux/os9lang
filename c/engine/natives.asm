@@ -44,17 +44,17 @@ r__files ldx    ,s
         ldx     2,s
         stx     <ERRP
 rt0     clrd
-        lbra    rtres
+        bra     rtres
 * char *_params(void)
 r__params ldd   #PARMS
-        lbra    rtres
+        bra     rtres
 * error B of OS-9: errno, and -1
 rterrno clra
         ldx     <ERRP
         beq     rm1
         std     ,x
 rm1     ldd     #-1
-        lbra    rtres
+        bra     rtres
 * int _os9(int code, struct registers *r)
 r__os9  ldx     2,s
         lda     1,s

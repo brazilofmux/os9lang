@@ -19,7 +19,7 @@ one() { # NAME
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=1 VCC_SHOT_FILE="$d/shot.bmp" VCC_SHOT_TEXT="$d/screen" timeout 110 \
-        "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-7000}" "DOS
+        "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-16000}" "DOS
 $(p 60)chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)crun out

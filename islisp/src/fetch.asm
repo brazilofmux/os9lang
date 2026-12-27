@@ -1,0 +1,58 @@
+* val fetch(val v, int w): word w of cell v; with STORE, int store(val v, int w, val x). Native functions, which c3 puts into
+* every page (src/pages): so a call from native code is only an lbsr, to the second beginning, and there is no frame.
+* How a cell is seen: see machine.asm
+CC      equ     1
+        include defs.asm
+        include vm.inc
+        org     0
+        fdb     2               the frame, as c2n has it
+        fcb     $F8             nat
+        bra     far             (P-code calls this)
+        ifne    *-5
+        error   the second beginning is not where it must be
+        endc
+        puls    y               after the call: how much the arguments take, and nat or other P-code
+        ldd     ,s
+        ldx     <GANY
+        ldf     a,x             its block
+        lsld
+        anda    #$1F
+        addd    2,s
+        addd    2,s
+        ora     <GCWIN
+        tfr     d,x
+        ifdef   STORE
+        ldd     4,s
+        orcc    #$50
+        stf     [GCREG]
+        std     ,x
+        else
+        orcc    #$50
+        stf     [GCREG]
+        ldd     ,x
+        endc
+        ldf     <GMAPD
+        stf     [GCREG]
+        andcc   #$AF
+        ifdef   STORE
+        leas    6,s
+        else
+        leas    4,s
+        endc
+        ldf     1,y
+        cmpf    #$F8
+        bne     other
+        jmp     2,y
+other   leay    1,y
+        NEXTE
+far     equ     *
+        ifdef   STORE
+        ldx     10,u
+        pshs    x
+        endc
+        ldx     8,u
+        ldd     6,u
+        pshs    d,x
+        bsr     5
+        fcb     0,$F8           (as after a call)
+        jmp     <NVEC+9
