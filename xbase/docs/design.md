@@ -1,6 +1,6 @@
 # xBase: the design
 
-Written 2026-12-26, before anything was built; step 1 is. Figures were measured in VCC, a 6309 at 1.79 MHz; one marked "guess" was not. A floppy in VCC is faster than a
+Written 2026-12-26, before anything was built; steps 1 and 2 are. Figures were measured in VCC, a 6309 at 1.79 MHz; one marked "guess" was not. A floppy in VCC is faster than a
 real one.
 
 A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2: a prompt with a dot, tables in files, indexes, screens to fill in,
@@ -73,7 +73,7 @@ A table of 1,000 records of 100 characters, read once, in seconds:
 - **The machine is written in C first.** Then what a condition over many records needs goes into 6309 assembler: codes, fields, comparisons. The C version stays, for the tests on
   the Mac, and both must give the same.
 
-A goal, a guess until step 2: `COUNT FOR AMOUNT > 1000` over the table above in 5 seconds or less from a hard disk.
+The goal was 5 seconds for `COUNT FOR AMOUNT > 1000` over the table above. It takes 3.0 when the table is in the cache, and about 5 with reading it from a floppy in VCC.
 
 ## On `crun`, and one `crun` for all
 
@@ -107,7 +107,37 @@ Where we differ from Harbour, and mean to:
 Compared with Harbour: 14,400 random lines (`tools/oracle.sh`), of which 12 differ, all for the reasons above or in the width of a number of more than 15 characters. The CoCo prints
 what the Mac prints: the tests, and 32 random programs of 100 lines.
 
-A line like `x = x + 1` takes 12 ms, reading and compiling it included; long lines go at 1,100 characters in a second. The program is 46K, and some 16K are left for variables.
+A line like `x = x + 1` takes 12 ms, reading and compiling it included; long lines go at 1,100 characters in a second. The program was 46K then, and some 16K were left for variables.
+
+## How step 2 is made
+
+`disk.c` is the cache, `table.c` the tables, `data.c` the commands for them.
+
+- **The cache** has pieces of 2K, four in a block of 8K (C's `far.h`), and at most 256K. When all are taken, the one that was not used for a while goes. What is changed is written when its
+  piece goes, when the file is closed, and before the program waits for a key: at the prompt a table on the disk is always complete, with the number of its records.
+- **A record** is read when something in it is asked for, and written back when the pointer moves. While one goes from record to record in the same piece, its place is known without a search.
+- **Conditions:** a field compared with a constant, anywhere in a `FOR` or `WHILE`, is compared as text in the record, without making a number of it. The usual code stays behind
+  it, for a number that is blank, below 0 or written in another way than ours. This, and the place of the record, made a pass over 1,000 records 3.0 seconds instead of 10.6. No assembler was needed.
+- **An open table's file** cannot be renamed or erased, "File is already open."; NitrOS-9 would wait for itself.
+
+What the commands do was asked of Harbour again. The rules that are easily forgotten:
+
+- `WHILE` without a scope begins at the current record, `FOR` without one at the first. `NEXT n` ends on the last record that it had, `ALL` and `REST` at the end of the file.
+- `APPEND FROM` and `COPY` keep the mark of deleted records, and leave them out with `SET DELETED ON`.
+- A number that does not fit into its field is an error, "Numeric overflow", and the field stays as it was. A text is cut.
+
+Where we differ from Harbour, and mean to:
+
+- In a table without records, or with none to be seen, `EOF()` and `BOF()` stay true whatever one does. Harbour's `EOF()` becomes false after `SKIP -1`, and `COUNT` then finds 1 record.
+- `ALL WHILE ...` begins at the first record. Harbour takes no notice of `ALL` there.
+- Half a cent is rounded up: 16723.67 / 2 is 8361.84 in a field. Harbour shows 8361.835 and stores 8361.83.
+- A blank number stays blank when it is copied to a field of another width, and an empty date plus 30 is an empty date in the file; Harbour writes `0.00` and `00000000`.
+
+Compared with Harbour: some 550 random programs of 60 to 200 commands with two tables (`TABLES_FROM=1 tools/oracle.sh`), 220 of them with a cache of 8K, what they print and each `.dbf` file that they leave.
+What still differed was looked at by its kind, not case by case; it was of the kinds above. The CoCo, with 512K and with 2 MB, prints what the Mac prints and leaves the same files but for the date in them: the tests, and 48 of these programs.
+Not tried: a real CoCo, a file that dBASE itself wrote, and a disk that is full.
+
+`SUM` of two fields takes 12 ms for a record, `REPLACE ALL` of one 15 ms. The program is 82K in nine pages, and 12K are left for the text of variables with one table open.
 
 ## Memory
 
@@ -127,8 +157,8 @@ each, 256 variables. With 512K, NitrOS-9 has 416K free. If the program takes 150
 ## Steps
 
 1. **Done.** The prompt: expressions, `?`, variables, dates, the functions for them, `SET` for what is shown.
-2. **Tables:** `CREATE` from a list of fields, `USE`, `LIST`, `DISPLAY`, `GO`, `SKIP`, `APPEND BLANK`, `REPLACE`, `DELETE`, `PACK`, `LOCATE`, `COUNT`, `SUM`, `COPY`, `APPEND FROM`; `FOR`, `WHILE` and
-   the scopes; ten areas; the cache. Then the conditions in assembler.
+2. **Done.** Tables: `CREATE` from a list of fields, `USE`, `LIST`, `DISPLAY`, `GO`, `SKIP`, `APPEND BLANK`, `REPLACE`, `DELETE`, `PACK`, `LOCATE`, `COUNT`, `SUM`, `COPY`, `APPEND FROM`; `FOR`, `WHILE` and
+   the scopes; ten areas; the cache.
 3. **Programs:** `DO`, `IF`, `DO CASE`, `DO WHILE`, `FOR`, procedures, parameters, functions, `LOCAL`, arrays, macros, `ON ERROR`, `BEGIN SEQUENCE`.
 4. **Order:** `INDEX`, `SEEK`, `SET RELATION`, `SORT`, `TOTAL`, `UPDATE`, `JOIN`.
 5. **Screens:** `@ ... SAY ... GET`, `READ`, pictures, `RANGE` and `VALID`, menus, `EDIT`, `BROWSE`, `APPEND`, and the form for `CREATE`.

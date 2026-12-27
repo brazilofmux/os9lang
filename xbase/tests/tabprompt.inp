@@ -1,0 +1,93 @@
+use nofile
+? recno(), eof(), alias() + "|", dbf() + "|"
+list
+create staff (name C 12, age N 3, pay N 8 2, born D, ok L, about M)
+display structure
+append blank
+replace name with "Ada", age with 36, pay with 1234.5, born with ctod("12/10/15"), ok with .t.
+append blank
+replace name with "Bob the builder", age with 8, pay with -5
+append blank
+replace name with "Cy", age with 1000
+replace age with 77, name with "Cy"
+replace nothing with 1
+replace name with 1
+list
+list off name, pay * 2 for age > 10
+list trim(name) + "!", ok next 2
+display
+go top
+display all name
+3
+? name
+4
+go 0
+delete
+recall
+delete for age > 30
+list name
+set deleted on
+list name
+count
+set deleted off
+count for deleted() to n
+? n
+sum
+sum pay, age to p, a for age < 40
+? p, a
+average age
+locate for age > 20
+continue
+continue
+? found(), eof()
+skip -1
+name = "variable"
+? name, m->name, staff->name, a->name, x->name
+store "x" to name
+? name
+use staff alias s
+select 2
+use staff
+create staff (a c 1)
+create other (code(c,3))
+create other (code c(3), n n(5,2), d d)
+append blank
+replace code with "abc", s->name with "from b"
+? code, s->name, a->age
+select s
+? name, b->code
+select 11
+select 0
+? select(), select("other"), alias(1)
+select 1
+copy structure to ext extended
+use ext
+list
+create new from ext
+display structure
+copy to t2 fields name, age
+rename new.dbf to new2.dbf
+erase new.dbf
+use
+rename new.dbf to new2.dbf
+use new2
+? fcount(), field(1), field(6) + "|", recsize(), lastrec(), file("new.dbf"), file("new2.dbf")
+erase new2.dbf
+use
+erase new2.dbf
+? file("new2.dbf")
+use ext
+pack
+zap
+list
+? bof(), eof(), recno()
+close databases
+? alias(2) + "|"
+set heading off
+use staff
+list name, age
+create big (a c 254, a c 10)
+create big (a c 300)
+create big (a n 20)
+create big (a x 2)
+quit

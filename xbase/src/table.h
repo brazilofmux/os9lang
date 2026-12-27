@@ -1,0 +1,51 @@
+#define AREAS 10                        /* and one more, for the other table of COPY and APPEND FROM */
+#define FIELDS 128
+#define LARGEST 4000                    /* a record */
+
+struct field { struct sym *name; byte type, len, dec; int at; };
+struct area {
+    struct sym *alias;
+    char *name;                         /* of the file */
+    struct field *f;
+    int fields, got;
+    int file;
+    int head, length;                   /* how long the header is, and a record with the byte that says if it is deleted */
+    i32 count, rec, place, updated;                 /* place: where the record is in the file */
+    char *buf;                          /* the record, if loaded */
+    char *sought;                       /* what LOCATE looked for */
+    int block, moved; unsigned off;     /* where the record is in memory, if moved is that of disk.c */
+    byte eof, bof, found, loaded, dirty, changed, memo, stamp;
+};
+extern struct area *areas[], *here;
+extern int current;
+
+struct area *needed(void);              /* the current one, or an error */
+void select1(int k);
+void go(struct area *a, i32 n), gotop(struct area *a), gobottom(struct area *a), skiprecords(struct area *a, i32 n), nextrecord(struct area *a);
+void load(struct area *a), keep(struct area *a);
+void appendblank(struct area *a);
+void shorten(struct area *a, i32 n);
+int fieldno(struct area *a, struct sym *s);
+void getfield(struct area *a, int k, struct value *v), putfield(struct area *a, int k, struct value *v);
+void opentable(char *name, int k, struct sym *alias), maketable(char *name, struct field *x, int n, int k);
+void closearea(int k), closeall(void), settle(void);
+struct area *aliased(struct sym *s);
+void theopen(char *name, int k);
+byte *test(byte *c);
+
+/* data.c */
+void use(void), selecting(void), create(void), gorecord(void), skipping(void), locate(void), continue1(void), replace(void),
+    mark1(int c1), pack(void), zap(void), count(void), sum(int average), list(int one, int stop), copy(void), append(void), tidy(int was);
+
+/* disk.c */
+void initdisk(void);
+int diskopen(char *name, int how);      /* 1: to change it, if that is allowed, 2: a new one */
+i32 disksize(int f);
+int readonly(int f);
+extern int moved;
+int diskpeek(int f, i32 at, char *to, int n, int *block, unsigned *off);
+void diskread(int f, i32 at, char *to, int n), diskwrite(int f, i32 at, char *from, int n);
+void disktrim(int f, i32 size), disksettle(int f), diskclose(int f);
+#ifndef OS9
+void farget(int b, unsigned at, void *to, int n);
+#endif

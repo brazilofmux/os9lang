@@ -46,11 +46,13 @@ int integer(struct value *v)
     return d > 32000.0 ? 32000 : d < -32000.0 ? -32000 : (int)d;
 }
 
+static const i32 most[] = { 2147483647, 214748364, 21474836, 2147483, 214748, 21474, 2147, 214, 21, 2 };       /* BIGGEST / ten[k] */
+
 /* *l with k more decimals, if there is room */
 static int more(i32 *l, int k)
 {
     if (!k || !*l) return 1;
-    if (k > 9 || *l > BIGGEST / ten[k] || *l < -(BIGGEST / ten[k])) return 0;
+    if (k > 9 || *l > most[k] || *l < -most[k]) return 0;
     *l *= ten[k];
     return 1;
 }
@@ -264,6 +266,14 @@ static int digits(struct value *v, char *to, int *point)
     return 16;
 }
 
+/* the digits after digit k go away */
+static void up(char *d, int k)
+{
+    if (d[k + 1] < '5') return;
+    for (; d[k] == '9'; k--) d[k] = '0';
+    d[k]++;
+}
+
 /* with dec decimals, rounded as one does it on paper. to has room for 130 characters. The result: how many */
 static int decimal(struct value *v, int dec, char *to)
 {
@@ -273,10 +283,8 @@ static int decimal(struct value *v, int dec, char *to)
     d[0] = '0';
     if (cut < 0) n = 0;
     else if (cut < n) {
-        if (d[cut + 1] >= '5') {
-            for (k = cut; d[k] == '9'; k--) d[k] = '0';
-            d[k]++;
-        }
+        if (n == 16 && cut < 15) up(d, 15);     /* the last digit of a double is not sure: 18022.87 / 2 is 9011.434999999999 */
+        up(d, cut);
         n = cut;
     }
     for (k = 0; k <= n; k++) if (d[k] != '0') some = 1;

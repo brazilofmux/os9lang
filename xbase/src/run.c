@@ -1,6 +1,7 @@
 /* The machine for the codes of expr.c, and the functions */
 #include "xb.h"
 #include "codes.h"
+#include "table.h"
 
 struct value stack[STACK], *sp = stack;
 #define ROOM 2600
@@ -17,6 +18,17 @@ char *room(int n)
     top += n;
     return s;
 }
+
+static struct room { struct room *next; } *rooms = 0;
+char *room1(int n)
+{
+    struct room *r = malloc(sizeof *r + n);
+
+    if (!r) error(E_MEMORY);
+    r->next = rooms; rooms = r;
+    return (char *)(r + 1);
+}
+void forgetroom(void) { struct room *r; while ((r = rooms) != 0) { rooms = r->next; free(r); } }
 
 void result(char *s, int n) { sp->t = 'C'; sp->len = n; sp->dec = 0; sp->u.s = s; }
 static void logical(int b) { sp->t = 'L'; sp->len = sp->dec = 0; sp->u.l = b != 0; }
@@ -129,6 +141,7 @@ struct value *run(int at)
             if (k) { c += 2; break; }
         case K_JUMP: c = code + (c[0] << 8 | c[1]); break;
         case K_CALL: k = *c++; call(k, *c++); break;
+        case K_TEST: if (sp == stack + STACK - 1) error(E_DEEP); sp++; c = test(c); break;
         default:
             if (sp == stack + STACK - 1) error(E_DEEP);
             sp++; sp->len = sp->dec = 0;
@@ -137,7 +150,17 @@ struct value *run(int at)
             case K_DBL: sp->t = 'F'; sp->dec = *c++; sp->len = *c++; memcpy(&sp->u.d, c, sizeof sp->u.d); c += sizeof sp->u.d; break;
             case K_STR: k = *c++; result((char *)c, k); c += k; break;
             case K_TRUE: case K_FALSE: logical(k == K_TRUE); break;
-            case K_NAME: case K_VAR:
+            case K_FIELD:
+                {
+                    struct area *a = aliased(symbolno(c[0] << 8 | c[1]));
+                    c += 2; k = fieldno(a, symbolno(c[0] << 8 | c[1])); c += 2;
+                    if (k < 0) { sp--; error(E_VARIABLE); }
+                    getfield(a, k, sp);
+                    break;
+                }
+            case K_NAME:
+                if (here && (k = fieldno(here, symbolno(c[0] << 8 | c[1]))) >= 0) { c += 2; getfield(here, k, sp); break; }
+            case K_VAR:
                 v = symbolno(c[0] << 8 | c[1])->v; c += 2;
                 if (!v) { sp--; error(E_VARIABLE); }
                 *sp = v->v;
@@ -204,6 +227,19 @@ static void type(struct value *a)
     failed = f; badat = b;
     s->u.s = room(2); *s->u.s = t; s->t = 'C'; s->len = 1;
     if (!t) { memcpy(s->u.s, "UE", 2); s->len = 2; }
+}
+
+/* the area with that name: an alias, a letter from A to J, or FIELD for the current one */
+struct area *aliased(struct sym *s)
+{
+    int k;
+
+    for (k = 0; k < AREAS; k++) if (areas[k] && areas[k]->alias == s) return areas[k];
+    k = *s->name - 'A';
+    if (!s->name[1] && k < AREAS && areas[k]) return areas[k];
+    if (!strcmp(s->name, "FIELD")) return needed();
+    error(E_ALIAS);
+    return 0;
 }
 
 static int number2(struct value *v, int otherwise) { return v ? integer(v) : otherwise; }
@@ -360,6 +396,32 @@ void call(int f, int n)
         result(t, 8);
         break;
     case F_OS: result("NitrOS-9", 8); break;
+    case F_BOF: logical(here && here->bof); break;
+    case F_EOF: logical(here && here->eof); break;
+    case F_FOUND: logical(here && here->found); break;
+    case F_DELETED: if (here) load(here); logical(here && *here->buf == '*'); break;
+    case F_RECNO: whole(a, here ? here->rec : 0L); break;
+    case F_LASTREC: case F_RECCOUNT: whole(a, here ? here->count : 0L); break;
+    case F_RECSIZE: whole(a, here ? (i32)here->length : 0L); break;
+    case F_FCOUNT: whole(a, here ? (i32)here->fields : 0L); break;
+    case F_LUPDATE: a->t = 'D'; a->len = a->dec = 0; a->u.l = here ? here->updated : 0L; break;
+    case F_DBF: s = here ? here->name : ""; result(s, strlen(s)); break;
+    case F_FIELD: k = integer(a); s = here && k > 0 && k <= here->fields ? here->f[k - 1].name->name : ""; result(s, strlen(s)); break;
+    case F_ALIAS: k = n ? integer(a) - 1 : current; s = k >= 0 && k < AREAS && areas[k] ? areas[k]->alias->name : ""; result(s, strlen(s)); break;
+    case F_SELECT:
+        m = current;
+        if (n && a->t == 'C') {
+            for (t = room(l + 1), k = 0; k < l; k++) t[k] = toupper(s[k] & 255);
+            t[l] = 0;
+            for (m = 0; m < AREAS && !(areas[m] && !strcmp(areas[m]->alias->name, t)); m++) ;
+            if (m == AREAS) m = -1;
+        }
+        whole(a, m + 1L);
+        break;
+    case F_FILE:
+        t = room(l + 1); memcpy(t, s, l); t[l] = 0;
+        logical(exists(t));
+        break;
     case F_VERSION: result("xBase 0.1", 9); break;
     }
 }

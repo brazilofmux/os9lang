@@ -1,0 +1,266 @@
+/* The files of tables and indexes, by way of a cache: pieces of them in blocks of memory outside the 64K. What is changed is
+ * written when its place is needed, by settle1 and when the file is closed */
+#include "xb.h"
+#ifdef OS9
+#include <os9.h>
+#include <far.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+#define PIECE 2048
+#define PER 4                           /* in a block */
+#define PIECES 128                      /* so 256K at most: other programs need some, too */
+#define FILES 14
+#define NONE 255
+
+static struct piece { byte file, dirty, used, next; unsigned short no; } pieces[PIECES];
+static byte blocks[PIECES / PER];
+static byte heads[64];
+static int npieces = 0, hand = 0, full = 0, nfree = 0;
+static struct { byte open, path, readonly, last; i32 size, disk; } files[FILES];
+static char io[PIECE];
+
+/* ---------------------------------------------------------------- what the system does */
+#ifdef OS9
+static int rawopen(char *name, int how, int *path)      /* 0: to read, 1: and write, 2: a new one */
+{
+    struct registers r;
+    char s[82];
+
+    strcpy(s, name); strcat(s, "\n");
+    r.rg_x = (unsigned)s; r.rg_a = how ? 3 : 1; r.rg_b = 3;
+    if (how == 2) _os9(I_DELETE, &r), r.rg_x = (unsigned)s, r.rg_a = 3, r.rg_b = 0x1b;
+    if (_os9(how == 2 ? I_CREATE : I_OPEN, &r) < 0) return 0;
+    *path = r.rg_a;
+    return 1;
+}
+static void rawclose(int path) { struct registers r; r.rg_a = path; _os9(I_CLOSE, &r); }
+static i32 rawsize(int path)
+{
+    struct registers r;
+
+    r.rg_a = path; r.rg_b = SS_SIZE;
+    return _os9(I_GETSTT, &r) < 0 ? 0L : (i32)r.rg_x << 16 | r.rg_u;
+}
+static int rawresize(int path, i32 n)
+{
+    struct registers r;
+
+    r.rg_a = path; r.rg_b = SS_SIZE; r.rg_x = (unsigned)(n >> 16); r.rg_u = (unsigned)n;
+    return _os9(I_SETSTT, &r) >= 0;
+}
+/* n characters at at, from or to io */
+static int rawio(int path, i32 at, int n, int write)
+{
+    struct registers r;
+
+    r.rg_a = path; r.rg_x = (unsigned)(at >> 16); r.rg_u = (unsigned)at;
+    if (_os9(I_SEEK, &r) < 0) return 0;
+    r.rg_a = path; r.rg_x = (unsigned)io; r.rg_y = n;
+    return _os9(write ? I_WRITE : I_READ, &r) >= 0 && r.rg_y == n;
+}
+#else
+static char *memory[PIECES];
+static int nmemory = 0;
+static int faralloc(void)
+{
+    int most = getenv("BLOCKS") ? atoi(getenv("BLOCKS")) : PIECES;      /* (for tests: a small cache) */
+
+    if (nmemory >= most) return 0;
+    memory[nmemory] = malloc(8192);
+    return ++nmemory;
+}
+void farget(int b, unsigned at, void *to, int n) { if (at + n > 8192) abort(); memcpy(to, memory[b - 1] + at, n); }
+static void farput(int b, unsigned at, const void *from, int n) { if (at + n > 8192) abort(); memcpy(memory[b - 1] + at, from, n); }
+static int rawopen(char *name, int how, int *path)
+{
+    *path = open(name, how == 2 ? O_RDWR | O_CREAT | O_TRUNC : how ? O_RDWR : O_RDONLY, 0644);
+    return *path >= 0;
+}
+static void rawclose(int path) { close(path); }
+static i32 rawsize(int path) { return lseek(path, 0, SEEK_END); }
+static int rawresize(int path, i32 n) { return !ftruncate(path, n); }
+static int rawio(int path, i32 at, int n, int write1)
+{
+    lseek(path, at, SEEK_SET);
+    return (write1 ? write(path, io, n) : read(path, io, n)) == n;
+}
+#endif
+
+/* ---------------------------------------------------------------- the pieces */
+#define WHERE(k) blocks[(unsigned)(k) / PER], ((unsigned)(k) % PER) * PIECE
+int moved = 0;                          /* how often a piece went away */
+
+#define HASH(f, no) (((no) + (f) * 23) & 63)
+
+static void unlink1(int k)
+{
+    byte *q = &heads[HASH(pieces[k].file, pieces[k].no)];
+
+    while (*q != k) q = &pieces[*q].next;
+    *q = pieces[k].next;
+    pieces[k].file = NONE; nfree++; moved++;
+}
+
+static void writepiece(int k)
+{
+    struct piece *q = &pieces[k];
+    i32 at = (i32)q->no * PIECE, n = files[q->file].size - at;
+
+    if (n > PIECE) n = PIECE;
+    if (n > 0) {
+        farget(WHERE(k), io, (int)n);
+        if (!rawio(files[q->file].path, at, (int)n, 1)) error(E_WRITE);
+        if (at + n > files[q->file].disk) files[q->file].disk = at + n;
+    }
+    q->dirty = 0;
+}
+
+/* a place for one: a free one, a new one, or that of one that was not used for a while */
+static int place(void)
+{
+    int b, k;
+
+    if (!nfree && !full && npieces < PIECES) {
+        b = faralloc();
+        if (b) {
+            blocks[npieces / PER] = b;
+            hand = npieces;
+            for (k = 0; k < PER; k++) pieces[npieces++].file = NONE;
+            nfree = PER;
+        } else full = 1;
+    }
+    if (!npieces) error(E_MEMORY);
+    for (;;) {
+        if (hand >= npieces) hand = 0;
+        k = hand++;
+        if (pieces[k].file == NONE) { nfree--; return k; }
+        if (nfree) continue;
+        if (pieces[k].used) { pieces[k].used = 0; continue; }
+        if (pieces[k].dirty) writepiece(k);
+        unlink1(k); nfree--;
+        return k;
+    }
+}
+
+/* piece no of file f; whole: all of it will be written, so it need not be read */
+static int piece(int f, unsigned no, int whole)
+{
+    int k = files[f].last, h;
+    i32 at, n;
+
+    if (k != NONE && pieces[k].no == no && pieces[k].file == f) return k;
+    h = HASH(f, no);
+    for (k = heads[h]; k != NONE; k = pieces[k].next) if (pieces[k].no == no && pieces[k].file == f) { pieces[k].used = 1; files[f].last = k; return k; }
+    k = place();
+    at = (i32)no * PIECE;
+    n = files[f].disk - at;
+    if (n > PIECE) n = PIECE;
+    if (n > 0 && !whole) {
+        if (!rawio(files[f].path, at, (int)n, 0)) { nfree++; error(E_READ); }
+        farput(WHERE(k), io, (int)n);
+    }
+    pieces[k].file = f; pieces[k].no = no; pieces[k].used = 1; pieces[k].dirty = 0;
+    pieces[k].next = heads[h]; heads[h] = k;
+    files[f].last = k;
+    return k;
+}
+
+/* ---------------------------------------------------------------- files */
+void initdisk(void) { memset(heads, NONE, sizeof heads); }
+
+int diskopen(char *name, int how)
+{
+    int f, path;
+
+    for (f = 0; f < FILES && files[f].open; f++) ;
+    if (f == FILES) error(E_FILES);
+    files[f].readonly = 0;
+    if (!rawopen(name, how, &path)) {
+        if (how != 1 || !rawopen(name, 0, &path)) error(how == 2 ? E_CREATE : E_NOFILE);
+        files[f].readonly = 1;
+    }
+    files[f].path = path; files[f].last = NONE;
+    files[f].size = files[f].disk = how == 2 ? 0L : rawsize(path);
+    files[f].open = 1;
+    return f;
+}
+
+i32 disksize(int f) { return files[f].size; }
+int readonly(int f) { return files[f].readonly; }
+
+/* which piece at is in, without long arithmetic: at / PIECE */
+#define NUMBER(at) ((unsigned)((at) >> 16) << 5 | ((unsigned)(at) & 0xffff) >> 11)
+#define INSIDE(at) ((unsigned)(at) & (PIECE - 1))
+
+void diskread(int f, i32 at, char *to, int n)
+{
+    int k, i;
+
+    if (at + n > files[f].size) error(E_READ);
+    while (n) {
+        k = piece(f, NUMBER(at), 0);
+        i = INSIDE(at);
+        if (n < PIECE - i) { farget(WHERE(k) + i, to, n); return; }
+        i = PIECE - i;
+        farget(WHERE(k) + PIECE - i, to, i);
+        to += i; at += i; n -= i;
+    }
+}
+
+/* the same if all of it is in one piece, and where it is: 0 if not. As long as moved is the same, what is behind it in the piece can
+ * be read with farget */
+int diskpeek(int f, i32 at, char *to, int n, int *block, unsigned *off)
+{
+    int k;
+
+    if (INSIDE(at) + n > PIECE || at + n > files[f].size) return 0;
+    k = piece(f, NUMBER(at), 0);
+    *block = blocks[(unsigned)k / PER]; *off = ((unsigned)k % PER) * PIECE + INSIDE(at);
+    farget(*block, *off, to, n);
+    return 1;
+}
+
+void diskwrite(int f, i32 at, char *from, int n)
+{
+    int k, i, m;
+
+    if (files[f].readonly) error(E_READONLY);
+    while (n) {
+        i = INSIDE(at); m = PIECE - i; if (m > n) m = n;
+        k = piece(f, NUMBER(at), m == PIECE);
+        farput(WHERE(k) + i, from, m);
+        pieces[k].dirty = 1;
+        from += m; at += m; n -= m;
+        if (at > files[f].size) files[f].size = at;
+    }
+}
+
+/* the file is shorter now */
+void disktrim(int f, i32 size)
+{
+    int k;
+
+    for (k = 0; k < npieces; k++) if (pieces[k].file == f && (i32)pieces[k].no * PIECE >= size) unlink1(k);
+    files[f].size = size; files[f].last = NONE;
+    if (files[f].disk > size) { if (!rawresize(files[f].path, size)) error(E_WRITE); files[f].disk = size; }
+}
+
+void disksettle(int f)
+{
+    int k;
+
+    if (!files[f].readonly) for (k = 0; k < npieces; k++) if (pieces[k].file == f && pieces[k].dirty) writepiece(k);
+}
+
+/* what is not written yet is lost: disksettle comes before */
+void diskclose(int f)
+{
+    int k;
+
+    for (k = 0; k < npieces; k++) if (pieces[k].file == f) unlink1(k);
+    rawclose(files[f].path);
+    files[f].open = 0;
+}

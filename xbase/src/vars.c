@@ -137,12 +137,7 @@ void save(void)
     filename(file, ".mem");
     if (*file == 0) error(E_SYNTAX);
     skip(); if (*p) error(E_PHRASE);
-    if (set.safety && terminal1 && (f = fopen(file, "r")) != 0) {
-        fclose(f);
-        outs(file); outs(" already exists, overwrite it? (Y/N) ");
-        n = getkey(); newline();
-        if (n != 'y' && n != 'Y') return;
-    }
+    if (!mayreplace(file)) return;
     if (!(f = fopen(file, "wb"))) error(E_CREATE);
     for (v = first; v; v = v->next) {
         if (!meant(v)) continue;

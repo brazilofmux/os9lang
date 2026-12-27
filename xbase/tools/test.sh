@@ -1,33 +1,40 @@
 #!/bin/bash
 # tools/test.sh [NAME ...]: the programs in tests/, on this computer and under NitrOS-9 in VCC, headless, each in an emulator of its own, 8 at
 # once. NAME.prg is run, NAME.inp is typed at the prompt; NAME.exp is what must come out. MAC=1: only here. RANDOM_FROM=n: 8 random programs
-# as well, from number n; the CoCo must print what this computer does (tools/oracle.sh compares that with Harbour). FRAMES: how long a session may be
+# as well, from number n; the CoCo must print what this computer does (tools/oracle.sh compares that with Harbour); TABLES_FROM=n: 8 with tables, whose
+# files are compared, too. NAME.d: a folder with files for the program. FRAMES: how long a session may be
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; export W MallocNanoZone=0
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; export VCC INI FRAMES=${FRAMES:-12000}
 [ -f build/xbase ] && [ -f build/xbase.pc ] || { echo "build it first"; exit 1; }
 if [ $# = 0 ]; then set -- $(cd tests; ls *.prg *.inp | sed 's/\..*//'); fi
-for n in "$@"; do mkdir "$W/$n"; cp tests/$n.* "$W/$n/"; done
+for n in "$@"; do mkdir "$W/$n"; for f in tests/$n.*; do [ -d "$f" ] && cp "$f"/* "$W/$n/" || cp "$f" "$W/$n/"; done; done
 [ -n "$RANDOM_FROM" ] && for i in $(seq 8); do n=random$i; mkdir "$W/$n"; python3 tools/randomexpr.py $((RANDOM_FROM+i-1)) 100 > "$W/$n/$n.prg"; (cd "$W/$n"; "$OLDPWD/build/xbase" $n > $n.exp 2>&1); set -- "$@" $n; done
+[ -n "$TABLES_FROM" ] && for i in $(seq 8); do n=tables$i; mkdir "$W/$n"; python3 tools/randomtable.py $((TABLES_FROM+i-1)) ${LINES1:-60} "$W/$n" > "$W/$n/$n.prg"; set -- "$@" $n; done
 cp build/xbase build/xbase.pc ../c/build/crun ../c/build/crunlib "$W/"
-one() { n=$1; cd "$W/$n" || exit
-    if [ -f $n.prg ]; then ../xbase $n > got0 2>&1; else ../xbase < $n.inp > got0 2>&1; fi
+one() { n=$1; cd "$W/$n" || exit; mkdir before after; ls *.dbf > /dev/null 2>&1 && cp *.dbf before/
+    if [ -f $n.prg ]; then ../xbase $n > got0 2>&1; else ../xbase < $n.inp > got0 2>&1; fi; day() { sed -i.x 's/^\(Date of last update   : \).*/\1today/' $1; }; day got0
+    [ -f $n.exp ] || cp got0 $n.exp                 # (random ones)
     cmp -s got0 $n.exp || { echo "FAIL  $n here: $(diff got0 $n.exp | head -6)"; exit; }
     [ -n "$MAC" ] && { echo "ok $n"; exit; }
     get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
     cp -c "$(get VHDImage)" hd.vhd 2>/dev/null || cp "$(get VHDImage)" hd.vhd; cp "$(get 'Disk#0')" boot.dsk
     sed -e "s|^VHDImage=.*|VHDImage=$W/$1/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/$1/boot.dsk|" "$INI" > run.ini
     [ -f $n.prg ] && { cp $n.prg t.prg; c="crun xbase t >x"; }; [ -f $n.inp ] && { cp $n.inp t.prg; c="crun xbase <t.prg >x"; }
+    x=chd; grep -q '^rename' t.prg && x="load rename
+$(p 10)chd"                                     # (the C library uses that command)
     printf '%s\n' "$c" "echo done >y" > go
     podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
-        for f in crun crunlib; do os9 copy ../$f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy ../xbase.pc d.dsk,xbase; os9 copy -l t.prg d.dsk,t.prg; os9 copy -l go d.dsk,go' $1
+        for f in crun crunlib; do os9 copy ../$f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy ../xbase.pc d.dsk,xbase; os9 copy -l t.prg d.dsk,t.prg; os9 copy -l go d.dsk,go; for f in before/*; do [ -f "$f" ] && os9 copy $f d.dsk,${f#*/}; done; true' $1
     VCC_INI=run.ini VCC_DISK1=d.dsk VCC_FRAMESKIP=100 VCC_SHOT_TEXT=screen timeout 100 "$VCC/build/vcc-headless" ~/roms/coco3.rom "$FRAMES" "DOS
-$(p 60)chd /d1
+$(p 60)$x /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go
 " > log 2>&1; rm -f hd.vhd
-    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 copy -l d.dsk,x got; os9 copy d.dsk,y y' $1 > /dev/null 2>&1
-    if [ ! -f y ]; then echo "FAIL  $n did not finish: $(sed '/^ *$/d' screen | tail -5)"; elif cmp -s got $n.exp; then echo "ok $n"; else echo "FAIL  $n: $(diff got $n.exp | head -${V:-6})"; fi; }
+    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 copy -l d.dsk,x got; sed -i "s/^\(Date of last update   : \).*/\1today/" got; os9 copy d.dsk,y y; for f in *.dbf; do [ -f $f ] && os9 copy d.dsk,$f after/$f; done' $1 > /dev/null 2>&1
+    if [ ! -f y ]; then echo "FAIL  $n did not finish: $(sed '/^ *$/d' screen | tail -5)"; elif cmp -s got $n.exp; then
+        for f in *.dbf; do [ -f $f ] && { cmp $f after/$f 2>&1 | grep -q EOF || [ "$(cmp -l $f after/$f 2>&1 | awk '$1 < 2 || $1 > 4' | wc -l)" -gt 0 ]; } && { echo "FAIL  $n: $f"; return; }; done
+        echo "ok $n"; else echo "FAIL  $n: $(diff got $n.exp | head -${V:-6})"; fi; }
 export -f one
 printf '%s\n' "$@" | xargs -P 8 -I{} bash -c 'one {}' > "$W/all"
 grep -v "^ok" "$W/all"; echo "$(grep -c '^ok' "$W/all") of $# passed"; ! grep -qv "^ok" "$W/all"

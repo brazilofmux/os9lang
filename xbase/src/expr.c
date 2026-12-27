@@ -68,12 +68,13 @@ struct sym *symbol(char *n)
     h &= 31;
     for (s = hash[h]; s; s = s->next) if (!strcmp(s->name, n)) return s;
     if (nsyms == SYMS || !(s = malloc(sizeof(struct numbered)))) error(E_MEMORY);
-    strcpy(s->name, n); s->v = 0; s->next = hash[h]; hash[h] = s;
+    strcpy(s->name, n); s->v = 0; s->stamp = 0; s->next = hash[h]; hash[h] = s;
     ((struct numbered *)s)->no = nsyms;
     syms[nsyms++] = s;
     return s;
 }
 struct sym *symbolno(int n) { return syms[n]; }
+void forgetfields(void) { int k; for (k = 0; k < nsyms; k++) syms[k]->stamp = 0; }
 
 /* ---------------------------------------------------------------- codes */
 static void put(int c)
@@ -170,13 +171,14 @@ static void primary(void)
         if (!name(n)) wrong(E_SYNTAX, p);
         c = K_NAME;
         if (*p == '-' && p[1] == '>') {
-            if (strcmp(n, "M") && strcmp(n, "MEMVAR")) wrong(E_VARIABLE, q);
-            p += 2; c = K_VAR;
+            p += 2;
+            if (!strcmp(n, "M") || !strcmp(n, "MEMVAR")) c = K_VAR;
+            else { put(c = K_FIELD); put2(((struct numbered *)symbol(n))->no); }
             if (!name(n)) wrong(E_SYNTAX, p);
         }
         BLANKS;
-        if (*p == '(') function(n, q);
-        else { put(c); put2(((struct numbered *)symbol(n))->no); }
+        if (*p == '(' && c == K_NAME) function(n, q);
+        else { if (c != K_FIELD) put(c); put2(((struct numbered *)symbol(n))->no); }
     }
     depth--;
 }

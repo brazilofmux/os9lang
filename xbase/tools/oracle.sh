@@ -1,15 +1,29 @@
 #!/bin/bash
 # tools/oracle.sh PROGRAM.prg ...: runs each here and with Harbour, a free Clipper, and shows where they differ. ORACLE is the
-# container with Harbour, whose entry point compiles and runs a program in /work. RANDOM_FROM=n: 8 random programs from number n on
+# container with Harbour, whose entry point compiles and runs a program in /work. A folder PROGRAM.d has the files that it needs. RANDOM_FROM=n: 8
+# random programs from number n on, TABLES_FROM=n: 8 with tables, whose .dbf files are compared, too
 cd "$(dirname "$0")/.." || exit 1; HERE=$PWD; W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; export HERE W ORACLE=${ORACLE:-localhost/slow32:harbour-oracle}
-for f in "$@"; do cp "$f" "$W/"; done
+for f in "$@"; do cp "$f" "$W/"; [ -d "${f%.prg}.d" ] && cp -r "${f%.prg}.d" "$W/$(basename "$f" .prg).files"; done
 [ -n "$RANDOM_FROM" ] && for i in $(seq 8); do python3 tools/randomexpr.py $((RANDOM_FROM+i-1)) ${LINES1:-120} > "$W/r$((RANDOM_FROM+i-1)).prg"; done
-one() { mkdir "$W/$1.d"; cp "$W/$1.prg" "$W/$1.d/"; cd "$W/$1.d"; podman run --rm --network none -v "$PWD":/work $ORACLE $1.prg > ../$1.theirs 2>&1; "$HERE/build/xbase" $1 > ../$1.ours 2>&1
+[ -n "$TABLES_FROM" ] && for i in $(seq 8); do n=t$((TABLES_FROM+i-1)); mkdir "$W/$n.files"; python3 tools/randomtable.py $((TABLES_FROM+i-1)) ${LINES1:-60} "$W/$n.files" > "$W/$n.prg"; done
+one() { for x in theirs ours; do mkdir "$W/$1.$x.d"; cp "$W/$1.prg" "$W/$1.$x.d/"; [ -d "$W/$1.files" ] && cp "$W/$1.files/"* "$W/$1.$x.d/"; done
+    cd "$W/$1.theirs.d"; podman run --rm --network none -v "$PWD":/work $ORACLE $1.prg > ../$1.theirs 2>&1; cd "$W/$1.ours.d"; "$HERE/build/xbase" $1 > ../$1.ours 2>&1
     python3 - "$W/$1" <<'P'
-import sys
+import sys, glob, os
 f = sys.argv[1]; a, b = (open(f + x, errors="replace").read().split("\n") for x in (".theirs", ".ours")); src = open(f + ".prg").read().split("\n")
 n = [k for k in range(max(len(a), len(b))) if a[k:k + 1] != b[k:k + 1] and (a[k:k + 1] or [""]) != (b[k:k + 1] or [""])]
-print(f.split("/")[-1], len(a) - 1, "lines,", len(n), "differ")
+def table(b):          # a blank number may be a 0 in theirs, and a blank date 00000000
+    if len(b) < 34: return b
+    n, h, l = int.from_bytes(b[4:8], "little"), b[8] + 256 * b[9], b[10] + 256 * b[11]
+    at, fs = 1, []
+    for k in range(32, h - 32, 32): fs.append((at, b[k + 16], chr(b[k + 11]))); at += b[k + 16]
+    r = [b[h + i * l:h + i * l + l] for i in range(n)]
+    return b[:1], b[4:h], b[h + n * l:], [[q[:1]] + [b" " * 8 if t == "D" and q[a:a + w] == b"0" * 8 else 0.0 if t == "N" and not q[a:a + w].strip(b" 0.") else q[a:a + w] for a, w, t in fs] for q in r]
+files = ""
+for g in sorted({os.path.basename(g) for x in ("theirs", "ours") for g in glob.glob(f"{f}.{x}.d/*.dbf")}):       # but for the date
+    x = [open(f"{f}.{x}.d/{g}", "rb").read() if os.path.exists(f"{f}.{x}.d/{g}") else b"" for x in ("theirs", "ours")]
+    if table(x[0]) != table(x[1]): files += f", {g} differs ({len(x[0])}, {len(x[1])} bytes)"
+print(f.split("/")[-1], len(a) - 1, "lines,", len(n), "differ" + files)
 for k in n[:12]:
     t = (a[k:k + 1] or [""])[0]; print("  theirs", t); print("  ours  ", (b[k:k + 1] or [""])[0]); print("        ", next((s for s in src if s.startswith('? "%s",' % t.split(" ")[0])), "")[:150])
 P

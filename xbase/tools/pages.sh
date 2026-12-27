@@ -1,7 +1,7 @@
 #!/bin/bash
 # pages.sh [PAGES]: which functions share a page of code: written to src/pages. As ../c/tools/pages.sh, which says more: the fewest
 # changes of page, and calls from one to another, while the programs of tests/pages/ run, with 3 windows.
-# Build first and after
+# Build first and after. OUT=file: there instead
 cd "$(dirname "$0")/.." || exit 1
 N=${1:-6}; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; export WINDOWS=3 CROSS=1
 cat > "$T/hook.c" <<'C'
@@ -17,7 +17,7 @@ NO void __cyg_profile_func_enter(void *a, void *b) { int k = idof(a); st[++d] = 
 NO void __cyg_profile_func_exit(void *a, void *b) { d--; if (d > 0) put(st[d]); }
 C
 cc -O3 -o "$T/pages" ../basic/tools/pages.c -lm && clang -w -O0 -finstrument-functions -o "$T/tr" src/*.c "$T/hook.c" || exit 1
-for p in tests/pages/*.prg; do TRACE="$T/$(basename $p .prg).t" "$T/tr" $p 2> "$T/$(basename $p .prg).i" > /dev/null; done
+for p in tests/pages/*.prg; do TRACE="$T/$(basename $p .prg).t" sh -c 'cd "$1"; ./tr "$2"' - "$T" "$PWD/$p" 2> "$T/$(basename $p .prg).i" > /dev/null; done
 python3 - "$T" $N <<'E2' || exit 1
 import glob, re, sys
 T, pages = sys.argv[1], int(sys.argv[2])
@@ -55,7 +55,7 @@ for p in ids:
 E2
 for j in 1 2 3 4 5 6 7 8; do "$T/pages" "$T/sizes" $(cat "$T/room") "$N" $j "${SECS:-40}" "$T"/*.tr > "$T/r$j" & done; wait
 r=$(for j in 1 2 3 4 5 6 7 8; do echo "$(head -1 "$T/r$j") $j"; done | sort -n | head -1); echo "page changes (now, before, search): $r"
-python3 - "$T" "${r##* }" "$N" <<'E2' > "$T/new" && [ -s "$T/new" ] && mv "$T/new" "src/pages"
+python3 - "$T" "${r##* }" "$N" <<'E2' > "$T/new" && [ -s "$T/new" ] && mv "$T/new" "${OUT:-src/pages}"
 import sys
 T, j, n = sys.argv[1:]; names = open(T + "/names").read().split(); page = {}
 for l in open(f"{T}/r{j}").read().split("\n")[1:-1]:

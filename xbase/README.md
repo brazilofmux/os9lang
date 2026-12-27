@@ -1,21 +1,30 @@
 # xBase
 
-A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. The [design](docs/design.md) says what it will be; step 1 of 7 is
-there: the prompt with expressions, variables and dates. No tables yet.
+A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. The [design](docs/design.md) says what it will be; steps 1 and 2 of 7 are
+there: the prompt with expressions, variables and dates, and tables in `.dbf` files as dBASE III writes them. No `IF` and loops, indexes, memos or screens yet.
 
     . price = 19.99
              19.99
     . ? price * 3, date() + 30
              59.97 01/25/27
+    . create staff (name C 20, age N 3, pay N 8 2)
+    . append blank
+    . replace name with "Ada", age with 36, pay with 1234.5
+          1 record replaced
+    . list for age > 30
+    Record#  NAME                 AGE      PAY
+          1  Ada                   36  1234.50
 
 - **Commands:** `?`, `??`, `name = ...` (also `+=`, `-=`, `*=`, `/=`), `STORE`, `ACCEPT`, `INPUT`, `WAIT`, `PUBLIC`, `RELEASE`, `LIST MEMORY`, `DISPLAY MEMORY`, `SAVE TO`, `RESTORE FROM`,
   `CLEAR`, `CLEAR MEMORY`, `RUN` or `!`, `DO` (a program without `IF` and loops), `NOTE`, `*`, `&&`, `QUIT`.
-- **`SET`:** `CENTURY`, `DATE`, `DECIMALS`, `DEFAULT TO`, `EPOCH`, `EXACT`, `FIXED`, `SAFETY`, `TALK`.
+- **Tables:** `CREATE` (with the fields in the line, or `FROM` a table that describes them), `USE`, `SELECT`, `CLOSE`, `LIST`, `DISPLAY`, `DISPLAY STRUCTURE`, `GO`, `SKIP`, `LOCATE`, `CONTINUE`,
+  `APPEND BLANK`, `APPEND FROM`, `REPLACE`, `DELETE`, `RECALL`, `PACK`, `ZAP`, `COUNT`, `SUM`, `AVERAGE`, `COPY TO`, `COPY STRUCTURE`, `ERASE`, `RENAME`; with `ALL`, `NEXT`, `RECORD`, `REST`, `FOR`, `WHILE`.
+- **`SET`:** `CENTURY`, `DATE`, `DECIMALS`, `DEFAULT TO`, `DELETED`, `EPOCH`, `EXACT`, `FIXED`, `HEADING`, `SAFETY`, `TALK`.
 - **Functions:** see `src/funcs.h`. Four letters of a command or a function are enough.
 - `&name` puts what the variable has into the line, before it is read.
 
 How to build and test it, after `../c/tools/build.sh`:
 
 - `tools/build.sh`: `build/xbase` for this computer, `build/xbase.pc` and `build/command` for the CoCo. There they are `xbase0` and `xbase` in `CMDS`, with `crun` and `crunlib` from C.
-- `tools/test.sh`: the programs in `tests/`, here and under NitrOS-9 in VCC. `RANDOM_FROM=1`: random ones, too.
+- `tools/test.sh`: the programs in `tests/`, here and under NitrOS-9 in VCC. `RANDOM_FROM=1`: random ones, too; `TABLES_FROM=1`: random ones with tables.
 - `tools/oracle.sh tests/numbers.prg`, or with `RANDOM_FROM=1`: what Harbour says to the same program. It needs a container with Harbour.

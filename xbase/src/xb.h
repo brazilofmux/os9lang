@@ -26,7 +26,8 @@ struct value {
 #define NUMERIC(v) ((v)->t == 'N' || (v)->t == 'F')
 
 /* a name that was read once; v: the variable that has it now */
-struct sym { struct sym *next; struct var *v; char name[NAME + 1]; };
+/* and which field it is in the table with that stamp (table.c) */
+struct sym { struct sym *next; struct var *v; byte stamp, field; char name[NAME + 1]; };
 struct var { struct var *next; struct sym *name; byte scope; struct value v; };
 
 /* ---- errors: E(name, text) */
@@ -83,6 +84,7 @@ int name(char *to);
 struct sym *symbol(char *name);
 struct sym *symbolno(int n);
 extern int nsyms;
+void forgetfields(void);
 int expression(void);                   /* compiles one: where its codes begin */
 void forgetcode(void);
 int mark(int at);                       /* the codes from at on are not needed any more; -1: how many there are */
@@ -95,6 +97,8 @@ struct value *eval(int type);           /* an expression that is next in the lin
 char *room(int n);                      /* for characters, until the command is done */
 extern char *top;
 void forgetchars(void);
+char *room1(int n);                      /* the same, for what stays while records are gone through; 0: no room */
+void forgetroom(void);
 void result(char *s, int n);            /* sp becomes that */
 void call(int f, int n);
 void plus(struct value *a, struct value *b, int minus);
@@ -125,9 +129,10 @@ extern char *theline;
 char *filename(char *to, char *ext);    /* the name of a file that is next in the line */
 
 /* ---- cmd.c */
+int exists(char *file), mayreplace(char *file);
 int command(char *line);                /* 0: that was QUIT */
 int runfile(char *name);
 
 /* what SET says */
-struct settings { byte talk, fixed, exact, century, safety, bell, decimals, date; int epoch; };
+struct settings { byte deleted, heading, talk, fixed, exact, century, safety, bell, decimals, date; int epoch; };
 extern struct settings set;

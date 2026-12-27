@@ -1,7 +1,8 @@
 /* Commands: a line at a time */
 #include "xb.h"
+#include "table.h"
 
-struct settings set = { 1, 0, 0, 0, 1, 1, 2, 0, 1900 };
+struct settings set = { 0, 1, 1, 0, 0, 0, 1, 1, 2, 0, 1900 };
 char *theline;
 
 static void end(void) { skip(); if (*p) wrong(E_PHRASE, p); }
@@ -150,6 +151,7 @@ static void ask(int input)              /* ACCEPT, INPUT */
     for (;;) {
         newline();
         if (v) show(v);
+        settle();
         k = getline1(buf, LONGEST + 1); typed();
         if (k < 0) error(E_BREAK);
         if (!input) { w.t = 'C'; w.len = k; w.dec = 0; w.u.s = buf; assign(s, &w); return; }
@@ -172,13 +174,14 @@ static void await(void)
     end();
     newline();
     if (v) show(v); else outs("Press any key to continue...");
+    settle();
     c = getkey();
     if (to) { w.t = 'C'; w.len = c != '\n'; w.dec = 0; w.u.s = &c; assign(symbol(n), &w); }
     newline(); typed();
 }
 
 static struct { char *name; byte *what; } flags[] = {
-    { "TALK", &set.talk }, { "FIXED", &set.fixed }, { "EXACT", &set.exact }, { "CENTURY", &set.century },
+    { "TALK", &set.talk }, { "DELETED", &set.deleted }, { "HEADING", &set.heading }, { "FIXED", &set.fixed }, { "EXACT", &set.exact }, { "CENTURY", &set.century },
     { "SAFETY", &set.safety }, { "BELL", &set.bell }, { 0, 0 }
 };
 extern struct form { char *name, order[4], sep; } forms[];
@@ -221,9 +224,38 @@ static void shell(void)
     char buf[40];
     int k;
 
-    fflush(stdout);
+    settle(); fflush(stdout);
     k = system(p); typed();
     if (k) { sprintf(buf, "Error #%d", k & 255); outs(buf); newline(); }
+}
+
+int exists(char *file)
+{
+    FILE *f = fopen(file, "r");
+
+    if (f) fclose(f);
+    return f != 0;
+}
+
+static void erase(void)
+{
+    char f[80];
+
+    filename(f, ""); end();
+    theopen(f, -1);
+    if (remove(f)) error(E_NOFILE);
+}
+
+static void renaming(void)
+{
+    char f[80], t[80];
+
+    filename(f, "");
+    if (!word("TO")) wrong(E_SYNTAX, p);
+    filename(t, ""); end();
+    theopen(f, -1);
+    if (!exists(f)) error(E_NOFILE);
+    if (exists(t) || rename(f, t)) error(E_CREATE);
 }
 
 static void public(void)
@@ -260,13 +292,14 @@ static int command1(char *line)
     static char buf[LINE];
     int k;
 
-    sp = stack; forgetcode(); forgetchars();
+    sp = stack; forgetcode(); forgetchars(); forgetroom();
     theline = line; p = line;
     theline = p = expand(line, buf);
     skip();
     if (!*p) return 1;
     if (*p == '?') { p++; if (*p == '?') { p++; query(0); } else query(1); return 1; }
     if (*p == '!') { p++; shell(); return 1; }
+    if (isdigit(*p & 255)) { gorecord(); return 1; }
     if (assignment()) return 1;
     switch (k = oneof(verbs)) {
     case V_NOTE: break;
@@ -280,16 +313,37 @@ static int command1(char *line)
     case V_SAVE: save(); break;
     case V_RESTORE: restore(); break;
     case V_DISPLAY: case V_LIST:
-        if (!word("MEMORY")) wrong(E_PHRASE, p);
-        end(); newline(); display(k == V_DISPLAY && terminal1);
+        if (word("MEMORY")) { end(); newline(); display(k == V_DISPLAY && terminal1); }
+        else list(k == V_DISPLAY, k == V_DISPLAY && terminal1);
         break;
     case V_CLEAR:
-        if (word("MEMORY") || word("ALL")) { end(); clearmemory(); }
+        if (word("MEMORY")) { end(); clearmemory(); }
+        else if (word("ALL")) { end(); clearmemory(); closeall(); }
         else { end(); if (terminal1) { putchar(12); typed(); } }
         break;
     case V_RUN: shell(); break;
     case V_DO: { char f[80]; filename(f, ".prg"); end(); return runfile(f); }
-    case V_QUIT: end(); return 0;
+    case V_USE: use(); break;
+    case V_SELECT: selecting(); break;
+    case V_CLOSE: if (!word("ALL")) word("DATABASES"); end(); closeall(); break;
+    case V_CREATE: create(); break;
+    case V_GO: case V_GOTO: gorecord(); break;
+    case V_SKIP: skipping(); break;
+    case V_LOCATE: locate(); break;
+    case V_CONTINUE: continue1(); break;
+    case V_REPLACE: replace(); break;
+    case V_DELETE: if (word("FILE")) erase(); else mark1('*'); break;
+    case V_ERASE: erase(); break;
+    case V_RENAME: renaming(); break;
+    case V_RECALL: mark1(' '); break;
+    case V_PACK: pack(); break;
+    case V_ZAP: zap(); break;
+    case V_COUNT: count(); break;
+    case V_SUM: sum(0); break;
+    case V_AVERAGE: sum(1); break;
+    case V_COPY: copy(); break;
+    case V_APPEND: append(); break;
+    case V_QUIT: end(); closeall(); return 0;
     default: wrong(E_VERB, p);
     }
     return 1;
@@ -298,12 +352,17 @@ static int command1(char *line)
 /* 0: that was QUIT, 2: an error */
 int command(char *line)
 {
-    jmp_buf here, *old = home;
-    int k;
+    jmp_buf now, *old = home;
+    int k, was = current;
 
-    home = &here;
-    if (setjmp(here)) { report(); k = 2; }
+    home = &now;
+    if (setjmp(now)) { report(); k = 2; }
     else { p = line; theline = 0; k = command1(line); }
+    if (setjmp(now)) { report(); k = 2; }
+    else {
+        tidy(was);
+        if (prompting) settle();
+    }
     home = old;
     return k;
 }
@@ -334,7 +393,7 @@ static int readline1(FILE *f, char *to)
 int runfile(char *name)
 {
     static int depth = 0;
-    jmp_buf here, *old = home;
+    jmp_buf now, *old = home;
     char line[LINE];
     FILE *f = fopen(name, "r");
     byte was = prompting;
@@ -343,8 +402,8 @@ int runfile(char *name)
     if (!f) error(E_NOFILE);
     if (depth == 8) { fclose(f); error(E_DEEP); }
     depth++; prompting = 0;
-    home = &here;
-    if (setjmp(here)) { report(); k = 2; }
+    home = &now;
+    if (setjmp(now)) { report(); k = 2; }
     while (k == 1 && readline1(f, line) >= 0) { checkbreak(); k = command(line); }
     home = old;
     fclose(f);

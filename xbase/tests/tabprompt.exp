@@ -1,0 +1,147 @@
+xBase 0.1 for NitrOS-9. QUIT ends it.
+. File does not exist.
+          ?
+use nofile
+.          0 .F. | |
+. No database is in USE.
+    ?
+list
+. . Structure for database: staff.dbf
+Number of data records:       0
+Date of last update   : today
+Field  Field Name  Type       Width    Dec
+    1  NAME        Character     12
+    2  AGE         Numeric        3
+    3  PAY         Numeric        8      2
+    4  BORN        Date           8
+    5  OK          Logical        1
+    6  ABOUT       Memo          10
+** Total **                       43
+. .       1 record replaced
+. .       1 record replaced
+. . Numeric overflow (data was lost).
+                                     ?
+replace name with "Cy", age with 1000
+.       1 record replaced
+. Not a field of the table.
+               ?
+replace nothing with 1
+. Data type mismatch.
+                   ?
+replace name with 1
+. Record#  NAME         AGE      PAY BORN     OK  ABOUT
+      1  Ada           36  1234.50 12/10/15 .T. Memo
+      2  Bob the buil   8    -5.00   /  /   .F. Memo
+      3  Cy            77     0.00   /  /   .F. Memo
+.  name               pay * 2
+ Ada                2469.00
+ Cy                    0.00
+. . . . Record#  name
+      1  Ada         
+      2  Bob the buil
+      3  Cy          
+. . Cy          
+. Record is out of range.
+ ?
+4
+. Record is out of range.
+    ?
+go 0
+.       1 record deleted
+.       1 record recalled
+.       2 records deleted
+. Record#  name
+      1 *Ada         
+      2  Bob the buil
+      3 *Cy          
+. . Record#  name
+      2  Bob the buil
+.       1 record
+. .       2 records
+.          2
+.       3 records summed
+        AGE           PAY
+        121       1229.50
+.       2 records summed
+           pay       age 
+       1229.50         44
+.       1229.50         44
+.       3 records averaged
+           age
+         40.33
+. Record =       1
+. Record =       3
+. End of LOCATE scope
+. .F. .T.
+. Record No.       3
+. variable
+. Alias not found.
+                                              ?
+? name, m->name, staff->name, a->name, x->name
+. x
+. Cy          
+. . . File is already open.
+         ?
+use staff
+. File is already open.
+                    ?
+create staff (a c 1)
+. Bad list of fields.
+                  ?
+create other (code(c,3))
+. . .       1 record replaced
+. abc from b        36
+. . from b       abc
+. Alias not found.
+       ?
+select 11
+. .          3          2 S
+. . . . Record#  FIELD_NAME FIELD_TYPE FIELD_LEN FIELD_DEC
+      1  NAME       C                 12         0
+      2  AGE        N                  3         0
+      3  PAY        N                  8         2
+      4  BORN       D                  8         0
+      5  OK         L                  1         0
+      6  ABOUT      M                 10         0
+. . Structure for database: new.dbf
+Number of data records:       0
+Date of last update   : today
+Field  Field Name  Type       Width    Dec
+    1  NAME        Character     12
+    2  AGE         Numeric        3
+    3  PAY         Numeric        8      2
+    4  BORN        Date           8
+    5  OK          Logical        1
+    6  ABOUT       Memo          10
+** Total **                       43
+.       0 records copied
+. File is already open.
+                          ?
+rename new.dbf to new2.dbf
+. File is already open.
+             ?
+erase new.dbf
+. . . .          6 NAME ABOUT|         43          0 .F. .T.
+. File is already open.
+              ?
+erase new2.dbf
+. . . .F.
+. .       6 records copied
+. . . .T. .T.          1
+. . |
+. . .       1 *from b        36
+      2  Bob the buil   8
+      3 *Cy            77
+. Bad list of fields.
+                      ?
+create big (a c 254, a c 10)
+. Bad list of fields.
+                   ?
+create big (a c 300)
+. Bad list of fields.
+                  ?
+create big (a n 20)
+. Bad list of fields.
+                 ?
+create big (a x 2)
+. 

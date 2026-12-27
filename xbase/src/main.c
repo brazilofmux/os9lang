@@ -1,20 +1,24 @@
 /* xbase [program]: runs that; without one, the prompt */
 #include "xb.h"
+#include "table.h"
 
 void typed(void) { column = -1; }
 
 int main(int argc, char **argv)
 {
     char line[LINE], file[80];
-    jmp_buf here;
+    jmp_buf now;
     int k;
 
-    initos();
+    initos(); initdisk();
     if (argc > 1) {
-        home = &here; theline = 0;
-        if (setjmp(here)) { report(); return 1; }
+        home = &now; theline = 0;
+        if (setjmp(now)) { report(); return 1; }
         theline = 0; p = argv[1]; filename(file, ".prg");
         k = runfile(file);
+        home = &now;
+        if (setjmp(now)) { report(); return 1; }
+        theline = 0; closeall();
         if (column > 0) newline();
         return k == 2;
     }
@@ -28,6 +32,8 @@ int main(int argc, char **argv)
         if (k == -2) k = 1;
         else if (k >= 0) k = command(line);
     } while (k > 0);
+    home = &now;
+    if (setjmp(now)) report(); else { theline = 0; closeall(); }
     if (column > 0) newline();
     return 0;
 }

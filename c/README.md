@@ -8,7 +8,7 @@ arrays, `struct`, bit fields, `union`, `enum`, `typedef`, all statements, the pr
 `switch` with a `long`.
 
 The library has `stdio.h` (with `printf` and `scanf`), `stdlib.h`, `string.h`, `ctype.h`, `stdarg.h`, `stddef.h`, `limits.h`, `errno.h`, `assert.h`, `setjmp.h`,
-`math.h`, `float.h`, `graph.h` for pictures and `sound.h` for tones and tunes, and `os9.h` for the system's own calls. Not there yet: `time.h`, `signal.h`, `locale.h`; `__DATE__` and `__TIME__`.
+`math.h`, `float.h`, `graph.h` for pictures and `sound.h` for tones and tunes, `far.h` for memory outside the 64K, in blocks of 8K, and `os9.h` for the system's own calls. Not there yet: `time.h`, `signal.h`, `locale.h`; `__DATE__` and `__TIME__`.
 
     tools/build.sh
     tools/cc.sh hello.c              makes hello; on the CoCo: crun hello
