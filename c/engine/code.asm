@@ -281,8 +281,12 @@ o_jgt   CMPJ    lblt
 o_jge   CMPJ    lble
 o_jltu  CMPJ    lbhi
 o_jleu  CMPJ    lbhs
-o_jgtu  CMPJ    lblo
-o_jgeu  CMPJ    lbls
+o_jgtu  cmpd    ,s++            (seldom used: short)
+        lbhs    jgo
+        lbra    jskip
+o_jgeu  cmpd    ,s++
+        lbhi    jgo
+        lbra    jskip
 * one with a constant
 CMPI    macro
         cmpd    ,y++
@@ -314,11 +318,7 @@ o_caseq cmpd    ,y++            if equal, D goes too
         NEXT
 cq2     leay    2,y
         NEXT
-cq1     ldb     ,y
-        lbeq    jfar
-        leay    b,y
-        puls    d
-        NEXT
+cq1     lbra    jgo
 * a local variable with a constant; D stays
 CMPL    macro
         ldf     ,y+

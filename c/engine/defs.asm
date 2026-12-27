@@ -85,6 +85,9 @@ NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/
         ifgt    .-NVEC
         error   the direct page is full
         endc
+* The versions. A program's file says for which crun it was made; crun runs those up to its own, and says so if it is too old.
+* tools/build.sh stops if the instructions, the layout of memory or crunlib are others than versions.txt has for these numbers
+FVER    equ     '4              programs: '3 is C 0.1 to 0.5, ISLISP 0.1 and 0.2, xBase 0.1
 LIBVER  equ     1               crunlib's first word
 E.ZERO  equ     3
 E.OVF   equ     6

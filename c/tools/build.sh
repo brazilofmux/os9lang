@@ -17,6 +17,7 @@ podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
     timeout 60 lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../engine -I ../../engine -l -o far ../lib/far.asm > far.lst' | grep -a "size\|rror"
 [ -s build/crun ] && [ "$(wc -c < build/crun)" -le 7680 ] || { echo "crun is too large, or missing"; exit 1; }
 [ -s build/crunlib ] || { echo "crunlib is missing"; exit 1; }
+python3 tools/versions.py || exit 1
 [ -s build/gfx ] && python3 tools/asmobj.py _gfx build/gfx build/l_gfx.o && [ -s build/far ] && python3 tools/asmobj.py _far build/far build/l_farasm.o || exit 1
 for f in lib/*.c; do build/c1 -S -Iinclude "$f" build/lib.p && cat build/lib.p >> build/c.lib || { echo "$f failed"; rm -f build/c.lib; exit 1; }; done
 o=; m=

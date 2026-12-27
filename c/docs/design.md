@@ -208,6 +208,16 @@ off, for a row at a time. A program of a single page has no other: then its page
 **The library** has a directory now: each file's names, and which others it needs. `c3` had a table of all the library's functions, and with these it was too
 large for `c1` to be linked on the CoCo. Now it opens the tables only of the files that the program needs. A small program is linked in 3.3 seconds instead of 4.2.
 
+## Which `crun` runs which program
+
+One `crun` serves C, ISLISP and xBase, and disks get mixed. So the fourth byte of a program is a version, `FVER` in `engine/defs.asm`:
+
+- `3` is C 0.1 to 0.5, ISLISP 0.1 and 0.2, xBase 0.1; `4` is all since then.
+- `crun` runs programs of its own version and of those before; for a later one it says "needs a newer crun". The ones up to 0.5 take only `3` and call the others no program.
+- `crunlib` begins with a number, too, `LIBVER`, and must be the one that `crun` was built with: else "needs its crunlib". It has not changed since C 0.2.
+- `tools/versions.py` keeps this true: the build stops if the instructions, the layout of memory or `crunlib` are others than `engine/versions.txt` has for these numbers. Instructions are only added at the end.
+- Programs from all the C disks, ISLISP 0.2 and xBase 0.1 were run with this `crun`. **ISLISP 0.1 does not work** with a `crun` later than that on its own disk: it takes a window without telling `crun`, which has a table of them since C 0.5. Use ISLISP 0.2.
+
 ## Is it right
 
 - `cmoc` has 16-bit `int`s and makes programs for the same machine: a second opinion for `int` and `long`. On the Mac `clang` is one, for programs that convert to 16 bits

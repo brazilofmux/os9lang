@@ -1,0 +1,3 @@
+# for tools/versions.py: programs: how many instructions, their sum, that of the layout of memory; crunlib: its sum
+program 4 211 28141354ae9e9327 d4987a5e5e44cea6
+crunlib 1 1159d7954e2bfb1d

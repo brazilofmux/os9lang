@@ -5,6 +5,7 @@ start   sty     <STOP
         clr     <HAVE
         ifdef   CC
         clr     <PICT
+        clr     <NWIN           (quit looks at it, also before there are windows)
         endc
         ifdef   BASIC
         lbsr    startup
@@ -115,8 +116,15 @@ st2i    ldd     WORK
         cmpd    #MAGIC
         lbne    badfile
         ldd     WORK+2
+        ifdef   CC
+        cmpa    #MAGIC2/256
+        lbne    badfile
+        cmpb    #FVER           the versions before are run, too
+        lbhi    badnew
+        else
         cmpd    #MAGIC2
         lbne    badfile
+        endc
         ldd     WORK+8          the end of static storage
         std     <HTOP
         ifdef   CC
@@ -300,7 +308,10 @@ st5b    equ     *
         lbsr    fastmap
         endc
         bra     st9
-windows clr     <NWIN
+windows equ     *
+        ifndef  CC
+        clr     <NWIN
+        endc
         clr     <VICT
         ldx     #WINS
         ifdef   CC

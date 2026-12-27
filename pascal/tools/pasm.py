@@ -10,7 +10,7 @@ With -B before all that, it is for BASIC: its instructions and errors are in
 basic/engine, its files begin with bcP3, and it has none of the libraries. After
 offset 21 comes: 22 the parts of brunlib that it needs (bit 0: always; 1: dbls.asm,
 2: files.asm, 3: extra.asm, 4: graph.asm, 5: graph2.asm)  23 DATA's page and offset (page 255: none).
-With -C before all that, it is for C: c/engine/, and its files begin with ccP3.
+With -C before all that, it is for C: c/engine/, and its files begin with ccP4.
    pasm.py -C [-l] FILE... OUT    what c1 wrote for each file, and libraries (*.lib): several
                             such in one file, of which only what is used goes in
    pasm.py -B P Q OUT       P and Q are what bc writes: the program, and its SUBs
@@ -929,7 +929,7 @@ def main(src, out, listing, calls):
             data[at:at + 2] = (v & 65535).to_bytes(2, "big")
     body = b"".join(bytes(c) for c in code[:-1]) + bytes(code[-1][:pages[-1]])
     m = procs["P0"]
-    head = (b"bcP3" if BASIC else b"ccP3" if C else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
+    head = (b"bcP3" if BASIC else b"ccP4" if C else b"p7P3") + b"".join(v.to_bytes(k, "big") for v, k in (
         (DATA0, 2), (len(data), 2), (top, 2), (len(pages) | 128 * flt, 1), (m["page"], 1), (m["base"], 2),
         (HLEN + len(data) + len(body), 4), (len(lines), 2), (min(top + (1024 + stack if BASIC else 3072 if C else 2048 + deep), 65535), 2)))
     if BASIC: head += bytes([libs, first[0]]) + first[1].to_bytes(2, "big")
