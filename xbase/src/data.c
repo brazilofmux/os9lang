@@ -551,15 +551,10 @@ void pack(void)
 void zap(void)
 {
     struct area *a = needed();
-    int k;
 
     end();
     if (readonly(a->file)) error(E_READONLY);
-    if (set.safety && terminal1 && prompting) {
-        outs("Zap "); outs(a->name); outs("? (Y/N) ");
-        k = getkey(); newline();
-        if (k != 'y' && k != 'Y') return;
-    }
+    if (set.safety && terminal1 && prompting) { outs("Zap "); if (!asked(a->name)) return; }
     shorten(a, 0L);
 }
 
@@ -777,15 +772,21 @@ void copyfields(struct area *from, struct area *to, byte *map)
     }
 }
 
+/* a question on the screen: was it Y? */
+int asked(char *q)
+{
+    int k;
+
+    outs(q); outs("? (Y/N) ");
+    k = getkey(); newline();
+    return k == 'y' || k == 'Y';
+}
+
 /* the file must not be there, or the user says that it may go */
 int mayreplace(char *file)
 {
-    int n;
-
     if (!set.safety || !terminal1 || !prompting || !exists(file)) return 1;
-    outs(file); outs(" already exists, overwrite it? (Y/N) ");
-    n = getkey(); newline();
-    return n == 'y' || n == 'Y';
+    outs(file); return asked(" already exists, overwrite it");
 }
 
 void copy(void)

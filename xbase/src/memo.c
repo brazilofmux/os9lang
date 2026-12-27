@@ -15,7 +15,7 @@ void opentext(struct text *t, struct value *v)
 {
     struct area *a;
 
-    t->at = t->from = 0; t->n = 0; t->s = 0; t->end = 0; t->f = -1;
+    t->at = t->from = 0; t->n = 0; t->s = 0; t->end = 0; t->f = -1; t->stop = 0;
     if (v->t == 'C') { t->s = v->u.s; t->end = v->len; return; }
     a = v->pad ? areas[v->pad - 1] : 0;
     if (!v->u.l || !a || !a->memo) return;
@@ -55,7 +55,7 @@ int lineof(struct text *t, int w, char *to)
         was = t->at; c = nextof(t);
         if (c < 0) return n ? n : -1;
         if (c == 13) { if (charat(t) == 10) t->at++; return n; }
-        if (c == 10) return n;
+        if (c == 10 || (c == t->stop && c)) return n;
         if (c == 9) c = ' ';
         if (n == w) {
             if (c == ' ') return n;

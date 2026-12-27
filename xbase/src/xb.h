@@ -142,7 +142,7 @@ extern char *theline;
 char *filename(char *to, char *ext);    /* the name of a file that is next in the line */
 
 /* ---- cmd.c */
-int exists(char *file), mayreplace(char *file);
+int exists(char *file), mayreplace(char *file), asked(char *q);
 int command(char *line);                /* 0: that was QUIT */
 int command1(char *line);
 char *expand(char *from, char *to, int raw);

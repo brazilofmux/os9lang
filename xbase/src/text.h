@@ -2,6 +2,9 @@
 extern byte sinks, device, console, printing;
 extern int margin, prow, pcol;
 void others(char *s, int n), othersline(void), echoed(char *s), flushothers(void), closeothers(void), closealternate(void);
+void otherspage(void);                  /* a form feed where all goes but the screen */
+void reporting(void);
+void labeling(void);
 void eject(void), paperat(int r, int c, char *s, int n);
 int whereto(void), setothers(void);
 void usual(int quiet);

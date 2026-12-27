@@ -424,6 +424,8 @@ int command1(char *line)
         else if (word("FILE")) modifyfile((char *)0, ".txt");
         else wrong(E_PHRASE, p);
         break;
+    case V_REPORT: reporting(); break;
+    case V_LABEL: labeling(); break;
     case V_EJECT: end(); eject(); break;
     case V_APPEND: if (word("MEMO")) appendmemo(); else append(); break;
     case V_INDEX: indexing(); break;

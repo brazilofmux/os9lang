@@ -76,6 +76,12 @@ void othersline(void)
     if (once & 2) { putc('\n', tofile); good(tofile); }
     if (printing || once & 1) paperline();
 }
+void otherspage(void)
+{
+    if (alternating && alternate) putc(12, alternate);
+    if (once & 2) putc(12, tofile);
+    if (printing || once & 1) eject();
+}
 void others(char *s, int n)
 {
     if (owed) othersline();
