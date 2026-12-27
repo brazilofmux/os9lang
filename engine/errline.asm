@@ -68,6 +68,8 @@ re2     lda     ,x
         ldd     3,x
         ifdef   CC
         bpl     re3
+        bita    #$40
+        bne     re3v
         std     <LFILE          $8000 + a file's number: from here on
         bra     re3a
 re3     equ     *
@@ -75,9 +77,13 @@ re3     equ     *
         std     <LFOUND
         ifdef   CC
         bra     re3a
+re3v    oim     #$80,<LFOUND    VALUE: from here to the next line rng is of values
+        bra     re3a
 re2a    pshs    d
         ldd     3,x
         bpl     re3a
+        bita    #$40
+        bne     re3a
         std     <LFILE
         endc
 re3a    puls    d
@@ -90,6 +96,17 @@ re4     leax    5,x
         bra     re1
 re8     equ     *
         ifdef   CC
+        ldb     #E.IDX
+        lda     <LFOUND
+        bpl     re8i
+        anda    #$7F
+        sta     <LFOUND
+        ldb     #E.VAL
+re8i    lda     1,s
+        cmpa    #E.RNG
+        bne     re8v
+        stb     1,s
+re8v    equ     *
         ldd     <LFOUND         the library has no lines: then who called it
         bne     re8c
         ldu     <EFR
@@ -103,12 +120,12 @@ re8     equ     *
         ldx     4,u
         stx     <EFR
         cmpr    u,x             (the frames go up)
-        bhi     re0
+        lbhi    re0
 re8c    equ     *
         ldb     <PICT
         beq     re8b
         leax    m_sel,pcr       (an error's text is not to be hidden; and once something is written
-        bsr     errmsg          there, NitrOS-9 would not show that window again when we end)
+        lbsr    errmsg          there, NitrOS-9 would not show that window again when we end)
 re8b    equ     *
         endc
         leax    m_err,pcr
@@ -135,6 +152,16 @@ re8a    leax    m_line,pcr
         subb    #MAXOWN         Pascal's are here, not in each program
         bhs     own
         ldb     1,s
+        bsr     getmsg
+        lda     ,x              "error"? A program of before December 27, 2026 does not have these two
+        cmpa    #'e
+        bne     said
+        ldb     1,s
+        cmpb    #E.IDX
+        blo     said
+        cmpb    #E.VAL
+        bhi     said
+        ldb     #E.RNG
         bsr     getmsg
         else
         ldx     <T1             the messages, a line each, after the lines

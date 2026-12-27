@@ -11,7 +11,7 @@
  *
  * What c3 reads: ccO1, where the index begins; the functions and variables, each followed by its
  * references (where in it, number of what is there: its address is to be added. +$8000: of a pointer to
- * a function; +$4000: see native.c) and its lines (where, line). The index: how many numbers, how many things are
+ * a function; +$4000: see native.c) and its lines (where, line; VALUE for a line: from here to the next one rng is of values, not of indexes). The index: how many numbers, how many things are
  * needed in all, how long the names X and V are in all; for each function and variable its number, kind (1 function, +16 if it uses floats, +32: native.c, 2 data, 3 only room), size, and but for 3: how many references and lines,
  * where it is in the file (4 bytes), how many different things it needs, and these;
  * of a function the name, with a 0. Then the names:
@@ -42,7 +42,7 @@ enum { E_second = 127,
 #define L(name)
 enum { E_con = 200, E_lag, E_lap, E_adi, E_adp,
     E_eq, E_ne, E_lt, E_le, E_gt, E_ge, E_ltu, E_leu, E_gtu, E_geu,
-    E_flt, E_file, E_line, E_label, E_proc, E_endp, E_data, E_byte, E_zero, E_word, E_wordp, E_str, E_bss, E_pub, E_ext, E_end, E_txt };
+    E_flt, E_file, E_line, E_label, E_proc, E_endp, E_data, E_byte, E_zero, E_word, E_wordp, E_str, E_bss, E_pub, E_ext, E_end, E_txt, E_rngv };
 
 #undef E
 #define E(name, what) what,
@@ -198,10 +198,13 @@ static int source(char *s)
     return srcs[nsrc++] = strcpy(room(strlen(s) + 1), s), k;
 }
 
+#define VALUE 0xc000
+static int values;              /* the last line in the list is VALUE */
+
 /* the lines of a function begin; it may be in another file */
 static void firstline(void)
 {
-    nlin = 0;
+    nlin = values = 0;
     if (src) { linoff[0] = 0; linline[nlin++] = src | 0x8000; }
 }
 
@@ -643,6 +646,22 @@ static void put1(int v)
     at++;
 }
 
+/* what comes now is of line l, or VALUE */
+static void newline(int l)
+{
+    if (nlin == MAXN) toolong("this function has too many lines");
+    linoff[nlin] = at; linline[nlin++] = l;
+    values = 0;
+}
+
+/* i is a rng: is it said for an error what of? */
+static void rangeof(struct ins *i)
+{
+    if (values == i->s) return;
+    newline(i->s ? VALUE : lineof(i));
+    values = i->s;
+}
+
 #ifdef NATIVE
 #include "native.c"
 #endif
@@ -693,10 +712,10 @@ static void function(int number, int frame)
     for (i = code; i < end; i++) {
         op = i->op;
         if (i->low != low || (i->flag & LINE) != high) {
-            if (nlin == MAXN) toolong("this function has too many lines");
             low = i->low; high = i->flag & LINE;
-            linoff[nlin] = at; linline[nlin++] = lineof(i);
+            newline(lineof(i));
         }
+        if (op == E_rng) { rangeof(i); i->s = 0; }
         if (op == E_txt) {                      /* machine code; X is behind the text at its end */
             static uchar how[TXT] = { 2 * E_nat, 0x1f, 2, 0x30, 0x8c, TXT - 6, 0x10, 0x86, 0, 0, 0x11, 0x38, 0x12, 0x35, 6, 0x34, 0x10, 0x0e, NVEC };
 
@@ -849,7 +868,10 @@ static void instruction(int op, int kind)
         i->a = tlow;
         for (kind = 0; kind < i->b; kind++) sbuf[tlow + kind] = getc(in);
         break;
-    case 8: i->a = get2(); i->b = get2(); break;
+    case 8:
+        i->a = get2(); i->b = get2();
+        if (op == E_rngv) { i->op = E_rng; i->s = 1; }
+        break;
     }
     n++;
     code[n].flag = 0;

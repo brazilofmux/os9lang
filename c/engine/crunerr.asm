@@ -2,6 +2,8 @@
 * onto the stack and calls it. It comes back with S as it was
 CC      equ     1
 MAXERR  equ     25              the last of errors.txt
+E.IDX   equ     10              these are not in crun: E.RNG, of an index
+E.VAL   equ     11              and of a value, where the lines say so
 MAXOWN  equ     32              from here on the errors are below
         include defs.asm
         org     0

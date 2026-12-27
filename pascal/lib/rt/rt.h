@@ -23,8 +23,8 @@ struct file {
 #define NAMED 255
 enum { FSTD = 1, FOPEN = 2, FTEMP = 4, FTEXT = 8, FEND = 16 };    /* FSTD: input or output; FEND: no more to read */
 
-/* errors: from 32 on they are Pascal's own, in the order of c/engine/crunerr.asm */
-enum { E_MEMORY = 9, E_NODISPOSE = 32, E_SET, E_LN, E_SQRT, E_ROUND, E_NOWRITE, E_NOREAD, E_PASTEND, E_CANNOT, E_DIGIT, E_BIGINT, E_TRUNC,
+/* errors: up to 25 those of c/engine/errors.txt; from 32 on they are Pascal's own, in the order of c/engine/crunerr.asm */
+enum { E_MEMORY = 9, E_INDEX, E_NIL = 12, E_NODISPOSE = 32, E_SET, E_LN, E_SQRT, E_ROUND, E_NOWRITE, E_NOREAD, E_PASTEND, E_CANNOT, E_DIGIT, E_BIGINT, E_TRUNC,
     E_PUT, E_WIDTH, E_FRACTION, E_UNWRITTEN, E_CASE, E_MOD, E_OVERFLOW, E_BIGREAL };
 
 int _fail(int n);               /* the engine's: a run-time error where the program called us */

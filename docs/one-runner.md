@@ -109,5 +109,8 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
    Pascal's files got faster on the way: the usual cases of `f^`, `get` and `put` are short machine code.
    *`pc`, 27 December 2026*: it is `cc` under another name (`c/engine/cc.asm`): `pc prog` does what `cc -n prog.pas` does. `prun` and the P-code for it
    are on no disk any more; they stay in `pascal/` to compare with (`tools/random.sh`).
+   *Messages, 27 December 2026*: a run-time error says as exactly as with `prun` what it was (`pascal/tools/errors.sh`: 45 errors, each on both). `crun` has one
+   instruction, `rng`, for the index of an array and for a value; `c2` writes among the lines of the program's file which one it was, and only what
+   reports errors, behind `crunlib`'s page, reads that. So `crun` did not change, and old and new programs, `crun` and `crunlib` go together.
 
 If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` checks sums and indexes.

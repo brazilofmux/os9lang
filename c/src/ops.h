@@ -1,7 +1,7 @@
 /* What c1 writes for c2: O(name, what follows). Included more than once, each time with another O.
  * 0 nothing  1 a word  2 a variable, a word to add  3 the same and a word  4 a label  5 a word, a label
  * 6 a function, a word  7 a function  8 two words. The rest are not instructions; see c2.c.
- * flt: this function uses floats or doubles. txt (from p7): how many bytes, and these: they are kept with the code,
+ * rngv (from p7): rng of a value, not of an index: only the message differs. flt: this function uses floats or doubles. txt (from p7): how many bytes, and these: they are kept with the code,
  * and copied to the address on top, which goes */
 O(con, 1) O(lal, 1) O(ldl, 1) O(ldlc, 1) O(stl, 1) O(stlc, 1)
 O(lag, 2) O(ldg, 2) O(ldgc, 2) O(stg, 2) O(stgc, 2) O(lap, 7)
@@ -21,4 +21,4 @@ O(fadd, 0) O(fsub, 0) O(fmul, 0) O(fdiv, 0) O(fneg, 0) O(fcmp, 0) O(ftst, 0) O(l
 O(dld, 0) O(dsa, 0) O(dsti, 0) O(dtei, 0) O(ddup, 0) O(ddrop, 0) O(dneg, 0) O(dcmp, 0) O(dtst, 0) O(dst, 0) O(dres, 0)
 O(dadd, 0) O(dsub, 0) O(dmul, 0) O(ddiv, 0) O(l2d, 0) O(ul2d, 0) O(d2l, 0) O(d2ul, 0) O(f2d, 0) O(d2f, 0)
 O(chk, 0) O(rng, 8) O(addv, 0) O(subv, 0) O(mulv, 0) O(negv, 0) O(flt, 0) O(file, 9) O(line, 1) O(label, 4) O(proc, 9) O(endp, 1) O(data, 9) O(byte, 9) O(zero, 1) O(word, 2) O(wordp, 7) O(str, 9) O(bss, 9)
-O(pub, 9) O(ext, 9) O(end, 0) O(txt, 9)
+O(pub, 9) O(ext, 9) O(end, 0) O(txt, 9) O(rngv, 8)

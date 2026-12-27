@@ -953,7 +953,7 @@ begin
          n := span(lo, hi);
          if n = maxint then n := -maxint - 1
          else if n <> -1 then n := n + 1;
-         e2(oorng, lo, n);
+         e2(oorngv, lo, n);
          gmoveadr(lo)
       end
 end;

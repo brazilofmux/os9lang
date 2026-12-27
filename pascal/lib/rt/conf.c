@@ -29,7 +29,7 @@ void p7_unconf(int n) { while (n--) uncopy(); }
 /* element i of lo..hi: which one, from 0 */
 int p7_cidx(int hi, int lo, int i)
 {
-    if (i < lo || i > hi) _fail(8);
+    if (i < lo || i > hi) _fail(E_INDEX);
     return i - lo;
 }
 

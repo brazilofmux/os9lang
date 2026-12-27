@@ -7,10 +7,11 @@ VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 C=../c/build; cp $C/{crun,crunlib,cc} build/pc build/p7lib "$W/"; for p in cc0 c2 c2n c3; do cp $C/$p.pc "$W/$p"; done; cp build/p7n.pc "$W/p7n"
 cp tests/m1/bools.pas "$W/s.pas"; cp tests/m3/reals.pas "$W/r.pas"
 printf 'program x(output);\nbegin writeln(1 end.\n' > "$W/bad.pas"
+printf 'program x(output);\nvar a: array[1..3] of integer; i: integer;\nbegin i := 4;\na[i] := 1 end.\n' > "$W/idx.pas"
 echo none > "$W/names"; cp "$W/s.pas" "$W/t.pas"
-{ for c in "pc s" "crun s" "pc bad.pas" "pc r.PAS" "crun r" "pc -f names t -o tt" "crun tt" "pc nothere" "pc" "pc s t" "pc -g s"; do echo "echo ==$c"; echo "$c"; done; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
+{ for c in "pc s" "crun s" "pc bad.pas" "pc r.PAS" "crun r" "pc -f names t -o tt" "crun tt" "pc idx" "crun idx" "pc nothere" "pc" "pc s t" "pc -g s"; do echo "echo ==$c"; echo "$c"; done; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC; os9 copy p7lib d.dsk,CC/p7lib
-    for f in crun crunlib pc cc0 c2 c2n c3 p7n; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; for f in go names s.pas t.pas r.pas bad.pas; do os9 copy -l $f d.dsk,$f; done' || exit 1
+    for f in crun crunlib pc cc0 c2 c2n c3 p7n; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; for f in go names s.pas t.pas r.pas bad.pas idx.pas; do os9 copy -l $f d.dsk,$f; done' || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
@@ -30,7 +31,8 @@ check "an error is reported" 'p7: line 2: ")" expected' "$(part 'pc bad.pas')"
 check "pc r.PAS says nothing" "" "$(part 'pc r.PAS')"
 check "r runs" "$(grep -v '^exit' tests/m3/reals.exp)" "$(part 'crun r')"
 check "options, and -o" "$(grep -v '^exit' tests/m1/bools.exp)" "$(part 'crun tt')"
-check "the files" "CC CMDS bad.pas go names out out.e r r.pas s s.pas t.pas tt" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+check "the files" "CC CMDS bad.pas go idx idx.pas names out out.e r r.pas s s.pas t.pas tt" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+check "a run-time error" 1 "$(err "crun: line 4: index out of range")"
 check "a missing file, and usage" "1 3" "$(err "pc: cannot open nothere.pas") $(err "Usage: pc")"
 [ $bad = 0 ] || tr '\r' '\n' < "$W/out.e" | head -20
 exit $bad

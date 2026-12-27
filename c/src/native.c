@@ -702,11 +702,11 @@ static void pass(int frame)
         }
         if (i == end) break;
         if (real && (i->low != low || (i->flag & LINE) != high)) {
-            if (nlin == MAXN) toolong("this function has too many lines");
             low = i->low; high = i->flag & LINE;
             line = lineof(i);
-            linoff[nlin] = at; linline[nlin++] = line;
+            newline(line);
         }
+        if (real && i->op == E_rng) rangeof(i);
         if (isfar(i)) pcode(i);
         else if (esc && (i->op == E_ret || i->op == E_retf)) { raw(2 * i->op); esc = 0; dead = 1; }
         else { leave(); translate(i); }

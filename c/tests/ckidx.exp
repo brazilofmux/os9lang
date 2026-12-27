@@ -1,3 +1,3 @@
 before
 exit 2
-crun: ckidx.c line 9: out of range
+crun: ckidx.c line 9: index out of range

@@ -472,7 +472,7 @@ static void readindex(int k)
         t = things + i;
         for (i = 0; (s[i] = get()) != 0; i++) ;
         if (c == 'F') {
-            if (files[k].islib || nsrc == SRCS) continue;
+            if (files[k].islib || nsrc == SRCS || !*s) continue;      /* (p7 gives no name) */
             if (t == things + base) files[k].src = nsrc;
             srcs[nsrc++] = strcpy(keep(i + 1), s);
             continue;

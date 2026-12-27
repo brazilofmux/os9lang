@@ -1,0 +1,45 @@
+a[i] := 1
+writeln(a[j])
+s := i + 5
+b[i] := 'x'
+s := a[1] - 1
+j := a[1] + a[i]
+a[s] := i; s := 0 * i
+s := a[2] * 0; a[i] := 2
+i := p^
+p^ := 3
+i := i div j
+i := i mod j
+i := i mod (j - 3)
+i := maxint; i := i + 1
+i := maxint; i := i * i
+i := -maxint; i := i - 9
+t := [i + 200]
+r := ln(r)
+r := sqrt(r - 1)
+r := 1e10; i := round(r)
+r := 1e10; i := trunc(r)
+r := 1 / r
+r := 1e300; r := r * r
+r := exp(1e4)
+write(f, i)
+read(f, i)
+dispose(p)
+writeln(i: j)
+writeln(1.5: 9: j)
+reset(f)
+c := red; c := pred(c)
+c := green; c := succ(c)
+writeln(chr(i * 100))
+case i of 1: end
+rewrite(f); put(f)
+i := sqr(i * 100)
+for s := 1 to i * 3 do j := s
+rewrite(f); writeln(f, 'x'); reset(f); read(f, i)
+rewrite(f); writeln(f, '99999'); reset(f); read(f, i)
+rewrite(f); writeln(f, '1e999'); reset(f); read(f, r)
+rewrite(f); reset(f); get(f)
+i := abs(-maxint - 1 - j)
+t := [1 .. 120 + i * 20]
+new(q); s := q^ * 0 + a[i]
+j := i; if b[1] = b[j] then s := j

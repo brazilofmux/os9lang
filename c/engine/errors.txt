@@ -3,7 +3,11 @@
 3 division by zero
 4 null or wild pointer
 6 this number is too large
-7 overflow
+7 integer overflow
 8 out of range
 9 out of memory
+# 10 and 11: 8 more exactly, by what is in the lines (engine/errline.asm); 12: Pascal's nil
+10 index out of range
+11 value out of range
+12 nil pointer dereferenced
 25 stack overflow

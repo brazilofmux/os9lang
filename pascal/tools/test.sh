@@ -65,7 +65,7 @@ EOF
 [ -f "$W/r/done.x" ] || { echo "the session did not finish"; sed '/^ *$/d' "$W/screen" | tail -12; }
 for n in $run; do
     x="$W/x/$n.exp"
-    [ $RUN = crun ] && [ -f "$W/r/$n.e" ] && sed 's/^crun: .* line \([0-9]*\): /p7: run-time error at line \1: /; s/: out of range/: value out of range/' "$W/r/$n.e" > "$W/e" && cp "$W/e" "$W/r/$n.e"
+    [ $RUN = crun ] && [ -f "$W/r/$n.e" ] && sed 's/^crun: line \([0-9]*\): /p7: run-time error at line \1: /; s/: this number is too large/: real overflow/' "$W/r/$n.e" > "$W/e" && cp "$W/e" "$W/r/$n.e"
     { cat "$W/r/$n.x" 2>/dev/null; cat "$W/r/$n.s"; } > "$W/r/$n.got"
     t=; [ -f "$W/x/$n.rte" ] && t="$W/x/$n.rte"
     if cmp -s "$W/r/$n.got" "$x" && { [ -z "$t" ] || cmp -s "$W/r/$n.e" "$t"; }; then good=$((good+1)); else bad=$((bad+1)); echo "FAIL  $n  $(head -1 "$W/r/$n.e" 2>/dev/null)"; [ -n "$V" ] && diff "$x" "$W/r/$n.got" | head -${V}; fi

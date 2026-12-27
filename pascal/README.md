@@ -47,6 +47,7 @@ second runner find mistakes in the first. `tools/build.sh` makes `build/p7`, `pr
     tools/pasm.py -l prog.p prog       assemble, for prun
     tools/test.sh, tools/selftest.sh   the tests, without RUN: with prun
     tools/random.sh 1 20               random programs must do the same on prun and crun
+    tools/errors.sh                    and every run-time error must say the same
 
 There are two assemblers. `tools/pasm.py` is the first; `src/asm` is the one for
 the CoCo, in Pascal, which works a routine at a time with files for the rest,
