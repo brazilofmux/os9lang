@@ -1,0 +1,22 @@
+start
+at 1, n = 0
+n = 1
+at 1, n = 1
+n = 2
+n = 3
+at 1, n = 3
+n = 4
+n = 5
+inner 5
+at 1, n = 5
+n = 6
+end of other 6
+n = 7
+end of other 7
+n = 8
+at 3, n = 8
+n = 9
+other 9
+end of other 9
+at 3, n = 9
+exit 0

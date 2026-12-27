@@ -416,7 +416,7 @@ end;
 
 procedure instruction;
 var
-   have, want: integer;
+   i, have, want: integer;
 begin
    op := findmnem(w, kop);
    isrt := op = xrt;
@@ -473,11 +473,17 @@ begin
             get(f);
             number;
             if op = xgoto then begin
-               if ngoto = gotomax then full(19);
-               ngoto := ngoto + 1;
-               gotolab[ngoto] := n;
-               gotortn[ngoto] := 0;
-               emit(ngoto)
+               { all that go to one label share its place: endroutine
+                 can give a label only one }
+               i := 1;
+               while (i <= ngoto) and ((gotolab[i] <> n) or (gotortn[i] <> 0)) do i := i + 1;
+               if i > ngoto then begin
+                  if ngoto = gotomax then full(19);
+                  ngoto := i;
+                  gotolab[i] := n;
+                  gotortn[i] := 0
+               end;
+               emit(i)
             end else emit(lab(n))
          end else if c = 'P' then begin
             get(f);
