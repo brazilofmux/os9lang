@@ -1,0 +1,1 @@
+lines.in out "RECORD TYPE=L,LENGTH=5" "SORT FIELDS=(3,4,ZD,A)"

@@ -1,0 +1,1 @@
+SORTIN=merge.in SORTIN=merge.in2 SORTOUT=out "MERGE FIELDS=(1,1,CH,A)"

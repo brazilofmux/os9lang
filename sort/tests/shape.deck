@@ -1,0 +1,6 @@
+* What the other statements do
+  RECORD TYPE=L,LENGTH=20
+  SORT FIELDS=(1,5,CH,A),SKIPREC=1            the first one is a heading
+  OPTION STOPAFT=4,DYNALLOC=(SYSDA,3)
+  INCLUDE COND=(7,3,ZD,NE,0)
+  OUTREC FIELDS=(1,5,10:7,3,15:C'<it''s>',2C'ab',2X,X'2A',3X'2d2B')

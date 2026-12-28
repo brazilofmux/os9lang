@@ -5,6 +5,7 @@ void sr_put(char *key, char *rec, word n);
 void sr_end(void);
 int sr_next(char *key, char *rec, word *n);     /* 0: there are no more; key can be 0 */
 void sr_done(void);
+int sr_id(void);                                /* this process: for names of files */
 #define MOSTKEY 500                             /* the longest key */
 
 /* What the compiler writes of a SORT: see ../src/sort.c */

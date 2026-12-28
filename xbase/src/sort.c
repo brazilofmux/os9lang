@@ -84,7 +84,11 @@ void sortput(char *key, i32 rec)
     char *s = buf + n * w;
 
     memcpy(s, key, w - 4); s += w - 4;
+#ifdef OS9
+    *(i32 *)s = rec;                    /* (the highest byte is the first one) */
+#else
     s[0] = rec >> 24; s[1] = rec >> 16; s[2] = rec >> 8; s[3] = rec;
+#endif
     if (++n == room2) { if (!total) length = (i32)n * w; run1(); }
 }
 
@@ -159,6 +163,10 @@ int sortnext(char *key, i32 *rec)
         s = buf + r * w;
     }
     memcpy(key, s, w - 4); s += w - 4;
+#ifdef OS9
+    *rec = *(i32 *)s;
+#else
     *rec = (i32)(s[0] & 255) << 24 | (i32)(s[1] & 255) << 16 | (unsigned)((s[2] & 255) << 8 | (s[3] & 255));
+#endif
     return 1;
 }

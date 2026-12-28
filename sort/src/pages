@@ -1,0 +1,2 @@
+page take read1 more get put write1 emit makekey sr_put sr_next sortput sortnext sort1 run1 enter1 least next1 diskwrite diskread piece farput farget _far sorted
+page selected cmptext make getnum digit putnum addnum addsums zero cmpnum amount joined next pairs place writepiece unlink1 rawio

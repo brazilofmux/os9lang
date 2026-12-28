@@ -30,7 +30,7 @@ static char io[PIECE];
 #define SS_LOCK 0x11
 /* a file has 48 pieces at most. If it grows by 8 sectors at a time, as it does if nothing is said, and another one does, too, 96K are its end.
  * So: 32 sectors. What is too much goes back when it is closed */
-static void bigpieces(int path)
+void bigpieces(int path)
 {
     struct registers r;
     char o[32];
@@ -274,7 +274,11 @@ i32 diskthere(int f) { return files[f].disk; }          /* so much of it is on t
 int readonly(int f) { return files[f].readonly; }
 
 /* which piece at is in, without long arithmetic: at / PIECE */
+#ifdef OS9
+#define NUMBER(at) (*(unsigned *)&(at) << 5 | (unsigned)(at) >> 11)     /* (a long begins with its high half) */
+#else
 #define NUMBER(at) ((unsigned)((at) >> 16) << 5 | ((unsigned)(at) & 0xffff) >> 11)
+#endif
 #define INSIDE(at) ((unsigned)(at) & (PIECE - 1))
 
 void diskread(int f, i32 at, char *to, int n)

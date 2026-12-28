@@ -1,0 +1,1 @@
+lines.in out "SORT FIELDS=(1,2,XX,A)"

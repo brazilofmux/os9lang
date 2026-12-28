@@ -1,7 +1,11 @@
 /* Sorting records: see sort.h. A record's place in the file goes with its key; as that grows, those with the same key stay in order */
 #include "cb.h"
 #include "sort.h"
+#ifdef OS9
 #include <os9.h>
+#else
+#include <unistd.h>
+#endif
 
 typedef unsigned char byte;
 typedef long i32;
@@ -14,6 +18,7 @@ void cb_disk(void);
 static char temp[82], temp2[82];        /* the files for the records and for the keys: each process has its own */
 static int file = -1;
 static long end;
+static int id;
 static uchar ends = 0;
 static char *spare = 0;                 /* a key that nobody asked for */
 
@@ -28,14 +33,18 @@ void sr_done(void)
 
 void sr_begin(int keysize, char *folder)
 {
-    static int id;
     int n;
+#ifdef OS9
     struct registers r;
+#endif
 
     if (!ends) {
         ends = 1; cb_disk(); atexit(sr_done);
-        _os9(F_ID, &r);
-        id = r.rg_a & 255;
+#ifdef OS9
+        _os9(F_ID, &r); id = r.rg_a & 255;
+#else
+        id = getpid() & 255;
+#endif
     }
     sr_done();
     for (n = folder ? strlen(folder) : 0; n && folder[n - 1] != '/'; n--) ;
@@ -57,6 +66,7 @@ void sr_put(char *key, char *rec, word n)
     end += n; end += 2;
 }
 
+int sr_id(void) { return id; }
 void sr_end(void) { sortend(); }
 
 int sr_next(char *key, char *rec, word *n)
@@ -64,6 +74,7 @@ int sr_next(char *key, char *rec, word *n)
     long at;
 
     if (!sortnext(key ? key : spare, &at)) return 0;
+    *n = 0;
     diskread(file, at, (char *)n, 2);
     if (*n) diskread(file, at + 2, rec, *n);
     return 1;
