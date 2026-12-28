@@ -156,3 +156,24 @@ Each ends with something that runs on the CoCo.
 - **`cob1` gets too large.** Then it becomes two programs, data and procedures.
 - **Too little room for data** in programs with screens and tables together: the cache is outside the 64K, but `WORKING-STORAGE` and the records are not. To be known after step 1, not at the end.
 - **The words.** COBOL-85 has some 350 reserved words, and more ways to say a thing than any of our languages: "the language is done" is only true when the tests say so.
+
+## Step 1, as it is (2026-12-27)
+
+The language is there: `cobol prog` compiles `prog.cob` on the CoCo, and writes the same bytes there as the compiler does on a modern computer.
+Not yet: parts of a field (`X(2:3)`), `OCCURS ... DEPENDING`, `CORRESPONDING`, functions, `CALL`, and the statements that the later steps bring.
+
+Milliseconds for one statement, in the emulator, with the loop around it:
+
+| Statement | ms |
+|---|---|
+| `ADD` of two fields with 9 digits | 1.0 |
+| the same with `COMP-3` | 1.1 |
+| `ADD 1` to a `COMP` field | 0.1 |
+| `MOVE` to an edited field | 1.1 |
+| `IF A > B` | 0.8 |
+| `MULTIPLY`, `DIVIDE` with `GIVING` | 2.7, 5.5 |
+| `COMPUTE B ROUNDED = A * U / 3` | 4.0 |
+| `PERFORM` of an empty paragraph | 0.6 |
+
+A small program can have a table of 42K; one of 44K does not start. Compiling takes 10 seconds for an empty program, 23 for one of 80 lines and 92 for one of 456:
+which functions of `cob1` share a page has not been looked at yet.

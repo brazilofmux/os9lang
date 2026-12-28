@@ -29,7 +29,7 @@ done
 diff "$W/flow.x" tests/flow.exp && echo "PASS  flow runs" || bad=1
 for s in $(sed 's/ .*//' tests/wrong.err | grep :); do grep -q "$s" "$W/oe" || { echo "FAIL  no error $s"; bad=1; }; done
 grep -q "cannot open nothere.cob" "$W/oe" && grep -q "Usage: cobol" "$W/oe" && echo "PASS  a missing file, and usage" || { echo "FAIL  a missing file, and usage"; bad=1; }
-have=$(sed -n '/^==dir/,$p' "$W/out" | grep -v "Directory\|==" | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ')
+have=$(sed -n '/==dir/,$p' "$W/out" | grep -v "Directory\|==" | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ')
 want=$( (cd "$W/p"; ls; echo $T CC CMDS flow.x go out out.e) | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')
 [ "$have" = "$want" ] && echo "PASS  nothing else is left" || { echo "FAIL  files: $have"; bad=1; }
 [ $bad = 0 ] || head -40 "$W/oe"
