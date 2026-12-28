@@ -922,6 +922,7 @@ static void sets(void)
     if (!nlist) error("SET what?", tbuf);
     if (have(W_TO)) {
         v = numeric(operand());
+        if (nlist > 1 && (v->kind == K_ITEM || v->kind == K_FUNC)) once(v);     /* TO N (I) sets I, too, perhaps */
         for (k = 0; k < nlist; k++) move(list[k], v);
         return;
     }
@@ -929,7 +930,14 @@ static void sets(void)
     if (!up && tok != W_DOWN) error("TO, UP or DOWN is missing", tbuf);
     next(); want(W_BY, "BY is missing");
     v = numeric(operand());
-    for (k = 0; k < nlist; k++) addto(list[k], v, 0, !up);
+    if (nlist > 1 && (v->kind == K_ITEM || v->kind == K_FUNC)) once(v);
+    for (k = 0; k < nlist - 1; k++) if (overlap(v, list[k])) break;
+    if (k >= nlist - 1) { for (k = 0; k < nlist; k++) addto(list[k], v, 0, !up); return; }
+    loadopnd(v);                                                /* it changes itself */
+    for (k = 0; k < nlist; k++) {
+        if (k < nlist - 1) doop('d');
+        loadopnd(list[k]); doop(up ? '+' : 'r'); store(list[k], 0);
+    }
 }
 
 static int statement(void)

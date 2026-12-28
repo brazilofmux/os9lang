@@ -160,3 +160,19 @@ abc-005 12050505|
 
 `SET` *switch* ... `TO ON` / `OFF`
 :   Turns a switch of `SPECIAL-NAMES` on or off.
+
+With several indexes the number is read once, before the first of them changes, as the standard has it. GnuCOBOL reads it again for each, and shows `31` here:
+
+```{.cobol .run .differs}
+01 T VALUE "35124".
+   05 N PIC 9 OCCURS 5 INDEXED BY I J.
+01 P PIC 9.
+01 Q PIC 9.
+PROCEDURE DIVISION.
+    SET I TO 1. SET I J TO N (I).
+    SET P TO I. SET Q TO J. DISPLAY P Q.
+```
+
+```{.output}
+33
+```
