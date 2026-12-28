@@ -252,11 +252,11 @@ int machine(void)
             g.nblk = fetch(d, S_BLOCK) >> 8; g.place = fetch(d, S_PLACE); g.more = NIL;
             goto enter;
         case O_CALLF: *--s = d; n = BYTE(); d = s[n]; g.n = n;
-            if (!ISOBJ(d)) OUT(R_CALL)
+            if (!ISOBJ(d)) OUT(R_CALLF)
             w = fetch(d, O_WHAT);
             if (w == (T_CODE << 8 | n)) g.more = NIL;
             else if (w == (T_CLO << 8 | n)) g.more = CDR(fetch(d, O_MORE));
-            else OUT(R_CALL)
+            else OUT(R_CALLF)
             g.nblk = fetch(d, O_BLOCK) >> 8; g.place = fetch(d, O_PLACE);
         enter:
             if (s < g.limit) OUT(R_STACK)

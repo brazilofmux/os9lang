@@ -6,6 +6,6 @@
 #<class <storage-exhausted>>
 128
 ((11 22 33) (4 5 7) ((1 2 3 4 1 2 1 2 3) (2 3 4 2 2 3)) out)
-(12 "1180591620717411303424" "1.5" 97 #(1 2) (#\a #\b) 5 #<class <domain-error>> #<class <domain-error>> ||x y||)
+(12 "1180591620717411303424" "1.5" 97 #(1 2) (#\a #\b) 5 #<class <domain-error>> #<class <domain-error>> |\|x y\||)
 (2 t nil 2 t 0 4)
 (#("xyx" 2 3) #<class <domain-error>> #<class <domain-error>> #<class <domain-error>>)

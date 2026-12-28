@@ -244,6 +244,9 @@ static void call(void)
     }
 }
 
+/* call takes a symbol, too, for its function: as the name in a call. A program must have a function */
+static void callable(val f) { if (ISSYM(f)) error(E_FUNCTION, f); }
+
 /* the machine runs until the function returns that C called */
 static val run(void)
 {
@@ -253,6 +256,7 @@ static val run(void)
     for (;;) switch (machine()) {
     case R_STOP: g.mode = M_GO; return g.acc;
     case R_CALL: call(); break;
+    case R_CALLF: callable(g.acc); call(); break;
     case R_PRIM: if (primitive()) call(); break;
     case R_ARITH:
         op = g.mode; g.mode = op < O_ADDK ? M_TEST : M_GO;
@@ -382,6 +386,7 @@ val passon(val f, int n)                  /* a primitive's result: what f gives 
 }
 static val p_funcall(int n)             /* its arguments come where they are to be */
 {
+    callable(ARG(0));
     g.acc = ARG(0); g.n = n - 1;
     for (n--; n > 0; n--) g.sp[n] = g.sp[n - 1];
     g.sp++;
@@ -393,6 +398,7 @@ static val p_apply(int n)
     val f = ARG(0), l = g.sp[0];
     int k;
 
+    callable(f);
     for (k = n - 1; k > 1; k--) g.sp[k] = g.sp[k - 1];
     g.sp += 2;
     n -= 2;
@@ -479,7 +485,7 @@ static val p_load(int n)
     fclose(f);
     return T;
 }
-static val p_exit(int n) { exit(n ? INT(ARG(0)) : 0); return NIL; }
+static val p_exit(int n) { if (n && !ISNUM(ARG(0))) error(E_INTEGER, ARG(0)); exit(n ? INT(ARG(0)) : 0); return NIL; }
 static val p_gensym(int n) { return symbol(); }
 
 /* conditions and classes */

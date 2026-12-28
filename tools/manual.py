@@ -62,6 +62,15 @@ For xBase an example is a program. More for it:
                            DBASE3 is a folder with it, DOSMON as above, ORACLE a container with Harbour
   .noqb                    not for these two; .wide: 80 characters in a line
 
+For ISLISP an example is a program, or what is typed at the prompt. More for it:
+  .values                  forms, each with ⇒ and its value, or what the error says, after it;
+                           there is no ```{.output}. A form without ⇒ must not be an error
+  .prompt                  typed at the prompt; the output is without its "> "
+  .shell                   commands for the shell; the files before it are there
+  input="Ada; 42"          what the program reads from the keyboard; also="two.lsp" a file="" from
+                           before; one whose name is in the example is there anyway
+  .differs, .noqb          Easy-ISLisp, the referee, does something else; not for it. EISL names a container with it
+
 Forth's " ok" at the end of a line is left out. Needs what tools/run.sh
 needs; for the 6809 NOS9 names a NitrOS-9 disk for it."""
 import os, re, shutil, subprocess, sys, tempfile
@@ -108,6 +117,7 @@ def examples(name, chapter):
         if "file" in attrs: files[attrs["file"]] = m[2]
         if "run" not in classes: continue
         e = Example(); e.where = f"{chapter}:{line}"; e.text = m[2]; e.attrs = attrs; e.classes = classes; e.files = dict(files)
+        if "values" in classes: e.want = m[2]; found.append(e); continue
         after = blocks[i + 1] if i + 1 < len(blocks) else None
         if not after or ".output" not in (after[1] or ""): bad.append(f"{e.where}: no output after it"); continue
         e.want = after[2]; found.append(e)
@@ -721,12 +731,173 @@ class Xbase:
         return {2: "both", 0: "none"}.get(len(yes), yes and yes[0]), r
 
 
+class Islisp:
+    "An example is a program in a folder of its own; with .values its forms go to the prompt, one after the other, and what comes out is written behind each"
+    command = ""
+    extra = ()
+    first = "-x\n"
+    batch = 12
+    each = 2500                             # frames for an example: some fill all memory
+    DIR = ROOT + "/islisp"
+    other = "Easy-ISLisp"
+
+    def disk(cpu):
+        d = f"{OUT}/islisp{cpu}.dsk"; os.makedirs(OUT, exist_ok=True); c = C.DIR + "/build"; b = Islisp.DIR + "/build"; nine = "/9" if cpu == "9" else ""
+        files = {f"{c}{nine}/crun": "CMDS/crun", f"{c}{nine}/crunlib": "CMDS/crunlib", f"{b}/command": "CMDS/islisp", f"{b}{nine}/islisp.pc": "CMDS/islisp0", f"{b}/islisp.img": "CMDS/islisp.img"}
+        for f in files:
+            if not os.path.exists(f): sys.exit(f"manual: {f} is not there: c/tools/build.sh and islisp/tools/build.sh make it")
+        if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
+            w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS")
+            for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
+            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done")
+            if r.returncode: sys.exit("manual: no disk with ISLISP: " + r.stderr)
+            shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
+        return d
+
+    def forms(text):
+        "[(where the form begins, where it ends, what is behind its arrow or None, where that ends)]"
+        r = []; i = 0; n = len(text); word = re.compile(r"(?:\\.|\|(?:[^|\\]|\\.)*\||[^\s()'`,\";|\\])+", re.S)
+        def blank(i):
+            while i < n:
+                if text[i].isspace(): i += 1
+                elif text[i] == ";": i = (text.find("\n", i) + 1) or n
+                elif text.startswith("#|", i):
+                    deep = 1; i += 2
+                    while deep and i < n:
+                        if text.startswith("|#", i): deep -= 1; i += 2
+                        elif text.startswith("#|", i): deep += 1; i += 2
+                        else: i += 1
+                else: break
+            return i
+        def form(i):
+            i = blank(i)
+            if i >= n: return n
+            if text.startswith(("#'", ",@"), i): return form(i + 2)
+            if text[i] in "'`,": return form(i + 1)
+            m = re.compile(r"#\d+[aA]").match(text, i)
+            if m: return form(m.end())
+            if text.startswith("#(", i): i += 1
+            if text[i] == "(":
+                i = blank(i + 1)
+                while i < n and text[i] != ")": i = blank(form(i))
+                return i + 1
+            if text[i] == '"':
+                i += 1
+                while i < n and text[i] != '"': i += 2 if text[i] == "\\" else 1
+                return i + 1
+            m = re.compile(r"#\\(\w+|.)", re.S).match(text, i) or word.match(text, i)
+            return m.end() if m else i + 1
+        while (i := blank(i)) < n:
+            j = form(i); m = re.compile(r"\s*⇒ ?([^\n]*?)(?=\s+;[^\n]*$|$)", re.M).match(text, j)
+            r.append((i, j, m[1] if m else None, m.end() if m else j)); i = r[-1][3]
+        return r
+
+    def after(e, out, raw):
+        if "shell" in e.classes: return out
+        if "prompt" not in e.classes and "values" not in e.classes: return out
+        out = re.sub(r"\n?> \Z", "\n", out.rstrip("\n"))
+        said = re.split(r"^> ", out, flags=re.M)[1:]
+        if "prompt" in e.classes: return re.sub(r"^> ", "", out, flags=re.M)
+        fs = Islisp.forms(e.text); said = [x.rstrip("\n") for x in said]; t = ""; at = 0
+        if len(said) != len(fs): return f"{len(fs)} forms and {len(said)} answers:\n{out}"
+        for (i, j, want, k), x in zip(fs, said):
+            t += e.text[at:j]
+            if want is not None: t += e.text[j:e.text.index("⇒", j) + 1] + " " + x
+            elif x.startswith("error: "): t += "  ⇒ " + x
+            at = k
+        return t + e.text[at:]
+
+    def folder(e, d):
+        os.makedirs(d, exist_ok=True)
+        for f, t in e.files.items():
+            if f in e.attrs.get("also", "").split() or f in e.text: write(f"{d}/{f}", t)
+        write(f"{d}/{'forms' if {'prompt', 'values'} & set(e.classes) else 'prog.lsp'}", e.text if "values" not in e.classes else "".join(e.text[i:j] + "\n" for i, j, _, _ in Islisp.forms(e.text)))
+        if "input" in e.attrs: write(f"{d}/typed", Basic.typed(e))
+
+    def put(e, n, w):
+        Islisp.folder(e, f"{w}/folders/e{n}")
+        if "shell" in e.classes: cmds = [l for l in e.text.split("\n") if l]
+        else: cmds = ["islisp <forms" if {"prompt", "values"} & set(e.classes) else "islisp prog.lsp" + (" <typed" if "input" in e.attrs else "")]
+        return [f"chd /d1/e{n}"] + [f"{l} {'' if '>' in l else f'>/d1/o{n}{chr(97 + 2 * k)} '}>>/d1/o{n}{chr(98 + 2 * k)}" for k, l in enumerate(cmds)] + ["chd /d1"]
+
+    def copy(w): Xbase.copy(w)
+    def clean(text): return text
+
+    def here(e):
+        "The same on this computer (not for .shell)"
+        d = tempfile.mkdtemp()
+        try:
+            Islisp.folder(e, d); p = bool({"prompt", "values"} & set(e.classes))
+            i = open(d + ("/forms" if p else "/typed")) if p or "input" in e.attrs else subprocess.DEVNULL
+            r = subprocess.run([Islisp.DIR + "/build/islisp"] + ([] if p else ["prog.lsp"]), cwd=d, stdin=i, capture_output=True, text=True, encoding="latin-1", timeout=30, env=dict(os.environ, MallocNanoZone="0"))
+            return Islisp.after(e, r.stdout + r.stderr, None)
+        except subprocess.TimeoutExpired: return "<endless>"
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def words():
+        w = {"t": "a constant", "nil": "a constant", "call-next-method": "in methods", "next-method-p": "in methods"}
+        t = open(Islisp.DIR + "/src/texts.h").read()
+        for k, what in ("P", "a function"), ("F", "a special form"), ("C", "a class"), ("L", "an option"):
+            for m in re.finditer(rf'^{k}\((?:\w+, (?:\w+, )?)?"([^"]+)"', t, re.M):
+                if m[1][0] not in "%(" and m[1] not in ("standard", ":standard"): w.setdefault(m[1], what)
+        for f in sorted(os.listdir(Islisp.DIR + "/src")):
+            for m in re.finditer(r'"(\*[a-z-]+\*|initialize-object|report-condition|&rest|:rest)"', open(f"{Islisp.DIR}/src/{f}", encoding="latin-1").read()): w.setdefault(m[1], f)
+        return w
+
+    def entry(w):
+        "`(car ` *cons*`)` is about car; of `(setf (car` the index has only set-car, which stands beside it"
+        w = w.strip().lstrip("(").rstrip(")").strip()
+        m = re.fullmatch(r"(#?[^\s()\"]+)(\s+[(<].*)?", w)
+        return m[1] if m and not (m[2] and m[1] == "setf") else w.split()[0] if w[:1] == ":" else ""
+
+    # ---- the referee: Easy-ISLisp, in the container EISL. Forms with values are compared one by one: errors by their class, floats by six digits
+    WRAP = '''(defun referee-try (n f)
+  (let ((v (block b (with-handler (lambda (c) (return-from b (list 'referee-error (class-of c)))) (funcall f)))))
+    (format (standard-output) "~%@~D ~S~%" n v)))
+'''
+    def eisl(d, script, typed=None):
+        r = subprocess.run(["podman", "run", "--rm", "--timeout", "30", "--network", "none", "-i", "-v", d + ":/work", "--entrypoint", "sh", os.environ["EISL"], "-c", script], input=typed, capture_output=True, text=True, encoding="latin-1", errors="replace")
+        return r.stdout, r.stderr
+
+    def referee(e):
+        d = tempfile.mkdtemp()
+        try:
+            Islisp.folder(e, d)
+            if "values" not in e.classes:
+                write(d + "/prog.lsp", e.text + "\n"); o, x = Islisp.eisl(d, "eisl -s prog.lsp", Basic.typed(e)); o = re.split(r"(?:^|\n)around here line=", o)[0].rstrip("\n")
+                return o + ("\nerror: " + x.split("\n")[0] if x.strip() else ""), ""
+            fs = Islisp.forms(e.text)
+            write(d + "/forms", Islisp.WRAP + "".join(e.text[i:j] + "\n" if re.match(r"\(def", e.text[i:j]) else f"(referee-try {n} (lambda () {e.text[i:j]}\n))\n" for n, (i, j, _, _) in enumerate(fs)))
+            said = dict(re.findall(r"@(\d+) (.*)", Islisp.eisl(d, "eisl < forms")[0])); r = ""; at = 0
+            for n, (i, j, want, k) in enumerate(fs):
+                r += e.text[at:j]; x = want if re.match(r"\(def", e.text[i:j]) else re.sub(r'^\\"(.*)\\"$', r'"\1"', said.get(str(n), "?").strip()).replace("#\\\\", "#\\")
+                if want is not None: r += e.text[j:e.text.index("⇒", j) + 1] + " " + x
+                at = k
+            return r + e.text[at:], ""
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def agree(ours, msg): return False
+    def plain(line):
+        "What a value is, however it is written"
+        def error(m):
+            t = open(Islisp.DIR + "/src/texts.h").read(); c = next((x[1] for x in re.finditer(r'^E\(\w+, C_(\w+), \w+, "(.+)"\)', t, re.M) if m[1].startswith(x[2])), "SIMPLE")
+            return "⇒ (referee-error " + re.search(rf'^C\({c}, \w+, "(.*)"\)', t, re.M)[1] + ")"
+        line = re.sub(r"⇒ error: (.*)", error, line).lower().replace("#<class <", "<class ").replace(">>", ">").replace("<class ", "<").replace("#<", "<")
+        line = re.sub(r"<function [^>]*>|<subr>", "<function>", line)
+        return re.sub(r"-?\d+\.\d+(e[-+]?\d+)?", lambda m: "%.5g" % float(m[0]), line)
+
+    def same(ours, theirs):
+        if ours and theirs and ours[-1].startswith("error: ") and theirs[-1].startswith("error: "): ours, theirs = ours[:-1], theirs[:-1]
+        a, b = ["\n".join(x).split() for x in ([Islisp.plain(l) for l in ours], [Islisp.plain(l) for l in theirs])]
+        return a == b
+
+
 for lang in (Forth, C, Basic, Cobol, Xbase): lang.same = lambda ours, theirs: False
 Basic.other, Basic.first = "QBasic", ""
 Forth.first = ""
 Basic.referee = Basic.qbasic
 Basic.agree = lambda ours, msg: bool(ours) and (msg.lower() in ours[-1].lower() or ours[0].startswith("bc: ") and msg != "it did not end")
-LANGS = {"forth": Forth, "basic": Basic, "c": C, "pascal": Pascal, "cobol": Cobol, "xbase": Xbase}
+LANGS = {"forth": Forth, "basic": Basic, "c": C, "pascal": Pascal, "cobol": Cobol, "xbase": Xbase, "islisp": Islisp}
 
 
 def machine(lang, cpu, batch):
@@ -749,7 +920,7 @@ def machine(lang, cpu, batch):
         p = lambda n: "~" * n
         keys = f"DOS\n{p(60)}" + (f"\n{p(20)}" if cpu == "9" else "") + f"chd /d1\n{p(4)}chx /d1/cmds\n{p(4)}shell <go >>errs\n"
         env = dict(os.environ, VCC_INI=w + "/run.ini", VCC_DISK1=w + "/d.dsk", VCC_FRAMESKIP="100", VCC_SHOT_TEXT=w + "/screen")
-        frames = 9000 + len(batch) * int(os.environ.get("EACH", "1100")) * (4 if getattr(lang, "shell", None) and lang.shell(batch[0]) else 1)      # (compiling takes longer)
+        frames = 9000 + len(batch) * int(os.environ.get("EACH", getattr(lang, "each", 1100))) * (4 if getattr(lang, "shell", None) and lang.shell(batch[0]) else 1)      # (compiling takes longer)
         vcc = os.environ.get("VCC", HOME + "/vcc")
         with open(w + "/log", "w") as log:
             subprocess.run([vcc + "/build/vcc-headless", HOME + "/roms/coco3.rom", str(frames), keys], env=env, stdout=log, stderr=log, timeout=300)
@@ -921,7 +1092,7 @@ def build(name, what):
 
 def trial(f):
     e = Example(); e.text = open(f).read(); e.files = {}; e.attrs = {}; e.where = f; e.classes = []
-    m = re.match(r"(?:[\\'*]|/\*|\{|\*>) manual: (.*)\n", e.text)
+    m = re.match(r"(?:[\\'*;]|/\*|\{|\*>) manual: (.*)\n", e.text)
     if m: e.attrs = {k: v for _, k, v in ATTR.findall(m[1]) if k}; e.classes = [c for c, _, _ in ATTR.findall(m[1]) if c]; e.text = e.text[m.end():]
     return e
 

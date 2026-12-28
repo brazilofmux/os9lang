@@ -422,7 +422,11 @@ val inlisp(int k)
     if (are[k] == NIL) are[k] = written(TX_LISP + k);
     return are[k];
 }
-val p_compilefile(int n) { return passon(inlisp(L_COMPILE), n); }
+val p_compilefile(int n)
+{
+    if (p_streq(n) != NIL) error(E_OPEN, ARG(1));       /* or else the source would be gone */
+    return passon(inlisp(L_COMPILE), n);
+}
 /* the n arguments that are on the stack now are for number k */
 static val further(int k, int n) { return passon(inlisp(k), n); }
 #define LISTS 1                         /* the function gets what is left of the lists, not their elements */
@@ -478,7 +482,7 @@ val p_mapinto(int n)
 val p_step(int n)
 {
     val l, r = NIL, last = NIL, v, x;
-    unsigned at = INT(ARG(1));
+    unsigned at = natural(ARG(1));
 
     for (l = ARG(0); l != NIL; l = CDR(l)) {
         v = CAR(l);
@@ -497,7 +501,7 @@ val p_step(int n)
 val p_put(int n)
 {
     if (ISPAIR(ARG(1))) store(ARG(1), 0, ARG(2));
-    else setelement(ARG(0), INT(ARG(1)), ARG(2));
+    else setelement(ARG(0), natural(ARG(1)), ARG(2));
     return NIL;
 }
 
@@ -571,8 +575,10 @@ val p_convert(int n)
         if (k < 128) {
             getbig(BLK(v), AT(v), buf, k); buf[k] = 0;
             if (to == C_SYMBOL) return intern(buf, k);
-            if (to == C_INTEGER && lexeme(buf, k) == 1) return number(buf, k);
-            if (to == C_FLOAT && lexeme(buf, k) == 2) return number(buf, k);
+        }
+        if (to == C_INTEGER || to == C_FLOAT) {
+            r = textnumber(v);
+            if (r != UNBOUND && integral(r) == (to == C_INTEGER)) return r;
         }
     }
     else if (from == C_CHARACTER) {
@@ -592,7 +598,10 @@ val p_convert(int n)
         for (i = vectorlength(v); i; i--) r = cons(element(v, i - 1), r);
         return r;
     }
-    else if (from == C_CONS && to == C_VECTOR) return vectorof(v);
+    else if (from == C_CONS && to == C_VECTOR) {
+        for (r = v; ISPAIR(r); r = CDR(r)) ;
+        if (r == NIL) return vectorof(v);
+    }
     if (from == C_NULL && to == C_VECTOR) return vectorof(NIL);
     raise(E_CONVERT, v, classvalue(to));
     return NIL;

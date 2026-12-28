@@ -54,4 +54,10 @@ of two lines"
 (eval (list '+ 1 '(car '(7))))
 (list #'car (lambda (x) x) #'k)
 (car #'car)
+(funcall 'car '(1 2))
+(apply 'car '((1 2)))
+(mapcar 'car '((1 2)))
+(let ((f nil)) (funcall f 1))
+(read (create-string-input-stream (let ((s (create-string-output-stream))) (format s "~S" '(|a\|b\\| c)) (get-output-stream-string s))))
+(compile-file "t" "t")
 (quote

@@ -9,3 +9,8 @@
 (progn (eval (plus 3000)) 1)
 (+ 3 4)
 (+ 1 2)
+(defmacro ok (f) `(block okb (with-handler (lambda (c) (return-from okb (class-of c))) ,f t)))
+(ok (let ((s (create-string-output-stream))) (format-object s d t)))
+(ok (equal (nest 3000) d))
+(ok (eval (plus 3000)))
+(+ 1 2)

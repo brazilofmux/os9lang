@@ -282,6 +282,10 @@ Coordinates go from -8000 to 8000, all else must be right or it is an error. An 
 - Every program of the tests is also run by `compile-file`, and then what that wrote, on both; and without the image.
 - Pictures by chance (`tools/pictest.sh`): 8, dot for dot what C's library draws on the Mac. Sound was only called, and heard by nobody; C's tests have measured the same functions.
 - All tests with 512K, too, not only with 2 MB; and the disk was started and used as its readme says.
+- The examples of the [reference manual](../../docs/manuals/islisp/), on both processors (`tools/manual.py check islisp`), and those with one right answer in Easy-ISLisp, too. Writing it
+  found: `funcall` took a symbol; a `|` in a symbol's name was written so that it could not be read; `parse-number` with more than 255 characters wrote over C's stack; a handler could never
+  run for `this goes too deep`; `map-into` went wrong from element 16,384 on; `(convert '(1 . 2) <general-vector>)` forgot the 2; `compile-file` to its own source destroyed it; and now and then
+  a float with 15 figures and no point got the exponent of the one written before.
 - As always, no real machine until somebody tries.
 
 ## Steps

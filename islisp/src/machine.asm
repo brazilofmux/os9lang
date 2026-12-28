@@ -56,6 +56,7 @@ FREEFLO equ     248             and floats
 UNBOUND equ     16
 R_STOP  equ     0
 R_CALL  equ     1
+R_CALLF equ     13
 R_ARITH equ     2
 R_PAIR  equ     3
 R_CONS  equ     4
@@ -1871,7 +1872,7 @@ cf1     ldx     #0
 cfgen   ldd     <TT
         lbra    gener
 cf9     ldd     <TT
-        LEAVE   R_CALL
+        LEAVE   R_CALLF
 * ------------------------------------------------------------------ functions written in C that are done here: GN arguments are on the stack.
 * prim9 if C is to do it, or to say what is wrong. prtab, from tools/build.sh, says where each begins: a byte from prims, 0: not here
 prims   equ     *-1

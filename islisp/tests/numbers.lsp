@@ -16,3 +16,11 @@
 (print (list (- 2147483647 -1) (- -2147483647 1) (- 2147483648) (+ -2147483648 1) (* 65536 -32768) (div -2147483648 -1) (mod -7 2147483648) (div (expt -10 20) -7) (mod (expt 10 20) -7)))
 (print '(12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789 #xabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdef))
 (print (list (quotient -1006880441689112575 2) (quotient (expt 3 50) (expt 2 90)) (quotient (expt 2 90) (expt 3 50)) (sqrt (expt 3 51)) (/= 1 1.0) (/= 1 2)))
+; long texts of integers, and what is none
+(defun same (s) (equal s (convert (parse-number s) <string>)))
+(print (list (same (create-string 127 #\9)) (same (create-string 128 #\9)) (same (create-string 256 #\7)) (same (string-append "-" (create-string 3000 #\4)))))
+(print (= (parse-number (string-append "#x-" (create-string 118 #\f))) (- 1 (expt 16 118))))
+(print (= (convert (string-append "+" (create-string 240 #\9)) <integer>) (- (expt 10 240) 1)))
+(print (list (ignore-errors (parse-number (string-append (create-string 200 #\1) "-1"))) (ignore-errors (parse-number (create-string 1000 #\a)))))
+; a float without a point in its figures, written after one with an exponent at just that place
+(print 1.234567890123456e307) (print 281457797889984.0)

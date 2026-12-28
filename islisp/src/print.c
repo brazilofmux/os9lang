@@ -2,7 +2,7 @@
 #include "lisp.h"
 #include <ctype.h>
 
-static void name(val v, int bars)
+static void name(val v, int bars)       /* bars: 0, or what stands around it: that, and a \, have a \ before them */
 {
     char buf[128];
     int n = INT(fetch(v, O_MORE)), k, m, from;
@@ -11,7 +11,7 @@ static void name(val v, int bars)
     for (at = 0; n > 0; n -= m, at += m) {
         m = n > 128 ? 128 : n;
         getbig(fetch(v, O_BLOCK) >> 8, fetch(v, O_PLACE) + at, buf, m);        /* (what is written can move it) */
-        for (k = from = 0; k < m && bars == '"'; k++) if (buf[k] == '"' || buf[k] == '\\') { outn(buf + from, k - from); outc('\\'); from = k; }
+        for (k = from = 0; k < m && bars; k++) if (buf[k] == bars || buf[k] == '\\') { outn(buf + from, k - from); outc('\\'); from = k; }
         outn(buf + from, m - from);
     }
 }
@@ -65,7 +65,7 @@ void print(val v, int quote)
     case K_SYM:
         w = fetch(v, S_NAME);
         if (w == NIL) { sprintf(buf, "#:g%u", v); outs(buf); return; }
-        if (quote && odd(w)) { outc('|'); name(w, 0); outc('|'); }
+        if (quote && odd(w)) { outc('|'); name(w, '|'); outc('|'); }
         else name(w, 0);
         return;
     case K_PAIR:

@@ -53,5 +53,11 @@ of two lines"
 > 8
 > (#<function car> #<function> #<function k>)
 > error: not a pair: #<function car>
+> error: not a function: car
+> error: not a function: car
+> error: not a function: car
+> error: not a function: nil
+> (|a\|b\\| c)
+> error: cannot open: "t"
 > error: the file ends within a list
 > 

@@ -30,6 +30,9 @@ here: integers of any size, floats, characters, strings, vectors, arrays,
 closures, macros, classes with generic functions, conditions and handlers,
 streams, files, format. The draft of the standard is at http://islisp.info
 
+The reference manual of this ISLISP is a PDF, with the releases at
+github.com/brazilofmux/os9lang
+
 Beyond the standard:
 
   (load "file")                runs a program from inside of another

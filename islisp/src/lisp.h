@@ -177,7 +177,7 @@ struct vm {
 extern struct vm g;
 #endif
 enum { M_GO, M_ENTER, M_TEST };         /* go on; call nblk, place with n arguments; go on as JNIL does */
-enum { R_STOP, R_CALL, R_ARITH, R_PAIR, R_CONS, R_BOX, R_UNBOUND, R_STACK, R_BREAK, R_CLO, R_PRIM, R_EXIT, R_GOON };
+enum { R_STOP, R_CALL, R_ARITH, R_PAIR, R_CONS, R_BOX, R_UNBOUND, R_STACK, R_BREAK, R_CLO, R_PRIM, R_EXIT, R_GOON, R_CALLF };
 void initmachine(void);
 #define FRAME 4                         /* words: block, base, pc, u */
 #define STACK 2300
@@ -217,7 +217,7 @@ void push(val v);
 void raise(int e, val a, val b);
 /* in functions that call themselves: is there still room on C's stack? */
 #ifdef OS9
-#define DEEP() { char d; if ((unsigned)&d < *(unsigned *)5 + 700) error(E_DEEP, UNBOUND); }
+#define DEEP() { char d; if ((unsigned)&d < *(unsigned *)5 + 780) error(E_DEEP, UNBOUND); }
 #define LEFT() ((unsigned)&l - *(unsigned *)5)         /* (l is a variable there) */
 #else
 extern char *cstack;
@@ -246,7 +246,7 @@ val arith(int op, val a, val b);
 val integer(long x);
 double fl(val v);
 long longof(val v);
-val numberstring(val v), tofloat(val v);
+val numberstring(val v), textnumber(val v), tofloat(val v);
 int numeric(val v), integral(val v), eql(val a, val b);
 /* the same, where it is known whether x can only be the same thing: EASY */
 #define EASY(x) (ISNUM(x) || (KIND(x) != K_FLO && KIND(x) != K_OBJ))

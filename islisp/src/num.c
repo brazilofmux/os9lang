@@ -497,7 +497,7 @@ static int figureout(val v, char *buf)
         }
         for (p = buf; *p && *p != '.' && *p != 'e'; p++) ;
         k = *p == 'e' ? atoi(p + 1) : 0;
-        if (*p != '.') { *p++ = '.'; *p++ = '0'; }
+        if (*p != '.') { *p++ = '.'; *p++ = '0'; *p = 0; }
         else while (*p && *p != 'e') p++;
         if (*p == 'e' && !k) k = atoi(p + 1);
         if (k) sprintf(p, "e%d", k); else *p = 0;
@@ -638,17 +638,34 @@ val p_integerp(int n) { return TRUTH(integral(ARG(0))); }
 val p_floatp(int n) { return TRUTH(!ISNUM(ARG(0)) && KIND(ARG(0)) == K_FLO); }
 val p_float(int n) { val v = num1(ARG(0)); return integral(v) ? flonum(real(n, 0)) : v; }
 val tofloat(val v) { double x; if (!floated(v, &x)) error(E_CONVERT, v); return KIND(v) == K_FLO && !ISNUM(v) ? v : flonum(x); }
+/* The number that string v is the text of, or UNBOUND. One with 128 characters or more can only be an integer: it is read in parts */
+val textnumber(val v)
+{
+    char buf[128], *s;
+    int k = INT(fetch(v, O_MORE)), at, m, base, neg = 0, c;
+
+    m = k < 128 ? k : 120;
+    getbig(fetch(v, O_BLOCK) >> 8, at = fetch(v, O_PLACE), buf, m); buf[m] = 0;
+    if (k < 128) return lexeme(buf, k) ? number(buf, k) : UNBOUND;
+    base = baseof(s = buf);
+    if (!base) return UNBOUND;
+    if (base != 10) s += 2;
+    if (*s == '-' || *s == '+') neg = *s++ == '-';
+    for (nofigures(); ; m = k > 120 ? 120 : k, getbig(fetch(v, O_BLOCK) >> 8, at, s = buf, m)) {
+        for (c = s - buf; c < m; c++) if (digitof(buf[c]) >= base) return UNBOUND;
+        figures(s, m - (s - buf), base);
+        k -= m; at += m;
+        if (!k) return figured(neg);
+    }
+}
 val p_parsenumber(int n)
 {
     val v = ARG(0);
-    char buf[256];
-    int k;
 
     if (!ISTYPE(v, T_STR)) error(E_STRING, v);
-    k = INT(fetch(v, O_MORE));
-    getbig(fetch(v, O_BLOCK) >> 8, fetch(v, O_PLACE), buf, k); buf[k] = 0;
-    if (!lexeme(buf, k)) error(E_NONUMBER, v);
-    return number(buf, k);
+    v = textnumber(v);
+    if (v == UNBOUND) error(E_NONUMBER, ARG(0));
+    return v;
 }
 val p_abs(int n) { val v = num1(ARG(0)); return below0(v) ? negative(v) : v; }
 static val most(int n, int op)
