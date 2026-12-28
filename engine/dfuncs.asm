@@ -570,13 +570,14 @@ pw1     ldd     10,s
         lbra    dend
 pw2     clr     <INV            the result's sign
         ifdef   M6809
+        tfr     s,x             (not pulled: an interrupt would write over it)
         ldy     #XE
-        ldb     #5
-pw2b    ldx     ,s++
-        stx     ,y++
-        decb
+        lda     #5
+        sta     <CNT
+pw2b    ldd     ,x++
+        std     ,y++
+        dec     <CNT
         bne     pw2b
-        leas    -10,s
         else
         tfr     s,x
         ldd     #XE
