@@ -159,7 +159,7 @@ Each ends with something that runs on the CoCo.
 ## Step 1, as it is (2026-12-27)
 
 The language is there: `cobol prog` compiles `prog.cob` on the CoCo, and writes the same bytes there as the compiler does on a modern computer.
-Not yet: parts of a field (`X(2:3)`), `OCCURS ... DEPENDING`, `CORRESPONDING`, functions, `CALL`, and the statements that the later steps bring.
+(What was still missing then is in step 5.)
 
 Milliseconds for one statement, in the emulator, with the loop around it:
 
@@ -269,3 +269,51 @@ How it was checked:
   (Two more differences were kept out of the programs: `READ NEXT` after a `READ` or `START` that found nothing is status 46 here, and `DELETE` after a `REWRITE` that failed is 43.)
 - **xBase** found 84 of the indexes to be what `REINDEX` makes. **dBASE III PLUS** listed 48 of the tables in the order of each index, found keys, appended a record and made the indexes again, all as xBase does.
 - Not tried: a real CoCo, tables too large for a disk of 720K, Break while something is written.
+
+## Step 5, as it is (2026-12-27)
+
+- **Fields:** parts (`NAME(1:5)`, both numbers can be expressions), `OCCURS ... DEPENDING`, `RENAMES`, any expression as a subscript, `LENGTH OF`.
+- **Statements:** `STRING`, `UNSTRING`, `INSPECT` (`TALLYING`, `REPLACING`, `CONVERTING`), `INITIALIZE`, `SEARCH` and `SEARCH ALL`, `ADD`, `SUBTRACT` and `MOVE CORRESPONDING`, `CALL`, `CANCEL`, `EXIT PROGRAM`, `GOBACK`.
+- **`SPECIAL-NAMES`:** `ALPHABET` (with `PROGRAM COLLATING SEQUENCE`), `CLASS`, `SYMBOLIC CHARACTERS`, `CURRENCY SIGN`, `DECIMAL-POINT IS COMMA`, names of devices, and `SWITCH-1` to `SWITCH-15`: `crun prog +1` turns the first one on.
+- **50 functions:** `ABS ACOS ANNUITY ASIN ATAN CHAR COS CURRENT-DATE DATE-OF-INTEGER DAY-OF-INTEGER E EXP EXP10 FACTORIAL FRACTION-PART INTEGER INTEGER-OF-DATE INTEGER-OF-DAY INTEGER-PART LENGTH LOG LOG10 LOWER-CASE MAX MEAN MEDIAN MIDRANGE
+  MIN MOD NUMVAL NUMVAL-C ORD ORD-MAX ORD-MIN PI PRESENT-VALUE RANDOM RANGE REM REVERSE SIGN SIN SQRT STANDARD-DEVIATION SUM TAN TRIM UPPER-CASE VARIANCE WHEN-COMPILED`.
+
+**`CALL`.** `cobol main sub1 sub2` compiles all three; the first file begins. `cobol -c sub1` makes only `sub1.o`, and `cobol main sub1.o` takes it as it is. A file can have several programs, also programs in programs.
+
+- A program is looked for by its name when the `CALL` is done, so `CALL NAME` with a field works as well, and `ON EXCEPTION` says that there is none. If there is only one file, the compiler already misses a program that is not there.
+- `BY REFERENCE` and `BY CONTENT`, `OMITTED`, `RETURNING`; no `BY VALUE`. An argument that `CALL` does not give has a place of its own, so that nothing else is overwritten.
+- A program keeps its values until `CANCEL`, which also closes its files, or if it is `INITIAL`. `RETURN-CODE` is what the program ends with.
+- `EXTERNAL` and `GLOBAL` are for items. Files cannot be shared in this way, and a `GLOBAL` table cannot have `DEPENDING`.
+
+Not there: `ALTER` (on purpose), `GO TO` without a name, `STOP` with a literal, `SCREEN SECTION` together with `DECIMAL-POINT IS COMMA`. An expression can have 14 numbers waiting for others, as in `1 - (2 - (3 - ...))`; the compiler refuses more.
+
+Milliseconds for one statement (6309; 500 times, and without the loop):
+
+| Statement | ms |
+|---|---|
+| `CALL` with two arguments, and `GOBACK` | 1.8 |
+| `STRING` of three pieces | 1.6 |
+| `UNSTRING` into three fields | 8 |
+| `INSPECT ... TALLYING`, 30 characters | 7 |
+| `INSPECT ... CONVERTING` three characters in 30 | 14 |
+| `MOVE A(N:3) TO B(2:3)` | 1.2 |
+| `FUNCTION UPPER-CASE`, `MOD` | 3, 5 |
+
+`cob1` has 158K now, and compiling takes 3 to 6 % longer: 86 seconds for the 456 lines of `tests/arith.cob`. Its variables had become too many for the 64K: two test programs could be compiled everywhere but on the CoCo. So `tools/messages.py` takes the texts of its messages out of there.
+
+How it was checked:
+
+- **NIST** (`tools/nist.sh`): no test failed. The programs that do not compile want what is not there.
+
+| Module | programs that compile | tests that are good |
+|---|---|---|
+| NC, the nucleus | 92 of 95 | 4,366 of 4,381; 4 delete themselves, 11 are to be looked at |
+| IC, `CALL` | 21 of 25 | 225 of 225 |
+| IF, functions | 45 of 45 | 732 of 732 |
+| SQ | 81 of 84 | 509 of 598; 89 are to be looked at |
+| IX | 39 of 42 | 423 of 424; 1 deletes itself |
+| RL | 30 of 35 | 792 of 797; 5 delete themselves |
+
+  IC, IF and IX say the same on a 6809, and so did NC before `CALL` was there.
+- **Random programs:** 240 with the new statements but `CALL` printed the same as with slow32-public's compiler, 120 of them on a 6809. Kept out of them: text that is no number moved to a number (`2-` is -2 here, and `1,234` is 1234), and two places where that compiler is wrong.
+- Not tried: a real CoCo; `CALL` in random programs; large programs of many files.
