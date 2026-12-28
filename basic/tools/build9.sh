@@ -26,3 +26,11 @@ for f in $L; do [ -s $B/$f ] || { echo "$f for a 6809 is missing"; exit 1; }; do
 [ "$(wc -c < $B/brun)" -le 7680 ] || { echo "brun for a 6809 is too large"; exit 1; }
 echo "brun for a 6809: $((7680 - $(wc -c < $B/brun))) bytes free"
 python3 ../../pascal/tools/pasm.py -B --lib9 $B/brunlib
+# the commands: bc's compiler and assembler, basic, and the tests' lines and runner, from what build.sh has made. brunlib has ten parts, from 54 on
+cd ../build && [ -f promptext.pas ] || exit 1; P=../../pascal; C=../../c/build
+forcrun9() { n=$3.native; g="c2n -9 -f /dev/null"; [ -f "$n" ] && g="c2n -9 -f $n"; l=; [ -f "$3.pages" ] && l="-p $3.pages"; rm -f "9/$2"
+    sed -e 's/^   liblast = 6;  /   liblast = 9;  /' -e 's/^   libpg = 56;  /   libpg = 54;  /' "$1" > 9/$2.pas
+    $P/build/p7n 9/$2.pas 9/$2.p && $C/$g 9/$2.p 9/$2.o && $C/c3 $l 9/$2.o $P/build/p7lib9 9/$2; }
+S=../src; forcrun9 bc.pas bc.pc $S/bc & forcrun9 bcasm.pas bcasm.pc $S/asm/bcasm & forcrun9 promptext.pas basic.pc $S/basic/basic &
+forcrun9 testext.pas lines.pc $S/basic/basic & forcrun9 ../tests/runner.pas runner.pc ../tests/runner & wait
+for f in bc bcasm basic lines runner; do [ -s 9/$f.pc ] || { echo "$f for a 6809 is missing"; exit 1; }; done; ls -l 9/*.pc

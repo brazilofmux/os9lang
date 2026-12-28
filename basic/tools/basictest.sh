@@ -2,7 +2,9 @@
 # basic on the (emulated) CoCo: each test program is loaded, run and must print its .exp; and
 # tests/prompt/disk/*.bas are what is typed there, with what must be seen in *.exp. A line's number is as tests/number.py gives it.
 #   tools/basictest.sh [NAME ...]    JOBS=8 sessions at once, FRAMES=90000 each at most, KEEP=folder, V=n shows n lines; RAM=1: with 512K
+# CPU=9: on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+N=; [ "$CPU" = 9 ] && N=9
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/f" "$W/x"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; run=; skip=; long=; typed=
 for f in tests/s[1-9]*/*.bas ${EXTRA:+"$EXTRA"/*.bas}; do
@@ -39,7 +41,7 @@ $(p 9)system
 ~y"
 }
 session() { # NUMBER TEST ...
-    local d="$W/s$1"; shift; rm -rf "$d"; mkdir -p "$d/f" "$d/c"; cp ../c/build/crun ../c/build/crunlib build/brun build/brunlib "$d/c/"; cp build/basiccmd "$d/c/basic"; cp build/basic.pc "$d/c/basic1"
+    local d="$W/s$1"; shift; rm -rf "$d"; mkdir -p "$d/f" "$d/c"; cp ../c/build/$N/crun ../c/build/$N/crunlib build/$N/brun build/$N/brunlib "$d/c/"; cp build/basiccmd "$d/c/basic"; cp build/$N/basic.pc "$d/c/basic1"
     for n in "$@"; do [ -f "$n" ] || [ "$1" = keys ] && continue; cp "$W/f/$n.bas" "$d/f/"; i=$(ls tests/s*/"$n".in "$EXTRA/$n.in" 2>/dev/null | head -1)
         printf 'new\n1 print "==%s"\nrun\nnew\ny\nload %s\nrun\n' "$n" "$n" >> "$d/script"; [ -n "$i" ] && cat "$i" >> "$d/script"; done
     printf "new\nsystem\n" >> "$d/script"; [ -f "$1" ] && { cp "$1" "$d/script"; cp tests/prompt/disk/*.bas "$d/f/"; }
@@ -47,10 +49,12 @@ session() { # NUMBER TEST ...
         for f in c/*; do os9 copy $f d.dsk,CMDS/${f#c/}; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/${f#c/}; done; for f in f/*; do [ ! -f $f ] || os9 copy -l $f d.dsk,${f#f/}; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" -e "s|^RamSize=.*|RamSize=${RAM:-2}|" "$INI" > "$d/run.ini"
+    [ "$CPU" = 9 ] && { cp "$NOS9" "$d/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$d/run.ini"; }
     [ -n "$KEEP" ] && cp "$d/d.dsk" "$d/d0.dsk"      # (as it was, to run it again)
     keys="basic <script >out >>out.e"; last=/dd/cmds/mfree; WAIT=600; [ "$1" = keys ] && WAIT=60; [ "$1" = keys ] && keys=$(typed "$2") && last=
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 170 "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-130000}" "DOS
-$(p 60)chd /d1
+$(p 60)${CPU:+
+$(p 20)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/merge /dd/sys/stdfonts
 $(p 4)/dd/cmds/mfree

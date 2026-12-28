@@ -3,7 +3,9 @@
 # pasm.py, write here, for every program in tests, or those in ONLY=folder, where
 # there can be P-code too (.p). JOBS=8 sessions run at once. A program that
 # bcasm has no room for must be refused there as here.
+# CPU=9: on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+N=; [ "$CPU" = 9 ] && N=9
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/p" "$W/r"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; run=; JOBS=${JOBS:-8}; k=0
 for j in $(seq "$JOBS"); do rm -rf "$W/$j"; mkdir -p "$W/$j/s" "$W/$j/r"; done
@@ -17,7 +19,7 @@ for f in "$@"; do
     fi; done
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 session() { # NUMBER
-    local d="$W/$1" names; names=$(cd "$d/s" && ls | sed 's/\.[a-z]*$//' | sort -u); cp build/bc.pc "$d/bc"; cp build/bcasm.pc "$d/bcasm"; cp ../c/build/crun ../c/build/crunlib "$d/"
+    local d="$W/$1" names; names=$(cd "$d/s" && ls | sed 's/\.[a-z]*$//' | sort -u); cp build/$N/bc.pc "$d/bc"; cp build/$N/bcasm.pc "$d/bcasm"; cp ../c/build/$N/crun ../c/build/$N/crunlib "$d/"
     { for n in $names; do [ -f "$d/s/$n.bas" ] && echo "crun bc $n.bas $n.p $n.q >$n.m"
         [ -f "$W/p/$n.a" ] && echo "crun bcasm $n.p $n.q $n.x >$n.a"; done; echo "echo all done >done.x"; } > "$d/go"
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
@@ -25,9 +27,11 @@ session() { # NUMBER
         for f in s/*; do case $f in *.bas) os9 copy -l $f d.dsk,$(basename $f);; *) os9 copy $f d.dsk,$(basename $f);; esac; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
+    [ "$CPU" = 9 ] && { cp "$NOS9" "$d/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$d/run.ini"; }
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 110 \
         "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-90000}" "DOS
-$(p 60)chd /d1
+$(p 60)${CPU:+
+$(p 20)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >>go.e
 " > "$d/log" 2>&1; rm -f "$d/hd.vhd"

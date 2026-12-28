@@ -1,10 +1,12 @@
 #!/bin/bash
 # The command bc on the (emulated) CoCo: compiles, assembles, leaves nothing
 # behind, and stops at an error.
+# CPU=9: on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+N=; [ "$CPU" = 9 ] && N=9
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-cp ../c/build/crun{,lib} build/{brun,brunlib} "$W/"; cp build/bccmd "$W/bc"; cp build/bc.pc "$W/bc1"; cp build/bcasm.pc "$W/bcasm"
+cp ../c/build/$N/crun{,lib} build/$N/{brun,brunlib} "$W/"; cp build/bccmd "$W/bc"; cp build/$N/bc.pc "$W/bc1"; cp build/$N/bcasm.pc "$W/bcasm"
 cp tests/s2/data.bas "$W/s.bas" 2>/dev/null || cp tests/*/data.bas "$W/s.bas"; cp tests/s3/strings.bas "$W/r.bas"; cp tests/s7/gfxkinds.bas "$W/g.bas"; cp tests/s7/gfxmore.bas "$W/h.bas"
 printf 'PRINT "a"\nPRINT (1\n' > "$W/bad.bas"
 { for c in "bc s" "brun s" "bc bad.bas" "bc r.BAS" "brun r" "bc g" "brun g" "bc h" "brun h" "bc nothere" "bc"; do echo "echo ==$c"; echo "$c"; done; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
@@ -14,9 +16,11 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f 
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
+[ "$CPU" = 9 ] && { cp "$NOS9" "$W/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$W/run.ini"; }
 VCC_INI="$W/run.ini" VCC_DISK1="$W/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$W/screen" timeout 110 \
     "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-40000}" "DOS
-$(p 60)chd /d1
+$(p 60)${CPU:+
+$(p 20)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >out >>out.e
 " > "$W/log" 2>&1; rm -f "$W/hd.vhd"

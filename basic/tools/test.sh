@@ -38,7 +38,7 @@ session() { # NUMBER TEST ...
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
     [ "$CPU" = 9 ] && { cp "$NOS9" "$d/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$d/run.ini"; }
-    cp build/$ENG/brun build/$ENG/brunlib ../c/build/$ENG/crun ../c/build/$ENG/crunlib "$d/"; cp build/runner.pc "$d/runner"; for n in "$@"; do cp "$W/o/$n" "$d/o/"; [ -f "$W/x/$n.in" ] && tr "\n" "\r" < "$W/x/$n.in" > "$d/o/$n.in"; done
+    cp build/$ENG/brun build/$ENG/brunlib ../c/build/$ENG/crun ../c/build/$ENG/crunlib "$d/"; cp build/$ENG/runner.pc "$d/runner"; for n in "$@"; do cp "$W/o/$n" "$d/o/"; [ -f "$W/x/$n.in" ] && tr "\n" "\r" < "$W/x/$n.in" > "$d/o/$n.in"; done
     { for n in "$@"; do i=; [ -f "$W/x/$n.in" ] && i="<$n.in "; if [ -n "$MEM" ]; then echo "crun runner $n @brunlib $i>$n.x >>$n.e"; else echo "brun $n $i>$n.x >>$n.e"; fi; done; echo "echo all done >done.x"; } > "$d/go"
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
         os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; os9 copy brun d1.dsk,CMDS/brun

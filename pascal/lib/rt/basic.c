@@ -74,14 +74,14 @@ static int waits(void)
     }
 }
 
-/* a program, a blank and its parameters, up to a CR. Below 0 if it could not start */
+/* a program, a blank and its parameters, up to a CR ('\n' here). Below 0 if it could not start */
 int p7_runit(char *line)
 {
     char *p = line, *q;
 
     flushed();
     while (*p++ != ' ') ;
-    for (q = p; *q++ != '\r'; ) ;
+    for (q = p; *q++ != '\n'; ) ;
     p7_sig[1] = 0;                              /* (before: its signal can be here before we go on) */
     r.rg_a = 0x11; r.rg_b = 0; r.rg_x = (unsigned)line; r.rg_y = q - p; r.rg_u = (unsigned)p;
     if (_os9(F_FORK, &r) < 0) return -errno;

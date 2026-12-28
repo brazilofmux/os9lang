@@ -39,6 +39,8 @@ program basic(input, output, out);
    blkmax = 24;         { blocks for lines }
    blksize = 8192;
    pagesize = 7680;
+   liblast = 6;         { brunlib's parts, from 0, and the place of the first in brun's list of blocks: }
+   libpg = 56;          { LIBPG in engine/bdefs.asm. build9.sh changes both for a 6809 }
    data0 = 1408;        { where static storage begins }
    headsize = 26;
    maxkey = 32761;      { of line 65529 }
