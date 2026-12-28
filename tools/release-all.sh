@@ -43,13 +43,16 @@ cp cobol/disk.txt "$g/cobol.txt"; cp tools/disks/4.txt "$g/readme"; cp tools/dis
 # BASIC and Forth for a 6809
 i=$W/8; mkdir -p "$i/CMDS"; cp $N/crun $N/crunlib $B/9/brun $B/9/brunlib "$i/CMDS/"; cp $B/bccmd "$i/CMDS/bc"; cp $B/9/bc.pc "$i/CMDS/bc1"; cp $B/9/bcasm.pc "$i/CMDS/bcasm"
 cp $B/basiccmd "$i/CMDS/basic"; cp $B/9/basic.pc "$i/CMDS/basic1"; cp basic/examples/*.bas "$i/"; cp LICENSE "$i/license"; cp tools/disks/6809-4.txt "$i/readme"
-for f in block core double edit file overlay ovsave save sieve string system; do cp forth/$f.f "$i/"; done
+for x in block core double edit file overlay ovsave save sieve string system; do cp forth/$x.f "$i/"; done
 text() { sed -e 's/on the 6309$/on the 6809/' -e 's/CoCo 3 with a 6309 and 512K/CoCo 3 with 512K/' -e 's/native 6309 code/native 6809 code/' -e 's/native code for the 6309/native code for the 6809/' \
-    -e 's/it takes some 5 seconds/it takes some 10 seconds/' $1/disk.txt > "$2/$1.txt"; ! grep -n 6309 "$2/$1.txt" || { echo "release-all: $1.txt speaks of the 6309"; exit 1; }; }
+    -e 's/it takes some 5 seconds/it takes some 10 seconds/' $1/disk.txt > "$2/$1.txt" || exit 1; ! grep -n 6309 "$2/$1.txt" || { echo "release-all: $1.txt speaks of the 6309"; exit 1; }; }
 # (what is slower or smaller there: measured)
 basic9() { text basic "$i"; for r in "40 seconds for 200 lines/a minute for 200 lines" "more than 50K may/more than 30K may" "small program, not$/small program, some" "^quite three minutes for/four minutes for" "60K; about a minute/60K; about two minutes"; do
     grep -q "${r%%/*}" "$1" || { echo "release-all: basic.txt has no ${r%%/*}"; exit 1; }; sed "s/$r/" "$1" > "$W/t" && mv "$W/t" "$1"; done; }
 text c "$e"; text islisp "$e"; text pascal "$f"; text xbase "$f"; text cobol "$h"; basic9 "$i/basic.txt"; text forth "$i"; cp tools/disks/6809-1.txt "$e/readme"; cp tools/disks/6809-2.txt "$f/readme"
+# (0.10 and 0.11 had no texts on os9lang-6809-2)
+has() { d=$1; shift; for x in readme license "$@"; do [ -s "$W/$d/$x" ] || { echo "release-all: disk $d has no $x"; exit 1; }; done; }
+has 1 c.txt islisp.txt; has 2 basic.txt xbase.txt forth.txt; has 3 pascal.txt; has 4 c.txt islisp.txt; has 5 pascal.txt xbase.txt; has 6 cobol.txt dsort.txt; has 7 cobol.txt dsort.txt; has 8 basic.txt forth.txt
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c '
     cd /w; for f in forth forth.ovl forth63; do os9 copy forth.dsk,CMDS/$f 2/CMDS/$f || exit 1; done; os9 copy forth.dsk,blocks 2/blocks || exit 1
     for f in forth forth.ovl forth63; do os9 copy forth9.dsk,CMDS/$f 8/CMDS/$f || exit 1; done; os9 copy forth9.dsk,blocks 8/blocks || exit 1

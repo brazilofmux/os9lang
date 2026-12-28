@@ -45,5 +45,5 @@ your own disk, copy CMDS to where your commands are. The same crun runs C,
 ISLISP and xBase, and programs made for an older one: keep the newest, and the
 crunlib that came with it.
 
-This is a first version. It was tested in an emulator (VCC), not yet on a real
-CoCo. Keep copies of tables that matter to you.
+It was tested in an emulator (VCC), not yet on a real CoCo. Keep copies
+of tables that matter to you.

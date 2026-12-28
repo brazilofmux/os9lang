@@ -16,8 +16,8 @@ it runs faster. With this disk in drive 1, on an 80 column screen:
 
   dsort sales.txt SYSIN=best.srt TOP=best     the five largest sales
 
-The disk has room for two or three of the large ones when they are compiled:
-delete what you do not need, or compile on a larger disk.
+The disk does not have room for all three when they are compiled: delete
+what you do not need, or compile on a larger disk.
 
 Afterwards, "chx /dd/cmds" gives you the usual commands back.
 
