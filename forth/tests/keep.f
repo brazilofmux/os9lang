@@ -1,3 +1,4 @@
+\ keep is right whatever it is; tiny, an ordinary program, is small, too
 INCLUDE core.f
 INCLUDE save.f
 CREATE PADDING 0 ALLOT
@@ -8,5 +9,7 @@ MAIN
 CREATE ARRAY 3000 ALLOT
 : MAIN2 MAIN ;
 ' MAIN2 TURNKEY keep
+: HI 42 . ;
+' HI TURNKEY tiny
 ALL @ . .( = all)
 BYE

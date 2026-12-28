@@ -37,6 +37,8 @@ functions, streams, files, `format`, a garbage collector with 128K of cells; `co
 
 `cobol/` is a COBOL-85 with screens, reports and sorting, whose indexed files are xBase's tables. See its [README](cobol/README.md) and [design](cobol/docs/design.md). `sort/` is [`dsort`](sort/README.md), a command that sorts, merges, selects, sums, joins and splits files.
 
+`docs/manuals/` has the reference manuals; the first, of Forth, is being written. `tools/manual.py check forth` runs its examples under NitrOS-9 on both processors, and `tools/manual.py build forth` makes HTML and PDF of it with pandoc.
+
 `tools/release-all.sh FOLDER` makes four 720K disks with all the languages (the third is Pascal, the fourth COBOL and `dsort`), which can be installed together on a larger disk: one `CMDS`, one `crun`
 for C, ISLISP, Pascal, xBase and COBOL; and four for a CoCo with a 6809 (the last is BASIC and Forth). `tools/disks/` has their texts.
 

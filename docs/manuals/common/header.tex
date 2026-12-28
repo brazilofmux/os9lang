@@ -1,0 +1,17 @@
+% Additions to pandoc's LaTeX template for the PDF of a manual
+\usepackage{xurl}
+\usepackage{etoolbox}
+\renewcommand{\arraystretch}{1.15}
+\widowpenalty=10000
+\clubpenalty=10000
+\makeatletter
+% room in the contents for numbers like 10.12
+\patchcmd{\l@chapter}{\setlength\@tempdima{1.5em}}{\setlength\@tempdima{2em}}{}{}
+\renewcommand*\l@section{\@dottedtocline{1}{2em}{2.8em}}
+\makeatother
+% examples: what is typed, and what is written (manual.lua)
+\usepackage{framed}
+\usepackage{xcolor}
+\definecolor{shadecolor}{gray}{0.945}
+\newenvironment{typed}{\setlength{\topsep}{2pt}\begin{shaded*}\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}\setlength{\parskip}{0pt}}{\end{shaded*}}
+\newenvironment{written}{\def\FrameCommand{{\color{gray}\vrule width 1.2pt}\hspace{8pt}}\MakeFramed{\advance\hsize-\width\FrameRestore}\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}\setlength{\parskip}{0pt}}{\endMakeFramed}

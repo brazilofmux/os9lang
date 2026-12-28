@@ -2181,24 +2181,28 @@ ABORT   pshs    d
 
         HDR     4
         fcc     "QUIT"
-QUIT    ldu     vR0
+QUIT    pshs    d               the data stack stays
+        ldu     vR0
         clrd
         std     vSTATE
         std     vSID
         std     vLEVEL
         std     vBLK
         ldy     #QLOOP
+        puls    d
         NEXT
 QLOOP   fdb     REFILL,ZBRAN,qbye
 QENTRY  fdb     LIT,INTERP,CATCH,QDUP,ZBRAN,qok
 QERR    fdb     DUPE,LIT,-1,EQUAL,ZBRAN,qer1,BRAN,qer3
 qer1    fdb     DUPE,LIT,-2,EQUAL,ZBRAN,qer2,AMSG,DAT,TYPE,BRAN,qer3
 qer2    fdb     DUPE,LIT,-28,EQUAL,ZBRAN,qer4,LIT,BMSG,LIT,5,TYPE,BRAN,qer3
-qer4    fdb     LIT,QMSG,LIT,QMSGL,TYPE,DUPE,DOT
+qer4    fdb     LIT,QMSG,LIT,QMSGL,TYPE,BASE,AT,OVER,DECDOT,BASE,STORE
 qer3    fdb     CR,SPSTO,QUIT
 qok     fdb     STATE,AT,ZBRAN,qok1,BRAN,QLOOP
 qok1    fdb     LIT,QOKM,LIT,3,TYPE,CR,BRAN,QLOOP
 qbye    fdb     BYE
+DECDOT  jsr     DOCOL           . in decimal
+        fdb     LIT,10,BASE,STORE,DOT,EXIT
 QMSG    fcc     "? error "
 QMSGL   equ     *-QMSG
 QOKM    fcc     " ok"
@@ -2253,7 +2257,7 @@ start1  fdb     LIT,iMAIN,AT,QDUP,ZBRAN,QENTRY
 * A saved program: the rest of the command line is its source
         fdb     CATCH,QDUP,ZBRAN,main1
 main0   fdb     DUPE,LIT,-2,EQUAL,ZBRAN,main2,AMSG,DAT,TYPE,CR,BRAN,main1
-main2   fdb     LIT,QMSG+2,LIT,QMSGL-2,TYPE,DOT,CR
+main2   fdb     LIT,QMSG+2,LIT,QMSGL-2,TYPE,DECDOT,CR
 main1   fdb     BYE
 LASTHD  equ     LINK
 IMGEND  equ     *
