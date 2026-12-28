@@ -37,7 +37,7 @@ one() { n=$1; cd "$W/$n" || exit; n=${n%.c}
     podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
         for f in crun crunlib islisp.img; do os9 copy ../$f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy ../islisp.pc d.dsk,islisp; os9 copy -l t d.dsk,t; os9 copy -l go d.dsk,go; [ ! -f c ] || os9 copy -l c d.dsk,c' $1
     VCC_INI=run.ini VCC_DISK1=d.dsk VCC_FRAMESKIP=100 VCC_SHOT_TEXT=screen timeout 100 "$VCC/build/vcc-headless" ~/roms/coco3.rom "$FRAMES" "DOS
-$(p 60)${CPU:+
+$(p 60)${CPU:+$(date +%Y/%m/%d) 12:00:00
 $(p 5)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go
