@@ -756,7 +756,7 @@ def main(src, out, listing, calls):
             i = Ins(); i.n, i.line, i.m, i.a = n, line, m, [bytes(int(x) for x in rest.split(",")) if rest else b""]; cur["ins"].append(i); continue
         if BASIC and m == "conf":                       # a SINGLE, as text: by way of a double, as QBasic
             try: b4 = struct.pack(">f", float(number(rest)) or 0.0)
-            except (ValueError, OverflowError): die(n, "bad number " + rest)
+            except (ValueError, OverflowError): die(n, "number too large: " + rest)
             m, rest = "cons", "%d,%d" % (b4[0] << 8 | b4[1], b4[2] << 8 | b4[3])
         if BASIC and m in ("conl", "cond", "conds"):    # a LONG or a DOUBLE; by way of a SINGLE
             for v in words(m, rest, n):

@@ -102,6 +102,7 @@ type
 
 var
 {<files}
+   joined: integer;             { on how many more lines the last one went on }
    src: text;
    obj, sub: file of char;       { the P-code: the program's own, and that of SUBs }
 {files>}
@@ -125,6 +126,8 @@ var
    stat: integer;               { and where its statement does }
    swide: integer;              { is that one wide? 0: not looked at yet, 1, 2: yes }
    seek: boolean;               { entry makes none }
+   dashed: boolean;              { the line that was read has a "_" }
+   naming: boolean;             { it makes the variable of a FUNCTION's value }
    tval: integer;               { an integer's value }
    tty: typ;                    { a treal's type }
    consting: boolean;           { no variables or functions here }
@@ -291,7 +294,9 @@ begin
    53: write(output, 'TYPE without END TYPE');
    54: write(output, 'RESUME is for the main program');
    55: write(output, 'AS expected');
-   56: write(output, '";" expected')
+   56: write(output, '";" expected');
+   57: write(output, 'reserved word, or not supported yet');
+   58: write(output, 'CASE expected')
    end
 end;
 
@@ -310,25 +315,53 @@ begin tell(n, lineno); goto 90 end;
 
 { ------------------------------------------------------------- lines, tokens }
 
+{ does the text from there on go on in the next line? Then a "_" is in it, not in a string, a
+  remark or DATA, nor behind a name, and what follows that is a remark. llen is what there is before it }
+function goeson(from: integer): boolean;
+var i, j: integer; on, quoted: boolean;
+begin
+   goeson := false; on := dashed; quoted := false; i := from;
+   while on and (i <= llen) do begin
+      if line[i] = '"' then quoted := not quoted
+      else if quoted then
+      else if line[i] = '''' then on := false
+      else if inword[caps[i]] then begin       { a word: REM and DATA end it }
+         j := i;
+         while (j < llen) and inword[caps[j + 1]] do j := j + 1;
+         if j = i + 2 then on := (caps[i] <> 'R') or (caps[i + 1] <> 'E') or (caps[j] <> 'M')
+         else if j = i + 3 then on := (caps[i] <> 'D') or (caps[i + 1] <> 'A') or (caps[i + 2] <> 'T') or (caps[j] <> 'A');
+         i := j
+      end
+      else if line[i] = '_' then begin
+         on := i > 1; if on then on := inword[caps[i - 1]];
+         if on then on := false else begin goeson := true; llen := i - 1 end
+      end;
+      i := i + 1
+   end
+end;
+
 {<readline}
 procedure readline;
-var c: char; n: integer;
+var c: char; n, from: integer; more, long: boolean;
 begin
    n := 0; lp := 1; llen := 0;
    if eof(src) then ended := true
    else begin
-      lineno := lineno + 1; told := false; nlit := 0; consting := false;
-      while not eoln(src) do begin
-         read(src, c);
-         if n < linemax then begin
-            n := n + 1; line[n] := c; caps[n] := capital[c]
-         end
-         else if c <> ' ' then ended := true    { for a moment: too long }
-      end;
-      readln(src); llen := n;
-      if ended then begin
-         ended := false; llen := 0; tell(1, lineno)
-      end;
+      lineno := lineno + joined + 1; joined := -1; told := false; nlit := 0; consting := false; long := false;
+      repeat
+         from := n + 1; joined := joined + 1;
+         dashed := false;
+         while not eoln(src) do begin
+            read(src, c); if c = '_' then dashed := true;
+            if n < linemax then begin
+               n := n + 1; line[n] := c; caps[n] := capital[c]
+            end
+            else if c <> ' ' then long := true
+         end;
+         readln(src); llen := n; more := false;
+         if not long then if goeson(from) then begin n := llen; more := not eof(src) end
+      until not more;
+      if long then begin llen := 0; tell(1, lineno) end;
       caps[llen + 1] := ' '
    end
 end;
@@ -513,7 +546,7 @@ begin
 end;
 
 procedure next;
-var c: char; on: boolean;
+var c: char; on: boolean; i: integer;
 begin
    tokat := lp;
    if lp > llen then c := '''' else c := caps[lp];
@@ -525,7 +558,8 @@ begin
    else if sign[c] <> tother then begin
       tok := sign[c]; lp := lp + 1;
       if tok in [teq, tlt, tgt] then begin
-         c := look; on := true;
+         i := lp; c := look; on := true;
+         while (c = ' ') and (lp < llen) do begin lp := lp + 1; c := look end;
          if tok = teq then begin
             if c = '<' then tok := tle else if c = '>' then tok := tge else on := false
          end
@@ -533,7 +567,7 @@ begin
             if c = '=' then tok := tle else if c = '>' then tok := tne else on := false
          end
          else if c = '=' then tok := tge else if c = '<' then tok := tne else on := false;
-         if on then lp := lp + 1
+         if on then lp := lp + 1 else lp := i
       end
    end
    else if (c = '.') and dotted then begin
@@ -571,6 +605,55 @@ begin
                 (ssort[k] in [sconst, sfixed])
 end;
 
+{ is the name one of QBasic's words that mean nothing here? Else PEEK(5) would be an array's element }
+function refused: boolean;
+type run = packed array [1..60] of char;
+var hit: boolean; c: char;
+   procedure words(r: run);
+   var i, j: integer;
+   begin
+      i := 1;
+      while not hit and (i < 60) do begin
+         if r[i] = c then begin
+            j := 1;
+            while (j < nlen) and (r[i + j] = name[j + 1]) do j := j + 1;
+            if j >= nlen then
+               if tsuf = '$' then hit := r[i + nlen] = '$' else hit := r[i + nlen] = ' '
+         end;
+         while r[i] <> ' ' do i := i + 1;
+         while (r[i] = ' ') and (i < 60) do i := i + 1
+      end
+   end;
+begin
+   hit := false; c := name[1];
+   if (nlen >= 3) and (nlen <= 7) then begin
+      words('ACCESS ALIAS ANY APPEND BASE BINARY BLOAD BSAVE BYVAL CDECL ');
+      words('CHAIN CLEAR COM COMMON CSRLIN CVDMBF CVSMBF ENVIRON ERDEV   ');
+      words('FRE INP IOCTL KEY LIST LOCAL LPOS OFF OUT OUTPUT PCOPY PEEK ');
+      words('PEN POKE POS RANDOM RUN SADD SEG SETMEM SHELL SIGNAL STICK  ');
+      words('STRIG TROFF TRON UEVENT VARPTR VARSEG WAIT COMMAND$ ERDEV$  ');
+      words('ENVIRON$ IOCTL$ MKDMBF$ MKSMBF$ VARPTR$ CALLS               ')
+   end
+   else if nlen = 2 then hit := (c = 'F') and (name[2] = 'N');
+   refused := hit
+end;
+
+{ is it a SUB's or FUNCTION's, whose name nothing else may have? h: where to look }
+function isproc(h: integer): boolean;
+var k, i: integer; hit: boolean;
+begin
+   k := heads[h]; hit := false;
+   while (k <> 0) and not hit do begin
+      if (ssort[k] = sproc) and (slong[k] = nlen) then begin
+         i := 1; hit := true;
+         while hit and (i <= nlen) do
+            if pool[sat[k] + i] = name[i] then i := i + 1 else hit := false
+      end;
+      k := slink[k]
+   end;
+   isproc := hit
+end;
+
 { the entry for the name just read, of this sort and type; made if there is
   none, or 0 if seek is on. Variables and constants of one name and type are one entry; a label, an
   array and a function are others }
@@ -592,6 +675,10 @@ begin
       if not hit then k := slink[k]
    end;
    if (k = 0) and not seek then begin
+      if like in [svar, sconst, sfixed, sarray, sfunc, sproc] then begin
+         if refused then error(57);
+         if (like <> sproc) and not naming then if isproc(h) then error(28)
+      end;
       if (nsym = symmax) or (npool + nlen > poolmax) then error(12);
       nsym := nsym + 1; k := nsym;
       sat[k] := npool; slong[k] := nlen;
@@ -720,11 +807,20 @@ begin
    variable := k
 end;
 
+{ is what was read a line's number or a name? 1.5 is none }
+procedure isline;
+var i: integer;
+begin
+   if not (tok in [tint, treal, tname]) then error(16);
+   if tok = treal then
+      for i := tat + 1 to tat + tlen do if not digit(lits[i]) then error(16)
+end;
+
 {<target}
 { a label, a name or a number, that code goes to: its L }
 function target: integer;
 begin
-   if not (tok in [tint, treal, tname]) then error(16);
+   isline;
    target := sval[entry(slabel, tyint)]; next
 end;
 
@@ -732,7 +828,7 @@ end;
 function dest: integer;
 var k: integer;
 begin
-   if not (tok in [tint, treal, tname]) then error(16);
+   isline;
    k := entry(slabel, tyint); next;
    if sb[k] = 0 then sb[k] := cur + 1
    else if sb[k] <> cur + 1 then error(15);
@@ -2460,7 +2556,7 @@ var x: item; more, tab, each: boolean; how: integer;       { how: 0 no file, 1 #
 begin
    how := 2 * ord(tok = klprint); next; more := false; fmt := 0; items := 0;
    if tok = thash then begin
-      how := 1; channel; if tok = tcomma then next else if not ending then error(43)
+      how := 1; channel; if tok <> tcomma then error(43); next
    end;
    each := how > 0; if each then each := calling;
    if how > 0 then towards;                { the file is looked at before the items are }
@@ -2515,7 +2611,7 @@ var x: item; first, each, tofile: boolean;
 
 begin
    next; tofile := tok = thash;
-   if tofile then begin channel; if tok = tcomma then next else if not ending then error(43) end;
+   if tofile then begin channel; if tok <> tcomma then error(43); next end;
    each := tofile; if each then each := calling;
    if tofile then towards;
    if each then rt(rfend);
@@ -2567,7 +2663,7 @@ procedure onerror;
 var k: integer;
 begin
    next; if tok <> kgoto then error(34);
-   next; if not (tok in [tint, treal, tname]) then error(16);
+   next; isline;
    if tok = tint then k := tval else k := 1;
    if k = 0 then begin next; rt(ronoff) end
    else begin
@@ -2818,7 +2914,7 @@ end;
 
 procedure dos;
 begin
-   next; enter(bdo); btop[nest] := newlabel; bexit[nest] := newlabel;
+   next; enter(bdo); btop[nest] := newlabel; bexit[nest] := newlabel; bconst[nest] := ord(tok in [kwhile, kuntil]);
    place(btop[nest]);
    if tok = kwhile then begin next; condition(bexit[nest], false) end
    else if tok = kuntil then begin next; condition(bexit[nest], true) end
@@ -2827,6 +2923,7 @@ end;
 procedure loops;
 begin
    inside(bdo, 23); next;
+   if tok in [kwhile, kuntil] then if bconst[nest] = 1 then error(23);     { DO has one }
    if tok = kwhile then begin next; condition(btop[nest], true) end
    else if tok = kuntil then begin next; condition(btop[nest], false) end
    else opl(xjmpw, btop[nest]);
@@ -3561,7 +3658,7 @@ begin
    if arrays then error(28);
    if tval > 1 then error(6);
 {<options}
-   base := tval; next
+   base := tval; arrays := true; next
 {options>}
 end;
 
@@ -3581,11 +3678,26 @@ begin
    until tok <> tcomma
 end;
 
+{ an INTEGER from 1 to hi, or it is error 5 }
+procedure upto(hi: integer);
+var x: item; g, l: integer; known: boolean;
+begin
+   expr(x); toint(x); known := x.con;
+   if known then known := (x.v >= 1) and (x.v <= hi);
+   load(x);
+   if not known then begin
+      g := temp(tyint, 0); put(g, tyint); l := newlabel;
+      fetch(g, tyint); op1(xconw, 1); op0(xlt); fetch(g, tyint); op1(xconw, hi); op0(xgt); op0(xorr);
+      opl(xjfw, l); op1(xconw, 5); rt(rerror); place(l);
+      fetch(g, tyint)
+   end
+end;
+
 procedure locates;
 begin
    next;
-   if tok = tcomma then op1(xconw, 0) else integral;
-   if tok = tcomma then begin next; integral end
+   if tok = tcomma then op1(xconw, 0) else upto(25);
+   if tok = tcomma then begin next; upto(80) end
    else op1(xconw, 1);
    if tok = tcomma then error(5);
    rt(rlocat)
@@ -3752,7 +3864,7 @@ end;
 { the place of a function's value: the name is a variable's too, in its procedure }
 procedure valueof(t: typ);
 begin
-   emode := own; cres := entry(svar, t); emode := normal; sbare[cres] := true;
+   emode := own; naming := true; cres := entry(svar, t); naming := false; emode := normal; sbare[cres] := true;
    if t = tyint then sval[cres] := -8 else sval[cres] := local(sizeof(t))
 end;
 
@@ -4023,7 +4135,9 @@ begin
       end;
       for i := 1 to ntmp do tused[i] := false;
       if intype > 0 then begin if not ending then afield end
-      else
+      else begin
+      if (nest > 0) and not (tok in [teol, tcolon, kcase, kend]) then
+         if bkind[nest] = bselect then if bconst[nest] = 0 then error(58);
       if (tok = kelse) and (nest > 0) then begin
          if bkind[nest] = bif then begin stm(0, 0); otherwise; free := true end
       end
@@ -4138,7 +4252,8 @@ begin
             kdefdbl: defs(tydbl);
             kdefstr: defs(tystr)
          end
-      else error(6);
+      else error(6)
+      end;
       if tok = tcolon then next
       else if tok = teol then more := false
       else if not free then begin
@@ -4276,7 +4391,7 @@ var i: integer;
 begin
    for i := nest downto 1 do            { an error in a line's IF }
       if bkind[i] = bline then nest := i - 1;
-   emode := normal; seek := false; nact := 0;
+   emode := normal; seek := false; naming := false; nact := 0;
    if intype > 0 then begin             { and one before its END TYPE }
       i := intype; intype := 0;
       while tok <> teol do
@@ -4288,7 +4403,7 @@ end;
 {<main}
 begin
    tables; characters; clear;
-   ended := false; seek := false; swide := 0; stat := 1;
+   ended := false; joined := 0; naming := false; seek := false; swide := 0; stat := 1;
    reset(src); rewrite(obj); rewrite(sub);
    emit(codes); lnobj := 1; lnsub := 0;
    op1(yproc, 0); emit(0); op1(yline, 1); rt(rinit);
@@ -4300,7 +4415,7 @@ begin
       goto 90
    end;
    if pass = 1 then begin
-      pass := 2; reset(src); lineno := 0; ended := false;
+      pass := 2; reset(src); lineno := 0; joined := 0; ended := false;
       for c := 'A' to 'Z' do deft[c] := tysng;
       goto 90
    end;

@@ -3,6 +3,10 @@
 Blank lines go. As a module: number(text) is [(number, text)], and which line of the file each was."""
 import re, sys
 def number(text):
+    while True:                 # lines that go on in the next
+        new = re.sub(r"(?mi)^(?!\s*\d*\s*(REM|DATA)\b)((?:[^'\n\"]|\"[^\n\"]*\")*?(?<![\w.]))_[^\n]*\n([^\n]*)", r"\2\3\n", text)
+        if new == text: break
+        text = new
     out, was, last = [], {}, 0
     for i, l in enumerate(text.split("\n"), 1):
         l = l.rstrip("\r")

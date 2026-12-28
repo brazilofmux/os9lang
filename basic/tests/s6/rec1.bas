@@ -1,4 +1,4 @@
-' records: fields of all types, nested, in arrays, local, parameters, copied, swapped
+' records: fields of all types, nested, in arrays, locals, parameters, copied, swapped
 DEFINT I-K
 CONST wide = 6
 TYPE pt: x AS INTEGER: y AS SINGLE: END TYPE
@@ -28,7 +28,7 @@ order q(): FOR i = 1 TO 3: PRINT q(i).x; q(i).y; : NEXT: PRINT
 PRINT area(q(2)); area(q(3)) + area(q(1)) * 2; a.d * 3; a.s + a.l; a.l \ 7; -a.p.y
 IF a.t = "hi" + SPACE$(4) AND a.t > "ha" THEN PRINT "same"; LEN(a.t + "x")
 rec 3: rec 2
-local
+locals
 READ a.i, a.s, a.d, a.l, a.t, q(2).y: show a: PRINT q(2).y
 DATA 5, 6.5, 7.25, 80000, "read me now", 9.75
 MID$(a.t, 2, 3) = "EAD": PRINT a.t; UCASE$(LEFT$(a.t, 4)); INSTR(a.t, "m"); ASC(a.t)
@@ -67,7 +67,7 @@ SUB rec (n)
   IF n > 1 THEN rec n - 1
   PRINT m.i; w(1).x; m.p.x; m.s
 END SUB
-SUB local
+SUB locals
   STATIC k AS pt
   DIM f AS STRING * 5, h(2) AS STRING * 3
   f = "abc": h(1) = f: h(2) = "zyxw": k.x = k.x + 1

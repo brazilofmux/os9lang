@@ -73,7 +73,7 @@ begin
    tables; characters; specs;
    digs1.r := 1.5; bigend := digs1.b[0] <> 0;
    npage0 := 0; nblk := 0; held := 0; nomemory := false; dots := false;
-   ended := false; seek := false; swide := 0; stat := 1; told := false; quiet := false;
+   ended := false; naming := false; seek := false; swide := 0; stat := 1; told := false; quiet := false;
    going := true; busy := false; bad := false; running := false; phase := typing;
    empty; hello;
 90:

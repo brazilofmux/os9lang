@@ -1,0 +1,23 @@
+bc: line 1: reserved word, or not supported yet
+bc: line 2: reserved word, or not supported yet
+bc: line 3: reserved word, or not supported yet
+bc: line 4: reserved word, or not supported yet
+bc: line 5: reserved word, or not supported yet
+bc: line 6: expression expected
+bc: line 7: duplicate definition
+bc: line 8: duplicate definition
+bc: line 10: CASE expected
+bc: line 14: LOOP without DO
+bc: line 16: syntax error
+bc: line 18: SUB, FUNCTION or DEF within another, or within a statement
+bc: line 19: END or EXIT without SUB, FUNCTION or DEF
+bc: line 20: SUB, FUNCTION or DEF within another, or within a statement
+bc: line 21: duplicate definition
+bc: line 22: END or EXIT without SUB, FUNCTION or DEF
+bc: line 23: line number or label expected
+bc: line 25: duplicate definition
+bc: line 26: reserved word, or not supported yet
+bc: line 27: "," expected
+bc: line 28: reserved word, or not supported yet
+bc: line 13: DO without LOOP
+bc: 22 error(s)

@@ -54,7 +54,8 @@ quite three minutes for one of 200 long lines.
 The language is that of QuickBASIC and QBasic 1.1, with or without line
 numbers: INTEGER, LONG, SINGLE and DOUBLE as there, strings, TYPE, SUB,
 FUNCTION, DEF FN, SELECT CASE, ON ERROR, files, PRINT USING. Not there yet:
-SHELL, CHAIN, COMMON. If there are mistakes, bc says in which lines.
+SHELL, CHAIN, COMMON; their names are refused. If there are mistakes, bc says
+in which lines.
 
 Graphics: SCREEN 1, 2, 7, 8 and 13, with LINE, CIRCLE, PAINT, DRAW, GET, PUT and
 the others. SCREEN 13 has 16 colours at once, 8 has 4. Sound: SOUND and PLAY; the

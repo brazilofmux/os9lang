@@ -95,9 +95,9 @@ begin
    taken := len - p <= linemax;
    if len - p > linemax then writeln(output, 'longer than 255 characters')
    else begin
-      llen := len - p;
+      llen := len - p; dashed := false;
       for i := 1 to llen do begin
-         line[i] := m.page[p + i - 1]; caps[i] := capital[line[i]]
+         line[i] := m.page[p + i - 1]; caps[i] := capital[line[i]]; if line[i] = '_' then dashed := true
       end;
       caps[llen + 1] := ' '
    end
@@ -105,8 +105,21 @@ end;
 
 { and that of line key k; or it has none, and goes }
 procedure entered(k: integer);
+var from, i: integer; good: boolean;
 begin
-   if taken then begin
+   good := taken; from := 1;
+   if good and loading then              { a "_" at its end: the file's next line belongs to it }
+      while goeson(from) do begin
+         from := llen + 1; getline(lpath); dashed := true;
+         if len > linemax - llen then begin
+            if good then writeln(output, 'longer than 255 characters'); good := false; llen := 0; from := 1
+         end;
+         for i := 1 to len do begin
+            llen := llen + 1; line[llen] := m.page[i - 1]; caps[llen] := capital[line[llen]]
+         end;
+         caps[llen + 1] := ' '
+      end;
+   if good then begin
       changed := true; fit := false; contok := false;
       enterline(k);
       if nomemory then nospace

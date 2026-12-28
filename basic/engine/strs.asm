@@ -883,20 +883,12 @@ nodata  clrd
         std     <RDIP
         ldb     #4
         lbra    rterr
-* the next one, for a number: READ takes no &H
-nxnum   bsr     nxdat
-        tstw
-        beq     nx9
-        lda     ,x
-        cmpa    #'&
-        lbeq    gn2
-nx9     rts
 * the next of INPUT's
 nxfld   lbsr    field
         rts
 r_ini   bsr     nxfld
         bra     gi1
-r_rdi   bsr     nxnum
+r_rdi   lbsr    nxdat
 gi1     bsr     getnum
         ldy     <IPSAV
         lbsr    f2int
@@ -904,7 +896,7 @@ gi1     bsr     getnum
         lbra    rtend
 r_inf   bsr     nxfld
         bra     gf1
-r_rdf   bsr     nxnum
+r_rdf   lbsr    nxdat
 gf1     bsr     getnum
         ldx     6,s
         lbsr    sstore
@@ -914,7 +906,7 @@ gf1     bsr     getnum
 * a LONG's or DOUBLE's characters, for dnum: their address and how many
 r_inn   bsr     nxfld
         bra     gn0
-r_rdn   bsr     nxnum
+r_rdn   lbsr    nxdat
         ldd     #6              dnum, and perhaps d2l, are still to come
         addd    <IPSAV
         std     RDEND

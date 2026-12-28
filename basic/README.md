@@ -8,7 +8,7 @@ numbers, strings and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF
 Graphics and sound: `SCREEN`, `COLOR`, `PALETTE`, `PSET`, `PRESET`, `POINT`, `LINE`,
 `CIRCLE`, `PAINT`, `VIEW`, `WINDOW`, `PMAP`, `GET` and `PUT`, `DRAW`, `PALETTE USING`; and `SOUND` and `PLAY`.
 Arrays can be larger than the 64K that a program has: they use the CoCo's other memory.
-[docs/design.md](docs/design.md) says where it is going, and how fast it is.
+The [reference manual](../docs/manuals/basic/) describes every statement and function, and names what is not as in QBasic. [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
 On the CoCo:
 

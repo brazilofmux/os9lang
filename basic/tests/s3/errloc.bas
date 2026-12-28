@@ -1,0 +1,1 @@
+LOCATE 1, 1: a = 26: LOCATE a, 1

@@ -333,7 +333,7 @@ end;
   finds the line }
 function target: integer;
 begin
-   if not (tok in [tint, treal, tname]) then error(16);
+   isline;
    if tok = tname then target := sval[entry(slabel, tyint)]
    else begin
       if ntarget = fixmax then error(57);

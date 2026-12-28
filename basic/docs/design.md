@@ -263,8 +263,8 @@ Not as in QBasic: `USING "#"; 100000` prints `%1E+05`; QBasic's `%1E+00` is a bu
   time is in memory: up to 5,600 words of instructions, 560 labels, 440 lines, which all of the
   92 games below keep to. A larger one is refused, with a message.
 - **`bc prog`** compiles and assembles `prog.bas`, and `brun prog` runs it. Times on the
-  CoCo, from the emulator: a game of 211 dense lines takes 30 seconds to compile and 10 to assemble. (63 and 13 with
-  `prun`, which ran them until December 2026.)
+  CoCo, from the emulator: a game of 211 dense lines takes 32 seconds to compile and 126 to assemble; four and a half minutes in all on a 6809. (Until 2026-12-28 this said 10 to assemble.
+  That was measured with an `END` before the first line, after which the assembler leaves everything out.)
 - **Pages.** The compiler and the assembler are programs for `crun`, P-code but for the routines in `src/bc.native` and
   `src/asm/bcasm.native`: those that take nearly all of the time. The compiler has 8 pages of code, of which 2 are mapped at a time, and a change
   takes about 2,600 cycles. So `src/bc.pages` and `src/asm/bcasm.pages` say which
@@ -529,6 +529,7 @@ Pages (`SCREEN , , a, v`, `PCOPY`) and `PAINT` with a pattern: perhaps later.
 5. Pictures: `tools/pictest.sh` runs the programs of `pictures`, most of them random lines, boxes and points, also far
    outside the screen, and the emulator's screen must be what our interpreter drew, dot for dot. (150 such programs were compared.)
 6. Speed against BASIC09, with the same programs.
+7. The manual: its examples run on both processors, and in QBasic 1.1 (`../tools/manual.py check basic`, `referee basic`).
 
 After step 3 (2026-12-25), 91 of the 99 programs of *BASIC Computer Games* compile (92 since step 5). Two do
 not end by themselves and were not run. Of the other 89, 88 print what our interpreter
@@ -567,4 +568,5 @@ Each ends with something that runs on the CoCo.
 ## Left out
 
 `DEF SEG`, `CALL ABSOLUTE`, `INP`, `OUT`, `ON KEY` and other events, `CHAIN` and
-`COMMON` (perhaps later), ISAM. They are refused with a message.
+`COMMON` (perhaps later), ISAM. They are refused with a message, and all names that QBasic
+reserves are refused as variables, so that `POS(0)` or `COMMAND$` is not taken for an empty one.
