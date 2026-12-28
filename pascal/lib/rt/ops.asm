@@ -371,13 +371,45 @@ slow    SLOW    4
         jmp     <NVEC+6
         endc
 
-DIGITS  macro                   W, below 32769, in digits before X
+DIGITS  macro                   W, below 32769, in digits before X; on a 6809 five bytes there are written
+        ifdef   M6809
+        leax    -5,x
+        ldd     #$2F2F          (one less than '0)
+        std     ,x
+        std     2,x
+        tfr     w,d
+di1     inc     ,x
+        subd    #10000
+        bcc     di1
+        addd    #10000
+di2     inc     1,x
+        subd    #1000
+        bcc     di2
+        addd    #1000
+di3     inc     2,x
+        subd    #100
+        bcc     di3
+        addd    #100
+di4     inc     3,x
+        subd    #10
+        bcc     di4
+        addb    #10+'0
+        stb     4,x
+        ldd     #$3004          and without the zeros in front
+di5     cmpa    ,x
+        bne     di6
+        leax    1,x
+        decb
+        bne     di5
+di6     equ     *
+        else
 di1     clrd
         divq    #10
         addb    #'0
         stb     ,-x
         tstw
         bne     di1
+        endc
         endm
 
         ifdef   F_dec           dec(p, v): v's digits before p; where they begin
