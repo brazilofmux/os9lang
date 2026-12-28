@@ -58,7 +58,7 @@ void strings(void)
     want(W_INTO, "INTO is missing");
     into = receiver();
     if (have(W_WITH) || tok == W_POINTER) { want(W_POINTER, "POINTER is missing"); p = counter(); }
-    if (p) loadint(p); else op1(O_con, 1);
+    if (p) { once(p); loadint(p); } else op1(O_con, 1);
     sized(into); call("cb_string", 3, 0);
     for (k = 0; k < n; k++) {
         if (by[k]) sized(by[k]); else { op1(O_con, 0); op1(O_con, 0); }
@@ -98,10 +98,13 @@ void unstring(void)
     if (!n) error("the name of a field is missing", tbuf);
     if (have(W_WITH) || tok == W_POINTER) { want(W_POINTER, "POINTER is missing"); p = counter(); }
     if (have(W_TALLYING)) { have(W_IN); t = counter(); }
-    if (p) loadint(p); else op1(O_con, 1);
+    if (t) once(t);                             /* these two are found once, before anything changes; */
+    if (p) { once(p); loadint(p); } else op1(O_con, 1);
     sized(from); call("cb_unstring", 3, 0);
     for (k = 0; k < nby; k++) { sized(by[k]); op1(O_con, all[k]); call("cb_undelim", 3, 0); }
     for (k = 0; k < n; k++) {
+        if (delim[k]) once(delim[k]);           /* and the others before their field is filled */
+        if (count[k]) once(count[k]);
         both(into[k]); call("cb_uninto", 2, 1); jump(O_jf, end);
         if (delim[k]) { both(delim[k]); call("cb_undelin", 2, 0); }
         if (count[k]) { call("cb_uncount", 0, 1); setint(count[k], "cb_setint"); }
@@ -163,7 +166,7 @@ void inspect(void)
     if (have(W_TALLYING)) {
         both(o); call("cb_inspect", 2, 0);
         while (tok == T_NAME) {
-            r = counter();
+            once(r = counter());                /* before anything is counted */
             want(W_FOR, "FOR is missing");
             kind = -1;
             while (tok != T_NAME || kind > 0) {
@@ -174,7 +177,7 @@ void inspect(void)
                     if (kind < 1 || !isoperand()) break;
                     if (tok == T_NAME) {        /* another one of ALL, or the next counter? */
                         q = operand();
-                        if (tok == W_FOR) { r = q; if (!NUMBER(r) || r->kind != K_ITEM) error("this must be a number", 0); next(); kind = -1; continue; }
+                        if (tok == W_FOR) { r = q; if (!NUMBER(r) || r->kind != K_ITEM) error("this must be a number", 0); once(r); next(); kind = -1; continue; }
                     } else q = operand();
                     digits(plainly(q));
                 }
@@ -457,6 +460,7 @@ void search(void)
     }
     x = itemopnd(i);
     if (all) { lo = local(2); hi = local(2); op1(O_con, 1); op1(O_stl, lo); intof(upto1(t)); op1(O_stl, hi); }
+    else branch(relation(leaf(x), R_LT, leaf(number(1L))), atend, 1);
     jump(O_jmp, test);
     label(atend);
     if (tok == W_AT || tok == W_END) { have(W_AT); want(W_END, "END is missing"); statements(); }

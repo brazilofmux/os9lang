@@ -40,7 +40,7 @@ no room
 `UNSTRING` *text* [`DELIMITED` [`BY`] [`ALL`] *text* [`OR` [`ALL`] *text*] ...] `INTO` *item* [`DELIMITER` [`IN`] *item*] [`COUNT` [`IN`] *number*] ... [[`WITH`] `POINTER` *number*] [`TALLYING` [`IN`] *number*] [[`NOT`] `ON OVERFLOW` ...] [`END-UNSTRING`]
 :   Takes a text apart at its delimiters, and moves the pieces to the items.
 
-With `ALL` several delimiters in a row are one; without it there are empty pieces between them, which give blanks or 0. `DELIMITER` gets the delimiter that ended the piece, and `COUNT` how many characters the piece has. `TALLYING` adds the number of items that got something; it is not set to 0 first.
+With `ALL` several delimiters in a row are one; without it there are empty pieces between them, which give blanks or 0. `DELIMITER` gets the delimiter that ended the piece, and `COUNT` how many characters the piece has. `TALLYING` adds the number of items that got something; it is not set to 0 first. Subscripts of `POINTER` and `TALLYING` are read once, at the start; those of the other items just before each `INTO` item is filled, as COBOL-85 has it, so in `INTO A T(A)` the second one goes by the new `A`. COBOL 2023 reads them all at the start.
 
 Without `DELIMITED` each item gets as many characters as it has room for.
 
@@ -76,7 +76,7 @@ more is there
 ## INSPECT {#inspect}
 
 `INSPECT` *item* `TALLYING` *number* `FOR` *what* [*where*] ...
-:   Counts, and adds to *number*; that is not set to 0 first. *what* is `CHARACTERS`, `ALL` *text* ... or `LEADING` *text* ....
+:   Counts, and adds to *number*; that is not set to 0 first. Its subscripts are read before anything is counted. *what* is `CHARACTERS`, `ALL` *text* ... or `LEADING` *text* ....
 
 `INSPECT` *item* `REPLACING` *what* `BY` *text* [*where*] ...
 :   *what* is as above, or `FIRST` *text*. What is replaced must be as long as what replaces it; a figurative constant is always long enough.

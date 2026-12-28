@@ -63,7 +63,7 @@ PROCEDURE DIVISION.
 ## SEARCH {#search}
 
 `SEARCH` *table* [`VARYING` *item*] [[`AT`] `END` *statements*] `WHEN` *condition* *statements* ... [`END-SEARCH`]
-:   Goes through the table, from where its first index is now, until one of the conditions is true, and does the statements behind that one. The index then shows the element. `VARYING` names another index of the table to be used, or an item that is to go with it.
+:   Goes through the table, from where its first index is now, until one of the conditions is true, and does the statements behind that one. The index then shows the element. `VARYING` names another index of the table to be used, or an item that is to go with it. If the index is below 1 or behind the last element at the start, that is the `END`.
 
 `SEARCH ALL` *table* [[`AT`] `END` *statements*] `WHEN` *key* `=` *value* [`AND` *key* `=` *value*] ... *statements* [`END-SEARCH`]
 :   Looks at the middle one, and then in the half where it must be; so it needs only 10 steps for 1,000 elements. The table must have a `KEY`, and be in that order. It does not matter where the index is.
