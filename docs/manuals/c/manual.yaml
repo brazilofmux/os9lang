@@ -1,0 +1,26 @@
+title: "The os9lang C"
+subtitle: "Reference manual: the C of 1989 for NitrOS-9 on the Tandy Color Computer 3"
+status: "For os9lang 0.12"
+chapters:
+  - 00-preface.md
+  - 01-introduction.md
+  - 02-using.md
+  - 03-text.md
+  - 04-types.md
+  - 05-declarations.md
+  - 06-expressions.md
+  - 07-statements.md
+  - 08-functions.md
+  - 09-preprocessor.md
+  - 10-stdio.md
+  - 11-stdlib.md
+  - 12-strings.md
+  - 13-math.md
+  - 14-headers.md
+  - 15-os9.md
+  - 16-graphics.md
+  - 17-checks.md
+  - 18-native.md
+  - 19-limits.md
+  - 20-messages.md
+  - 21-index.md

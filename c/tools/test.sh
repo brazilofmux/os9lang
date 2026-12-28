@@ -56,7 +56,7 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f 
     os9 copy o/* d1.dsk, ; for f in i/*; do [ -f $f ] && os9 copy $f d1.dsk,$(basename $f); done; true' || exit 1
 p() { printf '~%.0s' $(seq "$1"); }
 VCC_INI="$W/run.ini" VCC_DISK1="$W/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$W/screen" timeout 300 \
-    "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-$((${CHECK:+2 *} 30000))}" "DOS
+    "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-$((${CHECK:+2 *} ${CPU:+2 *} 30000))}" "DOS
 $(p 60)${CPU:+
 $(p 5)}chd /d1
 $(p 4)chx /d1/cmds

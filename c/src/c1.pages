@@ -1,9 +1,12 @@
-got isptr wide add out2 keyof temp node have op1 isnum words get release ind symof narrow op0 two isbyte
-page binary cast cheap codeline constant constant4 convert isnull label loopbody numeric operand peek ptaker same simple statement value values
-page change con constop conversion element enumeration expanded fit genreal gotolabel inmemory integer isint make power push pushtext realop zeros
-page adds argsize arguments call charc condition copytoken macroof next perm readword replace restline scan want white word
-page base cond drop funcno gen genasg gencall genchange genplace jump load lowbyte near newthing opa opf store
-page adr after assign binding conditional databyte dataline expr field findfield initial mktype operators place primary ptrto string unary
-page block declarator declare external findtag function globalvar inblock isstorage istype localdecl newfunc opn outs parameters setsym shared specifier structure suffix typename undeclare
-page caseq define directive getpool include inrange kept newif realcon room setmacro skip switches tryopen wantword
-page chars linkname main noresult number realnumber take
+got isptr wide add out2 keyof temp node op1 have bucket isnum words bare get release symof ind
+page binary cast change constant4 convert element getpool integer isint isnull make numeric operand power same value
+page chars con constant constop conversion databyte fit initial realop values
+page caseq cheap codeline inrange label loopbody number opn outs realcon realnumber simple statement switches take
+page base bury constof define directive enumeration linkname macroof main push pushtext replace setmacro
+page adds arguments block charc condition copytoken expanded isstorage istype next peek perm readword restline scan specifier two undeclare want wantword white word
+page cond drop funcno gen genasg gencall genchange genplace genreal inmemory isbyte jump load lowbyte narrow near noresult op0 opa opf store
+page declarator declare external findtag function globalvar gotolabel inblock keep kept localdecl newfunc newif newthing parameters room setsym shared skip structure suffix zeros
+page
+page adr after argsize assign binding call conditional constfield dataline expr field findfield mktype operators place primary ptaker ptrto string typename unary
+page include tryopen
+page

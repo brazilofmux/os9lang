@@ -54,6 +54,12 @@ FILE *fopen(const char *name, const char *mode)
     return opened(f, name, mode);
 }
 
+/* our own buffer, if it is one of malloc's */
+static void unbuffer(FILE *f)
+{
+    if (f->_buf >= (char *)_iob && f->_size == BUFSIZ + 1) free(f->_buf);
+}
+
 int fclose(FILE *f)
 {
     struct registers r;
@@ -63,7 +69,7 @@ int fclose(FILE *f)
     r.rg_a = f->_path;
     if (!(f->_flag & _STR) && _os9(I_CLOSE, &r) < 0) bad = -1;
     f->_flag = 0;
-    if (f->_buf >= (char *)_iob && f->_size == BUFSIZ + 1) free(f->_buf);
+    unbuffer(f);
     return bad;
 }
 
@@ -84,7 +90,7 @@ int fflush(FILE *f)
 
 int setvbuf(FILE *f, char *buf, int mode, size_t size)
 {
-    if (buf && size > 1 && mode != _IONBF) { f->_buf = buf; f->_size = size; }
+    if (buf && size > 1 && mode != _IONBF) { unbuffer(f); f->_buf = buf; f->_size = size == BUFSIZ + 1 ? BUFSIZ : size; }
     if (mode != _IOFBF) f->_flag |= _LINE;
     return 0;
 }

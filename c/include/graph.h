@@ -24,7 +24,7 @@ int gpaint(int x, int y, int c, int border);    /* fills up to the border's colo
  * corner at x, y */
 unsigned gsize(int width, int height);
 void gget(int x, int y, int width, int height, void *image);
-void gput(int x, int y, void *image, int how);
+void gput(int x, int y, const void *image, int how);
 #define GSET 0
 #define GXOR 1
 #define GAND 2

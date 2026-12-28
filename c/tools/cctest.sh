@@ -7,7 +7,8 @@ if [ "$1" = self ] && [ -z "$2" ]; then     # each at the same time
     bad=0; j=; for p in cc0 c3 c2 c2n c1; do tools/cctest.sh self $p & j="$j $!"; done; for k in $j; do wait $k || bad=1; done; exit $bad; fi
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-N=; [ "$CPU" = 9 ] && N=9; cp build/$N/{crun,crunlib} build/c89 "$W/"; cp build/clib$N "$W/clib"; cp include/*.h tests/queens.c tests/lib_str.c tests/cknull.c "$W/"; cp src/{ops.h,c1.c,c2.c,native.c,c3.c,cc0.c} src/*.pages build/codes.h "$W/"
+N=; [ "$CPU" = 9 ] && N=9; cp build/$N/{crun,crunlib} build/c89 "$W/"; cp build/clib$N "$W/clib"; cp include/*.h tests/queens.c tests/lib_str.c tests/cknull.c "$W/"; p=$2; [ "$p" = c2n ] && p=c2
+cp src/ops.h src/*.pages build/codes.h "$W/"; [ "$1" = self ] && cp src/$p.c src/native.c "$W/"        # (the disk is nearly full)
 echo twice > "$W/names"
 for p in c1 c2 c2n c3 cc0; do cp build/$N/$p.pc "$W/$p"; done
 cp tests/pre.c "$W/"; cp tests/pre.d/* "$W/" 2>/dev/null

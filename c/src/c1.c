@@ -17,7 +17,7 @@ enum { VOID, CHAR, UCHAR, INT, UINT, LONG, ULONG, FLOAT, DOUBLE, PTR, ARRAY, FUN
 struct type {
     uchar kind;
     uchar known;                /* a struct whose fields were given; a function with parameters given */
-    uchar dots;                 /* a function with ... */
+    uchar dots;                 /* a function with ...; any other: const, a copy whose "to" is the type without it, but for a pointer */
     uchar isunion;
     unsigned size;              /* 0: not known */
     struct type *to;            /* what a pointer points to, elements, a function's result */
@@ -33,7 +33,7 @@ struct sym {
     struct type *type;
     struct name *name;
     uchar kind;
-    uchar given;                /* bits. 1: defined, 2: a pointer to it, 4: its values, 8: static, 16: "real" counts.
+    uchar given;                /* bits. 1: defined, 2: a pointer to it, 4: its values, 8: static, 16: "real" counts, 32: register.
                                  * A bit field: its lowest bit * 16 + how many it has; 0: a whole field */
     int val;                    /* a place in the frame or struct, a number, a constant */
     /* the rest is there only in functions and for tags: SMALL is without it */
@@ -164,21 +164,58 @@ static void release(char *to)
 /* ---------------------------------------------------------------- words */
 static struct name *names[HASH];
 
-static struct name *word(char *s)
+/* The words that came with one function or declaration are no longer needed after it if they mean nothing then, as those of its
+ * variables. Their places are for later words: "dead" has them. keep(n): something points to n */
+#define BORN 64
+static struct name *born[BORN], *dead;
+static int nborn = 0;
+
+static unsigned bucket(char *s)
 {
     unsigned h = 0;
-    char *p;
-    struct name *n;
 
-    for (p = s; *p; p++) h = h * 5 + *p;
-    h &= HASH - 1;
+    while (*s) h = h * 5 + *s++;
+    return h & (HASH - 1);
+}
+
+static struct name *word(char *s)
+{
+    unsigned h = bucket(s), size;
+    struct name *n, **p;
+
     for (n = names[h]; n; n = n->next)
         if (strcmp(n->s, s) == 0) return n;
-    n = (struct name *)perm(sizeof(struct name) + (unsigned)strlen(s));
+    size = strlen(s);
+    for (p = &dead; *p && strlen((*p)->s) < size; p = &(*p)->next) ;
+    n = *p;
+    if (n) { *p = n->next; n->sym = 0; }
+    else n = (struct name *)perm(sizeof(struct name) + size);
     strcpy(n->s, s);
     n->next = names[h];
     names[h] = n;
+    if (nborn < BORN) born[nborn++] = n;
     return n;
+}
+
+static void keep(struct name *n)
+{
+    int k;
+
+    for (k = 0; k < nborn; k++) if (born[k] == n) { born[k] = born[--nborn]; return; }
+}
+
+static void bury(void)
+{
+    struct name *n, **p;
+
+    while (nborn) {
+        n = born[--nborn];
+        if (n->key || n->sym || n == id) continue;
+        for (p = &names[bucket(n->s)]; *p != n; p = &(*p)->next) ;
+        *p = n->next;
+        n->next = dead;
+        dead = n;
+    }
 }
 
 /* ---------------------------------------------------------------- what is read
@@ -684,13 +721,16 @@ static void define(void)
     int params = -1, k, blank, paste = 0;
     char *begin = workp, *last = 0;             /* the last parameter in the text, if nothing came after it */
 
+    if (strcmp(n->s, "defined") == 0) fail("this cannot be changed", 0);
     if (ch == '(') {
         params = 0;
         get();
         white();
         if (ch != ')') for (;;) {
             if (params == PARAMS) fail("too many parameters:", n->s);
-            names[params++] = wantword();
+            names[params] = wantword();
+            for (k = 0; k < params; k++) if (names[k] == names[params]) fail("declared twice:", names[k]->s);
+            params++;
             white();
             if (ch != ',') break;
             get();
@@ -861,6 +901,7 @@ static void directive(void)
 {
     struct name *n;
     char *begin = workp;
+    int k;
 
     indir++;
     get();
@@ -868,7 +909,7 @@ static void directive(void)
     if (letter(ch)) {
         readword();
         if (strcmp(wbuf, "define") == 0) define();
-        else if (strcmp(wbuf, "undef") == 0) { n = wantword(); if (n->key & MACRO) { n->sym = symof(n); n->key &= ~MACRO; } }
+        else if (strcmp(wbuf, "undef") == 0) { n = wantword(); if (n->key & MACRO) { if (macroof(n)->params < -1) fail("this cannot be changed", 0); n->sym = symof(n); n->key &= ~MACRO; } }
         else if (strcmp(wbuf, "include") == 0) { include(); indir--; bol = 1; return; }
         else if (strcmp(wbuf, "ifdef") == 0) { n = wantword(); newif((n->key & MACRO) != 0); }
         else if (strcmp(wbuf, "ifndef") == 0) { n = wantword(); newif((n->key & MACRO) == 0); }
@@ -887,9 +928,21 @@ static void directive(void)
             fail("#error", begin + (*begin == ' '));
         } else if (strcmp(wbuf, "line") == 0) {
             white();
-            line = 0;
-            while (digit(ch)) { line = line * 10 + ch - '0'; get(); }
-            line--;
+            while (letter(ch) && replace(readword())) white();
+            if (!digit(ch)) fail("a number is missing", 0);
+            for (k = 0; digit(ch); get()) k = k * 10 + ch - '0';
+            line = k - 1;
+            white();
+            while (letter(ch) && replace(readword())) white();
+            if (ch == '"') {
+                get();
+                while (ch != '"' && ch != '\n' && ch != EOF) { add(ch); get(); }
+                if (ch != '"') fail("a file's name does not end", 0);
+                get();
+                add(0);
+                fname = strcpy(perm((unsigned)strlen(begin) + 1), begin);
+                workp = begin;
+            }
         } else if (strcmp(wbuf, "pragma") != 0) fail("this is no directive: #", wbuf);
     } else if (ch != '\n' && ch != EOF) fail("a directive is missing after #", 0);
     restline();
@@ -1071,6 +1124,7 @@ again:
         c = charc();
         numval = c > 127 ? c + (inif ? 0xffffff00 : 65280u) : c;        /* a char has a sign */
         numtype = inif ? &tlong : &tint;
+        if (ch != '\'' && ch != '\n' && ch != EOF) numval = (unsigned)c << 8 | charc();         /* two of them */
         if (ch != '\'') fail("a quote is missing", 0);
         get();
         return T_NUM;
@@ -1298,6 +1352,36 @@ static struct type *ptrto(struct type *t)
     return t->ptr;
 }
 
+#define isconst(t) ((t)->dots && (t)->kind != FUNC)
+
+/* t without its const: all nodes have such types, only what a pointer points to has it */
+static struct type *bare(struct type *t)
+{
+    if (t->kind == STRUCT) return t->to ? t->to : t;
+    return !isconst(t) ? t : t->kind == PTR ? ptrto(t->to) : t->to;
+}
+
+/* const t. Those of the numbers are there once */
+static struct type *constof(struct type *t)
+{
+    static struct type *numbers[DOUBLE + 1];
+    struct type *c;
+    int old = stay;
+
+    if (isconst(t) || t->kind == FUNC) return t;
+    if (t->kind == ARRAY) return mktype(ARRAY, constof(t->to), t->size);
+    if (t->kind <= DOUBLE) {
+        if (numbers[t->kind]) return numbers[t->kind];
+        stay = 1;
+    }
+    c = mktype(t->kind, t->kind == PTR ? t->to : bare(t), t->size);
+    if (t->kind == STRUCT) { c->list = t->list; c->known = t->known; c->isunion = t->isunion; }
+    c->dots = 1;
+    if (t->kind <= DOUBLE) numbers[t->kind] = c;
+    stay = old;
+    return c;
+}
+
 static int isint(struct type *t) { return t->kind >= CHAR && t->kind <= ULONG; }
 static int isnum(struct type *t) { return t->kind >= CHAR && t->kind <= DOUBLE; }
 #define isreal(t) ((t)->kind == FLOAT || (t)->kind == DOUBLE)
@@ -1321,7 +1405,7 @@ static int same(struct type *a, struct type *b)
         for (p = a->list, q = b->list; p && q; p = p->next, q = q->next)
             if (!same(p->type, q->type)) return 0;
         return !p && !q && a->dots == b->dots;
-    case STRUCT: return 0;
+    case STRUCT: return bare(a) == bare(b);
     }
     return 1;
 }
@@ -1361,7 +1445,7 @@ static struct sym *declare(struct name *n, int kind, struct type *t)
 
     s->name = n; s->kind = kind; s->type = t;
     s->next = scope; scope = s;
-    if (kind == TAG) { s->outer = tags; tags = s; }
+    if (kind == TAG) { keep(n); s->outer = tags; tags = s; }
     else {
         if (level) s->outer = kept(n);
         setsym(n, s);
@@ -1379,13 +1463,15 @@ static void undeclare(struct sym *old)
     }
 }
 
-/* is n declared in this block already? */
-static struct sym *inblock(struct name *n, struct sym *start)
+static struct sym *outside;     /* the last one declared before this block */
+
+/* is n declared in this block already? As a tag? */
+static struct sym *inblock(struct name *n, int tag)
 {
     struct sym *s;
 
-    for (s = scope; s != start; s = s->next)
-        if (s->name == n && s->kind != TAG) return s;
+    for (s = scope; s != outside; s = s->next)
+        if (s->name == n && (s->kind == TAG) == tag) return s;
     return 0;
 }
 
@@ -1436,7 +1522,7 @@ static struct node *adr(struct type *t, struct sym *s, int off)
 /* what is at address a */
 static struct node *ind(struct node *a)
 {
-    return node(N_IND, a->t->to, a, 0);
+    return node(N_IND, bare(a->t->to), a, 0);
 }
 
 /* what a bit field has, whose word is n: a number with a sign if that is an int */
@@ -1503,6 +1589,7 @@ static int isnull(struct node *n)
 static struct node *convert(struct node *n, struct type *t)
 {
     n = value(n);
+    t = bare(t);
     if (t->kind == VOID) return n;
     if (n->t->kind == VOID) fail("this has no value", 0);
     if (t->kind == STRUCT || n->t->kind == STRUCT) {
@@ -1514,6 +1601,7 @@ static struct node *convert(struct node *n, struct type *t)
         if (t->to->kind != VOID && n->t->to->kind != VOID && !same(t->to, n->t->to)
             && !(isint(t->to) && isint(n->t->to) && t->to->size == n->t->to->size))
             fail("a pointer to another type is needed", 0);
+        if (isconst(n->t->to) && !isconst(t->to)) fail("this points to something const", 0);
     } else if (isnum(t) && isptr(n->t)) fail("a number is needed, not a pointer", 0);
     return cast(n, t);
 }
@@ -1641,8 +1729,10 @@ static struct node *make(int op, struct type *t, struct node *l, struct node *r)
 /* p + n * the size of what p points to */
 static struct node *element(int op, struct node *p, struct node *n)
 {
-    if (!p->t->to->size) fail("the size of what this points to is not known", 0);
-    return make(op, p->t, p, make(N_MUL, &tint, n, con(&tint, (long)p->t->to->size)));
+    unsigned size = bare(p->t->to)->size;
+
+    if (!size) fail("the size of what this points to is not known", 0);
+    return make(op, p->t, p, make(N_MUL, &tint, n, con(&tint, (long)size)));
 }
 
 /* the operator with the numbers l and r, or pointers */
@@ -1657,8 +1747,8 @@ static struct node *binary(int op, struct node *l, struct node *r)
     if (isptr(l->t) && op == N_SUB) {
         if (!isptr(r->t)) { integer(r); return element(op, l, cast(r, &tint)); }
         if (!same(l->t->to, r->t->to)) fail("pointers to different types", 0);
-        if (!l->t->to->size) fail("the size of what this points to is not known", 0);
-        t = l->t->to;
+        t = bare(l->t->to);
+        if (!t->size) fail("the size of what this points to is not known", 0);
         l = make(N_SUB, &tint, cast(l, &tint), cast(r, &tint));
         if (t->size == 1) return l;
         k = power((long)t->size);
@@ -1697,9 +1787,24 @@ static struct node *binary(int op, struct node *l, struct node *r)
 }
 
 /* ---------------------------------------------------------- expressions: reading */
+/* is there a const in a struct? */
+static int constfield(struct type *t)
+{
+    struct sym *f;
+
+    if (t->kind != STRUCT) return 0;
+    for (f = t->list; f; f = f->next) {
+        t = f->type;
+        while (t->kind == ARRAY) t = t->to;
+        if (isconst(t) || constfield(t)) return 1;
+    }
+    return 0;
+}
+
 static struct node *place(struct node *n)
 {
     if (n->op != N_IND || n->t->kind == ARRAY || n->t->kind == FUNC) fail("this cannot be changed", 0);
+    if (isconst(n->l->t->to) || constfield(n->t)) fail("this is const", 0);
     return n;
 }
 
@@ -1753,7 +1858,7 @@ static struct node *change(int op, struct node *n, int down)
 
     place(n);
     if (isptr(n->t)) {
-        k = n->t->to->size;
+        k = bare(n->t->to)->size;
         if (!k) fail("the size of what this points to is not known", 0);
     } else numeric(n);
     if (n->val || isreal(n->t) || (checks && n->t->kind == INT)) {      /* n += k; the value before is taken first */
@@ -1799,13 +1904,15 @@ static struct sym *findfield(struct type *t, struct name *n)
 static struct node *field(struct node *a)
 {
     struct sym *f;
+    struct type *t;
 
     next();
     if (!isptr(a->t) || a->t->to->kind != STRUCT) fail("this is not a struct", 0);
     if (tok != T_ID) fail("a field's name is missing", 0);
-    f = findfield(a->t->to, id);
+    f = findfield(bare(a->t->to), id);
     next();
-    a = ind(make(N_ADD, ptrto(f->type), a, con(&tint, (long)f->val)));
+    t = isconst(a->t->to) ? constof(f->type) : f->type;
+    a = ind(make(N_ADD, ptrto(t), a, con(&tint, (long)f->val)));
     a->val = f->given;
     return a;
 }
@@ -1875,7 +1982,7 @@ static unsigned argsize(struct type *t)
 
 static struct node *call(struct node *f)
 {
-    struct type *t;
+    struct type *t, *res;
     struct sym *p;
     struct node *n, *a, *list = 0, **r;
     unsigned size = 0;
@@ -1904,16 +2011,17 @@ static struct node *call(struct node *f)
     } while (have(','));
     want(')');
     if (p) fail("too few arguments", 0);
-    if (t->to->kind == STRUCT) {        /* its place is the first argument, and the result */
-        a = adr(ptrto(t->to), 0, room(t->to->size));
+    res = bare(t->to);
+    if (res->kind == STRUCT) {          /* its place is the first argument, and the result */
+        a = adr(ptrto(res), 0, room(res->size));
         for (r = &list; *r; r = &(*r)->r) ;
         *r = node(N_ARG, a->t, a, 0);
         size += 2;
     }
     if (size > 255) fail("the arguments are too large", 0);
-    n = node(N_CALL, t->to->kind == STRUCT ? ptrto(t->to) : t->to, f, list);
+    n = node(N_CALL, res->kind == STRUCT ? ptrto(res) : res, f, list);
     n->val = size;
-    return t->to->kind == STRUCT ? ind(n) : n;
+    return res->kind == STRUCT ? ind(n) : n;
 }
 
 static int indata;              /* the variable whose data is being written, 0 for none */
@@ -2087,7 +2195,9 @@ static struct node *unary(void)
         return ind(n);
     case '&':
         next();
+        k = tok == T_ID && symof(id) && symof(id)->kind == LOCAL && symof(id)->given & 32;
         n = unary();
+        if (k && n->op == N_IND && n->l->op == N_ADR) fail("a register has no address", 0);
         if (n->op != N_IND || n->val) fail("this has no address", 0);
         n = n->l;
         if (checks && n->op == N_ADD && !beyond(n->r)) beyond(n->l);
@@ -2118,12 +2228,13 @@ static struct node *unary(void)
                 t = after(n)->t;                /* (it may be only the beginning) */
             }
         } else t = unary()->t;
+        t = bare(t);
         if (!t->size) fail("this size is not known", 0);
         return con(&tuint, (long)t->size);
     case '(':
         next();
         if (istype()) {
-            t = typename();
+            t = bare(typename());
             want(')');
             n = value(unary());
             if (t->kind == VOID) return node(N_CAST, t, n, 0);
@@ -2206,7 +2317,8 @@ static struct node *conditional(void)
     else if (isptr(b->t) && isnull(a)) t = b->t;
     else {
         t = a->t;
-        if (t->kind != VOID || b->t->kind != VOID) b = convert(b, t);
+        if (isptr(t) && isptr(b->t) && isconst(b->t->to)) { t = b->t; a = convert(a, t); }
+        else if (t->kind != VOID || b->t->kind != VOID) b = convert(b, t);
     }
     if (t->kind == STRUCT) {            /* the address of one or the other */
         t = ptrto(t);
@@ -2651,11 +2763,11 @@ static struct type *structure(int isunion)
     stay = 1;
     next();
     if (tok == T_ID) { tag = id; s = findtag(id); next(); }
-    if (s && tok != '{') {
-        if (s->type->kind != STRUCT) fail("this is an enum:", tag->s);
-        return s->type;
-    }
-    if (s && !s->type->known) t = s->type;
+    if (s && (tok == '{' || tok == ';') && !inblock(tag, 1)) s = 0;     /* another one, for this block */
+    if (s && s->type->kind != STRUCT) fail("this is an enum:", tag->s);
+    if (s && tok != '{') return s->type;
+    if (s && s->type->known) fail("defined twice:", tag->s);
+    if (s) t = s->type;
     else {
         t = mktype(STRUCT, 0, 0);
         if (tag) declare(tag, TAG, t);
@@ -2669,6 +2781,8 @@ static struct type *structure(int isunion)
             declname = 0;
             f->type = tok == ':' ? base : declarator(base);
             f->name = declname;
+            keep(declname);
+            for (s = t->list; s; s = s->next) if (s->name == f->name) fail("declared twice:", declname->s);
             if (have(':')) {
                 many = constant();
                 if (f->type->kind != INT && f->type->kind != UINT) fail("a bit field must be an int", 0);
@@ -2702,24 +2816,33 @@ static struct type *structure(int isunion)
     return t;
 }
 
+static int plain;               /* in the beginning of a declaration outside of functions */
+
 static struct type *enumeration(void)
 {
     int v = 0;
     struct name *n;
+    struct sym *s;
 
     next();
     if (tok == T_ID) {
-        if (!findtag(id)) declare(id, TAG, &tint);
+        n = id;
         next();
+        s = tok == '{' ? inblock(n, 1) : findtag(n);
+        if (s && s->type->kind == STRUCT) fail("this is a struct:", n->s);
+        if (s && tok == '{') fail("defined twice:", n->s);
+        if (!s) declare(n, TAG, &tint);
     }
     if (have('{')) {
         while (tok != '}') {
             if (tok != T_ID) fail("a name is missing", 0);
             n = id;
             next();
+            if (level ? inblock(n, 0) != 0 : symof(n) != 0) fail("declared twice:", n->s);
             if (have('=')) v = constant();
             if (!level && !n->key && !n->sym) { n->key = VALUE; n->sym = (struct sym *)(size_t)(unsigned)v++; }
             else declare(n, ENUMC, &tint)->val = v++;
+            if (plain) bury();                  /* (they are many) */
             if (!have(',')) break;
         }
         want('}');
@@ -2731,40 +2854,44 @@ static struct type *enumeration(void)
 static struct type *specifier(void)
 {
     struct type *t = 0;
-    int sign = 0, any = 0, l = 0, sto;
+    int sign = 0, any = 0, sh = 0, l = 0, two = 0, con = 0, sto;
 
     storage = 0;
     for (;;) {
         if (isstorage()) {
+            if (storage) two = 1;
             storage = tok;
             if (tok == K_EXTERN || tok == K_TYPEDEF) stay = 1;
             next();
             continue;
         }
+        if (t && istype() && tok != T_ID && tok != K_CONST && tok != K_VOLATILE && tok != K_LONG && tok != K_SIGNED && tok != K_UNSIGNED) two = 1;
         switch (tok) {
-        case K_CONST: case K_VOLATILE: next(); continue;
-        case K_SIGNED: case K_UNSIGNED: sign = tok; next(); continue;
-        case K_SHORT: any = 1; next(); continue;
-        case K_INT: any = 1; next(); continue;
+        case K_CONST: con = 1; next(); continue;
+        case K_VOLATILE: next(); continue;
+        case K_SIGNED: case K_UNSIGNED: if (sign) two = 1; sign = tok; next(); continue;
+        case K_SHORT: if (sh) two = 1; sh = 1; next(); continue;
+        case K_INT: if (any) two = 1; any = 1; next(); continue;
         case K_CHAR: t = &tchar; next(); continue;
         case K_VOID: t = &tvoid; next(); continue;
         case K_STRUCT: sto = storage; t = structure(0); storage = sto; continue;
         case K_UNION: sto = storage; t = structure(1); storage = sto; continue;
         case K_ENUM: sto = storage; t = enumeration(); storage = sto; continue;
-        case K_LONG: any = l = 1; next(); continue;
+        case K_LONG: if (l) two = 1; l = 1; next(); continue;
         case K_FLOAT: t = &tfloat; next(); continue;
         case K_DOUBLE: t = &tdouble; next(); continue;
         }
-        if (tok == T_ID && !t && !sign && !any && symof(id) && symof(id)->kind == TYPEDEF) {
+        if (tok == T_ID && !t && !sign && !any && !sh && !l && symof(id) && symof(id)->kind == TYPEDEF) {
             t = symof(id)->type;
             next();
             continue;
         }
         break;
     }
-    if (sign == K_UNSIGNED) t = t == &tchar ? &tuchar : l ? &tulong : &tuint;
-    else if (l && t != &tdouble) t = &tlong;
-    return t ? t : &tint;                       /* (none at all is int) */
+    if (two || (sh && l) || (t && (any || sh || (l && t != &tdouble) || (sign && t != &tchar)))) fail("these words cannot be together", 0);
+    if (sign == K_UNSIGNED) t = t ? &tuchar : l ? &tulong : &tuint;
+    else if (!t) t = l ? &tlong : &tint;        /* (none at all is int) */
+    return con ? constof(t) : t;
 }
 
 /* the parameters of a function, after its ( */
@@ -2808,7 +2935,7 @@ static struct type *parameters(struct type *result)
 /* what comes after a name: [n] and (parameters) */
 static struct type *suffix(struct type *t)
 {
-    unsigned n = 0;
+    long many = 0;
 
     if (have('(')) {
         struct type *f = parameters(t);
@@ -2821,14 +2948,14 @@ static struct type *suffix(struct type *t)
     }
     if (!have('[')) return t;
     if (tok != ']') {
-        n = constant();
-        if (!n) fail("an array of 0 elements", 0);
+        many = constant4();
+        if (!many) fail("an array of 0 elements", 0);
     }
     want(']');
     t = suffix(t);
     if (!t->size) fail("the size of an element is not known", 0);
-    if (n && n > 65535 / t->size) fail("this array is too large", 0);
-    return mktype(ARRAY, t, n * t->size);
+    if (many < 0 || many > 65535 / t->size) fail("this array is too large", 0);
+    return mktype(ARRAY, t, (unsigned)many * t->size);
 }
 
 /* a name with *, [] and () around it: its type, if it begins with t */
@@ -2837,7 +2964,7 @@ static struct type *declarator(struct type *t)
     declname = 0;
     while (have('*')) {
         t = ptrto(t);
-        while (tok == K_CONST || tok == K_VOLATILE) next();
+        for (; tok == K_CONST || tok == K_VOLATILE; next()) if (tok == K_CONST) t = constof(t);
     }
     if (tok == '(') {
         next();
@@ -2868,6 +2995,7 @@ static struct type *declarator(struct type *t)
             ptr = hole->ptr;
             *hole = *t;
             hole->ptr = ptr;
+            if (t->kind == STRUCT) hole->to = bare(t);
             return inner;
         }
     }
@@ -2894,7 +3022,8 @@ static struct type *typename(void)
 /* ---------------------------------------------------------------- statements */
 static int breakl, contl;       /* where break and continue go */
 static int inswitch;            /* the switch's number of cases, -1 outside */
-static struct { int val, l; } cases[256];      /* of a long there are two: the high word, with l 0, then the low one */
+#define CASES 257
+static struct { int val, l; } cases[CASES];      /* of a long there are two: the high word, with l 0, then the low one */
 static char longcases;          /* the switch has a long */
 static int ncases, defl;
 static int frame, framemax;     /* how much the variables take */
@@ -2921,6 +3050,7 @@ static struct type *initial(struct type *t)
     unsigned word = 0;
     struct sym *f;
     struct node *v;
+    struct type *whole;
 
     switch (t->kind) {
     case ARRAY:
@@ -2946,6 +3076,8 @@ static struct type *initial(struct type *t)
         return t->size ? t : mktype(ARRAY, t->to, limit * t->to->size);
     case STRUCT:
         open = have('{');
+        whole = t;
+        t = bare(t);
         f = t->list;
         while (tok != '}') {
             if (!f) fail("too many values", 0);
@@ -2968,7 +3100,7 @@ static struct type *initial(struct type *t)
         }
         zeros(t->size - n);
         if (open) want('}');
-        return t;
+        return whole;
     }
     open = have('{');
     v = convert(assign(), t);
@@ -3013,7 +3145,7 @@ static struct type *values(int g, struct type *t)
     return t == old ? t : mktype(ARRAY, to, size);
 }
 
-static void localdecl(struct sym *start)
+static void localdecl(void)
 {
     struct type *base, *t;
     struct name *n;
@@ -3028,7 +3160,7 @@ static void localdecl(struct sym *start)
         t = declarator(base);
         n = declname;
         if (!n) fail("a name is missing", 0);
-        if (inblock(n, start)) fail("declared twice:", n->s);
+        if (inblock(n, 0)) fail("declared twice:", n->s);
         if (sto == K_TYPEDEF) { declare(n, TYPEDEF, t); continue; }
         if (t->kind == FUNC || sto == K_EXTERN) {
             storage = K_EXTERN;
@@ -3047,6 +3179,7 @@ static void localdecl(struct sym *start)
             continue;
         }
         s = declare(n, LOCAL, t);
+        if (sto == K_REGISTER) s->given = 32;
         if (t->size) s->val = room(t->size);
         if (have('=')) {
             struct node *l;
@@ -3064,7 +3197,7 @@ static void localdecl(struct sym *start)
                 continue;
             }
             l = ind(adr(ptrto(t), 0, s->val));
-            gen(node(N_ASG, t, l, convert(assign(), t)), 0);
+            gen(node(N_ASG, l->t, l, convert(assign(), t)), 0);
         }
     } while (have(','));
     want(';');
@@ -3250,7 +3383,7 @@ static void simple(void)
         want(':');
         for (l = inswitch + longcases; l < ncases; l += 1 + longcases)
             if (cases[l].val == k && (!longcases || cases[l - 1].val == m)) fail("this case is there twice", 0);
-        if (ncases > 255 - longcases) fail("too many cases", 0);
+        if (ncases >= CASES - longcases) fail("too many cases", 0);
         if (longcases) { cases[ncases].val = m; cases[ncases++].l = 0; }
         cases[ncases].val = k;
         cases[ncases++].l = ++labels;
@@ -3325,20 +3458,25 @@ static void statement(void)
     release(t);
 }
 
+static int inbody;
+
 static void block(void)
 {
-    struct sym *old = scope;
+    struct sym *old = scope, *before = outside;
     int f = frame;
     char *t = tempp;
 
+    if (inbody) outside = old;                  /* (the function's own has the parameters, too) */
+    inbody = 1;
     next();
     while (tok != '}') {
         if (tok == T_END) fail("the end of the file in a function", 0);
-        if (istype() || isstorage()) localdecl(old);
+        if (istype() || isstorage()) localdecl();
         else statement();
     }
     next();
     undeclare(old);
+    outside = before;
     frame = f;
     release(t);
 }
@@ -3365,10 +3503,11 @@ static void function(struct sym *f, struct type *t)
         want(';');
     }
     level = 1;
-    old = scope;
+    outside = old = scope;
+    inbody = 0;
     frame = framemax = 0;
     breakl = contl = 0; inswitch = -1; ncases = 0; gotos = 0;
-    result = f->type->to;
+    result = bare(f->type->to);
     reals = 0;
     if (result->kind == STRUCT) at = 8;
     strings = 0;
@@ -3377,12 +3516,14 @@ static void function(struct sym *f, struct type *t)
     codeline();
     for (q = list; q; q = q->next) {
         if (!q->name) fail("a parameter's name is missing", 0);
+        if (inblock(q->name, 0)) fail("declared twice:", q->name->s);
         p = declare(q->name, LOCAL, q->type);
         p->val = narrow(q->type) ? at + 1 : at;
         at += argsize(q->type);
     }
     block();
     undeclare(old);
+    outside = 0;
     noresult();
     if (reals) op0(O_flt);
     op1(O_endp, framemax);
@@ -3408,7 +3549,8 @@ static struct sym *globalvar(struct name *n, struct type *t)
         s->name = n; s->kind = GLOBAL; s->type = t; s->val = newthing();
         s->next = globals; globals = s;
     }
-    if (!level) {
+    if (level) keep(n);
+    else {
         if (g && g != s) fail("declared twice:", n->s);
         setsym(n, s);
     }
@@ -3425,7 +3567,9 @@ static void external(void)
 
     if (have(';')) return;
     if (tok != T_ID && !istype() && !isstorage()) fail("a declaration is missing", 0);
+    plain = 1;
     base = specifier();
+    plain = 0;
     sto = storage;
     if (have(';')) return;
     do {
@@ -3433,8 +3577,8 @@ static void external(void)
         n = declname;
         storage = sto;
         if (!n) fail("a name is missing", 0);
+        if (symof(n) && (sto == K_TYPEDEF || symof(n)->kind == TYPEDEF || symof(n)->kind == ENUMC)) fail("declared twice:", n->s);
         if (sto == K_TYPEDEF) { declare(n, TYPEDEF, t); continue; }
-        if (symof(n) && (symof(n)->kind == TYPEDEF || symof(n)->kind == ENUMC)) fail("declared twice:", n->s);
         if (t->kind == FUNC) {
             struct sym *p = params;
 
@@ -3533,10 +3677,10 @@ int main(int argc, char *argv[])
     fwrite("ccP1\0\0\0", 1, 8, out);           /* where the names begin, later */
     next();
     p = tempp;
-    while (tok != T_END) { external(); release(p); }
+    while (tok != T_END) { external(); release(p); bury(); }
     if (!text) op0(O_end);
     at = ftell(out);
-    if (!text) { out2(things); outs(fname); }
+    if (!text) { out2(things); outs(mainname); }
     for (s = funcs; s; s = s->next) linkname(s, 'P');
     for (s = globals; s; s = s->next) {
         linkname(s, 'G');

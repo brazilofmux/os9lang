@@ -7,7 +7,7 @@
 # ENG=9: what a 6809 gets; CPU=9: on a 6809, too, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; export W MallocNanoZone=0
-VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; [ "$CPU" = 9 ] && ENG=9; export VCC INI CPU NOS9 FRAMES=${FRAMES:-14000}
+VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; [ "$CPU" = 9 ] && ENG=9; export VCC INI CPU NOS9 FRAMES=${FRAMES:-$((${CPU:+2 *} 14000))}
 [ -f build/islisp ] && [ -f build/islisp.pc ] || { echo "build it first"; exit 1; }
 if [ $# = 0 ]; then set -- $(cd tests; ls *.lsp *.inp | sed 's/\..*//'); fi
 for n in "$@"; do mkdir "$W/$n"; cp tests/$n.* "$W/$n/"; done

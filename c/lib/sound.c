@@ -79,7 +79,7 @@ void sound(int hertz, int ms)
 
 static char steps[] = { 9, 11, 0, 2, 4, 5, 7 };         /* A to G */
 static struct state { int tempo, length, octave, part; } now = { 120, 4, 4, 7 };        /* part: eighths that sound */
-static char *at;
+static const char *at;
 
 static int next(void)
 {
@@ -176,7 +176,7 @@ static int through(int dry)
     return 0;
 }
 
-int play(char *s)
+int play(const char *s)
 {
     struct state old;
 

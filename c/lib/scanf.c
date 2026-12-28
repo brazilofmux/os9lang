@@ -127,7 +127,7 @@ static int scan(FILE *f, const char *p, char *ap)
             if (n < width) { ungetc(c, f); count--; }
             buf[n] = 0;
             s = skip ? (char *)&l : va_arg(ap, char *);
-            if (!_fltin(buf, s, size == 'l' && !skip)) return done;
+            if (!_fltin(buf, s, (size == 'l' || size == 'L') && !skip)) return done;
             done += !skip;
             continue;
         }

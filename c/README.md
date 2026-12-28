@@ -1,7 +1,7 @@
 # C for NitrOS-9
 
 C, compiled to P-code, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. Code can be larger than 64K.
-[docs/design.md](docs/design.md) says where it is going, and how fast it is.
+The [reference manual](../docs/manuals/c/) describes the language, the library and every message, and names what is not as in the standard. [docs/design.md](docs/design.md) says where it is going, and how fast it is.
 
 The compiler runs on the CoCo, and compiles itself there; it also runs on the Mac. There is `int`, `char`, `long`, `unsigned`, `float`, `double`, pointers,
 arrays, `struct`, bit fields, `union`, `enum`, `typedef`, all statements, the preprocessor, and programs of several files.

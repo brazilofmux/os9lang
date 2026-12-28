@@ -107,6 +107,11 @@ as the MMU. If not, `crun` goes on asking the system, as Pascal's and BASIC's en
 - A line ends with 13 in OS-9, so that is `'\n'`, as in its own C; `'\r'` is 10.
 - Values in braces must be constants, also for a variable inside a function, as in the C of 1989.
 - Left out at first: wide characters, locales, trigraphs.
+- `const` is enforced since the manual was written (2026-12-28): nothing `const` is changed, and a pointer to it does not go into one to something that is not. A
+  type has it as a bit of its own, so `const char` and `char` are two types which `bare` makes one. `volatile` is read and forgotten.
+- The [manual](../../docs/manuals/c/) says all this for the one who uses it. Its examples run on both processors, and in `clang -std=c89` (`tools/manual.py referee c`),
+  which also has to refuse what `c1` refuses.
+- `c1` nearly fills its memory when it compiles itself: some 560 bytes were left then. Names that are not needed any more after a function are used again (`bury`).
 
 ## Memory
 
@@ -174,7 +179,7 @@ This is the compiler in native code. As P-code it took 329, 196 and 58 seconds f
 
 - `c1` has about 25K for names, types and expressions, and needs 23K for its own source. A constant of an `enum` takes no room but its name's. Types made in a block go with it, functions that look alike share a type,
   and what an expression needs goes with the statement.
-- With 40K of data there are only two windows for code, and `c1` has seven pages. `src/c1.pages` says which functions share one, found by `tools/pages.sh`:
+- With 40K of data there are only two windows for code, and `c1` has ten (native, 2026-12-28). `src/c1.pages` says which functions share one, found by `tools/pages.sh`:
   without it the native `c1` was slower than P-code. `c3 -p` takes such a list for any program.
 - A function must fit in a page of 7,680 bytes. `pasm.py` can divide one; `c2` cannot yet.
 - `c3` goes through a library four times. It keeps copies of the sectors that it read in the memory that `malloc` has not given out yet; if `malloc` wants it, they are gone. For a small

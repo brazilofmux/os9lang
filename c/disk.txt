@@ -68,3 +68,6 @@ In CMDS: c89 runs cc0 with crun, and that runs c1, the compiler, c2, the
 assembler (c2n with -n), and c3, the linker. The library, clib, and the
 headers are in the folder CC; it is looked for on /dd, /d0 and /d1. To install
 all this on your own disk, copy CC there and CMDS to where your commands are.
+
+The reference manual of this C is a PDF, with the releases at
+github.com/brazilofmux/os9lang

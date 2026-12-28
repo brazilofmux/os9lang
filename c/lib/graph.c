@@ -290,9 +290,9 @@ void gget(int x, int y, int width, int height, void *image)
     go(G_GET);
 }
 
-void gput(int x, int y, void *image, int how)
+void gput(int x, int y, const void *image, int how)
 {
-    struct image *i = (struct image *)image;
+    const struct image *i = (const struct image *)image;
     int x2, y2, skip, sx = 0, sy = 0;
 
     if (x < -8000 || x > 8000 || y < -8000 || y > 8000) return;
@@ -303,7 +303,7 @@ void gput(int x, int y, void *image, int how)
     if (y2 >= gheight) y2 = gheight - 1;
     if (x > x2 || y > y2) return;
     skip = sx - (x & _g.pm);                    /* the image's dot that is first in the first byte; below 0: there is none */
-    _g.buf = i->bytes + sy * i->n + (skip >> _g.sh);
+    _g.buf = (char *)i->bytes + sy * i->n + (skip >> _g.sh);
     _g.n2 = (skip & _g.pm) * _g.bits;
     _g.e = i->n;
     _g.n = (x2 >> _g.sh) - (x >> _g.sh) + 1;

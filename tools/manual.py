@@ -23,6 +23,14 @@ and with attributes, for .run:
                            what they write follows in the same output
   file="name"              the block is a file that the next example needs
 
+For C an example is a program, or, if it has no main, what stands in main:
+  ```{.c .run .shell}      commands for the shell; the files before it are there
+  opt="-g -n"  args="a b"  the compiler's options, the program's arguments
+  also="two.c"             compiled and linked with it, a file="" from before
+  .whole                   a whole file, though it has no main
+  .differs, .noqb          clang, the referee, writes something else; not for it
+  NATIVE=1 in the environment: all in native code
+
 For BASIC an example is a program, compiled here with bc and run with brun; if
 bc refuses it, what it says is the output. More for it:
   ```{.basic .run .prompt} lines typed at basic, not a program
@@ -232,12 +240,106 @@ class Basic:
         finally: shutil.rmtree(d, ignore_errors=True)
 
 
-LANGS = {"forth": Forth, "basic": Basic}
+class C:
+    command = ""
+    extra = ()
+    first = "-x\n"              # a program that ends with an error does not stop the rest
+    DIR = ROOT + "/c"
+    other = "clang"
+    HEADERS = "stdio.h stdlib.h string.h ctype.h limits.h float.h math.h stddef.h stdarg.h setjmp.h time.h errno.h assert.h".split()
+
+    def disk(cpu):
+        "With the compiler, too: for what is typed at the shell"
+        d = f"{OUT}/c{cpu}.dsk"; os.makedirs(OUT, exist_ok=True); b = C.DIR + "/build"; n = b + ("/9" if cpu == "9" else "")
+        files = {f"{n}/crun": "CMDS/crun", f"{n}/crunlib": "CMDS/crunlib", f"{b}/c89": "CMDS/c89", f"{b}/clib{'9' if cpu == '9' else ''}": "CC/clib"}
+        for p in ("cc0", "c1", "c2", "c2n", "c3"): files[f"{n}/{p}.pc"] = "CMDS/" + p
+        for f in os.listdir(C.DIR + "/include"): files[f"{C.DIR}/include/{f}"] = "CC/" + f
+        for f in files:
+            if not os.path.exists(f): sys.exit(f"manual: {f} is not there: c/tools/build.sh makes it")
+        if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
+            w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS"); os.mkdir(w + "/CC")
+            for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
+            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; "
+                          "for f in CC/*; do case $f in *.h) os9 copy -l $f d.dsk,$f;; *) os9 copy $f d.dsk,$f;; esac || exit 1; done")
+            if r.returncode: sys.exit("manual: no disk with C: " + r.stderr)
+            shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
+        return d
+
+    def text(e):
+        "The whole program: an example without main is what stands in main, with all headers"
+        if re.search(r"\bmain\s*\(", e.text) or "whole" in e.classes: return e.text
+        return "".join(f"#include <{h}>\n" for h in C.HEADERS) + "int main(void)\n{\n#line 1\n" + e.text + "return 0;\n}\n"
+
+    def folder(e, d):
+        os.makedirs(d, exist_ok=True)
+        for f, t in {**e.files, "prog.c": C.text(e)}.items(): write(f"{d}/{f}", t)
+        return ["prog.c"] + e.attrs.get("also", "").split()
+
+    def put(e, n, w):
+        if "shell" in e.classes: return [f"{l} {'' if '>' in l else f'>o{n}{chr(97 + k)} >>o{n}{chr(97 + k)}x'}" for k, l in enumerate(filter(None, e.text.split("\n")))]
+        d = f"{w}/c{n}"; b = C.DIR + "/build/"; objs = []; said = ""; nine = os.path.basename(w).startswith("cpu9"); opts = e.attrs.get("opt", "").split()
+        native = "-n" in opts or os.environ.get("NATIVE"); opts = [o for o in opts if o != "-n"]
+        sh = lambda *a: subprocess.run(a, capture_output=True, text=True, cwd=d, encoding="latin-1")
+        for f in C.folder(e, d):
+            o = f[:-2] + ".o"
+            r = sh(b + "c1", *opts, "-I" + C.DIR + "/include", f, "t.p"); said += r.stdout + r.stderr
+            if r.returncode: continue
+            r = sh(b + ("c2n" if native else "c2"), *(["-9"] if native and nine else []), "t.p", o); said += r.stdout + r.stderr; objs.append(o)
+        if said: return said
+        r = sh(b + "c3", *objs, b + ("clib9" if nine else "clib"), f"{w}/bin/p{n}"); said = r.stdout + r.stderr
+        if r.returncode or said.strip(): return said
+        write(f"{w}/in/i{n}", Basic.typed(e)); return [f"crun p{n} {e.attrs.get('args', '')} <i{n} >o{n}a >>o{n}b"]
+
+    def clean(text): return text
+
+    def words():
+        w = {k: "a keyword" for k in "auto break case char const continue default do double else enum extern float for goto if int long register return short signed sizeof static struct switch typedef union unsigned void volatile while".split()}
+        for k in "define undef include if ifdef ifndef elif else endif line error pragma defined __FILE__ __LINE__ __DATE__ __TIME__ __STDC__".split(): w[k if k[0] == "_" or k == "defined" else "#" + k] = "the preprocessor"
+        for h in sorted(os.listdir(C.DIR + "/include")):
+            t = re.sub(r"/\*.*?\*/", "", open(f"{C.DIR}/include/{h}").read(), flags=re.S); own = h in ("os9.h",)
+            for m in re.finditer(r"^#define (\w+)", t, re.M):
+                if own and not re.match(r"_OS9_H", m[1]) or m[1][0] != "_": w.setdefault(m[1], h)
+            t = re.sub(r"^#.*$", "", t, flags=re.M)
+            for m in re.finditer(r"(\w+)\)?\((?!\*)[^;{}]*?\)\s*(?=[;,])", t):
+                if (own or m[1][0] != "_") and len(m[1]) > 1: w.setdefault(m[1], h)
+            for m in re.finditer(r"typedef[^;{]*(?:\{[^}]*\})?[^;]*?(\w+)(?:\[\d+\])?;", t): w.update({m[1]: h} if len(m[1]) > 1 else {})
+        return w
+
+    def entry(w):
+        "`fopen(` *name* `, ` ... is about fopen: what the index has of a piece in backquotes"
+        w = re.sub(r"^int main.*", "main", w.strip()); w = re.sub(r"\s*(\(\)?|[:;\"<])$", "", w)
+        return w if re.fullmatch(r"[#-]?\w+( \w+)?|##?", w) else ""
+
+    # ---- the referee: clang. For another processor whose int has 16 bits it says what C of 1989 allows, with our
+    # headers; and here it runs the program, looking for what the standard leaves undefined
+    def referee(e):
+        d = tempfile.mkdtemp()
+        try:
+            fs = C.folder(e, d); sh = lambda *a, **k: subprocess.run(a, capture_output=True, text=True, cwd=d, encoding="latin-1", **k)
+            opts = [o for o in e.attrs.get("opt", "").split() if o[:2] in ("-D", "-I")]
+            r = sh("clang", "-target", "msp430", "-nostdinc", "-I" + C.DIR + "/include", "-std=c89", "-pedantic-errors", "-Wno-main", "-Wno-parentheses", "-Wno-main-return-type", "-Wno-return-mismatch", "-Wno-incompatible-library-redeclaration", "-fno-builtin", "-fsyntax-only", *opts, *fs)
+            if r.returncode: return None, "refused: " + "; ".join(re.findall(r"error: (.*)", r.stderr)[:3])
+            r = sh("clang", "-std=c89", "-w", "-Wno-error", "-Wno-parentheses", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", *opts, *fs, "-o", "x")
+            if r.returncode: return None, "not here: " + "; ".join(re.findall(r"error: (.*)", r.stderr)[:3])
+            try: r = sh(d + "/x", *e.attrs.get("args", "").split(), input=Basic.typed(e), timeout=10)
+            except subprocess.TimeoutExpired: return None, "it did not end"
+            m = re.search(r"runtime error: (.*)", r.stderr)
+            return (None, "undefined: " + m[1]) if m else (r.stdout + ("\n" if r.stdout and r.stderr and r.stdout[-1] != "\n" else "") + "\n".join([l for l in r.stderr.split("\n") if "uses gets()" not in l][:5]), "")
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def agree(ours, msg): return bool(ours) and (msg.startswith("refused") and ours[0].startswith("c1: ") or "linker" in msg and ours[0].startswith("c3: "))
+
+
+Basic.other, Basic.first = "QBasic", ""
+Forth.first = ""
+Basic.referee = Basic.qbasic
+Basic.agree = lambda ours, msg: bool(ours) and (msg.lower() in ours[-1].lower() or ours[0].startswith("bc: ") and msg != "it did not end")
+LANGS = {"forth": Forth, "basic": Basic, "c": C}
 
 
 def machine(lang, cpu, batch):
     "Run the examples on one machine; the list of what they wrote, None for one that did not end"
-    w = tempfile.mkdtemp(); disk = lang.disk(cpu)
+    w = tempfile.mkdtemp(prefix="cpu" + cpu); disk = lang.disk(cpu)
     try:
         shutil.copy(disk, w + "/d.dsk"); os.mkdir(w + "/in"); os.mkdir(w + "/bin"); go = []; ini(cpu, w); said = {}
         for n, e in enumerate(batch):
@@ -247,7 +349,7 @@ def machine(lang, cpu, batch):
             for f, t in e.files.items(): write(f"{w}/in/{f}", t)
             for f in e.attrs.get("needs", "").split(): shutil.copy(f"{ROOT}/{f}", w + "/in/")
         if not go: return [said[n] for n in range(len(batch))]
-        write(w + "/in/go", "\n".join(go) + "\necho x >zz\n")
+        write(w + "/in/go", lang.first + "\n".join(go) + "\necho x >zz\n")
         r = podman(w, "for f in in/*; do os9 copy -l $f d.dsk,$(basename $f) || exit 1; done; for f in bin/*; do [ ! -f $f ] || os9 copy $f d.dsk,$(basename $f) || exit 1; done")
         if r.returncode: sys.exit("manual: files not copied: " + r.stderr)
         p = lambda n: "~" * n
@@ -263,7 +365,7 @@ def machine(lang, cpu, batch):
             if n in said: res.append(said[n]); continue
             if not os.path.exists(f"{w}/o/z{n}"): res.append(None); continue
             t = ""
-            for k in "abcdefgh":
+            for k in sorted(re.findall(rf"^o{n}([a-z]+)$", "\n".join(os.listdir(w + "/o")), re.M)):
                 f = f"{w}/o/o{n}{k}"
                 if os.path.exists(f):
                     x = open(f, encoding="latin-1", newline="").read(); t += x + ("\n" if x and not x.endswith("\n") else "")
@@ -336,13 +438,13 @@ def entries(name):
                 else: s += 1; sec = f"{ch}.{s}"
                 i = re.search(r"\{#([\w-]+)", m[2]); ident = i[1] if i else ""
                 if not i: sys.exit(f"manual: {c}: a heading without {{#name}}: {m[2]}")
-            elif sec: r += [(w, sec, ident) for w in re.findall(r"`([^`]+)`", m[3])]
+            elif sec: r += [(w, sec, ident) for w in map(getattr(LANGS[name], "entry", str), re.findall(r"`([^`]+)`", m[3])) if w]
     return r
 
 
 def words(name):
     "Each word needs an entry, or a place in the chapter of internal ones"
-    named = {w.upper() for e, _, _ in entries(name) for w in [e] + e.split()}
+    named = {w.upper() for e, _, _ in entries(name) for w in [e] + e.split() + re.findall(r"\w+", e)}
     for c in config(name)[1]:
         if "internal" in c: named |= {w.upper() for w in re.findall(r"`([^`]+)`", open(os.path.join(MAN, name, c), encoding="utf-8").read()) for w in w.split()}
     miss = {w: f for w, f in LANGS[name].words().items() if w.upper() not in named}
@@ -392,7 +494,7 @@ def build(name, what):
 
 def trial(f):
     e = Example(); e.text = open(f).read(); e.files = {}; e.attrs = {}; e.where = f; e.classes = []
-    m = re.match(r"[\\'] manual: (.*)\n", e.text)
+    m = re.match(r"(?:[\\']|/\*) manual: (.*)\n", e.text)
     if m: e.attrs = {k: v for _, k, v in ATTR.findall(m[1]) if k}; e.classes = [c for c, _, _ in ATTR.findall(m[1]) if c]; e.text = e.text[m.end():]
     return e
 
@@ -402,19 +504,19 @@ def referee(name, only):
     lang = LANGS[name]; files = [f for f in only if os.path.exists(f)]; bad = same = 0
     if files: ex = [trial(f) for f in files]; got = run(lang, ["6"], ex)
     else: ex = [e for c in config(name)[1] if not only or any(c.startswith(o) for o in only) for e in examples(name, c)[0]]
-    ex = [e for e in ex if not {"noqb", "prompt"} & set(e.classes)]
-    with ThreadPoolExecutor(12) as pool: other = list(pool.map(lang.qbasic, ex))
+    ex = [e for e in ex if not {"noqb", "prompt", "shell"} & set(e.classes)]
+    with ThreadPoolExecutor(12) as pool: other = list(pool.map(lang.referee, ex))
     for i, (e, (text, msg)) in enumerate(zip(ex, other)):
         want = got["6", i] or "" if files else e.want; ours = lines(want)
         if text is not None:
             theirs = [l for l in lines(text) if l != "Press any key to continue"]
             ok = ours == theirs
-        else: theirs = ["<" + msg + ">"]; ok = bool(ours) and (msg.lower() in ours[-1].lower() or ours[0].startswith("bc: ") and msg != "it did not end")
-        if files: print(f"== {e.where}" + (": the same" if ok else "\n" + "\n".join(ours) + "\n-- QBasic\n" + "\n".join(theirs))); continue
+        else: theirs = ["<" + msg + ">"]; ok = lang.agree(ours, msg)
+        if files: print(f"== {e.where}" + (": the same" if ok else "\n" + "\n".join(ours) + f"\n-- {lang.other}\n" + "\n".join(theirs))); continue
         if ok == ("differs" in e.classes):
-            bad += 1; print(f"FAIL {e.where}: " + ("QBasic writes the same" if ok else "QBasic writes\n" + "\n".join("    " + l for l in theirs) + "\n  and not\n" + "\n".join("    " + l for l in ours)))
+            bad += 1; print(f"FAIL {e.where}: " + (f"{lang.other} writes the same" if ok else f"{lang.other} writes\n" + "\n".join("    " + l for l in theirs) + "\n  and not\n" + "\n".join("    " + l for l in ours)))
         else: same += ok
-    if not files: print(f"{name}: {len(ex)} examples in QBasic: {same} the same, {len(ex) - same - bad} differ as the book says, {bad} wrong")
+    if not files: print(f"{name}: {len(ex)} examples in {lang.other}: {same} the same, {len(ex) - same - bad} differ as the book says, {bad} wrong")
     return not bad
 
 
