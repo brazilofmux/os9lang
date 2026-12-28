@@ -21,7 +21,7 @@
    incpoolmax = 120;  { the characters of their names }
    ppmax = 10;         { program parameters }
    plistmax = 16;      { parameters in one list }
-   seqmax = 500;    { statement sequences, all the program }
+   seqmax = 500;    { statement sequences, one routine }
    pendmax = 30;     { gotos to labels not yet defined }
    formax = 16;        { nested for statements }
    unitmax = 1;       { Turbo units, one compilation's }

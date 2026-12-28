@@ -12,7 +12,7 @@ struct file {
     uchar mode;                 /* 0 closed, 1 for reading, 2 for writing */
     uchar state;                /* reading: 0 f^ not read yet, 1 there, 2 the end */
     int size;                   /* of an element */
-    uchar eoln;                 /* text, reading: f^ stands for a line's end */
+    uchar eoln;                 /* text, reading: f^ stands for a line's end; writing: the last character when the buffer was emptied */
     uchar last;                 /* the last one read was a line's end, or none was; writing: f^ has a value for put */
     uchar arg;                  /* the parameter that names it, NAMED: name does, 0: nothing */
     uchar flag;

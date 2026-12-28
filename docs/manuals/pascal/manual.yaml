@@ -1,0 +1,23 @@
+title: "The os9lang Pascal"
+subtitle: "Reference manual: ISO 7185 Pascal for NitrOS-9 on the CoCo 3"
+status: "For os9lang 0.12"
+chapters:
+  - 00-preface.md
+  - 01-introduction.md
+  - 02-using.md
+  - 03-text.md
+  - 04-blocks.md
+  - 05-simple.md
+  - 06-structured.md
+  - 07-expressions.md
+  - 08-statements.md
+  - 09-routines.md
+  - 10-pointers.md
+  - 11-files.md
+  - 12-functions.md
+  - 13-extensions.md
+  - 14-errors.md
+  - 15-speed.md
+  - 16-limits.md
+  - 17-messages.md
+  - 18-index.md

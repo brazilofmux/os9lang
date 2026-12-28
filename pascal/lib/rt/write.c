@@ -13,12 +13,14 @@ void p7_outslow(struct file *f, int c)
 {
     if (f->flag & FTEMP && !f->f._path && f->f._n == f->f._size - 1) p7_ondisk(f);
     if (fputc(c, &f->f) == EOF) p7_ioerr();
+    f->eoln = c;
 }
 
 void p7_outsslow(struct file *f, const char *s, int n)
 {
     if (f->flag & FTEMP && !f->f._path) for (; n; n--) p7_out(f, *s++);
     else if (_put(s, n, &f->f) != n) p7_ioerr();
+    else if (n) f->eoln = s[n - 1];
 }
 
 void p7_pad(struct file *f, int n)
@@ -67,7 +69,17 @@ void p7_wrcslow(struct file *f, int w, int c)
 }
 
 void p7_wlnslow(struct file *f) { if (f->mode != 2) _fail(E_NOWRITE); p7_out(f, '\n'); }
-void p7_page(struct file *f) { p7_out(p7_wfile(f), 12); }
+
+/* a line that is not ended is (ISO 7185, 6.9.5). The last character is in the buffer, or eoln has it: a buffer is emptied only by the slow
+ * ways above, and by reading (read.c) */
+void p7_page(struct file *f)
+{
+    int c = '\n', n = p7_wfile(f)->f._n;
+
+    if (f->f._flag & _OUT) c = n ? f->f._buf[n - 1] : (char)f->eoln;
+    if (c != '\n' && c != 12) p7_out(f, '\n');
+    p7_out(f, 12);
+}
 
 void p7_putslow(struct file *f)
 {

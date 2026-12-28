@@ -1,8 +1,11 @@
 # Pascal: p7 for NitrOS-9
 
 p7, an ISO 7185 Pascal compiler, for `crun`, the runner of C, ISLISP and xBase
-(`../docs/one-runner.md` says why). It makes 6309 code. All of it runs on a CoCo 3
-with a 6309, 512K and NitrOS-9 Level 2.
+(`../docs/one-runner.md` says why). It makes 6309 code, or on the disks for a 6809
+that processor's. All of it runs on a CoCo 3 with 512K and NitrOS-9 Level 2.
+
+The [reference manual](../docs/manuals/pascal/) describes the language, how each
+error of the standard's list is treated, what the compiler decides, and all limits.
 
 On the CoCo, with `crun`, `crunlib`, `pc`, `cc0`, `c2`, `c2n`, `c3` and `p7n` in the
 execution directory, all with the attributes e and pe, and `p7lib` in the folder
@@ -26,7 +29,7 @@ Here, after `../c/tools/build.sh`:
 and the programs in `examples/`.
 
 Works: all of ISO 7185, with conformant arrays (level 1). It passes the Pascal
-Acceptance Test, which `tools/pat.sh` runs. It has 16-bit integers and 64-bit
+Acceptance Test, which `tools/pat.sh` runs (`RUN=crun`; on a 6809 `RUN=crun9 CPU=9`). It has 16-bit integers and 64-bit
 reals; +, -, \*, /, sqrt, reading and writing are exactly rounded, and sin, cos,
 exp, ln and arctan are within one unit in the last place. A file that the
 program heading names is the one named on the command line

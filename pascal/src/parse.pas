@@ -3973,7 +3973,7 @@ end;
   of a routine must reach the outermost sequence of the target's block }
 procedure openseq;
 begin
-   if seqtop = seqmax then error(48);
+   if seqtop = seqmax then error(103);
    seqtop := seqtop + 1;
    seqparent[seqtop] := curseq;
    seqd[seqtop] := stmtdepth;
@@ -5555,6 +5555,8 @@ begin
       if not labs[i].defined then
          { Turbo: an unused label is no error, a goto to none is }
          if not turbo or labused(i) then error(40);
+   { no goto can ask about this block's sequences any more }
+   seqtop := blockseq[level] - 1;
    if (fsym <> 0) and not (turbo and isasm) then
       if syms[fsym].cls = cfunc then
          if not syms[fsym].resset and not turbo then error(96);

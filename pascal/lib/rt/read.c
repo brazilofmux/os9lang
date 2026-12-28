@@ -4,9 +4,11 @@
 /* the next byte of f, or -1 */
 static int next(struct file *f)
 {
+    struct file *o = (struct file *)STDOUT;
     int c;
 
     if (f->f._n == 0 && (f->flag & FEND || (f->flag & FTEMP && !f->f._path))) return -1;
+    if (!f->f._n && o->mode == 2 && o->f._n) o->eoln = o->f._buf[o->f._n - 1];      /* a question that goes out now: page wants to know */
     c = fgetc(&f->f);
     if (c >= 0) return c;
     if (f->f._flag & _ERR) p7_ioerr();

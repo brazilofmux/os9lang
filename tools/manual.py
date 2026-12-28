@@ -5,7 +5,8 @@
   tools/manual.py words NAME                             what the language has and the manual does not name
   tools/manual.py build NAME [html|pdf|all]              build/manuals/NAME.html and .pdf
   tools/manual.py try NAME FILE ... [--cpu 6|9]          run files like an example, print what they write
-  tools/manual.py referee basic [CHAPTER ... | FILE.bas ...]   run the examples in QBasic 1.1 itself, too: DOSMON is the
+  tools/manual.py referee NAME [CHAPTER ... | FILE ...]  run the examples in another compiler, too: clang, Free Pascal,
+                                                         or for BASIC QBasic 1.1 itself: DOSMON is the
                                                          folder of github.com/brazilofmux/x86, QBASIC a QBASIC.EXE
 
 A manual is a folder with manual.yaml (title, subtitle, status, chapters:)
@@ -37,6 +38,11 @@ bc refuses it, what it says is the output. More for it:
   input="Ada; 42"          what is typed at its INPUTs (; between two lines)
   .differs                 QBasic writes something else, and the text says so
   .noqb                    not for QBasic: files of OS-9, pictures, the clock
+
+For Pascal an example without a program heading gets one, and is compiled here
+with p7n and c2n; what p7 says is the output if it refuses it. More for it:
+  .pcode                   not native code; PCODE=1 in the environment: all
+  .differs, .noqb          Free Pascal, the referee, does something else; not for it
 
 Forth's " ok" at the end of a line is left out. Needs what tools/run.sh
 needs; for the 6809 NOS9 names a NitrOS-9 disk for it."""
@@ -330,11 +336,95 @@ class C:
     def agree(ours, msg): return bool(ours) and (msg.startswith("refused") and ours[0].startswith("c1: ") or "linker" in msg and ours[0].startswith("c3: "))
 
 
+class Pascal:
+    command = ""
+    extra = ()
+    first = "-x\n"
+    DIR = ROOT + "/pascal"
+    other = "Free Pascal"
+    TURBO = """pchar single double extended comp shortint byte word longint inc dec hi lo swap sizeof exit randomize upcase random frac int pi length copy pos
+        concat insert delete str val assign close append erase rename flush seek blockread truncate paramstr pointer getmem freemem mark release move fillchar break
+        continue include exclude high low typeof addr memavail maxavail ioresult seekeof seekeoln filepos filesize randseed filemode exitproc exitcode erroraddr
+        inoutres heaperror chdir mkdir rmdir getdir fail runerror blockwrite paramcount""".split()          # (of the compiler's other dialect)
+
+    def disk(cpu):
+        "With the compiler, as C's"
+        d = f"{OUT}/pascal{cpu}.dsk"; os.makedirs(OUT, exist_ok=True); c = C.DIR + "/build"; p = Pascal.DIR + "/build"; nine = "/9" if cpu == "9" else ""
+        files = {f"{c}{nine}/crun": "CMDS/crun", f"{c}{nine}/crunlib": "CMDS/crunlib", f"{c}/c89": "CMDS/c89", f"{p}/pc": "CMDS/pc", f"{p}{nine}/p7n.pc": "CMDS/p7n", f"{p}/p7lib{'9' if nine else ''}": "CC/p7lib"}
+        for f in ("cc0", "c2", "c2n", "c3"): files[f"{c}{nine}/{f}.pc"] = "CMDS/" + f
+        for f in files:
+            if not os.path.exists(f): sys.exit(f"manual: {f} is not there: c/tools/build.sh, pascal/tools/build.sh and rt.sh make it")
+        here = p + "/p7nhere"                           # p7n with the tables that it has on the CoCo
+        if not os.path.exists(here) or os.path.getmtime(here) < os.path.getmtime(p + "/p7nc.pas"):
+            r = subprocess.run(["fpc", "-Miso", "-Sa", "-Cr", "-Co", "-O1", "-op7nhere", "p7nc.pas"], capture_output=True, text=True, cwd=p)
+            if r.returncode: sys.exit("manual: no p7nhere: " + r.stdout[-500:])
+        if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
+            w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS"); os.mkdir(w + "/CC")
+            for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
+            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; os9 copy CC/p7lib d.dsk,CC/p7lib")
+            if r.returncode: sys.exit("manual: no disk with Pascal: " + r.stderr)
+            shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
+        return d
+
+    def text(e):
+        "An example without a heading gets one, on its first line, so that the lines' numbers stay"
+        t = re.sub(r"\{.*?\}|\(\*.*?\*\)", "", e.text, flags=re.S)
+        return e.text if re.match(r"\s*program\b", t, re.I) or "whole" in e.classes else "program prog(input, output); " + e.text
+
+    def put(e, n, w):
+        if "shell" in e.classes: return C.put(e, n, w)
+        d = f"{w}/c{n}"; os.makedirs(d, exist_ok=True); b = C.DIR + "/build/"; p = Pascal.DIR + "/build/"; nine = os.path.basename(w).startswith("cpu9")
+        write(d + "/prog.pas", Pascal.text(e)); sh = lambda *a: subprocess.run(a, capture_output=True, text=True, cwd=d, encoding="latin-1")
+        r = sh(p + "p7nhere", "prog.pas", "t.p"); said = r.stdout + r.stderr
+        if r.returncode or re.search("^p7: ", said, re.M): return said
+        r = sh(b + ("c2" if "pcode" in e.classes or os.environ.get("PCODE") else "c2n"), *(["-9"] if nine and not ("pcode" in e.classes or os.environ.get("PCODE")) else []), "t.p", "t.o")
+        if r.returncode: return said + r.stdout + r.stderr
+        r = sh(b + "c3", "t.o", p + ("p7lib9" if nine else "p7lib"), f"{w}/bin/p{n}")
+        if r.returncode: return said + r.stdout + r.stderr
+        write(f"{w}/in/i{n}", Basic.typed(e)); return [f"crun p{n} {e.attrs.get('args', '')} <i{n} >o{n}a >>o{n}b"]
+
+    def clean(text): return text
+
+    def words():
+        s = open(Pascal.DIR + "/src/scan.pas").read() + open(Pascal.DIR + "/src/parse.pas").read()
+        w = {m[1]: "a reserved word" for m in re.finditer(r"setkw\(\d+, *'(\w+) *'", s)}
+        for m in re.findall(r"stdid\('(\w+) *'", s):
+            if m == "halt" or m not in Pascal.TURBO: w.setdefault(m, "a required name")
+        for x in ("forward", "nil", "otherwise"): w.setdefault(x, "a directive or extension")
+        return w
+
+    def entry(w):
+        w = re.sub(r"\s*(\(\)?|[:;])$", "", w.strip())
+        return w if re.fullmatch(r"-?[A-Za-z]\w*|\{\$\w\+\}", w) else ""
+
+    # ---- the referee: Free Pascal in its ISO mode, with all its checks. Its integers have 32 bits, and its reals other widths
+    def referee(e):
+        d = tempfile.mkdtemp()
+        try:
+            for f, t in e.files.items(): write(f"{d}/{f}", t)
+            write(d + "/prog.pas", Pascal.text(e)); sh = lambda *a, **k: subprocess.run(a, capture_output=True, text=True, cwd=d, encoding="latin-1", **k)
+            r = sh("fpc", "-Miso", "-Cr", "-Co", "-Ct", "-gl", "-vew", "-oprog", "prog.pas")
+            if r.returncode: return None, "refused: " + "; ".join(re.findall(r"(?:Error|Fatal): (.*)", r.stdout)[:3])
+            try: r = sh(d + "/prog", *e.attrs.get("args", "").split(), input=Basic.typed(e), timeout=10)
+            except subprocess.TimeoutExpired: return None, "it did not end"
+            m = re.search(r"Runtime error (\d+)", r.stdout + r.stderr)
+            return (r.stdout + ("\n" if r.stdout and r.stdout[-1] != "\n" else "") + "crun: runtime error " + m[1], "") if m else (r.stdout, "")
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def agree(ours, msg): return bool(ours) and msg.startswith("refused") and ours[0].startswith("p7: ")
+
+    def same(ours, theirs):
+        "True or true (the standard leaves it open); and an error where we have one, whatever its name"
+        plain = lambda ls: [re.sub(r"^crun: (line|runtime error) .*", "crun: an error", re.sub("True|False", lambda m: m[0].lower(), l)) for l in ls]
+        return plain(ours) == plain(theirs)
+
+
+for lang in (Forth, C, Basic): lang.same = lambda ours, theirs: False
 Basic.other, Basic.first = "QBasic", ""
 Forth.first = ""
 Basic.referee = Basic.qbasic
 Basic.agree = lambda ours, msg: bool(ours) and (msg.lower() in ours[-1].lower() or ours[0].startswith("bc: ") and msg != "it did not end")
-LANGS = {"forth": Forth, "basic": Basic, "c": C}
+LANGS = {"forth": Forth, "basic": Basic, "c": C, "pascal": Pascal}
 
 
 def machine(lang, cpu, batch):
@@ -494,7 +584,7 @@ def build(name, what):
 
 def trial(f):
     e = Example(); e.text = open(f).read(); e.files = {}; e.attrs = {}; e.where = f; e.classes = []
-    m = re.match(r"(?:[\\']|/\*) manual: (.*)\n", e.text)
+    m = re.match(r"(?:[\\']|/\*|\{) manual: (.*)\n", e.text)
     if m: e.attrs = {k: v for _, k, v in ATTR.findall(m[1]) if k}; e.classes = [c for c, _, _ in ATTR.findall(m[1]) if c]; e.text = e.text[m.end():]
     return e
 
@@ -510,9 +600,9 @@ def referee(name, only):
         want = got["6", i] or "" if files else e.want; ours = lines(want)
         if text is not None:
             theirs = [l for l in lines(text) if l != "Press any key to continue"]
-            ok = ours == theirs
+            ok = ours == theirs or lang.same(ours, theirs)
         else: theirs = ["<" + msg + ">"]; ok = lang.agree(ours, msg)
-        if files: print(f"== {e.where}" + (": the same" if ok else "\n" + "\n".join(ours) + f"\n-- {lang.other}\n" + "\n".join(theirs))); continue
+        if files: print(f"== {e.where}" + (": the same\n" + "\n".join(ours) if ok else "\n" + "\n".join(ours) + f"\n-- {lang.other}\n" + "\n".join(theirs))); continue
         if ok == ("differs" in e.classes):
             bad += 1; print(f"FAIL {e.where}: " + (f"{lang.other} writes the same" if ok else f"{lang.other} writes\n" + "\n".join("    " + l for l in theirs) + "\n  and not\n" + "\n".join("    " + l for l in ours)))
         else: same += ok

@@ -49,3 +49,6 @@ with crunlib beside it if it uses reals.
 
 Before version 0.6 pc made programs for another runner, prun. They still
 run with that prun, but not with crun: compile them again.
+
+The reference manual of this Pascal is a PDF, with the releases at
+github.com/brazilofmux/os9lang
