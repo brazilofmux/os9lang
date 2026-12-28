@@ -101,6 +101,7 @@ class Forth:
     "Each example is the input of a forth of its own"
     unused = re.compile(r" ok$", re.M)
     command = "forth"
+    extra = ("double.f", "string.f", "file.f")          # not there at the start
 
     def disk(cpu):
         d = f"{OUT}/forth{cpu}.dsk"; os.makedirs(OUT, exist_ok=True)
@@ -134,6 +135,7 @@ class Forth:
         for f in ("core", "save", "overlay", "ovsave", "block", "edit", "double", "string", "file"):
             s = re.sub(r"(^|\s)\\ .*$", "", open(f"{ROOT}/forth/{f}.f").read(), flags=re.M)
             for m in re.finditer(r'(?:^|\s)(?::|CREATE|VARIABLE|2VARIABLE|CONSTANT|VALUE|2VALUE|DEFER|OVERLAY)\s+(\S+)', s):
+                if f == "edit" and f"PUBLIC {m[1]}\n" not in s and m[1] != "EDITOR": continue      # it stays in the overlay
                 if not (m[0].split()[0] == "CREATE" and m[1] in ("HERE", "DOCON", "DODEFER", "0", ",", "ALLOT", ";")): w.setdefault(m[1], f + ".f")
         w.pop("IMMEDIATE", None); w["IMMEDIATE"] = "kernel"
         return w
@@ -208,10 +210,27 @@ def check(name, cpus, only):
     return not bad
 
 
+def entries(name):
+    "[(word, section, link)] of all entries: lines with the words in backquotes and an explanation, `:   `, under them"
+    r = []; ch = 0; sec = ident = ""
+    for c in config(name)[1]:
+        text = FENCE.sub("", open(os.path.join(MAN, name, c), encoding="utf-8").read())
+        for m in re.finditer(r"^(#{1,2}) (.*)|^(`.*)\n(?=:   )", text, re.M):
+            if m[1]:
+                if "{-}" in m[2]: sec = ""; continue
+                if m[1] == "#": ch += 1; sec = str(ch); s = 0
+                else: s += 1; sec = f"{ch}.{s}"
+                i = re.search(r"\{#([\w-]+)", m[2]); ident = i[1] if i else ""
+                if not i: sys.exit(f"manual: {c}: a heading without {{#name}}: {m[2]}")
+            elif sec: r += [(w, sec, ident) for w in re.findall(r"`([^`]+)`", m[3])]
+    return r
+
+
 def words(name):
-    "An entry begins a line with the word in backquotes; other words count when they are named in a table"
-    text = "".join(open(os.path.join(MAN, name, c), encoding="utf-8").read() for c in config(name)[1])
-    named = {w.upper() for w in re.findall(r"(?<!`)`` ?(.+?) ?``(?!`)|(?<!`)`([^`\n]+)`", FENCE.sub("", text)) for w in w if w for w in w.split()}
+    "Each word needs an entry, or a place in the chapter of internal ones"
+    named = {w.upper() for w, _, _ in entries(name)}
+    for c in config(name)[1]:
+        if "internal" in c: named |= {w.upper() for w in re.findall(r"`([^`]+)`", open(os.path.join(MAN, name, c), encoding="utf-8").read()) for w in w.split()}
     miss = {w: f for w, f in LANGS[name].words().items() if w.upper() not in named}
     for f in dict.fromkeys(miss.values()): print(f"{f}:", " ".join(w for w in miss if miss[w] == f))
     print(f"{name}: {len(miss)} of {len(LANGS[name].words())} words not named"); return not miss
@@ -231,8 +250,19 @@ def build(name, what):
             at = {k: v for _, k, v in ATTR.findall(m[1]) if k}
             shell = " ".join(x for x in (at.get("cmd", LANGS[name].command), at.get("args")) if x) + "\n" if "args" in at or "cmd" in at else ""
             return "<!-- -->\n\n" + m[0] + shell      # the comment ends a list of words, which would swallow a line with a colon
+        def after(m):
+            at = {k: v for _, k, v in ATTR.findall(m[2]) if k}
+            return m[1] + m[3] + "".join(l + "\n" for l in ["BYE"] + [x.strip() for x in at["then"].split(";")]) + "```"
+        text = re.sub(r"^(```\{([^}\n]*then=[^}\n]*)\}[ \t]*\n)(.*?)^```$", after, text, flags=re.M | re.S)
         return re.sub(r"^```\{([^}\n]*)\}[ \t]*\n", fence, text, flags=re.M)
-    open(md, "w", encoding="utf-8").write(head + "\n\n".join(book(open(os.path.join(MAN, name, c), encoding="utf-8").read()) for c in chapters))
+    def index():
+        have = {}
+        for w, sec, ident in entries(name): have.setdefault(w, []).append(f"[{sec}](#{ident})")
+        files = LANGS[name].words()
+        cell = [f"`{w}` | {', '.join(dict.fromkeys(have[w]))}" + (f" {files[w]}" if files.get(w) in LANGS[name].extra else "") for w in sorted(have, key=str.upper)]
+        n = -(-len(cell) // 3); cell += [" | "] * (3 * n - len(cell))
+        return "| Word | Section | Word | Section | Word | Section |\n|" + "--------------|--------------|" * 3 + "\n" + "".join("| " + " | ".join(cell[i + k * n] for k in range(3)) + " |\n" for i in range(n))
+    open(md, "w", encoding="utf-8").write(head + "\n\n".join(book(open(os.path.join(MAN, name, c), encoding="utf-8").read()) for c in chapters).replace("<!-- index -->", index()))
     common = ["-f", "markdown-smart", "--lua-filter", "docs/manuals/common/manual.lua", "--toc", "--toc-depth=2", "--number-sections"]
     if what in ("html", "all"):
         subprocess.run(["pandoc", *common, "-s", "--embed-resources", "--css", MAN + "/common/manual.css", md, "-o", f"{OUT}/{name}.html"], check=True, cwd=ROOT)

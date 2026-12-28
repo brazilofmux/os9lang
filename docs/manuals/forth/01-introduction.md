@@ -96,7 +96,7 @@ Of the standard it has these word sets:
 | Double-Number | all; `INCLUDE double.f` first |
 | String | all; `INCLUDE string.f` first |
 | File-Access | all; `INCLUDE file.f` first |
-| Programming-Tools | only `.S`, `STATE`, `AHEAD`, `BYE` and `EDITOR` |
+| Programming-Tools | only `.S`, `STATE`, `AHEAD` and `BYE` |
 | Facility, Floating-Point, Locals, Memory-Allocation, Search-Order, Extended-Character | none |
 
 ## The two programs {#programs}

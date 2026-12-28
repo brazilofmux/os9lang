@@ -266,11 +266,13 @@ and goes on with the next line that is typed. The base stays.
 | -10 | a division by zero |
 | -13 | not a word and not a number |
 | -16 | a name is missing after a word like `:` |
+| -18 | a text is too long |
 | -19 | a name with more than 31 characters |
 | -28 | the Break key; Forth writes `Break` |
 | -33 | a block could not be read or written |
 | -35 | a block number that is not allowed |
 | -38 | the file is not there; or a name of a block file is too long |
+| -78 | a text for `REPLACES` is too long |
 | 1 to 255 | an error of NitrOS-9: 216, for one, says that a file is not there |
 
 **What is not checked.** This Forth is small and fast, and leaves some

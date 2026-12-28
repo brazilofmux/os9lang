@@ -148,7 +148,7 @@ $8000              the windows of overlays (chapter 14)
 
 `UNUSED` ( -- u )
 :   The bytes that are free for the dictionary. With `forth` just started
-    these are nearly 14,000 on a 6309, and some 13,500 on a 6809.
+    these are about 13,700 on a 6309, and 13,300 on a 6809.
 
 `forth` has 32K for all this. That cannot be changed: its window begins
 right above. More than 32K on the command line is an error, and less has

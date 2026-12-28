@@ -1105,14 +1105,20 @@ SRCID   pshs    d
         HDR     1
         fcc     ","
 COMMA   ldx     vDP
-        std     ,x++
+        leax    2,x
+        cmpx    vTOP
+        bhi     nospace
+        std     -2,x
         stx     vDP
         puls    d
         NEXT
         HDR     2
         fcc     "C,"
 CCOMMA  ldx     vDP
-        stb     ,x+
+        leax    1,x
+        cmpx    vTOP
+        bhi     nospace
+        stb     -1,x
         stx     vDP
         puls    d
         NEXT
@@ -1121,7 +1127,7 @@ CCOMMA  ldx     vDP
 ALLOT   addd    vDP
         cmpd    vTOP
         bls     allot1
-        ldd     #-8             no room: nothing has changed
+nospace ldd     #-8             no room: nothing has changed
         lbra    THROW
 allot1  std     vDP
         puls    d
@@ -2257,7 +2263,8 @@ start1  fdb     LIT,iMAIN,AT,QDUP,ZBRAN,QENTRY
 * A saved program: the rest of the command line is its source
         fdb     CATCH,QDUP,ZBRAN,main1
 main0   fdb     DUPE,LIT,-2,EQUAL,ZBRAN,main2,AMSG,DAT,TYPE,CR,BRAN,main1
-main2   fdb     LIT,QMSG+2,LIT,QMSGL-2,TYPE,DECDOT,CR
+main2   fdb     DUPE,ONEP,ZBRAN,main1  nothing for ABORT
+        fdb     LIT,QMSG+2,LIT,QMSGL-2,TYPE,DECDOT,CR
 main1   fdb     BYE
 LASTHD  equ     LINK
 IMGEND  equ     *
