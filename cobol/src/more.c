@@ -114,6 +114,22 @@ void unstring(void)
 }
 
 /* ---- INSPECT. Kinds: 0 CHARACTERS, 1 ALL, 2 LEADING, 3 FIRST */
+/* What is looked for, or put there: of a number with a sign only the digits count. Its length, and what sized() does */
+#define HASSIGN(o) ((o)->type == F_DISP && (o)->flags & SIGNED && (o)->kind == K_ITEM)
+static struct opnd *plainly(struct opnd *o)
+{
+    o = chars(o);
+    if (o->kind == K_NUM) o->neg = 0;
+    return o;
+}
+static unsigned length(struct opnd *o) { return HASSIGN(o) ? o->digits : o->size; }
+static void digits(struct opnd *o)
+{
+    if (!HASSIGN(o)) { sized(o); return; }
+    op1(O_con, o->digits);
+    op1(O_lal, local(o->digits)); both(o); call("cb_unsigned", 3, 1);
+}
+
 static void regions(void)
 {
     int after;
@@ -121,7 +137,7 @@ static void regions(void)
     while (tok == W_BEFORE || tok == W_AFTER) {
         after = tok == W_AFTER;
         next(); have(W_INITIAL);
-        sized(chars(operand())); op1(O_con, after); call("cb_inpart", 3, 0);
+        digits(plainly(operand())); op1(O_con, after); call("cb_inpart", 3, 0);
     }
 }
 
@@ -159,7 +175,7 @@ void inspect(void)
                         q = operand();
                         if (tok == W_FOR) { r = q; if (!NUMBER(r) || r->kind != K_ITEM) error("this must be a number", 0); next(); kind = -1; continue; }
                     } else q = operand();
-                    sized(chars(q));
+                    digits(plainly(q));
                 }
                 op1(O_con, kind); call("cb_intally", 3, 0);
                 regions();
@@ -175,11 +191,11 @@ void inspect(void)
         both(o); call("cb_inspect", 2, 0);
     }
     if (have(W_CONVERTING)) {
-        q = chars(operand());
+        q = plainly(operand());
         want(W_TO, "TO is missing");
-        r = chars(operand());
-        if (r->kind != K_FIG && !q->dyn && !r->dyn && q->size != r->size) error("both must have the same length", 0);
-        sized(r); sized(q); call("cb_inconv", 4, 0);
+        r = plainly(operand());
+        if (r->kind != K_FIG && !q->dyn && !r->dyn && length(q) != length(r)) error("both must have the same length", 0);
+        digits(r); digits(q); call("cb_inconv", 4, 0);
         regions();
         call("cb_indo", 0, 0);
     } else if (have(W_REPLACING)) {
@@ -189,13 +205,13 @@ void inspect(void)
             else {
                 if ((k = kindword()) > 0) kind = k;
                 if (kind < 1 || !isoperand()) break;
-                q = chars(operand());
+                q = plainly(operand());
             }
             want(W_BY, "BY is missing");
-            r = chars(operand());
-            if (r->kind != K_FIG && !r->dyn && r->size != (q ? q->size : 1) && !(q && q->dyn)) error("both must have the same length", 0);
-            sized(r);
-            if (q) sized(q); else { op1(O_con, 0); op1(O_con, 0); }
+            r = plainly(operand());
+            if (r->kind != K_FIG && !r->dyn && length(r) != (q ? length(q) : 1) && !(q && q->dyn)) error("both must have the same length", 0);
+            digits(r);
+            if (q) digits(q); else { op1(O_con, 0); op1(O_con, 0); }
             op1(O_con, kind); call("cb_inby", 5, 0);
             regions();
         }

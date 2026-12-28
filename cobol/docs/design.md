@@ -317,3 +317,4 @@ How it was checked:
   IC, IF and IX say the same on a 6809, and so did NC before `CALL` was there.
 - **Random programs:** 240 with the new statements but `CALL` printed the same as with slow32-public's compiler, 120 of them on a 6809. Kept out of them: text that is no number moved to a number (`2-` is -2 here, and `1,234` is 1234), and two places where that compiler is wrong.
 - Not tried: a real CoCo; `CALL` in random programs; large programs of many files.
+- Later the same day three rules were put right, found by comparing with slow32-public's compiler and the standard: `REWRITE` and `DELETE` after a `WRITE` that was refused are 43; `OPEN EXTEND` of a relative file goes on behind the last record that is still there; what `INSPECT` looks for can be a number with a sign, and only its digits count.

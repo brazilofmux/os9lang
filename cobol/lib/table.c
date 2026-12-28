@@ -567,6 +567,7 @@ void cb_topen(struct file *f, int mode)
     }
     t = T(g);
     if (mode == INPUT) for (k = 0; k < t->nkeys; k++) indexsettle(t->key[k].x);         /* one that was not there */
+    if (mode == EXTEND && !t->nkeys) while (t->count && !live(t, t->count)) t->count--;      /* it goes on behind the last one that is there */
     if (mode == EXTEND && t->nkeys) {
         long r = treeend(t->key->x, 1);
 
@@ -769,7 +770,7 @@ int cb_twrite(struct file *f, word size, int how)
     long r, had = 0;
     int k, st = 0;
 
-    if (f->mode == IO ? t->access == SEQUENTIAL : f->mode != OUTPUT && f->mode != EXTEND) return cb_result(f, 48, how);
+    if (f->mode == IO ? t->access == SEQUENTIAL : f->mode != OUTPUT && f->mode != EXTEND) { t->got = 0; return cb_result(f, 48, how); }
     BEGIN(f, how);
     if (!t->nkeys) {
         if (t->access == SEQUENTIAL) { r = t->count + 1; if (!relkey(t, r)) return cb_result(f, 24, how); }

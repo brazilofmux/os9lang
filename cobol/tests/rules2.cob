@@ -1,0 +1,58 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SEQS.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT F ASSIGN TO "rf1" ORGANIZATION INDEXED
+             ACCESS SEQUENTIAL RECORD KEY FK FILE STATUS ST.
+           SELECT R ASSIGN TO "rf2" ORGANIZATION RELATIVE
+             ACCESS SEQUENTIAL RELATIVE KEY RK FILE STATUS ST.
+           SELECT D ASSIGN TO "rf1" ORGANIZATION INDEXED
+             ACCESS RANDOM RECORD KEY DK FILE STATUS ST.
+           SELECT V ASSIGN TO "rf3" FILE STATUS ST.
+       DATA DIVISION.
+       FILE SECTION.
+       FD F.
+       01 FR.
+          03 FK PIC X(3).
+          03 FV PIC X(3).
+       FD R.
+       01 RR PIC X(4).
+       FD D.
+       01 DR.
+          03 DK PIC X(3).
+          03 DV PIC X(3).
+       FD V RECORD VARYING FROM 1 TO 9 DEPENDING ON VL.
+       01 VR PIC X(9).
+       WORKING-STORAGE SECTION.
+       01 ST PIC XX.
+       01 RK PIC 9(4) VALUE 0.
+       01 VL PIC 99 VALUE 4.
+       PROCEDURE DIVISION.
+           OPEN OUTPUT F. MOVE "a" TO FK. WRITE FR.
+           MOVE "b" TO FK. WRITE FR. MOVE "c" TO FK. WRITE FR.
+           CLOSE F.
+           OPEN I-O F. READ F.
+           MOVE "a" TO FK. START F KEY = FK. DISPLAY "start " ST.
+           REWRITE FR. DISPLAY "43 " ST.
+           READ F. WRITE FR. DISPLAY "48 " ST.
+           REWRITE FR. DISPLAY "43 " ST.
+           READ F. WRITE FR. DISPLAY "48 " ST.
+           DELETE F. DISPLAY "43 " ST.
+           CLOSE F.
+           OPEN OUTPUT D. MOVE "a" TO DK. READ D. DISPLAY "47 " ST.
+           CLOSE D.
+           OPEN OUTPUT R. MOVE "r1" TO RR. WRITE RR. MOVE "r2" TO RR.
+           WRITE RR. MOVE "r3" TO RR. WRITE RR. CLOSE R.
+           OPEN I-O R. READ R. WRITE RR. DISPLAY "48 " ST.
+           READ R. READ R. DELETE R. DISPLAY "00 " ST. CLOSE R.
+           OPEN EXTEND R. MOVE "new" TO RR. WRITE RR.
+           DISPLAY "3? " RK " " ST. CLOSE R.
+           OPEN INPUT R. MOVE 0 TO RK. PERFORM 4 TIMES READ R
+             DISPLAY RK RR ST END-PERFORM. CLOSE R.
+           OPEN OUTPUT V. MOVE "four" TO VR. WRITE VR. CLOSE V.
+           OPEN INPUT V. READ V. DISPLAY "4 " VL. MOVE 7 TO VL.
+           READ V. DISPLAY "7 " VL " " ST. CLOSE V.
+           OPEN I-O V. READ V. WRITE VR. DISPLAY "48 " ST.
+           REWRITE VR. DISPLAY "43 " ST. CLOSE V.
+           STOP RUN.

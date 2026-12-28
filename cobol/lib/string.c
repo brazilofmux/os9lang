@@ -203,3 +203,6 @@ void cb_indo(void)
     if (signat) *signat |= 0x40;
 }
 int cb_incount(int k) { return all[k].count; }
+
+/* a number's digits without its sign */
+char *cb_unsigned(char *p, struct field *f, char *to) { cb_get(to, p, f); return to; }

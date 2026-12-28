@@ -314,7 +314,7 @@ int cb_write(struct file *f, int how, int n, word size)
     word h[2];
     int st = 0;
 
-    if (f->mode != OUTPUT && f->mode != EXTEND) return cb_result(f, 48, 0);
+    if (f->mode != OUTPUT && f->mode != EXTEND) { f->last = 0; return cb_result(f, 48, 0); }
     errno = 0;
     if (!how) n = 1;
     if (n < -1) n = 0;
