@@ -26,3 +26,4 @@ $C/build/c3 -l build/p7lib9 $o $C/build/l_malloc9.o $C/build/l_farasm9.o
 # take 98 % of the time are native code, src/p7n.native; as P-code the others are loaded faster. src/p7n.pages: which share a page
 s=src; g=$s/crun; cat $s/head.pas $s/sizes6309.pas $g/const.pas build/ops.pas $s/types.pas $g/type.pas $s/vars.pas $g/var.pas $s/scan.pas $g/gen.pas $s/parse.pas > build/p7nc.pas
 build/p7n build/p7nc.pas build/p7nc.p && $C/build/c2n -f src/p7n.native build/p7nc.p build/p7nc.o && $C/build/c3 -p src/p7n.pages build/p7nc.o build/p7lib build/p7n.pc
+$C/build/c2n -9 -f src/p7n.native build/p7nc.p build/9/p7nc.o && $C/build/c3 -p src/p7n.pages build/9/p7nc.o build/p7lib9 build/9/p7n.pc       # for a 6809

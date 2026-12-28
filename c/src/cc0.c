@@ -75,6 +75,9 @@ static void translator(char *option, char *p, char *o)
 {
     add(native ? "@c2n" : "@c2", "");
     if (*option) add(option, "");
+#ifdef M6809
+    if (native) add("-9", "");              /* without the 6309's instructions */
+#endif
     if (names) add("-f ", names);
     add(p, ""); add(o, "");
 }

@@ -78,7 +78,7 @@ static void full(void)
 }
 
 /* an instruction, or a byte or two of one, that does not change the flags of D */
-static void quiet(int v)
+static void quiet(unsigned v)       /* (int has 16 bits on the CoCo, and $EC62 would be below 0) */
 {
     full();
 #ifndef OS9
@@ -88,7 +88,7 @@ static void quiet(int v)
     raw(v);
 }
 
-static void op(int v)
+static void op(unsigned v)
 {
     quiet(v);
     flags = 0;

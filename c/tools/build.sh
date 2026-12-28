@@ -40,5 +40,5 @@ for f in lib/*.c; do n=build/l_$(basename "$f" .c); build/c1 -Iinclude "$f" buil
 build/c3 -l build/clib $o build/l_gfx.o build/l_farasm.o; build/c3 -l build/nlib $m build/l_gfx.o build/l_farasm.o; build/c3 -l build/clib9 $r build/l_gfx9.o build/l_farasm9.o; build/c3 -l build/lib9 $q build/l_gfx9.o build/l_farasm9.o
 for p in c1 c2 c2n c3 cc0; do      # in native code
     l=; [ -f src/$p.pages ] && l="-p src/$p.pages"; s=$p; [ $p = c2n ] && { s=c2; l="$l -DNATIVE"; }
-    tools/cc.sh -n $l -Ibuild src/$s.c -o build/$p.pc || exit 1
+    tools/cc.sh -n $l -Ibuild src/$s.c -o build/$p.pc && tools/cc.sh -9 -DM6809 $l -Ibuild src/$s.c -o build/9/$p.pc || exit 1
 done

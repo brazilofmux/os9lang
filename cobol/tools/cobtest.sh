@@ -1,10 +1,11 @@
 #!/bin/bash
 # The command cobol on the (emulated) CoCo: compiles, links, leaves nothing behind, and stops at an error; and what it writes must be
 # what cob1 writes here. After build.sh. PROGS=folder: also all *.cob of it.
+# CPU=9: all that on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/p" "$W/x"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-C=../c/build; cp $C/{crun,crunlib} build/cobol build/coblib "$W/"; for p in cc0 c2n c3; do cp $C/$p.pc "$W/$p"; done; cp build/cob1.pc "$W/cob1"
+N=; [ "$CPU" = 9 ] && N=9; C=../c/build; cp $C/$N/{crun,crunlib} build/cobol "$W/"; cp build/coblib$N "$W/coblib"; for p in cc0 c2n c3; do cp $C/$N/$p.pc "$W/$p"; done; cp build/$N/cob1.pc "$W/cob1"
 T="flow evaluate tables copy arith cond edit display screens screens2"; for n in $T; do cp tests/$n.cob "$W/p/"; done; cp tests/*.cpy "$W/p/"; cp tests/wrong.cob "$W/p/"
 [ -n "$PROGS" ] && for f in "$PROGS"/*.cob; do n=$(basename "$f" .cob); build/cob1 "-I$PROGS" "$f" "$W/x/t" > /dev/null 2>&1 && cp "$f" "$W/p/" && T="$T $n"; done; [ -n "$PROGS" ] && cp "$PROGS"/*.cpy "$W/p/" 2>/dev/null
 { echo "cobol wrong"; for n in $T; do echo "cobol $n"; done; echo "crun flow >flow.x"; echo "cobol nothere"; echo cobol; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
@@ -13,9 +14,11 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f 
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
+[ "$CPU" = 9 ] && { cp "$NOS9" "$W/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$W/run.ini"; }
 VCC_INI="$W/run.ini" VCC_DISK1="$W/d.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$W/screen" timeout ${WAIT:-300} \
     "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-90000}" "DOS
-$(p 60)chd /d1
+$(p 60)${CPU:+
+$(p 5)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >out >>out.e
 " > "$W/log" 2>&1; rm -f "$W/hd.vhd"
@@ -23,7 +26,7 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; os9 co
 tr '\r' '\n' < "$W/out.e" > "$W/oe"; bad=0
 for n in $T; do
     d=tests; [ -f tests/$n.cob ] || d=$PROGS
-    (cd $d; "$OLDPWD/build/cob1" $n.cob "$W/t.p") && $C/c2n "$W/t.p" "$W/t.o" && $C/c3 "$W/t.o" build/coblib "$W/t" >/dev/null
+    (cd $d; "$OLDPWD/build/cob1" $n.cob "$W/t.p") && $C/c2n ${N:+-9} "$W/t.p" "$W/t.o" && $C/c3 "$W/t.o" build/coblib$N "$W/t" >/dev/null
     cmp "$W/t" "$W/x/$n" && echo "PASS  $n" || { echo "FAIL  $n"; bad=1; }
 done
 diff "$W/flow.x" tests/flow.exp && echo "PASS  flow runs" || bad=1

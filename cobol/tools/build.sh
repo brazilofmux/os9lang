@@ -25,5 +25,5 @@ $C/build/c3 -l build/coblib9 $o $l
 [ -n "$HOSTONLY" ] && exit 0
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c 'cd /w/cobol/build; timeout 60 lwasm -3 -f os9 -DCOBOL -o cobol ../../c/engine/cc.asm'
 [ -s build/cobol ] || { echo "cobol failed"; exit 1; }      # the command
-o=; for f in $S; do $C/build/c1 -DOS9 -Ibuild -I$C/src -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
-$C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o $C/build/clib build/cob1.pc && ls -l build/cob1.pc
+o=; q=; for f in $S; do $C/build/c1 -DOS9 -Ibuild -I$C/src -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o && $C/build/c2n -9 build/t.p build/9/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; q="$q build/9/$f.o"; done
+$C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o $C/build/clib build/cob1.pc && $C/build/c3 $([ -f src/pages ] && echo -p src/pages) $q $C/build/clib9 build/9/cob1.pc && ls -l build/cob1.pc
