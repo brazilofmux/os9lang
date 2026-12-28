@@ -25,7 +25,7 @@ struct field {
     char *pic;                          /* of an edited one, without parentheses, with a 0 at its end */
 };
 
-#define MAXD 40                         /* digits of any number between two operations */
+#define MAXD 40
 
 /* how a result is stored */
 #define ROUND 1
@@ -33,12 +33,16 @@ struct field {
 #define KEEP 4                          /* the number stays on the stack */
 #define AFTER 8                         /* only if there was no size error yet */
 
-extern int cb_size;                     /* there was one */
+/* num.asm: what is done with numbers. WS: the stack for them; its first word is not 0 if there was a size error */
+extern int cb_ws[];
+int cb_n(int op, ...);
+#define cb_get(d, p, f) cb_n(18, d, p, f)               /* the digits of a field, as many as it has: is it below 0? */
+#define cb_put(p, f, d, neg) cb_n(32 + 13, p, f, d, neg)
+#define cb_number(p, f, q, g) cb_n(32 + 12, p, f, q, g) /* number q moved to p */
+struct big { uchar neg, bad, scale, n; word w[18]; };   /* four digits in each word, the lowest first; scale: how many are behind the point */
+#define TOP ((struct big *)((char *)cb_ws + 320 + cb_ws[1]))
 
-int cb_get(char *d, char *p, struct field *f);
-void cb_put(char *p, struct field *f, char *d, int neg);
-void cb_align(char *to, int n, int scale, char *from, int m, int scale2);
 int cb_text(char *d, int n, int scale, char *s, int len);
-void cb_edit(char *to, struct field *f, char *d, int neg);
 void cb_pad(char *to, word n, char *from, word m);
+void cb_move(char *to, struct field *tf, char *from, struct field *ff);
 int _fail(int n);

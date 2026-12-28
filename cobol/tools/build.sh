@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the COBOL compiler: build/cob1 for this computer, build/cob1.pc for the CoCo, and the runtime, build/coblib. Build C first (../c/tools/build.sh)
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
-rm -f build/cob1 build/coblib build/cobol build/cob1.pc
+rm -f build/r_*.o build/cob1 build/coblib build/cobol build/cob1.pc
 python3 - <<'P' || exit 1
 import re
 w = sorted(open("src/words.txt").read().split())
@@ -10,6 +10,9 @@ P
 S="text gen data expr verbs main"; m=; for f in $S; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-comment -Wno-sign-compare -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Ibuild -I$C/src -I$C/include/.. -Itools/host -o build/cob1 $m || exit 1
 o=; for f in lib/*.c; do n=build/r_$(basename "$f" .c).o; $C/build/c1 -I$C/include "$f" build/t.p && $C/build/c2n build/t.p "$n" || { echo "$f failed"; exit 1; }; o="$o $n"; done
+podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c 'cd /w/cobol/build; rm -f num; timeout 60 lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I ../../c/build -I ../../c/engine -I ../../engine -l -o num ../lib/num.asm > num.lst'
+[ -s build/num ] && python3 $C/tools/asmobj.py cb_n build/num build/r_n.o var cb_ws > /dev/null || { echo "num.asm failed"; exit 1; }
+o="$o build/r_n.o"
 l="$C/build/l_gfx.o $C/build/l_farasm.o"; for f in $C/lib/*.c; do l="$l $C/build/l_$(basename "$f" .c)n.o"; done
 $C/build/c3 -l build/coblib $o $l
 [ -n "$HOSTONLY" ] && exit 0

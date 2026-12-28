@@ -90,6 +90,7 @@ void label(int l);
 void jump(int op, int l);
 void caseq(int v, int l);
 void call(char *f, int words, int result);      /* a function of the runtime, or of C */
+void number1(int op, int words, int result);     /* cb_n of ../lib/num.asm */
 void begindata(int g);
 void databyte(int c);
 void dataword(int v);

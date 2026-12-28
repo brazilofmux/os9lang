@@ -470,14 +470,13 @@ void loadnode(struct node *n)
 
 void load(struct node *n)
 {
-    static char ops[] = { 0, '+', '-', '*', '/', '^', 'n' };
+    static char ops[] = { 0, 1, 2, 4, 5, 0, 6 };
 
-    if (n->op == N_OPND) { both(n->o); call("cb_load", 2, 0); return; }
+    if (n->op == N_OPND) { both(n->o); number1(0, 2, 0); return; }
     load(n->l);
     if (n->r) load(n->r);
     if (n->op == N_POW) { call("cb_pow", 0, 0); return; }
-    op1(O_con, ops[n->op]);
-    call("cb_op", 1, 0);
+    number1(ops[n->op], 0, 0);
 }
 
 static uchar swapped[] = { R_EQ, R_NE, R_GT, R_GE, R_LT, R_LE };
@@ -506,13 +505,13 @@ static int compare(struct node *l, int rel, struct node *r)
     if (l->op == N_OPND && r->op == N_OPND) {
         a = l->o; b = r->o;
         if (constant(a) && !constant(b)) { a = b; b = l->o; rel = swapped[rel]; }
-        if (b->kind == K_FIG && b->fig == '0' && b->type == F_DISP && NUMBER(a)) { both(a); call("cb_sign", 2, 1); return rel; }
+        if (b->kind == K_FIG && b->fig == '0' && b->type == F_DISP && NUMBER(a)) { both(a); number1(19, 2, 1); return rel; }
         if (b->kind == K_FIG || b->kind == K_ALL) {
             if (a->kind == K_FIG || a->kind == K_ALL) error("two constants cannot be compared", 0);
             comparetext(a, b);
             return rel;
         }
-        if (NUMBER(a) && NUMBER(b)) { both(b); both(a); call("cb_cmpn", 4, 1); return rel; }
+        if (NUMBER(a) && NUMBER(b)) { both(b); both(a); number1(17, 4, 1); return rel; }
         if (NUMBER(b)) { struct opnd *c = a; a = b; b = c; rel = swapped[rel]; }
         if (NUMBER(a) && b->type != F_GROUP) {
             if (a->scale > 0) error("a number with decimals cannot be compared with text", 0);
@@ -525,7 +524,7 @@ static int compare(struct node *l, int rel, struct node *r)
     }
     if (!isnumeric(l) || !isnumeric(r)) error("arithmetic needs numbers", 0);
     load(l); load(r);
-    call("cb_cmp", 0, 1);
+    number1(16, 0, 1);
     return rel;
 }
 
@@ -553,8 +552,8 @@ void branch(struct node *n, int l, int sense)
         int neg = 0;
 
         if (intable(n->l, &neg)) loadnode(n->l);
-        else if (n->l->op == N_OPND) { both(n->l->o); call("cb_sign", 2, 1); }
-        else { load(n->l); load(leaf(number(0L))); call("cb_cmp", 0, 1); }
+        else if (n->l->op == N_OPND) { both(n->l->o); number1(19, 2, 1); }
+        else { load(n->l); load(leaf(number(0L))); number1(16, 0, 1); }
         op1(O_con, 0); op0(compares[n->rel]);
         break;
     }

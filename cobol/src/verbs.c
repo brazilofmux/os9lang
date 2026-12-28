@@ -206,7 +206,7 @@ static void receivers(int edited)
 static int sizephrase(void)
 {
     if (tok != W_ON && tok != W_SIZE && tok != W_NOT) return 0;
-    op1(O_con, 0); opg(O_stg, extvar("cb_size"), 0);
+    op1(O_con, 0); opg(O_stg, extvar("cb_ws"), 0);
     return 1;
 }
 
@@ -216,7 +216,7 @@ static void phrases(int is, int end)
 
     if (is) {
         no = newlabel(); done = newlabel();
-        opg(O_ldg, extvar("cb_size"), 0);
+        opg(O_ldg, extvar("cb_ws"), 0);
         jump(O_jf, no);
         if (tok != W_NOT) { have(W_ON); want(W_SIZE, "SIZE is missing"); want(W_ERROR, "ERROR is missing"); statements(); }
         jump(O_jmp, done);
@@ -231,10 +231,10 @@ static void store(struct opnd *o, int how)
 {
     op1(O_con, how);
     both(o);
-    call("cb_store", 3, 0);
+    number1(9, 3, 0);
 }
 
-static void doop(int c) { op1(O_con, c); call("cb_op", 1, 0); }
+static void doop(int c) { number1(c == '+' ? 1 : c == '-' ? 2 : c == 'r' ? 3 : c == '*' ? 4 : c == '/' ? 5 : c == 'd' ? 7 : 8, 0, 0); }
 
 /* field o += from, or -= */
 static void addto(struct opnd *o, struct opnd *from, int how, int sub)
@@ -255,7 +255,7 @@ static void addto(struct opnd *o, struct opnd *from, int how, int sub)
     }
     op1(O_con, sub); op1(O_con, how);
     both(from); both(o);
-    call("cb_add", 6, 0);
+    number1(11, 6, 0);
 }
 
 /* the number on the stack into the fields from list[k] on */
@@ -264,7 +264,7 @@ static void giving(int k, int how)
     for (; k < nlist; k++) store(list[k], how | rounded[k] | (k < nlist - 1 ? 4 : 0));
 }
 
-static void loadopnd(struct opnd *o) { both(o); call("cb_load", 2, 0); }
+static void loadopnd(struct opnd *o) { both(o); number1(0, 2, 0); }
 
 static void addsub(int sub)
 {
@@ -389,10 +389,10 @@ static void divide(void)
             r = receiver();
             if (!NUMBER(r) && r->type != F_NED) error("the result needs a field for a number", 0);
             is = sizephrase(); how = is ? 2 : 0;
-            if (!is) { op1(O_con, 0); opg(O_stg, extvar("cb_size"), 0); }
+            if (!is) { op1(O_con, 0); opg(O_stg, extvar("cb_ws"), 0); }
             loadopnd(a); loadopnd(b); loadopnd(a); loadopnd(b); doop('/');
             store(q, how | k | 4);
-            opb(O_lag, describe(q)); call("cb_cut", 1, 0);
+            opb(O_lag, describe(q)); number1(10, 1, 0);
             doop('*'); doop('-');
             store(r, how | 8);
         } else {

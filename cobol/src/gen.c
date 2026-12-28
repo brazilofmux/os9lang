@@ -51,6 +51,13 @@ void call(char *f, int words, int result)
     op2(O_call, k, words * 2 | result << 8);
 }
 
+/* what num.asm does: see there */
+void number1(int op, int words, int result)
+{
+    op1(O_con, op);
+    call("cb_n", words + 1, result);
+}
+
 /* ---- data */
 static uchar bytes[128];
 static int nbytes = 0;
@@ -168,17 +175,64 @@ void finish(void)
 static struct { uchar type, flags, digits; signed char scale; unsigned size, b; } descs[DESCS];
 static int ndescs = 0;
 
+/* The picture of a number as ../lib/num.asm wants it: what each place is, as far as that is known before there is a number */
+static int program(char *pic, char *to)
+{
+    char *p, *q, *first = 0, *last = 0, *stop = 0, *t = to + 2;
+    int c, all = 1, fl = 0, stars = 0, started = 0;
+
+    for (p = pic; (c = *p) != 0; p++) {         /* which one floats, and from where to where */
+        if (c == 'C' || c == 'D') { p++; continue; }
+        if (c == '9') all = 0;
+        else if (c == '*') { stars = 2; started = 1; }
+        else if (c == 'Z') started = 1;
+        else if (c == '+' || c == '-' || c == '$') {
+            for (q = p + 1; *q && *q != c; q++) ;
+            if (*q && !fl) { fl = c; first = p; }
+            if (c == fl) last = p;
+        }
+    }
+    if (fl) {
+        started = 1;
+        for (stop = last; stop[1] && strchr(",B0/", stop[1]); stop++) ;
+    }
+    to[0] = (all && started) | stars; to[1] = fl;
+    started = 0;
+    for (p = pic; (c = *p) != 0; p++) {
+        q = c == 'B' ? " " : p;
+        if (fl && p >= first && p <= stop) {
+            if (c == fl) *t++ = p == first ? 9 : 3;
+            else if (c == '.') *t++ = 6;
+            else { *t++ = 7; *t++ = *q; }
+            if (p == stop) *t++ = 10;
+            continue;
+        }
+        switch (c) {
+        case 'Z': case '*': started = 1; *t++ = 2; break;
+        case '9': *t++ = 1; break;
+        case '.': *t++ = 5; break;
+        case '+': *t++ = 11; break;
+        case '-': *t++ = 12; break;
+        case 'C': case 'D': *t++ = 13; *t++ = c; *t++ = *++p; break;
+        default: *t++ = started && c != '$' ? 4 : 8; *t++ = *q;
+        }
+    }
+    *t = 0;
+    return t - to;
+}
+
 unsigned describe(struct opnd *o)
 {
     int k;
     unsigned pic = 0;
-    char s[256];
+    char s[256], t[2 * LONGEST + 6];
 
     if (o->desc) return o->desc;
     if (o->kind == K_ITEM && (o->type == F_NED || o->type == F_ANED)) {
         if (item(o->item)->desc) return o->desc = item(o->item)->desc;
         k = fetch(item(o->item)->pic, s);
-        pic = textdata(s, k + 1);
+        if (o->type == F_NED) k = program(s, t); else strcpy(t, s);
+        pic = textdata(t, k + 1);
     } else for (k = 0; k < DESCS && descs[k].b; k++)
         if (descs[k].type == o->type && descs[k].flags == (o->flags & 31) && descs[k].digits == o->digits && descs[k].scale == o->scale && descs[k].size == o->size)
             return o->desc = descs[k].b;
@@ -409,5 +463,5 @@ void move(struct opnd *to, struct opnd *from)
     }
 general:
     both(from); both(to);
-    call("cb_move", 4, 0);
+    if (NUMBER(from) && from->kind != K_FIG && (numeric || to->type == F_NED)) number1(12, 4, 0); else call("cb_move", 4, 0);
 }

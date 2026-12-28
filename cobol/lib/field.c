@@ -1,135 +1,5 @@
-/* Fields: a number's digits from it, and into it; MOVE; comparing */
+/* Fields: MOVE; comparing. Numbers are in num.asm */
 #include "cb.h"
-
-#define MINUS 0x40                      /* in the last digit, or the first */
-
-/* 10 to the power of n, for n to 9 */
-static long tens[] = { 1L, 10L, 100L, 1000L, 10000L, 100000L, 1000000L, 10000000L, 100000000L, 1000000000L };
-
-/* the digits of n words, the highest first, which are 0 then */
-static void decimal(char *d, int n, word *w, int words)
-{
-    word r;
-    long v;
-    int k;
-
-    if (words == 2 && !(w[0] & 0x8000)) {       /* (what most are) */
-        v = *(long *)w;
-        while (v > 32767) { d[--n] = '0' + (int)(v % 10); v /= 10; if (!n) return; }
-        r = (word)v;
-        while (n) { d[--n] = '0' + r % 10; r /= 10; }
-        return;
-    }
-    if (words == 1) { r = *w; while (n) { d[--n] = '0' + r % 10; r /= 10; } return; }
-    while (n) {
-        for (r = 0, k = 0; k < words; k++) {
-            v = (long)r << 16 | w[k];
-            w[k] = (word)(v / 10);
-            r = (word)(v % 10);
-        }
-        d[--n] = '0' + r;
-    }
-}
-
-static void negate(word *w, int n)
-{
-    int carry = 1;
-
-    while (n--) { w[n] = ~w[n] + carry; if (w[n]) carry = 0; }
-}
-
-/* the digits of a field, as many as it has, and whether it is below 0. What is no digit counts as its last four bits */
-int cb_get(char *d, char *p, struct field *f)
-{
-    int n = f->digits, neg = 0, k, c;
-    word w[4];
-
-    switch (f->type) {
-    case F_DISP:
-        if (f->flags & SEPARATE) {
-            neg = (f->flags & LEADING ? *p++ : p[n]) == '-';
-            memcpy(d, p, n);
-        } else {
-            memcpy(d, p, n);
-            if (f->flags & SIGNED) {
-                k = f->flags & LEADING ? 0 : n - 1;
-                neg = d[k] & MINUS;
-            }
-        }
-        for (k = 0; k < n; k++) if ((c = d[k]) < '0' || c > '9') d[k] = '0' + (c & 15) % 10;
-        return neg != 0;
-    case F_COMP: case F_COMP5:
-        k = f->size / 2;
-        memcpy((char *)w, p, f->size);
-        if (f->flags & SIGNED && w[0] & 0x8000) { neg = 1; negate(w, k); }
-        decimal(d, n, w, k);
-        return neg;
-    case F_PACK:
-        k = f->size * 2 - 1;            /* the digits that there is room for */
-        if (k > n) { k = 1; } else k = 0;
-        for (; n; n--, k++) { c = p[k >> 1]; *d++ = '0' + (k & 1 ? c & 15 : c >> 4 & 15); }
-        c = p[k >> 1] & 15;
-        return c == 13 || c == 11;
-    }
-    return 0;
-}
-
-static int nought(char *d, int n)
-{
-    while (n--) if (*d++ != '0') return 0;
-    return 1;
-}
-
-/* d, as many digits as the field has, into it. No minus where there is no room for one, */
-void cb_put(char *p, struct field *f, char *d, int neg)
-{
-    int n = f->digits, k;
-    word w[4], c;
-    long v;
-
-    if (!(f->flags & SIGNED)) neg = 0;
-    switch (f->type) {
-    case F_DISP:
-        if (f->flags & SEPARATE) {
-            if (f->flags & LEADING) *p++ = neg ? '-' : '+'; else p[n] = neg ? '-' : '+';
-            memcpy(p, d, n);
-        } else {
-            memcpy(p, d, n);
-            if (neg) p[f->flags & LEADING ? 0 : n - 1] |= MINUS;
-        }
-        break;
-    case F_COMP: case F_COMP5:
-        k = f->size / 2;
-        w[0] = w[1] = w[2] = w[3] = 0;
-        while (n--) {
-            c = *d++ - '0';
-            if (k == 1) { w[0] = w[0] * 10 + c; continue; }
-            for (k--; k >= 0; k--) { v = (long)w[k] * 10 + c; w[k] = (word)v; c = (word)(v >> 16); }
-            k = f->size / 2;
-        }
-        if (neg) negate(w, k);
-        memcpy(p, (char *)w, f->size);
-        break;
-    case F_PACK:
-        k = f->size * 2 - 1 > n;
-        memset(p, 0, f->size);
-        for (; n; n--, k++) { c = *d++ & 15; p[k >> 1] |= k & 1 ? c : c << 4; }
-        p[k >> 1] |= neg ? 13 : f->flags & SIGNED ? 12 : 15;
-        break;
-    }
-}
-
-/* n digits, of which scale are behind the point, from others: what does not fit is lost on both sides */
-void cb_align(char *to, int n, int scale, char *from, int m, int scale2)
-{
-    int k = (m - scale2) - (n - scale);         /* from's first that has a place in to */
-
-    if (k > 0) { from += k; m -= k; } else while (k < 0 && n) { *to++ = '0'; n--; k++; }
-    if (m < 0) m = 0;
-    if (m > n) m = n;
-    memcpy(to, from, m);
-    memset(to + m, '0', n - m);
-}
 
 /* a number out of text: blanks, a sign, digits, a point; CR and DB, too, for it can be an edited field. Anything else: 0. Below 0? */
 int cb_text(char *d, int n, int scale, char *s, int len)
@@ -189,7 +59,7 @@ static void insert(char *to, struct field *f, char *s, word m)
 
 void cb_move(char *to, struct field *tf, char *from, struct field *ff)
 {
-    char d[MAXD], e[MAXD], t[MAXD + 2];
+    char d[MAXD], e[MAXD];
     int neg, n, k;
     word m = ff->size;
 
@@ -197,12 +67,8 @@ void cb_move(char *to, struct field *tf, char *from, struct field *ff)
         if (ISNUM(tf) || tf->type == F_NED || tf->type == F_ANED || tf->type == F_GROUP || ff->type == F_GROUP) { cb_pad(to, tf->size, from, m); return; }
     }
     if (ISNUM(ff)) {
-        neg = cb_get(d, from, ff);
-        if (tf->type >= F_NED) {
-            cb_align(e, tf->digits, tf->scale, d, ff->digits, ff->scale);
-            if (tf->type == F_NED) cb_edit(to, tf, e, neg); else cb_put(to, tf, e, neg);
-            return;
-        }
+        if (tf->type >= F_NED) { cb_number(to, tf, from, ff); return; }
+        cb_get(d, from, ff);
         n = ff->digits;                         /* as text: the digits alone */
         for (k = ff->scale; k < 0; k++) d[n++] = '0';
         from = d; m = n;
@@ -212,7 +78,7 @@ void cb_move(char *to, struct field *tf, char *from, struct field *ff)
         if (m > 255) m = 255;
         if (ff->type == F_NED && ff->scale && !memchr(from, '.', m)) k -= ff->scale;       /* V or P in its picture */
         neg = cb_text(e, n, k, from, m);
-        if (tf->type == F_NED) cb_edit(to, tf, e, neg); else cb_put(to, tf, e, neg);
+        cb_put(to, tf, e, neg);
         return;
     }
     if (tf->type == F_ANED) { insert(to, tf, from, m); return; }
@@ -226,31 +92,6 @@ void cb_move(char *to, struct field *tf, char *from, struct field *ff)
 }
 
 /* ---- comparing: below 0, 0, above 0 */
-int cb_cmpn(char *a, struct field *f, char *b, struct field *g)
-{
-    char d[MAXD], e[MAXD], x[2 * MAXD], y[2 * MAXD];
-    int m, n, s, neg = cb_get(d, a, f), neg2 = cb_get(e, b, g);
-
-    n = f->digits; m = g->digits;
-    if (f->scale == g->scale && n == m) s = memcmp(d, e, n);
-    else {
-        s = f->scale > g->scale ? f->scale : g->scale;
-        if (s < 0) s = 0;
-        if (n - f->scale > m - g->scale) m = n - f->scale; else m -= g->scale;
-        if (m < 0) m = 0;
-        n = m + s;
-        cb_align(x, n, s, d, f->digits, f->scale);
-        cb_align(y, n, s, e, g->digits, g->scale);
-        s = memcmp(x, y, n);
-        if (neg != neg2 && nought(x, n) && nought(y, n)) return 0;
-        goto signs;
-    }
-    if (neg != neg2 && s == 0 && nought(d, n)) return 0;
-signs:
-    if (neg != neg2) return neg ? -1 : 1;
-    return neg ? -s : s;
-}
-
 /* text; the shorter one as if blanks followed */
 int cb_cmpx(char *a, word n, char *b, word m)
 {
@@ -286,15 +127,6 @@ int cb_cmpt(char *a, struct field *f, char *b, word m)
 
     cb_get(d, a, f);
     return cb_cmpx(d, f->digits, b, m);
-}
-
-/* the sign: -1, 0, 1 */
-int cb_sign(char *a, struct field *f)
-{
-    char d[MAXD];
-    int neg = cb_get(d, a, f);
-
-    return nought(d, f->digits) ? 0 : neg ? -1 : 1;
 }
 
 /* class conditions: 0 NUMERIC, 1 ALPHABETIC, 2 ALPHABETIC-LOWER, 3 -UPPER */
