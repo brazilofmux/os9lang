@@ -23,7 +23,7 @@ CREATE OKEEP 0 , 0 , 0 , 0 ,    \ HERE, LATEST, TOP and the window meanwhile
 \ highest, so that the module, at the top, may grow. OS-9 maps a block at the
 \ highest free address; fillers take what is above the windows.
 S0 @ $1FFF + $E000 AND CONSTANT MEMTOP
-CREATE FILLS 0 , 12 ALLOT       \ count and addresses
+CREATE FILLS 0 , 12 ALLOT  FILLS 14 ERASE       \ count and addresses
 : WANTED ( n -- addr ) #WINDOWS 1- SWAP - $2000 * MEMTOP + ;
 : FILLER ( addr -- ) 1 FILLS +! FILLS DUP @ CELLS + ! ;
 : PLACE ( block n -- ) SWAP OVER WANTED >R BEGIN DUP MAPBLK DUP R@ <> WHILE

@@ -4,6 +4,7 @@
 OVERLAY EDITOR
 VARIABLE X  VARIABLE Y
 CREATE OPTS 32 ALLOT  CREATE RAWOPTS 32 ALLOT
+OPTS 32 ERASE  RAWOPTS 32 ERASE
 : OPTIONS ( addr call -- ) 0 SWAP OCALL ;       \ the terminal's, path 0
 \ No echo, pause, end of file, or signals: every key comes to KEY
 : RAW OPTS $8D OPTIONS OPTS RAWOPTS 32 MOVE

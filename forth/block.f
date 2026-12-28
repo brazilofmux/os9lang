@@ -6,7 +6,8 @@ VARIABLE SCR
 VARIABLE BCUR                   \ the buffer used last
 2 CONSTANT #BUFS                \ buffer: block number or -1, updated, text
 CREATE BUFS #BUFS 1028 * ALLOT
-CREATE BNAME 40 ALLOT
+BUFS #BUFS 1028 * ERASE         \ chance numbers there would keep words in TURNKEY
+CREATE BNAME 40 ALLOT  BNAME 40 ERASE
 : >BNAME ( a u -- ) DUP 38 > IF -38 THROW THEN DUP BNAME C! BNAME 1+
   2DUP + 13 SWAP C! SWAP MOVE ;
 S" blocks" >BNAME

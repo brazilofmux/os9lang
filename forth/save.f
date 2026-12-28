@@ -6,7 +6,7 @@
 \                      left out, unless it looks words up by their names.
 $6000 VALUE MEMORY              \ data memory it asks for, at least
 : MCRC PAD 64 + ;               \ not in the image: it changes as that is written
-CREATE MHEAD 48 ALLOT           \ the module's header and name
+CREATE MHEAD 48 ALLOT  MHEAD 48 ERASE   \ the module's header and name
 VARIABLE MFD
 : OUT ( a u -- ) 2DUP MCRC (CRC) MFD @ (WRITE) THROW ;
 : PARITY 0 8 0 DO MHEAD I + C@ XOR LOOP INVERT ;
@@ -18,10 +18,12 @@ IS SAVE-OVERLAYS
 DEFER UNSAVE ' NOTHING IS UNSAVE        \ takes the .ovl file away again
 
 \ What to keep. Each word's part of the dictionary is a piece. It is reached if
-\ a cell of a reached word points into it, or if any two bytes there are the
-\ word's xt or the address of its data. Not seen: an address that the program
-\ computes from something else, and an address inside a word's data that is
-\ itself stored at an odd distance in data. The kernel stays whole.
+\ a cell of a reached word points into it, but not to the middle of its code,
+\ or if any two bytes in data there are its xt or the address of its data.
+\ Not seen: an address that the program computes from something else, and an
+\ address inside a word's data that is itself stored at an odd distance in
+\ data. Chance numbers in an ALLOTted array may keep words that nobody needs:
+\ ERASE it before. The kernel stays whole.
 \ The table is above HERE: a piece's address, and 0, 1 (reached) or 2 (done).
 VARIABLE #PIECES  VARIABLE #SEGS  VARIABLE ALL
 : PIECE ( n -- entry ) 4 * HERE 300 + + ;
@@ -40,15 +42,47 @@ CREATE CODES DOCOL , DODOES , DOVAR , DOCON , DODEFER , DOOVL ,
   THEN LOOP 2DROP FALSE ;
 : MARK ( entry -- ) 2 + DUP @ IF DROP ELSE 1 SWAP ! THEN ;
 : OURS? ( x -- x flag ) DUP KERNEL-END U< 0= OVER HERE U< AND ;
-: REACH ( x -- ) OURS? IF WHICH PIECE MARK EXIT THEN
+: CODE? ( addr -- flag ) DUP C@ $BD = IF 1+ @ CODES 6 AMONG? ELSE DROP FALSE THEN ;
+\ Where a colon definition ends: after that any two bytes may be an address,
+\ before it only the cells. Its start, if there is a cell that is no xt
+: JSR? ( addr to -- flag ) OVER C@ $BD = IF SWAP 1+ @ = ELSE 2DROP FALSE THEN ;
+: XT? ( x -- flag ) DUP IMAGE U< IF DROP FALSE EXIT THEN
+  DUP KERNEL-END U< IF DROP TRUE EXIT THEN
+  DUP $FE00 U< 0= IF DROP FALSE EXIT THEN  DUP CODE? IF DROP TRUE EXIT THEN
+  DUP C@ $BD = IF 1+ @ DUP $FE00 U< IF DODOES JSR? EXIT THEN THEN
+  DROP FALSE ;
+CREATE JUMPS ' BRANCH , ' 0BRANCH , ' (?DO) , ' (LOOP) , ' (+LOOP) ,
+VARIABLE FAR                    \ the farthest that a branch goes
+VARIABLE START
+: THREAD-END ( xt end -- addr ) OVER DOCOL JSR? 0= IF DROP EXIT THEN
+  SWAP 3 + DUP FAR ! DUP START ! BEGIN 2DUP U> WHILE ( end addr )
+    DUP DODOES JSR? IF 3 + ELSE
+    DUP @ XT? 0= IF 2DROP START @ EXIT THEN  DUP 2 + SWAP @ ( end next xt )
+    DUP ['] (S") = IF DROP COUNT + ELSE
+    DUP ['] LIT = IF DROP 2 + ELSE
+    DUP JUMPS 5 AMONG? IF DROP DUP @ DUP FAR @ U> IF DUP FAR ! THEN DROP 2 + ELSE
+    ['] EXIT = IF DUP FAR @ U> IF NIP EXIT THEN THEN
+    THEN THEN THEN THEN REPEAT 2DROP START @ ;
+\ A number that falls into the middle of a header or of a colon definition's
+\ code is no address
+: INSIDE? ( x n -- flag ) 2DUP PIECE @ = IF 2DROP FALSE EXIT THEN
+  DUP PIECE @ NAME>INT ( x n xt ) 2 PICK OVER = IF 2DROP DROP FALSE EXIT THEN
+  2 PICK OVER 3 + U< IF 2DROP DROP TRUE EXIT THEN
+  2 PICK OVER 3 + = IF 2DROP DROP FALSE EXIT THEN
+  SWAP PIECE-END THREAD-END U< ;
+: REACH ( x -- ) OURS? IF DUP WHICH DUP PIECE 2 + @ IF 2DROP EXIT THEN
+  TUCK INSIDE? IF DROP ELSE PIECE MARK THEN EXIT THEN
   BY-NAME 8 AMONG? IF TRUE ALL ! THEN ;
 : EXACT ( x -- ) OURS? IF DUP WHICH PIECE TUCK @ NAME>INT - DUP 0= SWAP 3 = OR
   IF MARK EXIT THEN THEN DROP ;
-: CODE? ( addr -- flag ) DUP C@ $BD = IF 1+ @ CODES 6 AMONG? ELSE DROP FALSE THEN ;
 : CELLS-OF ( xt end -- ) SWAP BEGIN 2DUP U> WHILE DUP CODE? IF 3 + ELSE
   DUP @ DUP REACH SWAP 2 + SWAP ['] (S") = IF COUNT + THEN THEN REPEAT 2DROP ;
-: SCAN ( header end -- ) SWAP NAME>INT SWAP 2DUP CELLS-OF
-  SWAP ?DO I @ EXACT LOOP ;
+\ A word begins with a jsr; after a DOES> it goes into the middle of the code of
+\ the word that made it
+: MAKER ( xt -- xt' ) DUP C@ $BD = IF 1+ DUP @ OURS? IF WHICH PIECE MARK
+  ELSE DROP THEN 2 + THEN ;
+: SCAN ( header end -- ) SWAP NAME>INT DUP MAKER 2 PICK CELLS-OF
+  OVER THREAD-END 2DUP U> IF ?DO I @ EXACT LOOP ELSE 2DROP THEN ;
 : TRACE PIECES 4 0 DO IMAGE 7 + I CELLS + @ REACH LOOP SCAN-OVERLAYS
   BEGIN 0 #PIECES @ 0 ?DO I PIECE 2 + DUP @ 1 = IF 2 SWAP !
     I PIECE @ I PIECE-END SCAN DROP 1 ELSE DROP THEN LOOP 0= ALL @ OR UNTIL ;
@@ -67,9 +101,11 @@ CREATE CODES DOCOL , DODOES , DOVAR , DOCON , DODEFER , DOOVL ,
 : OUT-SEGS #SEGS @ 0 DO I SEG 2@ SWAP OVER - DUP OUT-CELL OVER OUT-CELL OUT
   LOOP 0 OUT-CELL ;
 
+\ The table is full of addresses: they must not end up in the next array
+: FORGET-IT 0 PIECE #PIECES @ #SEGS @ + 4 * ERASE ;
 : MODULE ( a u main all -- ) >R IMAGE 7 + ! 2DUP SAVE-OVERLAYS
   HERE IMAGE 3 + ! R> PLAN
-  DUP STUB NIP + SEG-SIZES + 17 + ROOM U> IF UNSAVE
+  DUP STUB NIP + SEG-SIZES + 17 + ROOM U> IF UNSAVE FORGET-IT
     TRUE ABORT" too big: no room for its overlays when it runs" THEN
   DUP 1 31 WITHIN 0= IF -19 THROW THEN
   2DUP >CR $062F (CREATE) THROW MFD !
@@ -83,6 +119,6 @@ CREATE CODES DOCOL , DODOES , DOVAR , DOCON , DODEFER , DOOVL ,
   MHEAD OVER 12 + + DUP C@ $80 OR SWAP C! 1 MHEAD 2 PICK 13 + + C!
   MHEAD SWAP 14 + OUT STUB OUT OUT-SEGS
   MCRC @ INVERT MCRC ! MCRC 2 + DUP C@ INVERT SWAP C!
-  MCRC 3 MFD @ (WRITE) THROW MFD @ (CLOSE) ;
+  MCRC 3 MFD @ (WRITE) THROW MFD @ (CLOSE) FORGET-IT ;
 : SAVE PARSE-NAME 0 TRUE MODULE ;
 : TURNKEY PARSE-NAME ROT FALSE MODULE ;

@@ -1,7 +1,7 @@
 \ Saving programs that have overlays: INCLUDE after save.f and overlay.f.
 \ SAVE and TURNKEY then also write name.ovl, with what is in the overlays,
 \ into the execution directory; the program reads it from there when it starts.
-CREATE ONAME 32 ALLOT           \ the file's name, with its CR
+CREATE ONAME 32 ALLOT  ONAME 32 ERASE   \ the file's name, with its CR
 VARIABLE OFD
 : EACH ( xt -- ) >R OVERLAYS @ BEGIN ?DUP WHILE R@ OVER >R EXECUTE R> @ REPEAT
   R> DROP ;                     \ xt is ( overlay -- )

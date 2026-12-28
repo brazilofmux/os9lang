@@ -58,6 +58,16 @@ toobig() {
     [ "$(grep -ac 'too big: no room' "$W/toobig.out")" = 2 ] && grep -aq '^7  ok' "$W/toobig.out" && ! grep -aq '? error' "$W/toobig.out" &&
         echo "PASS  too big to save" || { echo "FAIL  too big to save"; grep -a 'error\|big' "$W/toobig.out" | head -5; }
 }
+# TURNKEY keeps all that is needed, at even and odd addresses, and not the rest
+keeping() {
+    sed "s/PADDING 0/PADDING $1/" forth/tests/keep.f > "$W/keep$1.f"
+    IDENT=keep AFTER='~~~~~~~~~~~~~~~~~~~~keep >out2
+~~~~~~' tools/run.sh 14000 "$W/keep$1.f" forth/core.f forth/save.f forth/tests/keeping.f > "$W/keep$1.out" 2>&1
+    one=$(grep -a '^one two' "$W/keep$1.out" | tr -cd '\n -~' | sed 's/ *ok *$//; s/ *$//' | sort -u)
+    size=$(sed -n 's/^Module size.*#//p' "$W/keep$1.out")
+    [ "$(grep -ac '^one two' "$W/keep$1.out")" = 2 ] && [ "$(echo "$one" | grep -c 'three 5 four 5 five a six bcd seven ef first eight second nine ten none eleven 0 1 twelve thirteen fourteen other fifteen 64 q"')" = 1 ] &&
+        [ "$(echo "$one" | wc -l)" -eq 1 ] && grep -aq '^0 = all' "$W/keep$1.out" && [ "$size" -lt 16000 ] && echo "PASS  TURNKEY keeps, $1" || { echo "FAIL  TURNKEY keeps, $1: size $size"; echo "$one"; }
+}
 # Typed at the terminal, with the Break key; it needs a vcc-headless that has one
 breakkey() {
     esc=$(printf '\033'); echo BYE > "$W/bye.f"
@@ -128,6 +138,10 @@ files() {
     editor &
     saved_overlays &
     toobig &
+    keeping 0 &
+    keeping 1 &
+    keeping 26 &
+    keeping 577 &
     breakkey &
     saved &
     arith &
