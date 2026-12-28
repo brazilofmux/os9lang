@@ -2,7 +2,7 @@
 # Compile tests/*/NAME.pas and run them under NitrOS-9 in VCC, headless, all
 # in one session; the output must be NAME.exp16 or, without one, NAME.exp.
 #   tools/test.sh [NAME ...]      (KEEP=folder keeps everything)
-# RUN=crun: on C's engine, in native code, with the runtime of lib/rt (tocrun.py; ../docs/one-runner.md); RUN=crunp: in P-code. Half
+# RUN=crun: on C's engine, in native code, with the runtime of lib/rt (tocrun.py; ../docs/one-runner.md); RUN=crunp: in P-code; RUN=crun9: without 6309 instructions. Half
 # of the tests at a time, or the disk is full: PART=1/2 and PART=2/2
 # A NAME.err is what the compiler must say instead.  EXTRA=folder has more.
 cd "$(dirname "$0")/.." || exit 1
@@ -10,7 +10,7 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXI
 mkdir -p "$W/o" "$W/r" "$W/i" "$W/x"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 run=; bad=0; good=0; skip=; k=0
 p7=p7n; case $RUN in crunt|crunpt) p7=p7; RUN=${RUN%t};; ''|prun) p7=p7;; esac     # (t: what p7 writes for prun, through tocrun.py)
-case $RUN in ''|prun) RUN=prun; eng=build/prun;; crunp|crun) c2=c2n; [ $RUN = crunp ] && c2=c2; RUN=crun; eng="../c/build/crun ../c/build/crunlib";; esac
+case $RUN in ''|prun) RUN=prun; eng=build/prun;; crunp|crun|crun9) c2=c2n; [ $RUN = crunp ] && c2=c2; [ $RUN = crun9 ] && c2="c2n -9"; RUN=crun; eng="../c/build/crun ../c/build/crunlib";; esac
 assemble() {
     if [ $RUN = prun ]; then python3 tools/pasm.py "$1" "$2"
     else [ $p7 = p7n ] && mv "$1" "$1.2" || python3 tools/tocrun.py "$1" "$1.2" "$3" && ../c/build/$c2 "$1.2" "$1.o" && ../c/build/c3 "$1.o" build/p7lib "$2"; fi

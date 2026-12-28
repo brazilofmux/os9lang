@@ -888,6 +888,7 @@ int main(int argc, char *argv[])
 #endif
     if (argc > 3 && strcmp(argv[1], "-r") == 0) { again3 = 1; argv++; argc--; }
 #ifdef NATIVE
+    if (argc > 3 && strcmp(argv[1], "-9") == 0) { plain = 1; argv++; argc--; }
     if (argc == 5 && strcmp(argv[1], "-f") == 0) { choose(argv[2]); argv += 2; argc -= 2; }
 #endif
     if (argc != 3) { fprintf(stderr, "Usage: c2 [-r] prog.p prog.o\n"); return 1; }

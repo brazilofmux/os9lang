@@ -43,6 +43,7 @@
 #define ADDW 0x108b
 #define LEAX 0x10               /* only indexed: 0x30 */
 
+static int plain = 0;           /* no instruction that only a 6309 has */
 static int real;                /* it is written, not only counted */
 static int depth;               /* how many words are on the stack, with D */
 static int esc;                 /* in P-code: 1, or 2: S was left as it was */
@@ -81,6 +82,9 @@ static void full(void)
 static void quiet(int v)
 {
     full();
+#ifndef OS9
+    if (plain && (v == 0x14 || v == 0x1f06 || v == 0x1f60 || (v >> 8 == 0x10 && (v & 0xcf) != 0x83) || v >> 8 == 0x11)) fail("(this is no 6809 instruction)");
+#endif
     if (v > 255) raw(v >> 8);
     raw(v);
 }
@@ -133,9 +137,48 @@ static void constant(int v, int s, int w)
     address(s, w);
 }
 
+/* what the 6309 has for D: of the same length as its twin for a 6809, which sets the flags only for half of D */
+static void ofd(int v, int two)
+{
+    op(plain ? two : v);
+    if (!plain) flags = 1;
+}
+#define CLRD 0x104f, 0x4f5f
+#define LSLD 0x1048, 0x5849
+#define ASRD 0x1047, 0x4756
+#define LSRD 0x1044, 0x4456
+#define COMD 0x1043, 0x4353
+
+static void negate(void)
+{
+    if (!plain) { op(0x1040); flags = 1; return; }
+    op(0x4050); quiet(0x82); raw(0);                                            /* nega negb sbca #0 */
+}
+
 /* instruction v with what i loads */
 static void operand(int v, struct ins *i)
 {
+    static struct ins half;
+    int k;
+
+    if (plain && (v == ANDD || v == ORD || v == EORD)) {                        /* the two halves */
+        if (i->s && i->op != E_ldg) {           /* an address: there are no halves of one */
+            quiet(0x3406); constant(LDD, i->s, i->a);
+            op((v & 0x8f) + 0x20); raw(0xe0); op((v & 0x8f) + 0x60); raw(0xe0);
+            return;
+        }
+        v &= 0x8f;
+        half = *i;
+        if (i->op == E_con && !i->s) {
+            for (k = 0; k < 2; k++, v |= 0x40) {
+                op(v);
+                raw(k ? i->a : i->a >> 8);
+            }
+            return;
+        }
+        operand(v, &half); half.a++; operand(v | 0x40, &half);
+        return;
+    }
     if (i->op == E_ldl) local(v, i->a);
     else if (i->op == E_ldg) fixed(v, i->s, i->a);
     else constant(v, i->s, i->a);
@@ -215,7 +258,7 @@ static void pcode(struct ins *i)
         after += 1 - (i->b & 255) / 2;
         if (v == 0) dead = 1;                   /* _exit */
         break;
-    case E_div: case E_divu: case E_mod: case E_modu: case E_shl: case E_shr: case E_shru: after--; break;
+    case E_mul: case E_div: case E_divu: case E_mod: case E_modu: case E_shl: case E_shr: case E_shru: after--; break;
     case E_mov: after -= 2; break;
     case E_swp: case E_chk: case E_retl: break;
     case E_push:
@@ -294,6 +337,7 @@ static void compare(struct ins *i, int c, int w)
 #define TO 4                    /* a value to an address */
 #define SHIFT 8                 /* by a constant, in place */
 #define LOW 16                  /* the value's low byte is enough */
+#define SMALL 32                /* its right side can be a constant from 1 to 255 */
 static uchar how[256];
 
 static void prepare(void)
@@ -307,6 +351,7 @@ static void prepare(void)
     int k;
 
     for (k = 0; k < sizeof list; k += 2) how[list[k]] = list[k + 1];
+    if (plain) how[E_mul] = SMALL;
     want = labpos;
 }
 
@@ -319,7 +364,7 @@ static int next(struct ins *i)
 /* for i, whose value is next's operand or address: it need not be loaded. How: as inx */
 static int later(struct ins *i, int nx)
 {
-    if (depth && (nx & OPERAND)) { opnd = i; return 1; }
+    if (depth && (nx & OPERAND || (nx & SMALL && i->op == E_con && i->s == 0 && i->a > 0 && i->a < 256))) { opnd = i; return 1; }
     if ((nx & FROM) || (depth && (nx & TO))) {
         if (nx & LOW) pend = 0;
         if (i->op == E_ldl) xlocal(i->a);
@@ -346,7 +391,7 @@ static void load(struct ins *i, int nx)
     if (later(i, nx)) return;
     if (i->op == E_ldl && dvar == i->a) { push(); dvar = i->a; return; }
     push();
-    if (i->op == E_con && i->a == 0) op(0x104f);
+    if (i->op == E_con && i->a == 0) ofd(CLRD);
     else operand(LDD, i);
     if (i->op == E_ldl) dvar = i->a;
     flags = i->op == E_ldl || i->op == E_ldg;
@@ -356,6 +401,17 @@ static void loadl(int a, int nx, struct ins *i)
 {
     i->op = E_ldl; i->a = a; i->s = 0;
     load(i, nx);
+}
+
+/* X = twice local variable a. D stays; if it is free: not */
+static void doubled(int a, int isfree)
+{
+    if (!plain) { xlocal(a); quiet(0x1030); raw(0x11); return; }                /* addr x,x */
+    full();
+    if (!isfree) quiet(0x3406);
+    if (dvar != a) local(LDD, a);
+    op(0x5849); quiet(0x1f01);
+    if (!isfree) { quiet(0x3506); flags = 0; } else dvar = NONE;
 }
 
 /* v with the word at the address that is on top; the address goes. More: + this */
@@ -396,12 +452,26 @@ static void times(int v, int k)
     while (k--) op(v);
 }
 
+static void twice(int v, int two, int k) { while (k--) ofd(v, two); }
+
+/* D and constant k */
+static void mask(int k)
+{
+    if (k & 0xff00) {
+        if (!plain) { constant(ANDD, 0, k); flags = 1; return; }
+        op(0x84); raw(k >> 8);
+        if ((k & 255) != 255) { op(0xc4); raw(k); }
+        return;
+    }
+    pend = 0; op(0xc4); raw(k); pend = 2; flags = 1;
+}
+
 static void shift(struct ins *i)
 {
     int k = opnd->a, o = i->op;
 
     if (o == E_divu || o == E_modu) {
-        if (o == E_modu) { constant(ANDD, 0, k - 1); return; }
+        if (o == E_modu) { mask(k - 1); return; }
         for (o = 0; k > 1; k >>= 1) o++;
         k = o;
         o = E_shru;
@@ -415,16 +485,21 @@ static void shift(struct ins *i)
         flags = k > 8;
         return;
     }
-    times(o == E_shl ? 0x1048 : o == E_shr ? 0x1047 : 0x1044, k);
-    flags = 1;
+    if (o == E_shl) twice(LSLD, k); else if (o == E_shr) twice(ASRD, k); else twice(LSRD, k);
 }
 
 /* the right operand: opnd, or on the stack (then it is the left one that is there, and D the right) */
 static int binary(int v)
 {
     if (opnd) { operand(v, opnd); return 1; }
-    op(v + 0x20);
-    raw(0xe1);                                  /* ,s++ */
+    if (plain && (v == ANDD || v == ORD || v == EORD)) {
+        v = (v & 0x8f) + 0x20;
+        op(v); raw(0xe0);                       /* ,s+ */
+        op(v | 0x40); raw(0xe0);
+    } else {
+        op(v + 0x20);
+        raw(0xe1);                              /* ,s++ */
+    }
     depth--;
     return 0;
 }
@@ -451,8 +526,22 @@ static void text(int a, int b)
     int k;
 
     full();
-    copy[7] = b >> 8; copy[8] = b;
-    for (k = 0; k < sizeof copy; k++) raw(copy[k]);
+    if (plain) {
+        /* tfr d,y  leax text,pcr  ldb #  loop: lda ,x+  sta ,y+  decb  bne loop  jmp ,x: and if b is more than 256 all that as often */
+        static uchar loop[] = { 0x1f, 2, 0x30, 0x8c, 0, 0xc6, 0, 0xa6, 0x80, 0xa7, 0xa0, 0x5a, 0x26, 0xf9 };
+        int more = (b - 1) >> 8;
+
+        loop[4] = more ? 21 : 11; loop[6] = b;
+        for (k = 0; k < sizeof loop; k++) {
+            if (k == 5 && more) { raw(0x86); raw(more + 1); raw2(0x3402); }     /* lda #  pshs a */
+            raw(loop[k]);
+        }
+        if (more) { raw2(0x6ae4); raw2(0x26f5); raw2(0x3502); }                 /* dec ,s  bne loop  puls a */
+        raw2(0x6e84);
+    } else {
+        copy[7] = b >> 8; copy[8] = b;
+        for (k = 0; k < sizeof copy; k++) raw(copy[k]);
+    }
     for (k = 0; k < b; k++) raw(sbuf[a + k]);
     xvar = NONE; stored(); pop();
 }
@@ -500,19 +589,33 @@ static void translate(struct ins *i)
     case E_ldc: case E_ldu: from(); access(LDB, 0); pend = o == E_ldc ? 1 : 2; flags = 1; break;
     case E_ldi: from(); access(LDD, 0); flags = 1; break;
     case E_ldo: from(); access(LDD, a); flags = 1; break;
-    case E_lld: from(); access(0x10cc, 0); quiet(0x1038); depth++; break;
+    case E_lld:
+        from();
+        if (plain) { access(LDD, 2); quiet(0x3406); back_(LDD); flags = 1; }
+        else { access(0x10cc, 0); quiet(0x1038); }
+        depth++;
+        break;
     case E_sai: to(); access(STD, 0); stored(); pop(); break;
     case E_sao: to(); access(STD, a); stored(); pop(); break;
     case E_sac: to(); pend = 0; access(STB, 0); stored(); pop(); break;
-    case E_lsa: to(); full(); quiet(0x1039); access(0x10cd, 0); stored(); depth--; pop(); break;
+    case E_lsa:
+        to(); full();
+        if (plain) { access(STD, 0); quiet(0x3506); access(STD, 2); }
+        else { quiet(0x1039); access(0x10cd, 0); }
+        stored(); depth--; pop();
+        break;
     case E_sti: full(); op(STD + 0x20); raw(0xf1); stored(); depth--; pop(); return;
     case E_stc: pend = 0; op(STB + 0x20); raw(0xf1); stored(); depth--; pop(); return;
     case E_tei: full(); op(STD + 0x20); raw(0xf1); stored(); depth--; flags = 1; return;
     case E_tec: full(); op(STB + 0x20); raw(0xf1); stored(); depth--; return;
-    case E_lsti: quiet(0x1039); quiet(0x3510); op(0x10ed); raw(0x84); xvar = NONE; stored(); depth -= 2; pop(); return;
+    case E_lsti:
+        if (plain) { op(0xae); raw(0x62); op(0xed); raw(0x84); quiet(0x3506); op(0xed); raw(2); quiet(0x3262); }
+        else { quiet(0x1039); quiet(0x3510); op(0x10ed); raw(0x84); }
+        xvar = NONE; stored(); depth -= 2; pop(); return;
     case E_pinc: case E_incm:
         from(); access(LDD, 0);
-        if (o == E_pinc) { quiet(0x1f06); constant(ADDW, 0, a); back_(STW); }
+        if (o == E_pinc && plain) { constant(ADDD, 0, a); back_(STD); constant(SUBD, 0, a); }
+        else if (o == E_pinc) { quiet(0x1f06); constant(ADDW, 0, a); back_(STW); }
         else { constant(ADDD, 0, a); back_(STD); }
         stored();
         break;
@@ -537,51 +640,70 @@ static void translate(struct ins *i)
         quiet(0x1f10);
         return;
     case E_ixg2:
-        op(0x1048);
+        ofd(LSLD);
         if (nx & (FROM | TO)) { quiet(0x1f01); xvar = NONE; inx = 2; xoff = a; xsym = s; return; }
         constant(ADDD, s, a); dvar = NONE; flags = 1;
         return;
     case E_addl: local(ADDD, a); dvar = NONE; flags = 1; return;
     case E_subl: local(SUBD, a); dvar = NONE; flags = 1; return;
     case E_addp: binary(ADDD); opnd = 0; dvar = NONE; flags = 1; return;
-    case E_sub: if (!binary(SUBD)) op(0x1040); opnd = 0; dvar = NONE; flags = 1; return;
+    case E_sub:
+        if (binary(SUBD)) flags = 1; else negate();
+        opnd = 0; dvar = NONE;
+        return;
     case E_addv: binary(ADDD); unlesserror(0x28, E_eovf); opnd = 0; dvar = NONE; flags = 1; return;
     case E_subv:
         if (r) operand(SUBD, r);
-        else { quiet(0x1f06); quiet(0x3506); op(0x1032); raw(0x60); depth--; }      /* (-32768 is not to be negated) */
+        else {                                  /* (-32768 is not to be negated) */
+            if (plain) { quiet(0x3406); op(0xec); raw(0x62); op(0xa3); raw(0xe1); quiet(0x3262); }
+            else { quiet(0x1f06); quiet(0x3506); op(0x1032); raw(0x60); }
+            depth--;
+        }
         unlesserror(0x28, E_eovf); opnd = 0; dvar = NONE; flags = 1;
         return;
-    case E_negv: op(0x1040); unlesserror(0x28, E_eovf); dvar = NONE; flags = 1; return;
+    case E_negv:
+        if (plain) { quiet(0x3406); op(LDD); raw2(0); op(0xa3); raw(0xe1); } else op(0x1040);
+        unlesserror(0x28, E_eovf); dvar = NONE; flags = 1; return;
     case E_rng:
         if (a) { constant(SUBD, 0, a); dvar = NONE; }
         constant(CMPD, 0, b); unlesserror(0x25, E_erng); flags = 0;
         return;
-    case E_and: binary(ANDD); opnd = 0; dvar = NONE; flags = 1; return;
-    case E_or: binary(ORD); opnd = 0; dvar = NONE; flags = 1; return;
-    case E_xor: binary(EORD); opnd = 0; dvar = NONE; flags = 1; return;
+    case E_and: binary(ANDD); opnd = 0; dvar = NONE; flags = !plain; return;
+    case E_or: binary(ORD); opnd = 0; dvar = NONE; flags = !plain; return;
+    case E_xor: binary(EORD); opnd = 0; dvar = NONE; flags = !plain; return;
     case E_mul:
-        if (r && r->op == E_con && r->a > 0 && r->a <= 16 && (r->a & (r->a - 1)) == 0) for (k = r->a; k > 1; k >>= 1) op(0x1048);
-        else { binary(MULD); quiet(0x1f60); }
+        if (r && r->op == E_con && r->a > 0 && r->a <= 16 && (r->a & (r->a - 1)) == 0) for (k = r->a; k > 1; k >>= 1) ofd(LSLD);
+        else if (plain) {                       /* by a constant that is a byte: pshs a  lda #  mul  pshs d  lda #  ldb 2,s  mul  addb ,s  tfr b,a  ldb 1,s  leas 3,s */
+            quiet(0x3402); quiet(0x86); raw(r->a); raw(0x3d); raw2(0x3406); raw(0x86); raw(r->a); raw2(0xe662); raw(0x3d); raw2(0xebe4); raw2(0x1f98); raw2(0xe661); raw2(0x3263);
+        } else { binary(MULD); quiet(0x1f60); }
         opnd = 0; dvar = NONE; flags = 0;
         return;
     case E_shl: case E_shr: case E_shru: case E_divu: case E_modu: shift(i); opnd = 0; dvar = NONE; return;
     case E_andi:
-        if ((a & 0xff00) == 0) { pend = 0; op(0xc4); raw(a); pend = 2; }
-        else constant(ANDD, 0, a);
-        dvar = NONE; flags = 1;
+        mask(a);
+        dvar = NONE;
         return;
-    case E_neg: op(0x1040); dvar = NONE; flags = 1; return;
-    case E_com: op(0x1043); dvar = NONE; flags = 1; return;
-    case E_lsl1: op(0x1048); dvar = NONE; flags = 1; return;
+    case E_neg: negate(); dvar = NONE; return;
+    case E_com: ofd(COMD); dvar = NONE; return;
+    case E_lsl1: ofd(LSLD); dvar = NONE; return;
     case E_sxt: if (!pend) flags = 0; pend = 1; dvar = NONE; return;
     case E_zxt: if (!pend) flags = 0; pend = 2; dvar = NONE; return;
     case E_not: constant(SUBD, 0, 1); constant(LDD, 0, 0); op(0x59); dvar = NONE; flags = 1; return;
     case E_dup: k = dvar; push(); dvar = k; return;
     case E_drop: pop(); return;
     case E_ldup: full(); quiet(0xae); raw(0xe4); quiet(0x3406); quiet(0x3410); flags = 0; xvar = NONE; depth += 2; return;
-    case E_ltst: op(ORD + 0x20); raw(0xe1); depth--; dvar = NONE; flags = 1; return;
-    case E_i2l: full(); quiet(0x1f06); op(0x14); quiet(0x1038); depth++; dvar = NONE; return;
+    case E_ltst: full(); binary(ORD); dvar = NONE; flags = !plain; return;
+    case E_i2l:
+        full();
+        if (plain) { quiet(0x3406); op(0x1f89); op(0x1d); op(0x1f89); }         /* tfr a,b  sex  tfr a,b */
+        else { quiet(0x1f06); op(0x14); quiet(0x1038); }
+        depth++; dvar = NONE; return;
     case E_ladd:
+        if (plain) {    /* pshs d  ldd 2,s  addd 6,s  std 6,s  puls d  adcb 3,s  adca 2,s  leas 4,s */
+            quiet(0x3406); op(0xec62); op(0xe366); op(0xed66); op(0x3506); op(0xe963); op(0xa962); op(0x3264);
+            depth -= 2; dvar = NONE;
+            return;
+        }
         op(LDW + 0x20); raw(0xe1); op(ADDW + 0x20); raw(0x62); op(0x10a9); raw(0xe1); op(STW + 0x20); raw(0xe4);
         depth -= 2; dvar = NONE;
         return;
@@ -594,7 +716,7 @@ static void translate(struct ins *i)
     case E_incg: xvar = NONE; fixed(LDX, s, a); index_(LEAX, RX, b); fixed(STX, s, a); return;
     case E_sil:
         changed(a);
-        if (!depth && b == 0) { op(0x104f); local(STD, a); dvar = a; flags = 1; }
+        if (!depth && b == 0) { ofd(CLRD); local(STD, a); dvar = a; flags = 1; }
         else { constant(LDX, 0, b); local(STX, a); xvar = a; }
         return;
     case E_sig: xvar = NONE; constant(LDX, 0, b); fixed(STX, s, a); return;
@@ -603,12 +725,13 @@ static void translate(struct ins *i)
         else { xlocal(a); changed(b); local(STX, b); xvar = b; }
         return;
     case E_lxc: push(); xlocal(a); op(LDB + 0x20); indexed(RX, b, s); pend = flags = 1; return;
-    case E_lx2: push(); xlocal(a); quiet(0x1030); raw(0x11); op(LDD + 0x20); indexed(RX, b, s); xvar = NONE; flags = 1; return;
+    case E_lx2: k = dvar; push(); dvar = k; doubled(a, 1); op(LDD + 0x20); indexed(RX, b, s); xvar = dvar = NONE; flags = 1; return;
     case E_sxc: pend = 0; xlocal(a); op(STB + 0x20); indexed(RX, b, s); stored(); pop(); return;
-    case E_sx2: full(); xlocal(a); quiet(0x1030); raw(0x11); op(STD + 0x20); indexed(RX, b, s); xvar = NONE; stored(); pop(); return;
+    case E_sx2: full(); doubled(a, 0); op(STD + 0x20); indexed(RX, b, s); xvar = NONE; stored(); pop(); return;
     case E_zxc: xlocal(a); op(0x6f); indexed(RX, b, s); stored(); return;
     case E_zx2:
-        xlocal(a); quiet(0x1030); raw(0x11);
+        doubled(a, !depth);
+        if (plain) { op(0x6f); indexed(RX, b, s); op(0x6f); indexed(RX, b + 1, s); xvar = NONE; stored(); return; }
         if (depth) { quiet(0x105f); op(STW + 0x20); } else { op(0x104f); dvar = NONE; op(STD + 0x20); }
         indexed(RX, b, s); xvar = NONE; stored();
         return;
@@ -619,6 +742,7 @@ static void translate(struct ins *i)
     case E_ldpv: push(); xlocal(a); index_(LDD, RX, 0); flags = 1; return;
     case E_ldov: push(); xlocal(a); index_(LDD, RX, b); flags = 1; return;
     case E_avl:
+        if (depth && plain) { quiet(0x3406); local(LDD, a); local(ADDD, b); changed(b); local(STD, b); quiet(0x3506); flags = 0; return; }
         if (depth) { local(LDW, a); local(ADDW, b); changed(b); local(STW, b); return; }
         if (dvar != a) local(LDD, a);
         local(ADDD, b); changed(b); local(STD, b); dvar = b; flags = 1;
@@ -626,7 +750,7 @@ static void translate(struct ins *i)
     case E_jmp: jump(i, 0x20); dead = 1; return;
     case E_jf: case E_jt:
         if (pend) { if (!flags) { pend = 0; quiet(0x5d); } pend = 0; }
-        else if (!flags) quiet(0x104d);
+        else if (!flags) { if (plain) { quiet(CMPD); raw2(0); } else quiet(0x104d); }
         jumpif(i, o == E_jf ? 0x27 : 0x26);
         return;
     case E_caseq:
@@ -652,6 +776,7 @@ static void translate(struct ins *i)
 /* those that crun does */
 static int isfar(struct ins *i)
 {
+    if (plain && i->op == E_mul && !opnd) return 1;
     switch (i->op) {
     case E_call: case E_calli: case E_rt: case E_div: case E_mod: case E_mov: case E_swp: case E_chk: case E_retl: return 1;
     case E_shl: case E_shr: case E_shru: case E_divu: case E_modu: return !opnd;

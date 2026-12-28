@@ -22,9 +22,9 @@ python3 -c 'a = open("build/crunlib", "rb").read(); open("build/crunlib", "wb").
 python3 tools/versions.py || exit 1
 [ -s build/gfx ] && python3 tools/asmobj.py _gfx build/gfx build/l_gfx.o && [ -s build/far ] && python3 tools/asmobj.py _far build/far build/l_farasm.o || exit 1
 for f in lib/*.c; do build/c1 -S -Iinclude "$f" build/lib.p && cat build/lib.p >> build/c.lib || { echo "$f failed"; rm -f build/c.lib; exit 1; }; done
-o=; m=
-for f in lib/*.c; do n=build/l_$(basename "$f" .c); build/c1 -Iinclude "$f" build/lib.p && build/c2 build/lib.p $n.o && build/c2n build/lib.p ${n}n.o || { echo "$f failed"; exit 1; }; case $f in */graph.c|*/sound.c) o="$o ${n}n.o";; *) o="$o $n.o";; esac; m="$m ${n}n.o"; done    # (drawing and sound are native code in both)
-build/c3 -l build/clib $o build/l_gfx.o build/l_farasm.o; build/c3 -l build/nlib $m build/l_gfx.o build/l_farasm.o
+o=; m=; q=
+for f in lib/*.c; do n=build/l_$(basename "$f" .c); build/c1 -Iinclude "$f" build/lib.p && build/c2 build/lib.p $n.o && build/c2n build/lib.p ${n}n.o && build/c2n -9 build/lib.p ${n}9.o || { echo "$f failed"; exit 1; }; case $f in */graph.c|*/sound.c) o="$o ${n}n.o";; *) o="$o $n.o";; esac; m="$m ${n}n.o"; q="$q ${n}9.o"; done    # (drawing and sound are native code in both)
+build/c3 -l build/clib $o build/l_gfx.o build/l_farasm.o; build/c3 -l build/nlib $m build/l_gfx.o build/l_farasm.o; build/c3 -l build/lib9 $q build/l_gfx.o build/l_farasm.o
 for p in c1 c2 c2n c3 cc0; do      # in native code
     l=; [ -f src/$p.pages ] && l="-p src/$p.pages"; s=$p; [ $p = c2n ] && { s=c2; l="$l -DNATIVE"; }
     tools/cc.sh -n $l -Ibuild src/$s.c -o build/$p.pc || exit 1

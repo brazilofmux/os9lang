@@ -4,13 +4,13 @@
 #   tools/test.sh [NAME ...]      (KEEP=folder keeps everything, V=n shows n lines of a difference)
 # A NAME.err is what the compiler must say instead, NAME.inp the input, NAME.arg the
 # parameters, and the folder NAME.d has the other files of the program. EXTRA=folder has more tests.
-# NATIVE=1: the programs in native code, by c2n; NATIVE=2: the library, too.
+# NATIVE=1: the programs in native code, by c2n; NATIVE=2: the library, too; NATIVE=9: both without 6309 instructions.
 # CHECK=1: all with -g, the checks of pointers; NAME.opt has c1's options for one program.
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib
+run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib; [ "$NATIVE" = 9 ] && { c2="build/c2n -9"; lib=build/lib9; }
 [ -f build/c.lib ] || { echo "build it first"; exit 1; }
 for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     n=$(basename "$f" .c); e=${f%.c}
