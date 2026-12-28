@@ -787,7 +787,8 @@ static void display(void)
             } else o[n++] = operand();
         }
         if (!n) { if (placed) break; error("a field or a literal is missing", tbuf); }
-        if (displayat(o, n)) {
+        if ((k = displayat(o, n)) == 2) { have(W_END_DISPLAY); return; }
+        if (k) {
             placed = 1;
             for (k = 0; k < n; k++) show1(o[k]);
             flushtext();
@@ -830,7 +831,9 @@ static void accept1(void)
         case W_TIME: next(); k = 2; break;
         case W_DAY_OF_WEEK: next(); k = 3; break;
         case T_NAME: if (mnemonic()) { next(); both(o); call("cb_accept", 2, 0); have(W_END_ACCEPT); return; }
-            if (is("CRT")) { next(); acceptat(o); return; }    /* no break */
+            if (is("CRT")) { next(); acceptat(o); return; }
+            k = is("ARGUMENT-NUMBER") ? 0 : is("ARGUMENT-VALUE") ? 1 : is("COMMAND-LINE") ? 2 : -1;
+            if (k >= 0) { next(); op1(O_con, k); both(o); call("cb_arg", 3, 1); onphrase(-1, "EXCEPTION"); have(W_END_ACCEPT); return; }    /* no break */
         default: error("ACCEPT FROM what?", tbuf);
         }
         op1(O_con, k); both(o); call("cb_when", 3, 0);

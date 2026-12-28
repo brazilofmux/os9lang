@@ -80,7 +80,7 @@ crun #40k prog
 
 *prog* is looked for in the data directory. `crun` does not know where commands are; a program that is to be a command can be called with its full name, `crun /dd/progs/six`.
 
-`+3` turns on the switch `SWITCH-3` (section 4.5). Other parameters are ignored.
+`+3` turns on the switch `SWITCH-3` (section 4.5). The other parameters are for the program (section 10.4).
 
 `#40k` gives the program more memory for its variables, if it says `out of memory` (section 21.3).
 

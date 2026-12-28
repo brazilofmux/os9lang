@@ -151,7 +151,7 @@ What was changed is on the disk after `CLOSE`, and whenever the program waits fo
 A table that is open to be changed belongs to this program alone, and others get status `61`, unless `SELECT` says something else:
 
 `SHARING` [`WITH`] `ALL` [`OTHER`] / `NO` [`OTHER`]
-:   All others may open it, too, if they say the same; or nobody.
+:   All others may open it, too, if they say the same; or nobody. `ALL OTHER` is also allowed with a file that is no table, where it changes nothing: NitrOS-9 lets others open these.
 
 `LOCK` [`MODE`] [`IS`] `MANUAL` / `AUTOMATIC` / `EXCLUSIVE` [[`WITH`] `LOCK` [`ON`] [`MULTIPLE`] `RECORDS`]
 :   `MANUAL`: only what says `WITH LOCK` locks a record. `AUTOMATIC`: each `READ` of a file that is open with `I-O` does. `EXCLUSIVE` is `SHARING WITH NO OTHER`. If nothing is said of `SHARING`, the other two mean `ALL OTHER`.

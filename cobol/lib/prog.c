@@ -139,12 +139,41 @@ char *cb_external(char *name, word size)
     return e->data;
 }
 
-/* parameters: +1 sets SWITCH-1 to ON */
+/* parameters: +1 sets SWITCH-1 to ON; the others are for the program */
+static char **args;
+static int nargs = 0, thisarg = 0;
+
+void cb_argno(int n) { thisarg = n - 1; }
+
+/* ACCEPT FROM: 0 ARGUMENT-NUMBER, how many there are; 1 ARGUMENT-VALUE, the next one; 2 COMMAND-LINE, all. 1: there is none */
+int cb_arg(char *p, struct field *f, int what)
+{
+    char s[256], *q;
+    struct field g;
+    int k, n = 0, m;
+
+    g.flags = g.scale = 0; g.pic = 0;
+    if (what == 0) { g.type = F_DISP; n = sprintf(s, "%d", nargs); }
+    else {
+        g.type = F_ALNUM;
+        if (what == 1) { if (thisarg < 0 || thisarg >= nargs) return 1; k = thisarg++; m = k + 1; }
+        else { k = 0; m = nargs; }
+        for (; k < m; k++) {
+            if (n && n < 255) s[n++] = ' ';
+            for (q = args[k]; *q && n < 255; ) s[n++] = *q++;
+        }
+    }
+    g.size = g.digits = n;
+    cb_move(p, f, s, &g);
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     int k;
 
-    for (k = 1; k < argc; k++) if (argv[k][0] == '+' && (unsigned)atoi(argv[k] + 1) < 16) cb_switch[atoi(argv[k] + 1)] = '1';
+    args = argv;
+    for (k = 1; k < argc; k++) if (argv[k][0] == '+' && (unsigned)atoi(argv[k] + 1) < 16) cb_switch[atoi(argv[k] + 1)] = '1'; else args[nargs++] = argv[k];
     run(&cb_first);
     return 0;
 }

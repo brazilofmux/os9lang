@@ -13,7 +13,7 @@ static void addkey(struct opnd *o, unsigned at, int down)
     keys[nkeys].at = at; keys[nkeys].desc = describe(o); keys[nkeys++].down = down;
     length += o->size;                          /* (a number needs less, or as much and one) */
     if (NUMBER(o)) length++;
-    if (length > 500) error("the keys are longer than 500 characters", 0);
+    if (length > 700) error("the keys are longer than 700 characters", 0);     /* (xBase's sort.c needs room for two of them at once) */
 }
 
 /* a key must not be in a table: up to item top */

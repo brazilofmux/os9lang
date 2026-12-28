@@ -57,6 +57,7 @@ These come while it runs, and end it. The status is not 0 then.
 | INITIATE: this report has begun already | |
 | GENERATE, TERMINATE: this report has not begun: INITIATE is missing | |
 | SORT: the disk is full, there is no memory, the work file cannot be made, an error of the disk | |
+| SORT: there is too much to sort: a work file has too many pieces | NitrOS-9 lets a file have 48 pieces on the disk. Sort less at a time, or by shorter keys |
 | SORT: another SORT is not finished | a `SORT` in the procedure of another one |
 | RELEASE: this is not the INPUT PROCEDURE of a SORT | also `RETURN` and `OUTPUT` |
 | RELEASE: the record's length is wrong | |

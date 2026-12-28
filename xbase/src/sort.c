@@ -11,7 +11,7 @@ char *_sbrk(int n);
 static char *buf = 0;                   /* entries of w bytes, then their places */
 static unsigned short *places, *spare;
 static int w, room2, n;                 /* room2: how many there is room for */
-static int file = -1;
+static int file = -1, file2 = -1;       /* the second one: see sortend */
 static i32 total, from, done1;          /* total: how much is in the file, in runs of length; from: where that begins there. All in bytes */
 static i32 length;
 static i32 at[WAYS], stop[WAYS];
@@ -19,11 +19,22 @@ static unsigned short order1[WAYS];     /* which run has the next one, the one a
 static int ways, given;
 char *sorttemp = "xbsort.tmp";          /* (COBOL has other names) */
 
+static byte made = 0;                   /* the file is there */
+static char *second(void)               /* its name */
+{
+    static char s[92];
+
+    strcpy(s, sorttemp); s[strlen(s) - 1] = '2';
+    return s;
+}
+
 void sortdone(void)
 {
     if (buf) free(buf);
     buf = 0;
-    if (file >= 0) { diskclose(file); file = -1; remove(sorttemp); }
+    if (file >= 0) { diskclose(file); file = -1; }
+    if (file2 >= 0) { diskclose(file2); file2 = -1; remove(second()); }
+    if (made) { remove(sorttemp); made = 0; }
 }
 
 void sortbegin(int k)
@@ -74,7 +85,7 @@ static void run1(void)                  /* what is there becomes a run in the fi
     int k;
 
     sort1();
-    if (file < 0) file = diskopen(sorttemp, 2);
+    if (file < 0) { file = diskopen(sorttemp, 2); made = 1; }
     for (k = 0; k < n; k++) { diskwrite(file, total, buf + places[k], w); total += w; }
     n = 0;
 }
@@ -132,17 +143,27 @@ static void next1(void)
     if (more(r)) enter1(r, ways++);
 }
 
+/* What was merged goes behind the rest in the same file, and the next time to its beginning. A long file could not be twice as long (see roomfor
+ * in disk.c), so then there is a second one, and they take turns */
+#ifdef OS9
+#define BIG 4194304L
+#else
+#define BIG 65536L                      /* (so that the tests here see it) */
+#endif
+
 void sortend(void)
 {
     i32 k, to, together;
-    int most = room2 < WAYS ? room2 : WAYS, r;
+    int most = room2 < WAYS ? room2 : WAYS, r, out;
 
     if (!total) { sort1(); return; }
     if (n) run1();
     for (from = 0; total > length * most; from = to, length = together) {
-        to = from ? 0L : total; together = length * most;
+        to = from ? 0L : total; together = length * most; out = file;
+        if (total > BIG) { to = 0; if (file2 < 0) file2 = diskopen(second(), 2); out = file2; }
         for (done1 = to, k = from; k < from + total; k += together)
-            for (group(k, from + total - k > together ? k + together : from + total); (r = least()) >= 0; next1()) { checkbreak(); diskwrite(file, done1, buf + r * w, w); done1 += w; }
+            for (group(k, from + total - k > together ? k + together : from + total); (r = least()) >= 0; next1()) { checkbreak(); diskwrite(out, done1, buf + r * w, w); done1 += w; }
+        if (out != file) { file2 = file; file = out; }
     }
     group(from, from + total);
 }

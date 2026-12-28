@@ -1,0 +1,84 @@
+# Forth for NitrOS-9
+
+A Forth with 16-bit cells, for a CoCo 3 with NitrOS-9 Level 2, a 6309 or a 6809. The [reference manual](../docs/manuals/forth/) describes every word, with examples.
+
+- `kernel.asm`: the Forth's kernel, direct threaded, with 16-bit cells.
+  It runs at `$0100` in the process's data area.
+- `boot.asm`: the OS-9 module that puts it there.
+- `core.f`: the rest of the core words. `INCLUDE core.f` first.
+- `save.f`: `SAVE name` writes the whole loaded Forth as an OS-9 command;
+  `' word TURNKEY name` writes a program that starts with that word,
+  without the words that it cannot reach.
+- `overlay.f`: words in 8K blocks outside the process's 64K; see [below](#overlays).
+- `ovsave.f`: saving programs that have overlays.
+- `block.f`: blocks, 1K pages of source or data in an OS-9 file.
+- `edit.f`: a screen editor for them, in an overlay.
+- `double.f`, `string.f`, `file.f`: the standard's words for
+  double numbers, strings and OS-9 files; INCLUDE what a program needs.
+- `system.f`: loads all of it and saves the command `forth`.
+- `stub.asm`: what starts a saved module.
+- `../tools/build.sh`: assembles `build/forth63`, and `build/9/forth63` for a 6809
+  (lwasm, in the cmoc container).
+- `../tools/run.sh FRAMES FILE...`: runs Forth source under NitrOS-9 in VCC.
+- `../tools/test.sh`: runs all the tests; with `CPU=9` on a 6809.
+- `../tools/disk.sh [DISK]`: makes an OS-9 disk with the command `forth` on it.
+- `../tools/release.sh FOLDER`: makes the disks for a release, 160K and 720K.
+- `../tools/blocks.py`: turns text into blocks and back.
+
+## State
+
+Of the Forth 2012 test suite, these sets run without an error: preliminary,
+core, core plus, core extensions, exception, block,
+double, string, file; on a 6809, too. Not there yet:
+search order, floating point.
+
+## Overlays
+
+    OVERLAY SHAPES
+    : HELPER ... ;            private
+    : DRAW ... HELPER ... ;
+    PUBLIC DRAW               callable from everywhere
+    END-OVERLAY
+
+Each overlay is an 8K block of the machine's memory, and overlays take turns in
+the windows of the process's address space (`#WINDOWS`: 2, up to 4;
+the command `forth` has 1, and more memory for the dictionary instead). A block
+stays in its window until another one needs it. Measured in VCC, in cycles:
+
+| Call | About |
+|---|---|
+| an ordinary word | 45 |
+| an overlay's word, its block in the window | 260 |
+| the same, its block not there | 2,800 |
+
+Overlays that call each other often should have different windows. Give another
+overlay numbers or resident addresses, not an address in this one. `n IN-WINDOW` before
+`OVERLAY` chooses the window.
+
+With `ovsave.f` loaded, `SAVE name` and `TURNKEY name` write the overlays to
+`name.ovl` beside the program, which needs it there, in the execution
+directory, when it starts. Don't give such a program more memory with `#nnK`:
+the windows are at the addresses right above its data.
+
+The blocks go back to OS-9 at `BYE`, and after an error or the Break key in a
+saved program. If the process is killed outright, they stay taken until a reset.
+
+## The Break key
+
+Break stops any loop and returns to the prompt (`-28 THROW`, so a program can
+catch it). `BYE`, or the end of the input, leaves the Forth.
+
+## Writing programs on the CoCo
+
+On the disk from `../tools/disk.sh`, in drive 1 and on an 80 column screen:
+
+    chd /d1
+    chx /d1/cmds
+    forth
+    1 EDIT        write in block 1 of the file "blocks"; Break saves and leaves
+    1 LOAD        compile it
+    1 LIST        show it
+
+`USING file` and `CREATE-BLOCKS file` go to another file of blocks. In the
+editor the arrows move; with Shift, left and right delete, down opens a line
+and up removes one; Ctrl-down and Ctrl-up go to the next and the last block.

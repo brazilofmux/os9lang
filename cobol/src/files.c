@@ -210,7 +210,7 @@ static void selects(void)
     if (f->org != INDEXED && f->nkeys) warn("RECORD KEY needs ORGANIZATION INDEXED", 0);
     if (f->org != RELATIVE && f->relkey) warn("RELATIVE KEY needs ORGANIZATION RELATIVE", 0);
     if (f->org < INDEXED && f->access) warn("ACCESS RANDOM and DYNAMIC need an indexed or a relative file", 0);
-    if (f->org < INDEXED && f->sharing) warn("LOCK MODE and SHARING need an indexed or a relative file", 0);
+    if (f->org < INDEXED) { if (f->sharing & ~S_ALL) warn("LOCK MODE and SHARING WITH NO OTHER need an indexed or a relative file", 0); f->sharing = 0; }      /* (OS-9 lets all others open it) */
     if (f->sharing & M_MANY && !f->access) warn("LOCK ON MULTIPLE RECORDS needs ACCESS RANDOM or DYNAMIC", 0);
     if (f->org >= INDEXED && f->flags & STANDARD) warn("a table must be on a disk", 0);
     errorline = 0;

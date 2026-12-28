@@ -142,6 +142,32 @@ An edited picture can have up to 250 characters.
 
 The longer forms `COMPUTATIONAL-3`, `COMPUTATIONAL-4` and `COMPUTATIONAL-5` are the same. `COMP-1` and `COMP-2`, or `COMPUTATIONAL-1` and `COMPUTATIONAL-2`, numbers in floating point, are not there; nor is `POINTER`.
 
+These say how many bytes there are, and have no picture. They are as `COMP-5`:
+
+| Usage | Bytes |
+|------------------------------------|--------|
+| `BINARY-SHORT`, `SIGNED-SHORT`, `UNSIGNED-SHORT` | 2 |
+| `BINARY-LONG`, `SIGNED-INT`, `UNSIGNED-INT` | 4 |
+| `BINARY-DOUBLE`, `SIGNED-LONG`, `UNSIGNED-LONG` | 8 |
+
+The `BINARY-` ones are those of the standard of 2002, and have a sign if `UNSIGNED` is not behind them; the others are GnuCOBOL's.
+
+```{.cobol .run}
+01 T.
+   05 A USAGE BINARY-SHORT.
+   05 B USAGE BINARY-LONG UNSIGNED.
+   05 C USAGE SIGNED-INT VALUE -5.
+PROCEDURE DIVISION.
+    MOVE -32768 TO A. MOVE 4000000000 TO B. ADD 3 TO C.
+    IF A = -32768 AND B = 4000000000 AND C = -2 DISPLAY "right".
+    DISPLAY LENGTH OF T.
+```
+
+```{.output}
+right
+10
+```
+
 A `COMP` or `COMP-5` item of up to 4 digits is by far the fastest for counting (section 21.1).
 
 ```{.cobol .run}

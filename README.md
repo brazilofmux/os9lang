@@ -1,115 +1,65 @@
 # os9lang
 
-Languages for NitrOS-9 Level 2 on the Tandy Color Computer 3, written for small
-memory, for a 6309 and for a [6809](docs/6809.md). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, xBase, and COBOL.
+Seven programming languages, and a sort, for NitrOS-9 Level 2 on the Tandy Color Computer 3. They compile and run on the CoCo itself, with 512K, on a 6309 or on the [6809](docs/6809.md) that it came with.
 
-- `forth/kernel.asm`: the Forth's kernel, direct threaded, with 16-bit cells.
-  It runs at `$0100` in the process's data area.
-- `forth/boot.asm`: the OS-9 module that puts it there.
-- `forth/core.f`: the rest of the core words. `INCLUDE core.f` first.
-- `forth/save.f`: `SAVE name` writes the whole loaded Forth as an OS-9 command;
-  `' word TURNKEY name` writes a program that starts with that word,
-  without the words that it cannot reach.
-- `forth/overlay.f`: words in 8K blocks outside the process's 64K; see below.
-- `forth/ovsave.f`: saving programs that have overlays.
-- `forth/block.f`: blocks, 1K pages of source or data in an OS-9 file.
-- `forth/edit.f`: a screen editor for them, in an overlay.
-- `forth/double.f`, `forth/string.f`, `forth/file.f`: the standard's words for
-  double numbers, strings and OS-9 files; INCLUDE what a program needs.
-- `forth/system.f`: loads all of it and saves the command `forth`.
-- `forth/stub.asm`: what starts a saved module.
-- `tools/build.sh`: assembles `build/forth63`, and `build/9/forth63` for a 6809
-  (lwasm, in the cmoc container).
-- `tools/run.sh FRAMES FILE...`: runs Forth source under NitrOS-9 in VCC.
-- `tools/test.sh`: runs all the tests; with `CPU=9` on a 6809.
-- `tools/disk.sh [DISK]`: makes an OS-9 disk with the command `forth` on it.
-- `tools/release.sh FOLDER`: makes the disks for a release, 160K and 720K.
-- `tools/blocks.py`: turns text into blocks and back.
+| | | on the CoCo | manual |
+|---|---|---|---|
+| [Forth](forth/README.md) | Forth 2012's core and more, with a screen editor and code outside the 64K | `forth` | [forth](docs/manuals/forth/) |
+| [Pascal](pascal/README.md) | ISO 7185, compiled to native code | `pc prog` | [pascal](docs/manuals/pascal/) |
+| [BASIC](basic/README.md) | QuickBASIC's language, with graphics and sound; a prompt and a compiler | `basic`, `bc prog` | [basic](docs/manuals/basic/) |
+| [C](c/README.md) | with `float`, `double` and the library, to P-code or native code; it compiles itself | `c89 prog.c` | [c](docs/manuals/c/) |
+| [ISLISP](islisp/README.md) | the small ISO standard Lisp: classes, conditions, integers of any size | `islisp` | [islisp](docs/manuals/islisp/) |
+| [xBase](xbase/README.md) | dBASE III PLUS's language with much of Clipper: tables, screens, reports, several users | `xbase` | [xbase](docs/manuals/xbase/) |
+| [COBOL](cobol/README.md) | COBOL-85 with `SCREEN SECTION`, `REPORT SECTION`, `SORT`; its indexed files are xBase's tables | `cobol prog` | [cobol](docs/manuals/cobol/) |
+| [dsort](sort/README.md) | sorts, merges, selects, sums, joins and splits files, as DFSORT does | `dsort in out` | |
 
-`pascal/` is the Pascal, `basic/` the BASIC, `c/` the C, which compiles itself on the CoCo, and `engine/` what
-their P-code engines share. Each has a README of its own.
-`islisp/` is an ISLISP, the small ISO standard Lisp: a prompt that compiles what is typed. Functions, closures, macros, all
-special forms, conditions and handlers, integers of any size, floats, characters, strings, vectors, arrays, classes, generic
-functions, streams, files, `format`, a garbage collector with 128K of cells; `compile-file`, `save-image`, pictures and sound.
-`tools/release-islisp.sh FOLDER` makes the disks, `islisp/disk.txt` is their readme. See its [design](islisp/docs/design.md).
+## Getting it
 
-`xbase/` is a database language as dBASE III PLUS had it, with much of Clipper: the prompt with expressions, variables and dates, tables in `.dbf` files, programs, indexes, screens, memos, reports, labels, and locks for several users. See its [README](xbase/README.md) and [design](xbase/docs/design.md).
+The [releases](https://github.com/brazilofmux/os9lang/releases) have 720K disks (80 tracks, two sides) and the manuals as PDF:
 
-`cobol/` is a COBOL-85 with screens, reports and sorting, whose indexed files are xBase's tables. See its [README](cobol/README.md) and [design](cobol/docs/design.md). `sort/` is [`dsort`](sort/README.md), a command that sorts, merges, selects, sums, joins and splits files.
+| Disk | for a 6309 | for a 6809 |
+|---|---|---|
+| 1 | C, ISLISP | C, ISLISP |
+| 2 | BASIC, xBase, Forth | Pascal, xBase |
+| 3 | Pascal | COBOL, dsort |
+| 4 | COBOL, dsort | BASIC, Forth |
 
-`docs/manuals/` has the reference manuals; there is one for each language. `tools/manual.py check basic` runs the examples of one under NitrOS-9 on both processors, `tools/manual.py referee basic` runs BASIC's in QBasic 1.1 itself (which you must have), and `tools/manual.py build basic` makes HTML and PDF with pandoc.
-
-`tools/release-all.sh FOLDER` makes four 720K disks with all the languages (the third is Pascal, the fourth COBOL and `dsort`), which can be installed together on a larger disk: one `CMDS`, one `crun`
-for C, ISLISP, Pascal, xBase and COBOL; and four for a CoCo with a 6809 (the last is BASIC and Forth). `tools/disks/` has their texts.
-
-It needs Level 2, where a process's data starts at address 0.
-
-## State
-
-Of the Forth 2012 test suite, these sets run without an error: preliminary,
-core, core plus, core extensions, exception, block,
-double, string, file; on a 6809, too. Not there yet:
-search order, floating point.
-
-## Overlays
-
-    OVERLAY SHAPES
-    : HELPER ... ;            private
-    : DRAW ... HELPER ... ;
-    PUBLIC DRAW               callable from everywhere
-    END-OVERLAY
-
-Each overlay is an 8K block of the machine's memory, and overlays take turns in
-the windows of the process's address space (`#WINDOWS`: 2, up to 4;
-the command `forth` has 1, and more memory for the dictionary instead). A block
-stays in its window until another one needs it. Measured in VCC, in cycles:
-
-| Call | About |
-|---|---|
-| an ordinary word | 45 |
-| an overlay's word, its block in the window | 260 |
-| the same, its block not there | 2,800 |
-
-Overlays that call each other often should have different windows. Give another
-overlay numbers or resident addresses, not an address in this one. `n IN-WINDOW` before
-`OVERLAY` chooses the window.
-
-With `ovsave.f` loaded, `SAVE name` and `TURNKEY name` write the overlays to
-`name.ovl` beside the program, which needs it there, in the execution
-directory, when it starts. Don't give such a program more memory with `#nnK`:
-the windows are at the addresses right above its data.
-
-The blocks go back to OS-9 at `BYE`, and after an error or the Break key in a
-saved program. If the process is killed outright, they stay taken until a reset.
-
-## The Break key
-
-Break stops any loop and returns to the prompt (`-28 THROW`, so a program can
-catch it). `BYE`, or the end of the input, leaves the Forth.
-
-## Writing programs on the CoCo
-
-On the disk from `tools/disk.sh`, in drive 1 and on an 80 column screen:
+With one of them in drive 1, on an 80 column screen:
 
     chd /d1
     chx /d1/cmds
-    forth
-    1 EDIT        write in block 1 of the file "blocks"; Break saves and leaves
-    1 LOAD        compile it
-    1 LIST        show it
+    list readme
 
-`USING file` and `CREATE-BLOCKS file` go to another file of blocks. In the
-editor the arrows move; with Shift, left and right delete, down opens a line
-and up removes one; Ctrl-down and Ctrl-up go to the next and the last block.
+The `readme` says how to start each language, and how to put all of them on a larger disk, where they share one `CMDS`. The programs of C, Pascal, COBOL, xBase and ISLISP are run by one runner: `crun prog`.
 
-## Pascal
+## What it can do
 
-In `pascal/`: p7, an ISO 7185 Pascal, with a P-code of our own; see its README.
+The programs are much larger than 64K, and so can data be: code, tables and work files are in the CoCo's other memory, and on the disk. The largest test so far: twenty COBOL programs that work together, on a hard disk image, with files of 57,000 records, indexes, sorts of 7 megabytes and printed reports. What they printed was the same, byte for byte, as from another COBOL on a modern computer.
 
-## BASIC
+All of this was tried in an emulator, [VCC](https://github.com/brazilofmux/VCC), and not yet on a real CoCo. If you do that, please tell.
 
-In `basic/`: `bc`, a compiler for QuickBASIC's language, and `brun`, which runs its
-programs; see its README.
+## How it is tested
+
+Each language has its tests, which run under NitrOS-9 on both processors: standard suites where there are some (Forth 2012, NIST's COBOL-85), our own, and random programs compared with other compilers. The examples of the manuals are tests, too: each is run and must write what the book says. The README of each language, and its design where there is one, have the numbers and say what is missing.
+
+## The sources
+
+| | |
+|---|---|
+| `forth/`, `pascal/`, `basic/`, `c/`, `islisp/`, `xbase/`, `cobol/`, `sort/` | one each, most with `src/`, `lib/`, `tests/`, `examples/`, `tools/` and `docs/design.md` |
+| `engine/` | what the runners share |
+| `docs/manuals/` | the reference manuals |
+| `docs/6809.md`, `docs/one-runner.md` | how the 6809 and the one runner came about |
+| `tools/` | tests and disks |
+
+They are built on a Mac, with `clang`, Python, `podman` and the container `cmoc` for `lwasm` and the disk tools; Pascal's compiler also needs Free Pascal. The tests need VCC's `vcc-headless`, NitrOS-9 and the CoCo 3's ROM, which are not here. C comes first, as most others are written in it:
+
+    c/tools/build.sh
+    cobol/tools/build.sh                     xbase, islisp and sort in the same way
+    cobol/tools/test.sh                      CPU=9 for the 6809
+    tools/manual.py check cobol              runs the examples of a manual
+    tools/manual.py build cobol              makes it as HTML and PDF, with pandoc
+    tools/release-all.sh FOLDER              makes the eight disks
 
 ## Licence
 

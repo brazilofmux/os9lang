@@ -426,7 +426,7 @@ int displayat(struct opnd **o, int n)
 
     if (tok == W_WITH) { next(); with = 1; }
     if (tok == W_NO) return 0;                  /* ADVANCING */
-    if (tok == W_UPON) { next(); if (!is("CRT")) { if (tok != T_NAME) error("UPON what?", tbuf); next(); return 0; } next(); if (!places() && !space) return 0; }
+    if (tok == W_UPON) { next(); if (is("ARGUMENT-NUMBER")) { if (n != 1) error("one number must be before UPON ARGUMENT-NUMBER", 0); next(); if ((*o)->kind == K_STR) { (*o)->text[(*o)->size] = 0; op1(O_con, atoi((*o)->text)); } else loadint(*o); call("cb_argno", 1, 0); return 2; } if (!is("CRT")) { if (tok != T_NAME) error("UPON what?", tbuf); next(); return 0; } next(); if (!places() && !space) return 0; }
     else if (!places()) { if (with) error("this is not known behind WITH", tbuf); return 0; }
     if (tok == W_UPON) { next(); if (tok != T_NAME) error("UPON what?", tbuf); next(); }
     if (space) { if (atline || atcol) at.look |= L_EOS; else at.clear = 1; }

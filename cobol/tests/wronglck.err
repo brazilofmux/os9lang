@@ -1,5 +1,5 @@
 wronglck.cob:7: LOCK ON MULTIPLE RECORDS needs ACCESS RANDOM or DYNAMIC
-wronglck.cob:8: LOCK MODE and SHARING need an indexed or a relative file
+wronglck.cob:8: LOCK MODE and SHARING WITH NO OTHER need an indexed or a relative file
 wronglck.cob:27: WITH LOCK and WITH NO LOCK are not for LOCK MODE IS AUTOMATIC
 wronglck.cob:28: this needs LOCK MODE IS MANUAL in the file's SELECT
 wronglck.cob:29: only one of WITH LOCK, WITH NO LOCK and IGNORING LOCK can be here

@@ -21,7 +21,7 @@ static struct piece { byte file, dirty, used, next; unsigned short no; } pieces[
 static byte blocks[PIECES / PER];
 static byte heads[64];
 static int npieces = 0, hand = 0, full = 0, nfree = 0;
-static struct { byte open, path, readonly, last, shared, whole; i32 size, disk; } files[FILES];   /* shared: 1: a .lck, 2: others; whole: locked */
+static struct { byte open, path, readonly, last, shared, whole; i32 size, disk, room; } files[FILES];     /* shared: 1: a .lck, 2: others; whole: locked. room: see roomfor */
 static char io[PIECE];
 
 /* ---------------------------------------------------------------- what the system does */
@@ -243,6 +243,37 @@ static void longer(int f)
     files[f].whole = 1;
 }
 
+#ifdef OS9
+/* A file has 48 pieces on the disk at most, and with bigpieces they have 8K each if another file grows, too. So one that is long gets room for
+ * more than it needs: a quarter, and from 512K on 512K at a time, which is what the system can give in one piece. So two that grow side by side
+ * can have 15 megabytes each. The system believes that the file is so long; what is too much goes back when it is closed, or when the disk is
+ * full. Not for files that others change, too */
+#define LONG 0x7fffffffL
+static void roomfor(int f, i32 n)
+{
+    i32 more = n < 524288L ? n >> 2 : 524288L - PIECE;
+
+    if (n < 65536L || n <= files[f].room || files[f].shared) return;
+    more = (n + more + PIECE - 1) & ~(i32)(PIECE - 1);
+    if (rawresize(files[f].path, more)) files[f].room = more;
+    else { rawresize(files[f].path, files[f].disk > files[f].room ? files[f].disk : files[f].room); if (files[f].room <= files[f].disk) files[f].room = LONG; }
+}
+/* 1: some was given back */
+static int giveback(int f)
+{
+    i32 n = files[f].room;
+
+    if (!files[f].open || !n || n == LONG) return 0;
+    files[f].room = LONG;               /* (and it gets no more) */
+    return n > files[f].disk && rawresize(files[f].path, files[f].disk);
+}
+static int givebacks(void) { int f, some = 0; for (f = 0; f < FILES; f++) some |= giveback(f); return some; }
+#else
+#define roomfor(f, n)
+#define giveback(f) 0
+#define givebacks() 0
+#endif
+
 static void writepiece(int k)
 {
     struct piece *q = &pieces[k];
@@ -252,7 +283,8 @@ static void writepiece(int k)
     if (n > 0) {
         farget(WHERE(k), io, (int)n);
         if (at + n > files[q->file].disk) longer(q->file);
-        if (!rawio(files[q->file].path, at, (int)n, 1)) error(E_WRITE);
+        roomfor(q->file, at + n);
+        if (!rawio(files[q->file].path, at, (int)n, 1) && (!givebacks() || !rawio(files[q->file].path, at, (int)n, 1))) error(E_WRITE);
         if (at + n > files[q->file].disk) files[q->file].disk = at + n;
     }
     q->dirty = 0;
@@ -333,6 +365,7 @@ int diskopen(char *name, int how)
     if (k <= 0) error(k ? E_INUSE : how == 2 ? E_CREATE : E_NOFILE);
     files[f].path = path; files[f].last = NONE;
     files[f].size = files[f].disk = how == 2 ? 0L : rawsize(path);
+    files[f].room = 0;
     files[f].open = 1;
     return f;
 }
@@ -349,6 +382,7 @@ void diskunlock(int f) { files[f].whole = 0; rawlock(files[f].path, 0L, 0L, 1); 
 void diskgrow(int f, i32 n)             /* so long at least. (It never gets shorter) */
 {
     if (files[f].size >= n) return;
+    giveback(f);
     longer(f);
     files[f].size = rawsize(files[f].path);
     if (files[f].size < n) { if (!rawresize(files[f].path, n)) error(E_WRITE); files[f].size = n; if (files[f].shared) rawforget(files[f].path); }
@@ -482,6 +516,7 @@ void disktrim(int f, i32 size)
 
     for (k = 0; k < npieces; k++) if (pieces[k].file == f && (i32)pieces[k].no * PIECE >= size) unlink1(k);
     files[f].size = size; files[f].last = NONE;
+    giveback(f); files[f].room = 0;
     if (files[f].disk > size && !files[f].shared) { if (!rawresize(files[f].path, size)) error(E_WRITE); files[f].disk = size; }
 }
 
@@ -506,6 +541,7 @@ void diskclose(int f)
         rawforget(files[f].path);
     }
 #endif
+    giveback(f);
     rawclose(files[f].path);
     files[f].open = 0;
 }

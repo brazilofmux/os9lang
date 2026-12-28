@@ -33,7 +33,7 @@ The phrases:
 [`COLLATING`] `SEQUENCE` [`IS`] *alphabet*
 :   Another order for texts, from `SPECIAL-NAMES`.
 
-Numbers are sorted as numbers. There can be 30 keys, 500 characters together. The work files are in the current folder, and mostly in the memory that no program uses.
+Numbers are sorted as numbers. There can be 30 keys, 700 characters together. The work files are in the current folder, and mostly in the memory that no program uses. They need about as much room as the records and three times the keys, and each can have 15 megabytes. 57,000 records of 125 characters were sorted by all of these.
 
 ```{.cobol .run}
 FILE-CONTROL.

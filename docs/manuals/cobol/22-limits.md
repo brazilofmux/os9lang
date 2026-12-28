@@ -30,7 +30,9 @@
 | keys of an indexed file | 7 |
 | an indexed or relative file | 128 fields, 4,000 characters with the mark for deleted records |
 | a key | 100 characters |
-| keys of a `SORT` | 30, 500 characters together |
+| a table, its index, a work file of `SORT` | about 15 megabytes, if others grow at the same time |
+| another file | about 390K, if others grow at the same time |
+| keys of a `SORT` | 30, 700 characters together |
 | reports | 12 |
 | a line of a report | 256 characters |
 | a field of a screen that is filled in | 80 characters |

@@ -360,6 +360,24 @@ static void close1(void)
 
 static unsigned many(void) { if (tlen > 5 || atol(tbuf) > 32767L) error("this number is too large", tbuf); return atoi(tbuf); }
 
+/* the usages that have a size of their own and no picture: 101 and up, 1 more for each size, 4 more without a sign. BINARY-SHORT is in the
+ * standard of 2002, SIGNED-SHORT is GnuCOBOL's */
+static int binaryword(void)
+{
+    static char *sizes[] = { "SHORT", "LONG", "DOUBLE", "INT" };
+    int k, how = strncmp(tbuf, "BINARY-", 7) == 0 ? 0 : strncmp(tbuf, "SIGNED-", 7) == 0 ? 1 : strncmp(tbuf, "UNSIGNED-", 9) == 0 ? 2 : 3;
+    char *s = tbuf + (how == 2 ? 9 : 7);
+
+    if (tok != T_NAME || how == 3) return 0;
+    for (k = 0; strcmp(sizes[k], s); k++) if (k == 3) return 0;
+    if (how ? k == 2 : k == 3) return 0;
+    k = k == 3 ? 102 : how && k ? 103 : 101 + k;      /* (GnuCOBOL's LONG has 8 bytes, that of the standard 4) */
+    next();
+    if (how == 2 || (!how && is("UNSIGNED"))) k += 4;
+    if (!how && !maybe("UNSIGNED")) maybe("SIGNED");
+    return k;
+}
+
 static int usageword(void)
 {
     int t = tok;
@@ -370,7 +388,7 @@ static int usageword(void)
     case W_COMP_5: case W_COMPUTATIONAL_5: t = F_COMP5; break;
     case W_COMP_3: case W_COMPUTATIONAL_3: case W_PACKED_DECIMAL: t = F_PACK; break;
     case W_INDEX: t = 100; break;
-    default: return 0;
+    default: return binaryword();
     }
     next();
     return t;
@@ -490,7 +508,7 @@ static void entry1(void)
     (void)before;
     if (nopen) {
         up = open1[nopen - 1];
-        if (item(up)->type == F_COMP5 && usages[nopen - 1] == 100) {      /* a group of them */
+        if (item(up)->type == F_COMP5 && usages[nopen - 1] >= 100) {      /* a group of them */
             item(up)->type = F_GROUP; item(up)->flags &= ~SIGNED; item(up)->size = 0;
             at = item(up)->at;
         }
@@ -631,6 +649,13 @@ static void entry1(void)
         return;
     }
     usages[nopen - 1] = usage;
+    if (usage > 100) {
+        if (haspic) error("this usage has no picture", 0);
+        usage -= 101; i->type = F_COMP5; if (!(usage & 4)) i->flags |= SIGNED;
+        i->size = 2 << (usage & 3); i->digits = (usage & 3) == 0 ? 5 : (usage & 3) == 1 ? 10 : 19;
+        if (i->value) { char s[256]; fetch(i->value, s); if (*s == 'S' || *s == 'A') error("the VALUE of a number must be a number", 0); }
+        return;
+    }
     checkvalue(i, haspic);
     if (!haspic) return;
     i->flags |= signs[nopen - 1] & (SEPARATE | LEADING);

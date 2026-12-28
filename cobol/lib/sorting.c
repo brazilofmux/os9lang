@@ -25,6 +25,7 @@ static void failure(void)
 {
     int e = errno, st = cb_statusof(cb_failed);
 
+    if (e == 217) fail("SORT: there is too much to sort: a work file has too many pieces\n");
     if (st == 34) fail("SORT: the disk is full\n");
     if (st == 30 && !e) fail("SORT: there is no memory\n");
     fail(st == 35 || st == 37 ? "SORT: the work file cannot be made\n" : "SORT: an error of the disk\n");

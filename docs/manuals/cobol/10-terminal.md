@@ -78,3 +78,46 @@ a date
 ```
 
 The function `CURRENT-DATE` has both in one (section 13.4).
+
+## What the command says {#arguments}
+
+`ACCEPT` *item* `FROM ARGUMENT-VALUE` [[`NOT`] `ON EXCEPTION` *statements*] [`END-ACCEPT`]
+:   The next parameter behind the program's name, the first one at first. If there is none, the item stays as it is, and that is the exception.
+
+`DISPLAY` *n* `UPON ARGUMENT-NUMBER`
+:   The next one is number *n*. Nothing is shown.
+
+`ACCEPT` *item* `FROM ARGUMENT-NUMBER`
+:   How many there are.
+
+`ACCEPT` *item* `FROM COMMAND-LINE`
+:   All of them, with one blank between two.
+
+A parameter with `+` in front is a switch (section 2.3), and is not counted.
+
+```{.cobol file="params.cob"}
+IDENTIFICATION DIVISION.
+PROGRAM-ID. PARAMS.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 N PIC 9.
+01 P PIC X(8).
+PROCEDURE DIVISION.
+    ACCEPT N FROM ARGUMENT-NUMBER. DISPLAY N.
+    DISPLAY 2 UPON ARGUMENT-NUMBER.
+    ACCEPT P FROM ARGUMENT-VALUE. DISPLAY P.
+    ACCEPT P FROM ARGUMENT-VALUE ON EXCEPTION DISPLAY "no more".
+    ACCEPT P FROM COMMAND-LINE. DISPLAY P.
+```
+
+```{.cobol .run .shell}
+cobol params
+crun params 2026 12
+```
+
+```{.output}
+2
+12      
+no more
+2026 12 
+```
