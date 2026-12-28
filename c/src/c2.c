@@ -618,7 +618,12 @@ static void pairs(int pass)
 /* -------------------------------------------------------------- the code */
 static uchar sizes[E_count];    /* with short jumps */
 #define NVEC 0xf0               /* as in engine/defs.asm, for native code: P-code, a call, ret, retf, the stack is full */
-#define TXT 19                  /* bytes of txt before the text */
+#ifdef NATIVE
+static int plain = 0;           /* no instruction that only a 6309 has */
+#else
+#define plain 1                 /* (P-code is the same for both) */
+#endif
+#define TXT (plain ? 28 : 19)   /* bytes of txt before the text */
 
 static int size(struct ins *i) { return i->op == E_txt ? TXT + i->b : sizes[i->op] + (i->flag & FAR); }
 
@@ -717,10 +722,17 @@ static void function(int number, int frame)
         }
         if (op == E_rng) { rangeof(i); i->s = 0; }
         if (op == E_txt) {                      /* machine code; X is behind the text at its end */
-            static uchar how[TXT] = { 2 * E_nat, 0x1f, 2, 0x30, 0x8c, TXT - 6, 0x10, 0x86, 0, 0, 0x11, 0x38, 0x12, 0x35, 6, 0x34, 0x10, 0x0e, NVEC };
+            /* tfr d,y  leax text,pcr  ldw #  tfm x+,y+  puls d  pshs x  jmp <NVEC */
+            static uchar how[] = { 2 * E_nat, 0x1f, 2, 0x30, 0x8c, 13, 0x10, 0x86, 0, 0, 0x11, 0x38, 0x12, 0x35, 6, 0x34, 0x10, 0x0e, NVEC };
+            /* tfr d,y  leax its end,pcr  pshs x  leax text,pcr  loop: ldd ,x++  std ,y++  cmpx ,s  bne loop  ldd 2,s  stx 2,s  leas 2,s  jmp <NVEC */
+            static uchar how9[] = { 2 * E_nat, 0x1f, 2, 0x30, 0x8d, 0, 0, 0x34, 0x10, 0x30, 0x8c, 16, 0xec, 0x81, 0xed, 0xa1, 0xac, 0xe4, 0x26, 0xf8,
+                0xec, 0x62, 0xaf, 0x62, 0x32, 0x62, 0x0e, NVEC };
 
             how[8] = i->b >> 8; how[9] = i->b;
-            for (k = 0; k < TXT; k++) put1(how[k]);
+            k = i->b + 21; how9[5] = k >> 8; how9[6] = k;
+            k = i->b & 1;                       /* then byte by byte: lda ,x+  sta ,y+ */
+            how9[12] = k ? 0xa6 : 0xec; how9[13] = k ? 0x80 : 0x81; how9[14] = k ? 0xa7 : 0xed; how9[15] = k ? 0xa0 : 0xa1;
+            for (k = 0; k < TXT; k++) put1(plain ? how9[k] : how[k]);
             for (k = 0; k < i->b; k++) put1(sbuf[i->a + k]);
             continue;
         }

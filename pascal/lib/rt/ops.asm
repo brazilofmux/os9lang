@@ -5,6 +5,12 @@
         fcb     $F8             nat
         fcb     $20,$12         the second beginning, for native code in this page
         fcb     $9E,$3D,$35,$20,$34,$70,$33,$E4,$30,$7E,$9C,$05,$24,$02,$9D,$FC,$1F,$14
+        ifdef   M6809
+W9      equ     $CF             as ../../../c/engine/m6809.asm has them
+T9      equ     $D1
+T8      equ     $D3
+P9      equ     $D5
+        endc
 NVEC    equ     $F0             (NVEC+3 calls; the end: NVEC+6 without a result, NVEC+9 with one, in D)
 
 * X: element's byte (its number is at 8,u, below 256); B: its bit
@@ -97,24 +103,56 @@ zero    fcb     0
 
         ifdef   F_sunn          sunn(to, y, x)
 OP      macro
+        ifdef   M6809
+        ora     ,y+
+        orb     ,y+
+        else
         ord     w,y
+        endc
         endm
         endc
         ifdef   F_sint
 OP      macro
+        ifdef   M6809
+        anda    ,y+
+        andb    ,y+
+        else
         andd    w,y
+        endc
         endm
         endc
         ifdef   F_sdif          x but not y
 OP      macro
+        ifdef   M6809
+        ldd     ,y++
+        coma
+        comb
+        anda    ,x+
+        andb    ,x+
+        else
         ldd     w,y
         comd
         andd    w,x
+        endc
         endm
         endc
         ifdef   BINARY
         ldy     8,u
         ldx     10,u
+        ifdef   M6809
+        lda     #16
+        pshs    a,u
+        ldu     6,u
+bi1     equ     *
+        ifndef  F_sdif
+        ldd     ,x++
+        endc
+        OP
+        std     ,u++
+        dec     ,s
+        bne     bi1
+        puls    a,u
+        else
         ldw     #30
         pshs    u
         ldu     6,u
@@ -128,6 +166,7 @@ bi1     equ     *
         decw
         bpl     bi1
         puls    u
+        endc
         jmp     <NVEC+6
         endc
 

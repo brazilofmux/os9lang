@@ -4,7 +4,8 @@
 # then "exit" and the status if that is not 0. NAME.inp is the input, NAME.err what the compiler must say instead.
 #   tools/test.sh [NAME ...]     (KEEP=folder keeps everything, V=n shows n lines of a difference, TESTS=folder: other tests)
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
-cd "$(dirname "$0")/.." || exit 1; C=../c; T=${TESTS:-tests}
+# ENG=9: what a 6809 gets (without the 6309's instructions); CPU=9: on a 6809, too, booted from the disk NOS9
+cd "$(dirname "$0")/.." || exit 1; C=../c; T=${TESTS:-tests}; [ "$CPU" = 9 ] && ENG=9
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 run=; bad=0; good=0
@@ -15,7 +16,7 @@ for f in "$T"/*.cob; do
     if [ -f "$e.err" ]; then
         if [ $st = 1 ] && diff <(sed 's|^[^ ]*/||' "$W/$n.msg") "$e.err" > "$W/$n.d"; then good=$((good+1)); else echo "FAIL  $n: $(head -${V:-2} "$W/$n.d")"; bad=$((bad+1)); fi; continue
     fi
-    if [ $st != 0 ] || ! $C/build/c2n "$W/$n.p" "$W/$n.o" >> "$W/$n.msg" 2>&1 || ! $C/build/c3 "$W/$n.o" build/coblib "$W/o/$n" >> "$W/$n.msg" 2>&1; then
+    if [ $st != 0 ] || ! $C/build/c2n ${ENG:+-9} "$W/$n.p" "$W/$n.o" >> "$W/$n.msg" 2>&1 || ! $C/build/c3 "$W/$n.o" build/coblib$ENG "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
     run="$run $n"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
     [ -f "$e.keys" ] && python3 tools/scr.py keys "$e.keys" "$W/i/$n.i"
@@ -24,7 +25,8 @@ done
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
-cp $C/build/crun $C/build/crunlib "$W/"
+[ "$CPU" = 9 ] && { cp "$NOS9" "$W/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$W/run.ini"; }
+cp $C/build/${ENG:+9/}crun $C/build/${ENG:+9/}crunlib "$W/"
 { echo "-x"; for n in $run; do i=; [ -f "$W/i/$n.i" ] && i="<$n.i "; echo "crun $n $i>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
     os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; for f in crun crunlib; do os9 copy $f d1.dsk,CMDS/$f
@@ -33,7 +35,8 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f 
 p() { printf '~%.0s' $(seq "$1"); }
 VCC_INI="$W/run.ini" VCC_DISK1="$W/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$W/screen" timeout ${WAIT:-300} \
     "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-40000}" "DOS
-$(p 60)chd /d1
+$(p 60)${CPU:+
+$(p 5)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/mfree
 $(p 4)shell <go >>go.e

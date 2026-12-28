@@ -43,7 +43,6 @@
 #define ADDW 0x108b
 #define LEAX 0x10               /* only indexed: 0x30 */
 
-static int plain = 0;           /* no instruction that only a 6309 has */
 static int real;                /* it is written, not only counted */
 static int depth;               /* how many words are on the stack, with D */
 static int esc;                 /* in P-code: 1, or 2: S was left as it was */

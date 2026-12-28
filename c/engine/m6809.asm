@@ -9,6 +9,9 @@ LPART   rmb     1               which page of crunlib is wanted
 LDED    rmb     3               which are there
 LIBV9   equ     $0901           what each of them begins with: a 6309's crunlib will not do
 LPAGES  equ     3
+        ifne    W9-$CF
+        error   ../../pascal/lib/rt/ops.asm has another W9
+        endc
         ifgt    .-NVEC
         error   the direct page is full
         endc

@@ -126,7 +126,7 @@ def effect(op, a):
     """registers and flags: used, set"""
     o = op.lower(); k = operand(a) if a and o not in NOIDX else ("", "", "", ""); u = addr_uses(k); d = addr_defs(k)
     if o in ("bsr", "lbsr"):
-        if a.startswith("tfm_"): m = set(a[4:].upper()) - set("PM"); return m | set("EF"), m | set("EFnzvc")
+        if a.startswith("tfm_"): m = set(a[4:].upper()) - set("PMS"); return m | set("EF"), m | set("EFnzvc")
         return set("AB") | (set("EF") if a == "divq9" else set()), set("ABnzvc") | (set("EF") if a != "divd9" else set())
     if o in LOADS: return u, d | set(LOADS[o]) | set("nzv")
     if o in STORES: return u | set(STORES[o]), d | set("nzv")
@@ -150,6 +150,8 @@ def effect(op, a):
     if o == "divd": return u | set("AB"), d | set("ABnzvc")
     if o == "mul": return set("AB"), set("ABzc")
     if o == "abx": return set("BX"), set("X")
+    if o == "daa": return set("Ac"), set("Anzvc")
+    if o == "jsr": return set("ABU"), set("ABXYEFnzvc")          # <NVEC+3: a function in another place, by crun
     if o == "sex": return set("B"), set("Anz")
     if o == "sexw": return set("EF"), set("ABnz")
     if o == "pshsw": return set("EF"), set()
@@ -206,12 +208,13 @@ for i, l in enumerate(code):
     elif b in BR: kind[i] = ("br", b)
     elif o in ("bsr", "lbsr") and HELP(l.arg): kind[i] = ("op",)
     elif o in ("bsr", "lbsr"): kind[i] = ("call",)
+    elif o == "jsr" and l.arg == "<NVEC+3": kind[i] = ("op",)
     elif o == "jsr": kind[i] = ("icall",)
     elif o in ("rts",) or (o == "puls" and "pc" in l.arg.lower().split(",")): kind[i] = ("ret",)
     elif o == "jmp":
         m = re.match(r"\[(\w+)\]$", l.arg)
         if m and m[1] in OUT: kind[i] = ("out", set(OUT[m[1]]))
-        elif re.match(r"<NVEC\+(6|9)$", l.arg): kind[i] = ("out", set("ABU"))
+        elif re.match(r"<NVEC\+(6|9)$", l.arg): kind[i] = ("out", set("ABU" if l.arg[-1] == "9" else "U"))
         elif re.match(r"[abdf],", l.arg.lower()): kind[i] = ("go",)
         elif m or l.arg.lower() in (",x", ",y"): kind[i] = ("ret",)
         else: errors.append(f"{l}: where does this go?")
@@ -382,6 +385,8 @@ def translate(i):
         if dead("d"): return m
         if need_here & set("nz"): return [("pshs", "d"), ("ldd", "<W9"), (o[:3] + "d", up(a, 2)), ("std", "<W9"), ("puls", "d")]
         return [("std", "<T9")] + m + [("ldd", "<T9")]
+    if o in ("adcd", "sbcd") and operand(a)[3] == "--":
+        gives("nvc"); r = operand(a)[2]; return [("lea" + r, "-2," + r), (o[:3] + "b", "1," + r), (o[:3] + "a", "," + r)]
     if o in ("adcd", "sbcd"):
         m = [(o[:3] + "b", half(a, 1)), (o[:3] + "a", half(a, 0))]
         if "z" in need_here:
@@ -452,11 +457,15 @@ def translate(i):
         if o == "adcr" and (r, s) == ("0", "w"): gives("nvc"); m = [("ldd", "<W9"), ("adcb", "#0"), ("adca", "#0"), ("std", "<W9")]; return (m if dead("d") else [("std", "<T9")] + m + [("ldd", "<T9")])
         if o not in ("addr", "subr", "cmpr", "orr"): raise No("these registers")
         if o == "orr": gives("nzv"); assert (r, s) == ("w", "d"); return [("ora", "<W9"), ("orb", "<W9+1")] + ([("std", "<T9")] if need_here else [])
-        if o == "cmpr":
+        if o == "cmpr" and "e" not in (r, s):
             gives("nzvc"); c = "<T9" if len(r) == 1 and r in "ab" else "<T8"
             if s == "w" or r == "w": raise No("W")
             return [("st" + r, c), ("cmp" + s, c)]
         if r in "ab" and s in "ab": gives("nzvc"); return [("st" + r, "<T9"), (o[:3] + s, "<T9")]
+        if r == "e" and s in "ab" and o != "orr": gives("nzvc"); return [(o[:3] + s, "<W9")]
+        if s == "e" and r in "ab" and o != "orr":
+            gives("nzvc" if o == "cmpr" else "nzc"); f = "a" if r == "b" else "b"; m = [("ld" + f, "<W9"), (o[:3] + f, "<T9")] + ([] if o == "cmpr" else [("st" + f, "<W9")])
+            return [("st" + r, "<T9")] + (m if dead(f) else [("pshs", f)] + m + [("puls", f)])
         if (r, s) == ("w", "w") and o == "addr": gives("nvc"); return [("asl", "<W9+1"), ("rol", "<W9")]
         if s == "d":
             gives("nzvc"); return [(o[:3] + "d", "<W9")] if r == "w" else [("st" + r, "<T8"), (o[:3] + "d", "<T8")]
@@ -474,7 +483,7 @@ def translate(i):
         return m if dead("d") else [("std", "<T9")] + m + [("ldd", "<T9")]
     if o == "tfm":
         gives("", ""); t = al.replace("+", "p").replace("-", "m").replace(",", "")
-        if re.fullmatch(r"([xyu][pm])([xyu][pm])|yxp", t): need_tfm.add(t); return [("lbsr", "tfm_" + t)]
+        if re.fullmatch(r"([xyu][pm])([xyu][pm])|yxp|sup", t): need_tfm.add(t); return [("lbsr", "tfm_" + t)]
         raise No("a move with these registers")
     if o in LOADS or o in STORES or o in ARITH:
         if set(LOADS.get(o, STORES.get(o, ARITH.get(o, ("",))[0] if o in ARITH else ""))) & set("EF"): raise No("no way")
@@ -603,22 +612,24 @@ for x in ("muls9", "divq9", "divd9"):
     if any(x == l.arg for l in code): need_run.add(x)
 if "muls9" in need_run: need_run.add("mulu9")
 def tfm(t):
-    if t == "yxp": return """* the byte at Y, W times to X
-tfm_yxp pshs    d
-        lda     ,y
-        ldb     ,y
+    if t in ("yxp", "sup"):
+        what, at, to, n = ("the byte at Y", ",y", "x", "tf") if t == "yxp" else ("the byte that S points to", "4,s", "u", "ts")
+        return f"""* {what}, W times to {to.upper()}
+tfm_{t} pshs    d
+        lda     {at}
+        tfr     a,b
         lsr     <W9
         ror     <W9+1
-        bcc     tf1
-        sta     ,x+
-tf1     inc     <W9
+        bcc     {n}1
+        sta     ,{to}+
+{n}1     inc     <W9
         tst     <W9+1
-        beq     tf3
-tf2     std     ,x++
+        beq     {n}3
+{n}2     std     ,{to}++
         dec     <W9+1
-        bne     tf2
-tf3     dec     <W9
-        bne     tf2
+        bne     {n}2
+{n}3     dec     <W9
+        bne     {n}2
         puls    d,pc
 """
     r, s = t[0], t[2]; n = "tf" + t; mi = t[1] == "m"

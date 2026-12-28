@@ -240,6 +240,9 @@ gb4     pshs    x
         stb     <LEFT1
         clrd
 gb5     ldw     ,x              Q / 10000, by way of half of it, as divq has a sign
+        ifdef   M6809
+        divq    #10000          (to9.py's has none)
+        else
         lsrd
         rorw
         ror     <BIT
@@ -251,6 +254,7 @@ gb5     ldw     ,x              Q / 10000, by way of half of it, as divq has a s
         blo     gb6
         subd    #10000
         incw
+        endc
 gb6     stw     ,x++
         dec     <LEFT1
         bne     gb5
@@ -1862,5 +1866,5 @@ mark    inc     <SG
         stb     [MK]
         rts
 
-        fdb     wsref+1         where c3 puts addresses, and how many
+        fdb     wsref+1         9: run (to9.py's routines go before it). Where c3 puts addresses, and how many
         fdb     1
