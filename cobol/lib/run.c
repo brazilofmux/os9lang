@@ -68,11 +68,11 @@ void cb_show(char *p, struct field *f)
     neg = cb_get(d, p, f);
     if (neg) { for (k = 0; k < n && d[k] == '0'; k++) ; if (k == n) neg = 0; }
     if (f->flags & SIGNED) *q++ = neg ? '-' : '+';
-    if (s > n) { *q++ = '.'; for (k = s - n; k; k--) *q++ = '0'; s = 0; memcpy(q, d, n); q += n; }
+    if (s > n) { *q++ = POINT; for (k = s - n; k; k--) *q++ = '0'; s = 0; memcpy(q, d, n); q += n; }
     else if (s <= 0) { memcpy(q, d, n); q += n; for (; s; s++) *q++ = '0'; }
     else {
         memcpy(q, d, n - s); q += n - s;
-        *q++ = '.';
+        *q++ = POINT;
         memcpy(q, d + n - s, s); q += s;
     }
     (*cb_out)(t, q - t);

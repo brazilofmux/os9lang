@@ -19,6 +19,8 @@ extern int tok;                         /* what is here */
 extern char tbuf[LONGEST + 2];          /* its text; words in capitals */
 extern int tlen;
 extern int line;                        /* and where. 0 in a file of COPY */
+extern int pointis;                     /* '.', or ',' with DECIMAL-POINT IS COMMA */
+extern int comma;                       /* 1: there was a comma before it. 2: it is a sign that stands at what follows, but not at what was before */
 extern int debugging;                   /* lines with D in column 7 count */
 void source(char *name, int form, char *dir);
 void next(void);
@@ -53,6 +55,7 @@ enum { F_GROUP, F_ALPHA, F_ALNUM, F_ANED, F_NED, F_DISP, F_COMP, F_COMP5, F_PACK
 #define INDEX 64                        /* INDEXED BY */
 #define WRONG 128                       /* there was an error in it */
 
+#define SWITCH 78                       /* the level of one of SPECIAL-NAMES */
 struct item {
     int link;                           /* the next one with this hash */
     unsigned name;                      /* 0: FILLER */
@@ -65,6 +68,8 @@ struct item {
     unsigned pic;                       /* of an edited one */
     unsigned desc;                      /* the data with its description, 0: not yet written */
     unsigned value;                     /* VALUE: in keep's memory, a character for its kind before it */
+    int odo;                            /* of a table with DEPENDING ON: that item; of the groups that it is in: the table */
+    uchar base;                         /* in LINKAGE SECTION: the number of the 01's address in linkage; at is counted from there */
 };
 struct item *item(int k);
 extern int nitems;
@@ -76,6 +81,11 @@ unsigned latername(void);
 int laterfind(unsigned name);
 int plain(char *name, int type, int size, int digits);
 int newitem(void);
+unsigned shortest(int k);               /* its size when a table with DEPENDING in it has as few as it can */
+struct tkey { int table; unsigned name; uchar down; };
+#define TKEYS 60
+extern struct tkey tkeys[TKEYS];         /* ASCENDING KEY, DESCENDING KEY */
+extern int ntkeys;
 void nameit(int k);
 void picture(struct item *i, int screen);
 void aspicture(struct item *i);         /* when all of its clauses are known */
@@ -92,6 +102,7 @@ enum { O_none,
 extern FILE *out;
 extern int things, ninstr;
 extern int storage;                     /* the number of WORKING-STORAGE */
+extern int linkage, nlinks;             /* the number of the addresses that the caller gives, and how many there are */
 extern int beginning;                   /* and of the list of what is in it at first */
 void op0(int op);
 void op1(int op, int v);
@@ -122,26 +133,41 @@ int extvar(char *name);
 int extfunction(char *name);
 
 /* an operand */
-struct sub { int item, add; unsigned stride, max; };    /* item 0: only add */
+#define DIMS 7
+struct sub { int item, add; unsigned stride, max;       /* item 0: only add */
+    int loc;                            /* a local variable has it */
+    struct node *n; };                  /* or it must be worked out */
+#define VARIES(s) ((s)->item || (s)->loc || (s)->n)
 struct opnd {
     uchar kind, type, flags, digits;
     signed char scale;
     uchar nsub;
+    uchar base;
     int item;
     unsigned at, size;
     unsigned desc;
     char *text;                         /* of a literal: size characters; of a number its digits, neg */
+    uchar zeros;                        /* and how many 0 were before them */
     uchar neg, fig;                     /* fig: the character of a figurative constant */
-    struct sub sub[3];
+    struct sub sub[DIMS];
     int tmp;                            /* the local variable with its address, 0: none */
+    struct node *ofs, *len;             /* of a part: where it begins, how long it is, if that is not known now */
+    unsigned most;                      /* how long all of it is from where it begins */
+    uchar dyn;                          /* its description is only known when the program runs */
+    int slot;                           /* and is there then, in the frame */
+    uchar fn, nargs, how;               /* of a function: see func.c */
+    struct node **args;
 };
-enum { K_ITEM, K_STR, K_NUM, K_FIG, K_ALL };
+enum { K_ITEM, K_STR, K_NUM, K_FIG, K_ALL, K_FUNC };
+enum { D_NOT, D_PART, D_UPTO, D_FUNC };         /* dyn: a part of a field; a group whose table has not always the same length; a function's result */
+#define SLOT 8                          /* the size of struct field */
 #define NUMBER(o) ((o)->type >= F_DISP && (o)->type <= F_PACK)
 void address(struct opnd *o);           /* of an item, or a literal */
 void once(struct opnd *o);              /* finds the address now, for more than one use */
 int overlap(struct opnd *a, struct opnd *b);    /* can they have bytes in common? */
 unsigned describe(struct opnd *o);           /* its description's number */
 void both(struct opnd *o);              /* pushes the description, then the address */
+void sized(struct opnd *o);             /* pushes the size, then the address */
 int small(struct opnd *o);              /* an int will do */
 void loadint(struct opnd *o);
 void storeint(struct opnd *o);          /* what is on top */
@@ -149,7 +175,7 @@ unsigned textdata(char *s, unsigned n);
 void move(struct opnd *to, struct opnd *from);
 
 /* ---- expr.c */
-struct node { uchar op, rel; struct node *l, *r; struct opnd *o; };
+struct node { uchar op, rel; struct node *l, *r; struct opnd *o; int data; };
 enum { N_OPND, N_ADD, N_SUB, N_MUL, N_DIV, N_POW, N_NEG, N_COND, /* from here on true or false */
     N_REL, N_CLASS, N_SIGN, N_TRUE, N_FALSE, N_AND, N_OR, N_NOT };
 enum { R_EQ, R_NE, R_LT, R_LE, R_GT, R_GE };
@@ -169,6 +195,29 @@ void branch(struct node *n, int l, int sense);  /* goes to l if n is sense */
 void load(struct node *n);              /* on the runtime's stack */
 int intable(struct node *n, int *neg);  /* the largest that its value can be, if an int is enough for all of it; else 0. neg: or below 0 */
 void loadnode(struct node *n);          /* as an int */
+void intof(struct node *n);             /* any number as an int; 0 if it is too large for one */
+struct node *arithmetic(int stop);          /* what can be a function's argument, or a subscript */
+int isnumeric(struct node *n);
+void partof(struct opnd *o);            /* (from:length) of a function's result */
+int figure(int t);                      /* the character of a figurative constant, or 0. LOW-VALUE is 256 */
+extern int currency;                    /* '$', or what CURRENCY SIGN says */
+struct opnd *astext(struct opnd *o);    /* a number with the 0s before it */
+extern int allok;                       /* ALL can be a subscript here */
+
+/* ---- special.c */
+void special(void);
+extern int symbols;                     /* is something named there that finditem does not know: symbolic characters, classes */
+int symbolic(void);                     /* the character that this name stands for, + 1; or 0 */
+int classnamed(void);                   /* the number of the data for the CLASS of this name, or 0 */
+int mnemonic(void);                     /* is this the name of a device? */
+void collating(void);                   /* PROGRAM COLLATING SEQUENCE is here */
+int order(void);                        /* the number of its table, 0: as the characters are */
+extern int highest, lowest;             /* HIGH-VALUE and LOW-VALUE of that */
+
+/* ---- func.c */
+struct opnd *function(void);            /* FUNCTION is here */
+void funcvalue(struct opnd *o);         /* a number's: on the runtime's stack */
+void funcresult(struct opnd *o);        /* pushes its address, and fills its slot */
 
 /* ---- screen.c */
 struct looks { uchar how, look, fore, back, clear, prompt; };
@@ -231,6 +280,17 @@ void writetable(int k, struct opnd *rel);
 int reserved(char *w);                  /* a word of COBOL? (text.c) */
 int describetable(char *name);          /* fd.c: what main returns */
 
+/* ---- more.c */
+void onphrase(int t, char *name);
+void strings(void);
+void unstring(void);
+void inspect(void);
+void initialize(void);
+void corresponding(struct opnd *a, struct opnd *b, int op, int how);
+void search(void);
+
 /* ---- verbs.c */
+int isoperand(void);
+void addto(struct opnd *o, struct opnd *from, int how, int sub);
 void procedures(void);
 void statements(void);

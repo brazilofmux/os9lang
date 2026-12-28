@@ -3,7 +3,7 @@ wrongfil.cob:8: RECORD KEY is missing
 wrongfil.cob:10: ASSIGN is missing
 wrongfil.cob:17: a record is longer than RECORD says
 wrongfil.cob:17: there is no SELECT for this file: UNKNOWN
-wrongfil.cob:19: a record of a file can have no VALUE
+wrongfil.cob:19: what is in a file or comes from the caller can have no VALUE
 wrongfil.cob:8: this file has no FD: I
 wrongfil.cob:9: this file has no FD: NO-FD
 wrongfil.cob:10: this file has no FD: NO-NAME

@@ -33,6 +33,8 @@ struct field {
 #define KEEP 4                          /* the number stays on the stack */
 #define AFTER 8                         /* only if there was no size error yet */
 
+char *cb_room(word n);
+
 /* num.asm: what is done with numbers. WS: the stack for them; its first word is not 0 if there was a size error */
 extern int cb_ws[];
 int cb_n(int op, ...);
@@ -40,6 +42,7 @@ int cb_n(int op, ...);
 #define cb_put(p, f, d, neg) cb_n(32 + 13, p, f, d, neg)
 #define cb_number(p, f, q, g) cb_n(32 + 12, p, f, q, g) /* number q moved to p */
 struct big { uchar neg, bad, scale, n; word w[18]; };   /* four digits in each word, the lowest first; scale: how many are behind the point */
+#define POINT ('.' - ((char *)cb_ws)[4])        /* 2 there: DECIMAL-POINT IS COMMA */
 #define TOP ((struct big *)((char *)cb_ws + 320 + cb_ws[1]))
 
 int cb_text(char *d, int n, int scale, char *s, int len);

@@ -37,15 +37,12 @@ static int isname(int k, char *name, int h)
     return strcmp(s, name) == 0;
 }
 
-/* the paragraph or section that tbuf names, OF a section or not; and past it. It may come later */
-static int findpara(void)
+/* the paragraph or section s, OF a section or not; and past it. It may come later */
+static int findpara1(char *s)
 {
-    char s[62], in[62];
-    int k, h = hashof(tbuf), found = 0, h2 = 0, isin = 0;
+    char in[62];
+    int k, h = hashof(s), found = 0, h2 = 0, isin = 0;
 
-    if (tok != T_NAME && tok != T_NUM) error("the name of a paragraph is missing", tbuf);
-    strcpy(s, tbuf);
-    next();
     *in = 0;
     if (tok == W_OF || tok == W_IN) { next(); strcpy(in, tbuf); h2 = hashof(in); isin = 1; next(); }
     for (k = 1; k <= nparas; k++) {
@@ -71,6 +68,16 @@ static int findpara(void)
     para(k)->section = section; para(k)->line = line;
     if (isin) para(k)->in = keep(in, strlen(in));
     return k;
+}
+
+static int findpara(void)
+{
+    char s[62];
+
+    if ((tok != T_NAME && tok != T_NUM) || tlen > 60) error("the name of a paragraph is missing", tbuf);
+    strcpy(s, tbuf);
+    next();
+    return findpara1(s);
 }
 
 /* those that were asked for before they were there: which is which. An entry like that only leads on */
@@ -172,13 +179,13 @@ static int sentence = 0;                /* the label at the end of the sentence,
 struct loop { struct loop *out; int end, again; };
 static struct loop *loops = 0;          /* PERFORMs in line that we are in */
 
-static struct opnd *list[40];           /* operands of a statement; copied from here if a statement is in it */
-static uchar rounded[40];
+static struct opnd *list[100];           /* operands of a statement; copied from here if a statement is in it */
+static uchar rounded[100];
 static int nlist;
 
-static void add1(struct opnd *o) { if (nlist == 40) error("there are too many fields", 0); rounded[nlist] = 0; list[nlist++] = o; }
+static void add1(struct opnd *o) { if (nlist == 100) error("there are too many fields", 0); rounded[nlist] = 0; list[nlist++] = o; }
 
-static int isoperand(void)
+int isoperand(void)
 {
     switch (tok) {
     case T_NAME: case T_NUM: case T_STR: case '-': case '+': case W_ALL: case W_ZERO: case W_ZEROS: case W_ZEROES: case W_SPACE: case W_SPACES:
@@ -241,7 +248,7 @@ static void store(struct opnd *o, int how)
 static void doop(int c) { number1(c == '+' ? 1 : c == '-' ? 2 : c == 'r' ? 3 : c == '*' ? 4 : c == '/' ? 5 : c == 'd' ? 7 : 8, 0, 0); }
 
 /* field o += from, or -= */
-static void addto(struct opnd *o, struct opnd *from, int how, int sub)
+void addto(struct opnd *o, struct opnd *from, int how, int sub)
 {
     int neg = 0, k, v;
     struct node *n;
@@ -268,15 +275,25 @@ static void giving(int k, int how)
     for (; k < nlist; k++) store(list[k], how | rounded[k] | (k < nlist - 1 ? 4 : 0));
 }
 
-static void loadopnd(struct opnd *o) { both(o); number1(0, 2, 0); }
+static void loadopnd(struct opnd *o) { load(leaf(o)); }
 
 static void addsub(int sub)
 {
     int n, k, is, how;
 
     next();
-    if (tok == W_CORR || tok == W_CORRESPONDING) error("CORRESPONDING is not known yet", 0);
     nlist = 0;
+    if (tok == W_CORR || tok == W_CORRESPONDING) {
+        next();
+        add1(operand());
+        if (tok != (sub ? W_FROM : W_TO)) error(sub ? "FROM is missing" : "TO is missing", tbuf);
+        next();
+        add1(receiver());
+        k = have(W_ROUNDED);
+        is = sizephrase();
+        corresponding(list[0], list[1], sub ? '-' : '+', (is ? 2 : 0) | k);
+        goto end;
+    }
     while (isoperand()) add1(numeric(operand()));
     n = nlist;
     if (!n) error("a number is missing", tbuf);
@@ -435,12 +452,18 @@ static void moves(void)
     struct opnd *from, *to;
 
     next();
-    if (tok == W_CORR || tok == W_CORRESPONDING) error("CORRESPONDING is not known yet", 0);
+    if (tok == W_CORR || tok == W_CORRESPONDING) {
+        next();
+        from = operand();
+        want(W_TO, "TO is missing");
+        do corresponding(from, receiver(), 0, 0); while (tok == T_NAME);
+        return;
+    }
     from = operand();
     want(W_TO, "TO is missing");
     do {
         to = receiver();
-        if (tok == T_NAME && from->kind == K_ITEM && !from->tmp) once(from);
+        if (tok == T_NAME && (from->kind == K_ITEM || from->kind == K_FUNC)) once(from);
         if (to->type == F_ALPHA && NUMBER(from) && from->kind != K_FIG) error("a number cannot be moved to a field of letters", 0);
         if (NUMBER(to) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
         move(to, from);
@@ -576,18 +599,20 @@ static void perform(void)
             for (k = 1, n = 0; k <= nitems && !n; k++) if (item(k)->name && item(k)->hash == h) { char t[256]; fetch(item(k)->name, t); n = strcmp(s, t) == 0; }
         } else n = 1;
         if (n) {
-            o = num ? operand() : 0;
-            if (!num) {
-                o = itemopnd(finditem());
-                if (tok == '(') error("this must be a field without a subscript", 0);
+            if (num) {                          /* or a paragraph with a number for its name */
+                if (tlen > 60) error("this number is too long", 0);
+                next();
+                o = number(atol(s));
+                if (tok != W_TIMES) { p1 = p2 = findpara1(s); goto thru; }
+            } else {
+                o = named(finditem());
+
             }
-            if (tok != W_TIMES) {
-                if (!num) error("TIMES is missing", tbuf);
-                error("TIMES is missing", tbuf);
-            }
+            if (tok != W_TIMES) error("TIMES is missing", tbuf);
             goto times;
         }
         p1 = p2 = findpara();
+thru:
         if (tok == W_THRU || tok == W_THROUGH) { next(); p2 = findpara(); }
         if (isoperand()) {
             o = operand();
@@ -721,7 +746,7 @@ static void show1(struct opnd *o)
 {
     int k;
 
-    if (o->kind == K_ITEM) { flushtext(); both(o); call("cb_show", 2, 0); return; }
+    if (o->kind == K_ITEM || o->kind == K_FUNC) { flushtext(); both(o); call("cb_show", 2, 0); return; }
     if (o->neg) addtext("-", 1);
     if (o->kind == K_NUM) { addtext(o->text, o->size - o->scale); if (o->scale > 0) { addtext(".", 1); addtext(o->text + o->size - o->scale, o->scale); } return; }
     for (k = 0; k < o->size; k++) addtext(o->text + k, 1);
@@ -804,7 +829,8 @@ static void accept1(void)
         case W_DAY: next(); k = have(W_YYYYDDD) ? 5 : 1; break;
         case W_TIME: next(); k = 2; break;
         case W_DAY_OF_WEEK: next(); k = 3; break;
-        case T_NAME: if (is("CRT")) { next(); acceptat(o); return; }    /* no break */
+        case T_NAME: if (mnemonic()) { next(); both(o); call("cb_accept", 2, 0); have(W_END_ACCEPT); return; }
+            if (is("CRT")) { next(); acceptat(o); return; }    /* no break */
         default: error("ACCEPT FROM what?", tbuf);
         }
         op1(O_con, k); both(o); call("cb_when", 3, 0);
@@ -852,7 +878,7 @@ static void exits(void)
 /* SET index TO n, UP BY n; SET condition TO TRUE */
 static void sets(void)
 {
-    int k, up, n = 0;
+    int k, up, n = 0, ns = 0, switches[16];
     struct opnd *o, *v;
 
     next();
@@ -869,7 +895,17 @@ static void sets(void)
             add1(o); add1(v); n++;
             continue;
         }
-        o = itemopnd(k);
+        if (item(k)->level == SWITCH) {
+            switches[ns++] = k;
+            if (ns < 16 && !have(W_TO)) continue;
+            up = tok == W_ON;
+            if (!up && tok != W_OFF) error("ON or OFF is missing", tbuf);
+            next();
+            while (ns) { op1(O_con, '0' + up); opg(O_stgc, storage, item(switches[--ns])->at); }
+            if (tok != T_NAME) return;
+            continue;
+        }
+        o = named(k);
         if (!NUMBER(o)) error("SET needs an index or a condition", 0);
         add1(o);
     }
@@ -935,9 +971,13 @@ static int statement(void)
     case W_DELETE: deletefile(); break;
     case W_START: startfile(); break;
     case W_USE: error("USE must be the first sentence of a section in DECLARATIVES", 0);
-    case W_ALTER: case W_CALL: case W_CANCEL: case W_GENERATE: case W_INITIALIZE: case W_INITIATE: case W_INSPECT: case W_MERGE:
-    case W_RELEASE: case W_RETURN: case W_SEARCH: case W_SORT: case W_STRING: case W_TERMINATE:
-    case W_UNSTRING: case W_REPLACE:
+    case W_STRING: strings(); break;
+    case W_UNSTRING: unstring(); break;
+    case W_INSPECT: inspect(); break;
+    case W_INITIALIZE: initialize(); break;
+    case W_SEARCH: search(); break;
+    case W_ALTER: case W_CALL: case W_CANCEL: case W_GENERATE: case W_INITIATE: case W_MERGE:
+    case W_RELEASE: case W_RETURN: case W_SORT: case W_TERMINATE: case W_REPLACE:
         error("this statement is not known yet", tbuf);
     default: return 0;
     }
@@ -1006,6 +1046,7 @@ void procedures(void)
     resolve();
     if (declaring) warn("END DECLARATIVES is missing", 0);
     writefiles();
+    putc(O_bss, out); putc(linkage >> 8, out); putc(linkage, out); putc(0, out); putc(2 * nlinks + 2, out);
     /* the table of all, and the beginning */
     table = ++things;
     begindata(table);
@@ -1015,6 +1056,7 @@ void procedures(void)
     main1 = ++things;
     beginproc(main1, "main");
     opg(O_lag, beginning, 0); opg(O_lag, storage, 0); call("cb_init", 2, 0);
+    if (pointis == ',') { op1(O_con, 2); opg(O_stgc, extvar("cb_ws"), 4); }
     op1(O_con, 0); op1(O_con, begin ? begin : 1); call("cb_perform", 2, 0);
     op1(O_con, 0); op0(O_retf);
     endproc();

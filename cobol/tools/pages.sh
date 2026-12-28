@@ -2,7 +2,7 @@
 # Which functions of cob1 share a page: written to src/pages. As ../c/tools/pages.sh, which says why; what is counted here is cob1 with some of
 # the tests. "PAGES...": how many, to try. To be done again when a function that is called often is new, or much larger. Build first and after.
 cd "$(dirname "$0")/.." || exit 1
-N=${1:-10 11 12}; C=../c; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; S="text gen data screen expr files tables fd verbs main"
+N=${1:-10 11 12}; C=../c; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; S="text gen data screen expr files tables fd func more special verbs main"
 sed -n "/^cat > \"\$T\/hook.c\"/,/^C\$/p" $C/tools/pages.sh | sed '1d;$d' > "$T/hook.c"
 cc -O3 -o "$T/pages" ../basic/tools/pages.c -lm && clang -w -O0 -finstrument-functions -Ibuild -I$C/src -Itools/host -o "$T/tr" $(for s in $S; do echo src/$s.c; done) "$T/hook.c" || exit 1
 P="arith flow evaluate tables cond screens files print altkey fromxb"

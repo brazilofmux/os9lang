@@ -4,12 +4,12 @@
 /* a number out of text: blanks, a sign, digits, a point; CR and DB, too, for it can be an edited field. Anything else: 0. Below 0? */
 int cb_text(char *d, int n, int scale, char *s, int len)
 {
-    int neg = 0, ints = 0, k, c, points = 0, at;
+    int neg = 0, ints = 0, k, c, points = 0, at, point = POINT;
 
     memset(d, '0', n);
     for (k = 0; k < len; k++) {
         c = s[k];
-        if (c == '.') break;
+        if (c == point) break;
         if (c >= '0' && c <= '9') ints++;
     }
     at = n - scale - ints;                      /* the place of the first digit */
@@ -17,10 +17,10 @@ int cb_text(char *d, int n, int scale, char *s, int len)
         c = s[k];
         if (c >= '0' && c <= '9') { if (at >= 0 && at < n) d[at] = c; at++; }
         else if (c == '-') neg = 1;
-        else if (c == '.') { if (points++) break; }
+        else if (c == point) { if (points++) break; }
         else if (c == 'C' && k + 1 < len && s[k + 1] == 'R') { neg = 1; k++; }
         else if (c == 'D' && k + 1 < len && s[k + 1] == 'B') { neg = 1; k++; }
-        else if (c != ' ' && c != ',' && c != '+' && c != '$' && c != '*' && c != '/' && c != 0) break;
+        else if (c != ' ' && c != ',' && c != '.' && c != '+' && c != '$' && c != '*' && c != '/' && c != 0) break;
     }
     if (k < len) { memset(d, '0', n); return 0; }
     return neg;
@@ -63,7 +63,7 @@ void cb_move(char *to, struct field *tf, char *from, struct field *ff)
     int neg, n, k;
     word m = ff->size;
 
-    if (tf->type == F_GROUP || ff->type == F_GROUP) {
+    if ((tf->type == F_GROUP || ff->type == F_GROUP) && !(tf->flags & JUST)) {
         if (ISNUM(tf) || tf->type == F_NED || tf->type == F_ANED || tf->type == F_GROUP || ff->type == F_GROUP) { cb_pad(to, tf->size, from, m); return; }
     }
     if (ISNUM(ff)) {
@@ -76,7 +76,7 @@ void cb_move(char *to, struct field *tf, char *from, struct field *ff)
         n = tf->digits;
         k = tf->scale;
         if (m > 255) m = 255;
-        if (ff->type == F_NED && ff->scale && !memchr(from, '.', m)) k -= ff->scale;       /* V or P in its picture */
+        if (ff->type == F_NED && ff->scale && !memchr(from, POINT, m)) k -= ff->scale;       /* V or P in its picture */
         neg = cb_text(e, n, k, from, m);
         cb_put(to, tf, e, neg);
         return;

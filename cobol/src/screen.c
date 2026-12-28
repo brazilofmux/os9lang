@@ -134,7 +134,8 @@ static int fixed(struct opnd *o)        /* is its address known now? */
 {
     int k;
 
-    for (k = 0; k < o->nsub; k++) if (o->sub[k].item) return 0;
+    if (o->base || o->dyn || o->ofs) return 0;
+    for (k = 0; k < o->nsub; k++) if (VARIES(o->sub + k)) return 0;
     return 1;
 }
 static unsigned placeof(struct opnd *o)
@@ -344,6 +345,7 @@ static int entry(void)
 void screens(void)
 {
     localend(0);
+    if (pointis == ',') fatal("SCREEN SECTION and DECIMAL-POINT IS COMMA are not known together", 0);
     if (first1) { first = 0; last = &first; gline = gcol = 0; }        /* an error was in it: what was kept of it is gone */
     used = 0;
     while (tok == T_NUM && entry()) ;

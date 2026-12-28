@@ -17,8 +17,9 @@ run=$(echo $run | tr ' ' '\n' | sort)
 follows() { [ -f "$D/$M/$1.SUB" ]; }
 session() {     # number, programs
     local k=$1 w="$W/s$1"; shift; rm -rf "$w"; mkdir -p "$w/o" "$w/r"; local all="$*"
-    for n in $*; do cp "$W/$n" "$w/o/"; done; cp $C/build/${N:+9/}crun $C/build/${N:+9/}crunlib "$w/"
-    : > "$w/none"; { echo -x; src=; for n in $*; do echo "crun $n <none >$n.x >>$n.e"; echo "/dd/cmds/rename REPORT $n.r"; echo "/dd/cmds/del $n"; src="$src $D/$M/$n.[CS][BU][LB]"; shift
+    for n in $*; do cp "$W/$n" "$w/o/"; [ -f "$D/$M/$n.DAT" ] && tr '\n' '\r' < "$D/$M/$n.DAT" > "$w/o/$n.in"; done;     # (.DAT: what it reads by ACCEPT)
+    cp $C/build/${N:+9/}crun $C/build/${N:+9/}crunlib "$w/"
+    : > "$w/none"; { echo -x; src=; for n in $*; do i=none; [ -f "$w/o/$n.in" ] && i=$n.in; echo "crun $n <$i >$n.x >>$n.e"; echo "/dd/cmds/rename REPORT $n.r"; echo "/dd/cmds/del $n"; src="$src $D/$M/$n.[CS][BU][LB]"; shift
             [ $# -gt 0 ] && follows $1 && continue
             for j in $(grep -ho "XXXXX[0-9][0-9][0-9]" $src | sort -u); do
                 echo "/dd/cmds/del $j"; [ $M = IX -o $M = RL ] && for e in .dbf .ndx 1.ndx 2.ndx 3.ndx; do echo "/dd/cmds/del $j$e"; done; done; src=; done; echo "echo all done >done.x"; } > "$w/go"

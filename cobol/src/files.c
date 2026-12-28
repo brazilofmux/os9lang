@@ -281,7 +281,7 @@ void endfile(int k)
     if (!f->first) error("this file has no record", 0);
     for (j = f->first; j <= f->last; j++) if (!item(j)->parent && item(j)->type < F_COND && !(item(j)->flags & INDEX)) {
         if (item(j)->size > most) most = item(j)->size;
-        if (item(j)->size < least) least = item(j)->size;
+        if (shortest(j) < least) least = shortest(j);
     }
     if (f->org == SEQ && least != most && !(f->flags & FIXED)) f->org = VARYING;
     if (f->size && most > f->size) warn("a record is longer than RECORD says", 0);
@@ -575,12 +575,13 @@ void writefile(int again)
         move(rec, from);
     }
     if (files[f].org >= INDEXED) {
+        if (rec->dyn) error("the records of a table have only one length", 0);
         invalidfollows(); op1(O_con, rec->size); thing(f);
         tablecall(again ? "cb_trewrite" : "cb_twrite", 3);
         have(again ? W_END_REWRITE : W_END_WRITE);
         return;
     }
-    op1(O_con, rec->size);
+    if (rec->dyn) { sized(rec); op0(O_drop); } else op1(O_con, rec->size);
     if (again) { thing(f); call("cb_rewrite", 2, 0); have(W_END_REWRITE); return; }
     if (lines) loadint(lines); else op1(O_con, -1);
     op1(O_con, how); thing(f);
@@ -607,6 +608,7 @@ static struct opnd *lateritem(unsigned name, int number1)
     int k = laterfind(name);
 
     o = named(k);
+    if (o->base) { char s[256]; fetch(name, s); error("this cannot be in LINKAGE SECTION", s); }
     if (number1 && (!NUMBER(o) || o->scale > 0)) { char s[256]; fetch(name, s); error("this must be a whole number", s); }
     return o;
 }

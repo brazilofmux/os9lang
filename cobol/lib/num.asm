@@ -88,6 +88,7 @@ FC      rmb     1
 SC      rmb     1
 MK      rmb     2
 ZERO    rmb     1
+COMMA   rmb     1               2: DECIMAL-POINT IS COMMA
 
         org     0
         fdb     2               the frame, as c2n has it
@@ -95,6 +96,8 @@ ZERO    rmb     1
         pshs    u
 wsref   ldx     #0              (c3 puts cb_ws there)
         stx     <WSP
+        ldb     4,x
+        stb     <COMMA
         ldb     7,u
         andb    #31
         lslb
@@ -1756,6 +1759,7 @@ sr4     cmpb    #13
 sr5     cmpb    #5
         bne     sr6
         lda     #'.
+        suba    <COMMA
 sr6     sta     ,u+
         bra     sr1
 sr9     rts
@@ -1767,9 +1771,13 @@ ed2     ldy     PIC,y
         ldb     #'*
 ed3     stb     <FC
         lda     ,y+             and before the first digit
-        cmpa    #'$
-        beq     ed5
-        tst     <SGN
+        tsta
+        beq     ed3b
+        cmpa    #'+
+        beq     ed3b
+        cmpa    #'-
+        bne     ed5             the currency sign, whichever it is
+ed3b    tst     <SGN
         beq     ed4
         lda     #'-
         bra     ed5
@@ -1836,8 +1844,10 @@ e4      lda     ,y+
         lda     <FC
         bra     e2b
 e5      lda     #'.
+        suba    <COMMA
         bra     e1b
 e6      lda     #'.
+        suba    <COMMA
         tst     <SG
         bne     e2b
         bsr     mark

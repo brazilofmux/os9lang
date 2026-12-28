@@ -1,6 +1,7 @@
 /* DATA DIVISION: items, pictures, where each is, and what is in them at the beginning */
 #include "cob.h"
 
+#define LEVELS 49
 #define CHUNK 32
 #define CHUNKS 64
 static struct item *chunks[CHUNKS];
@@ -8,6 +9,14 @@ int nitems = 0;                         /* the last one's number: they begin wit
 static int heads[128];
 static unsigned total = 0;              /* bytes in the storage */
 static int infile = 0;                  /* the file whose records these are */
+static int inlinkage = 0;
+static int firstone = 0;                /* an item was declared */
+int nlinks = 0;
+struct tkey tkeys[TKEYS];
+int ntkeys = 0;
+#define ODOS 20
+static struct { int table; unsigned name, least; int line; } odos[ODOS];
+static int nodos = 0;
 
 struct item *item(int k) { return chunks[(unsigned)k / CHUNK] + (unsigned)k % CHUNK; }
 
@@ -90,7 +99,7 @@ static int lookup(char *first, unsigned *names, int n)
 /* the item of that name, which is in groups with the names that follow it */
 int finditem(void)
 {
-    unsigned names[12];
+    unsigned names[LEVELS];
     int n = 0;
     char first[62];
 
@@ -98,7 +107,7 @@ int finditem(void)
     next();
     while (tok == W_OF || tok == W_IN) {
         next();
-        if (tok != T_NAME || n == 12) error("the name of a group is missing", tbuf);
+        if (tok != T_NAME || n == LEVELS) error("the name of a group is missing", tbuf);
         names[n++] = keep(tbuf, tlen);
         next();
     }
@@ -125,11 +134,11 @@ unsigned latername(void)
 int laterfind(unsigned name)
 {
     char s[256], *p, *q;
-    unsigned names[12];
+    unsigned names[LEVELS];
     int n = 0;
 
     fetch(name, s);
-    for (p = strchr(s, ' '); p && n < 12; p = q) {
+    for (p = strchr(s, ' '); p && n < LEVELS; p = q) {
         *p++ = 0;
         q = strchr(p, ' ');
         names[n++] = keep(p, q ? (int)(q - p) : (int)strlen(p));
@@ -146,6 +155,12 @@ void picture(struct item *i, int screen)
     int c, len = 0, digits = 0, frac = 0, point = 0, x = 0, a = 0, nine = 0, edit = 0, insertion = 0, ps = 0, fl = 0, before = 0, k;
     char fixed[4];
 
+    for (p = tbuf, k = 0; *p; p++) {            /* inside of the compiler the point is a point, and the sign is $ */
+        if (*p == '(') k = 1; else if (*p == ')') k = 0;
+        if (k) continue;
+        if (pointis == ',') { if (*p == ',') *p = '.'; else if (*p == '.') *p = ','; }
+        if (currency != '$') { if (*p == '$') goto bad; if (*p == currency) *p = '$'; }
+    }
     fixed[0] = fixed[1] = fixed[2] = 0;                 /* how many + - $ */
     for (p = tbuf; (c = *p) != 0; ) {
         p++;
@@ -216,9 +231,11 @@ toolong:
 static unsigned valueof(void)
 {
     char s[LONGEST + 4];
-    int neg = 0, k;
+    int neg = 0, k = 0;
 
-    if (tok == W_ALL) { next(); if (tok != T_STR) error("a literal is missing", tbuf); *s = 'A'; memcpy(s + 1, tbuf, tlen); k = tlen; next(); return keep(s, k + 1); }
+    if (tok == W_ALL) next();
+    else k = -1;
+    if (tok == T_STR && k != -1) { if (tok != T_STR) error("a literal is missing", tbuf); *s = 'A'; memcpy(s + 1, tbuf, tlen); k = tlen; next(); return keep(s, k + 1); }
     if (tok == '+' || tok == '-') { neg = tok == '-'; next(); if (tok != T_NUM) error("a number is missing", tbuf); }
     if (tok == T_STR || tok == T_NUM) {
         s[0] = tok == T_STR ? 'S' : 'N';
@@ -230,14 +247,9 @@ static unsigned valueof(void)
         return keep(s, k);
     }
     s[0] = 'F';
-    switch (tok) {
-    case W_ZERO: case W_ZEROS: case W_ZEROES: s[1] = '0'; break;
-    case W_SPACE: case W_SPACES: s[1] = ' '; break;
-    case W_QUOTE: case W_QUOTES: s[1] = '"'; break;
-    case W_HIGH_VALUE: case W_HIGH_VALUES: s[1] = '\377'; break;
-    case W_LOW_VALUE: case W_LOW_VALUES: s[1] = 0; break;
-    default: error("a value is missing", tbuf);
-    }
+    k = figure(tok);
+    if (!k) error("a value is missing", tbuf);
+    s[1] = k;
     next();
     return keep(s, 2);
 }
@@ -264,8 +276,8 @@ static void condition88(int k)
 }
 
 /* ---- items */
-#define LEVELS 20
 static int open1[LEVELS], nopen = 0;    /* the groups that we are in */
+static uchar signs[LEVELS];             /* the SIGN clause of each: 128 and the flags */
 static uchar usages[LEVELS];            /* and the usage that each gives to what is in it */
 
 static unsigned whole(struct item *i) { return i->occurs ? i->size * i->occurs : i->size; }
@@ -283,7 +295,7 @@ static void close1(void)
     if (nopen) {
         g = item(open1[nopen - 1]);
         if (end - g->at > g->size) g->size = end - g->at;
-    } else if (end > total) total = end;
+    } else if (!i->base && end > total) total = end;
 }
 
 static int usageword(void)
@@ -323,9 +335,68 @@ static void checkvalue(struct item *i, int haspic)
 
     if (!i->value) return;
     n = fetch(i->value, s) - 1;
-    if (*s == 'S' && i->type == F_DISP) error("the VALUE of a number must be a number", 0);
+    if (*s == 'S' && i->type == F_DISP && !(i->flags & BLANKZERO)) error("the VALUE of a number must be a number", 0);
     if (*s == 'N' && i->type != F_DISP) error("this VALUE must be a literal in quotes", 0);
     if (*s == 'S' && haspic && n > i->size) error("this VALUE is longer than its item", 0);
+}
+
+/* 66 name RENAMES a [THRU b] */
+static void renames(void)
+{
+    int k, a, b, up;
+    struct item *i;
+
+    if (tok != T_NAME) error("a name is missing", tbuf);
+    while (nopen > 1) close1();
+    up = nopen ? *open1 : 0;
+    k = newitem();
+    nameit(k);
+    i = item(k);
+    i->level = 66; i->type = F_ALNUM; i->size = 1;
+    i->flags = REDEF;
+    next(); want(W_RENAMES, "RENAMES is missing");
+    a = b = finditem();
+    if (tok == W_THRU || tok == W_THROUGH) { next(); b = finditem(); }
+    if (!up || item(a)->base != item(up)->base || item(a)->at < item(up)->at || item(b)->at + item(b)->size < item(a)->at) error("this cannot be renamed here", 0);
+    *i = *item(k);
+    if (a == b) { i->type = item(a)->type; i->flags = item(a)->flags | REDEF; i->digits = item(a)->digits; i->scale = item(a)->scale; i->pic = item(a)->pic; }
+    else i->type = F_GROUP;
+    i->parent = up; i->at = item(a)->at; i->size = item(b)->at + item(b)->size - i->at; i->base = item(a)->base;
+}
+
+/* a table with DEPENDING, if there is one in the 01 of item k: the last one */
+static int odoin(int k)
+{
+    int j, t;
+
+    while (item(k)->parent) k = item(k)->parent;
+    for (j = nodos - 1; j >= 0; j--) { for (t = odos[j].table; item(t)->parent; t = item(t)->parent) continue; if (t == k) return j; }
+    return -1;
+}
+
+unsigned shortest(int k)
+{
+    int j = nodos ? odoin(k) : -1;
+
+    return j < 0 ? item(k)->size : item(k)->size - (item(odos[j].table)->occurs - odos[j].least) * item(odos[j].table)->size;
+}
+
+/* now all names are known: DEPENDING ON */
+static void resolveodo(void)
+{
+    static int j;
+    int k, up;
+
+    if (setjmp(again)) j++; else j = 0;
+    for (; j < nodos; j++) {
+        errorline = odos[j].line;
+        k = laterfind(odos[j].name);
+        if (item(k)->type < F_DISP || item(k)->type > F_PACK || item(k)->scale > 0) error("DEPENDING needs a whole number", 0);
+        for (up = k; up; up = item(up)->parent) if (item(up)->occurs) error("DEPENDING cannot have a subscript", 0);
+        item(odos[j].table)->odo = k;
+        for (up = item(odos[j].table)->parent; up; up = item(up)->parent) item(up)->odo = odos[j].table;
+    }
+    errorline = 0;
 }
 
 static void entry1(void)
@@ -337,9 +408,9 @@ static void entry1(void)
     if (tok != T_NUM) error("the number of a level is missing", tbuf);
     level = atoi(tbuf);
     if (strchr(tbuf, '.') || !((level > 0 && level < 50) || level == 77 || level == 88 || level == 66)) error("this is no level", tbuf);
-    if (level == 66) error("RENAMES is not known here", 0);
     k = nitems;
     next();
+    if (level == 66) { renames(); return; }
     if (level == 88) {
         if (!k) error("level 88 needs an item", 0);
         while (k && (item(k)->type == F_COND || item(k)->flags & INDEX)) k--;
@@ -357,17 +428,25 @@ static void entry1(void)
     (void)before;
     if (nopen) {
         up = open1[nopen - 1];
-        if (item(up)->flags & INDEX && usages[nopen - 1] == 100) {      /* a group of them */
-            item(up)->type = F_GROUP; item(up)->flags &= ~(SIGNED | INDEX); item(up)->size = 0;
+        if (item(up)->type == F_COMP5 && usages[nopen - 1] == 100) {      /* a group of them */
+            item(up)->type = F_GROUP; item(up)->flags &= ~SIGNED; item(up)->size = 0;
+            at = item(up)->at;
         }
         if (item(up)->type != F_GROUP) error("an item with a picture cannot have others in it", 0);
         usage = usages[nopen - 1];
         at = item(up)->at + item(up)->size;
-    } else at = infile ? files[infile].at : total;
-    k = newitem();
+        if (nodos && (index = odoin(up)) >= 0) {
+            int t = odos[index].table;
+
+            for (n = 0; n < nopen && open1[n] != t; n++) ;
+            if (n == nopen) error("nothing can be behind a table with DEPENDING", 0);
+        }
+    } else at = infile ? files[infile].at : inlinkage ? 0 : total;
+    k = newitem(); firstone = 1;
     i = item(k);
     i->level = level; i->parent = up; i->at = at;
-    if (up) i->flags = item(up)->flags & REDEF;
+    if (up) { i->flags = item(up)->flags & REDEF; i->base = item(up)->base; }
+    else if (inlinkage) { if (nlinks == 60) error("there are too many items of level 01 in LINKAGE SECTION", 0); i->base = ++nlinks; }
     else if (infile) {
         if (level != 1) error("a file has records of level 01", 0);
         if (files[infile].first || sharing(infile)) i->flags = REDEF;
@@ -376,6 +455,7 @@ static void entry1(void)
     }
     if (tok == T_NAME) { nameit(k); next(); } else have(W_FILLER);
     if (nopen == LEVELS) error("too many groups in groups", 0);
+    signs[nopen] = up ? signs[nopen - 1] : 0;
     open1[nopen] = k; usages[nopen++] = usage;
     while (tok != '.') {
         switch (tok) {
@@ -393,6 +473,7 @@ static void entry1(void)
             if (!j) error("this cannot be redefined from here", tbuf);
             i->at = item(j)->at;
             i->flags |= REDEF;
+            if (item(j)->base && !up) { nlinks--; i->base = item(j)->base; }
             next();
             continue;
         }
@@ -410,22 +491,38 @@ static void entry1(void)
         case W_VALUE: case W_VALUES:
             next(); have(W_IS); have(W_ARE);
             i->value = valueof();
-            if (infile) error("a record of a file can have no VALUE", 0);
+            if (infile || inlinkage) error("what is in a file or comes from the caller can have no VALUE", 0);
             if (i->flags & REDEF) error("what redefines something can have no VALUE", 0);
             continue;
         case W_OCCURS:
             next();
             if (tok != T_NUM || strchr(tbuf, '.')) error("a number is missing", tbuf);
             n = atoi(tbuf);
-            if (!n || level == 1 || level == 77) error("OCCURS cannot be here", 0);
-            i->occurs = n;
+            if (level == 1 || level == 77) error("OCCURS cannot be here", 0);
             next();
-            if (tok == W_TO || tok == W_DEPENDING) error("OCCURS ... DEPENDING is not known yet", 0);
-            have(W_TIMES);
+            {
+                unsigned least = n;
+
+                if (have(W_TO)) { if (tok != T_NUM || strchr(tbuf, '.')) error("a number is missing", tbuf); n = atoi(tbuf); if (n < least) error("this must be more than the number before it", tbuf); next(); }
+                if (!n) error("OCCURS needs a number above 0", 0);
+                i->occurs = n;
+                have(W_TIMES);
+                if (tok == W_DEPENDING) {
+                    next(); have(W_ON);
+                    if (nodos == ODOS) error("there are too many tables with DEPENDING", 0);
+                    for (index = up; index; index = item(index)->parent) if (item(index)->occurs) error("a table with DEPENDING cannot be in another table", 0);
+                    odos[nodos].table = k; odos[nodos].least = least; odos[nodos].line = line;
+                    odos[nodos].name = latername(); nodos++;
+                } else if (n != least) error("DEPENDING is missing", tbuf);
+            }
             continue;
         case W_ASCENDING: case W_DESCENDING:
+            index = tok == W_DESCENDING;
             next(); have(W_KEY); have(W_IS);
-            while (tok == T_NAME) next();
+            while (tok == T_NAME) {
+                if (ntkeys == TKEYS) error("there are too many keys", 0);
+                tkeys[ntkeys].table = k; tkeys[ntkeys].down = index; tkeys[ntkeys].name = latername(); ntkeys++;
+            }
             continue;
         case W_INDEXED:
             next(); have(W_BY);
@@ -433,8 +530,10 @@ static void entry1(void)
             continue;
         case W_SIGN: case W_LEADING: case W_TRAILING:
             if (have(W_SIGN)) have(W_IS);
-            if (have(W_LEADING)) i->flags |= LEADING; else want(W_TRAILING, "LEADING or TRAILING is missing");
-            if (have(W_SEPARATE)) { have(W_CHARACTERS); if (tok == T_NAME && strcmp(tbuf, "CHARACTER") == 0) next(); i->flags |= SEPARATE; }
+            index = 128;
+            if (have(W_LEADING)) index |= LEADING; else want(W_TRAILING, "LEADING or TRAILING is missing");
+            if (have(W_SEPARATE)) { have(W_CHARACTERS); if (tok == T_NAME && strcmp(tbuf, "CHARACTER") == 0) next(); index |= SEPARATE; }
+            signs[nopen - 1] = index;
             continue;
         case W_JUST: case W_JUSTIFIED: next(); have(W_RIGHT); i->flags |= JUST; continue;
         case W_BLANK: next(); have(W_WHEN); if (!have(W_ZERO) && !have(W_ZEROS)) want(W_ZEROES, "ZERO is missing"); i->flags |= BLANKZERO; continue;
@@ -449,11 +548,13 @@ static void entry1(void)
     if (usage == 100) {
         if (haspic) error("an index has no picture", 0);
         i->type = F_COMP5; i->flags |= SIGNED; i->size = 2; i->digits = 5;
+        usages[nopen - 1] = usage;
         return;
     }
     usages[nopen - 1] = usage;
     checkvalue(i, haspic);
     if (!haspic) return;
+    i->flags |= signs[nopen - 1] & (SEPARATE | LEADING);
     if (usage && usage != F_DISP) i->type = i->type == F_DISP ? usage : 100;
     aspicture(i);
 }
@@ -499,6 +600,7 @@ void endofitems(void)
     ended = 1;
     while (nopen) close1();
     for (k = 1; k <= nitems; k++) if (item(k)->flags & INDEX) { item(k)->at = total; total += 2; }
+    resolveodo();
 }
 
 /* an item that is in no group and that the program does not declare */
@@ -509,7 +611,8 @@ int plain(char *name, int type, int size, int digits)
     struct item *i = item(k);
 
     strcpy(s, tbuf);
-    strcpy(tbuf, name); tlen = strlen(name);
+    if (name != tbuf) strcpy(tbuf, name);
+    tlen = strlen(name);
     nameit(k);
     strcpy(tbuf, s); tlen = strlen(s);
     i->level = 77; i->type = type; i->size = size; i->digits = digits; i->at = total;
@@ -543,7 +646,7 @@ void datadivision(void)
     for (;;) {
         switch (tok) {
         case W_FILE:
-            if (ended || nitems) fatal("FILE SECTION must be the first one", 0);
+            if (ended || firstone) fatal("FILE SECTION must be the first one", 0);
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             continue;
         case W_FD: filerecords(0); filerecords(filedescription()); want('.', "a period is missing"); continue;
@@ -551,14 +654,24 @@ void datadivision(void)
             if (ended) fatal("SCREEN SECTION must be the last one", 0);
             filerecords(0);
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
+            while (nopen) close1();
+            inlinkage = 0;
             continue;
         case T_NUM: if (ended) screens(); else entry(); continue;
         case W_SCREEN:
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             filerecords(0); endofitems();
-            continue;
+            datadivision();                     /* (as endofitems used the way back from errors) */
+            return;
         case W_PROCEDURE: case T_END: filerecords(0); endofitems(); filesknown(); return;
-        case W_LINKAGE: case W_REPORT: case W_LOCAL_STORAGE:
+        case W_LINKAGE:
+            if (ended) fatal("SCREEN SECTION must be the last one", 0);
+            filerecords(0);
+            next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
+            while (nopen) close1();
+            inlinkage = 1;
+            continue;
+        case W_REPORT: case W_LOCAL_STORAGE:
             fatal("this section is not known yet", tbuf);
         }
         error("this cannot be here", tbuf);
@@ -612,8 +725,7 @@ static void one(int k)
         if (*s == 'A') { for (m = 0; size; size--) { some(s[1 + m] & 255, 1); if (++m == n - 1) m = 0; } return; }
         if (*s == 'S') {
             n--;
-            if (i->flags & JUST) { some(' ', size - n); bytes(s + 1, n); }
-            else { bytes(s + 1, n); some(' ', size - n); }
+            bytes(s + 1, n); some(' ', size - n);       /* (JUSTIFIED is for MOVE) */
             return;
         }
         if (*s == 'F') n = 0;                           /* ZERO */
@@ -677,7 +789,7 @@ void initial(void)
     begindata(beginning = ++things);
     place = nfill = 0;
     for (k = 1; k <= nitems; k++) {
-        if (item(k)->parent || item(k)->flags & (REDEF | INDEX) || item(k)->type >= F_COND) continue;
+        if (item(k)->parent || item(k)->flags & (REDEF | INDEX) || item(k)->type >= F_COND || item(k)->base) continue;
         some(' ', item(k)->at - place);
         one(k);
     }

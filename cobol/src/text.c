@@ -2,7 +2,8 @@
 #include "cob.h"
 #include <far.h>
 
-int tok, tlen, line, debugging = 0, errors = 0;
+int pointis = '.';
+int tok, tlen, line, comma = 0, debugging = 0, errors = 0;
 char tbuf[LONGEST + 2];
 jmp_buf again;
 
@@ -161,7 +162,7 @@ static int getline1(char *to)
             return 1;
         }
         if (n < 7) continue;
-        if (n > 72) raw[72] = 0;
+        if (n > 72) { n = 72; while (raw[n - 1] == ' ') n--; raw[n] = 0; if (n < 7) continue; }
         c = raw[6];
         if (c == '*' || c == '/' || (!debugging && (c == 'D' || c == 'd')) || c == '$') continue;
         cont = c == '-';
@@ -191,6 +192,7 @@ static int moreline(void)
         for (; q && k < 65; k++) *p++ = ' ';            /* a literal: it goes on to column 72 */
         for (k = 0; file->ahead[k] == ' '; k++) ;
         if (q && file->ahead[k] == q) k++;
+        else if (!q && p - text - n == 65 && (p[-1] == '"' || p[-1] == '\'') && file->ahead[k] == p[-1] && file->ahead[k + 1] == p[-1]) k++;     /* two that stand for one, on two lines */
         if (p - text + strlen(file->ahead + k) >= TEXT) fatal("this line is too long", 0);
         strcpy(p, file->ahead + k);
         textline = file->line;
@@ -338,8 +340,9 @@ static int scan(void)
     int c, n = 0, q, k;
     char *p;
 
+    comma = 0;
     for (;;) {
-        while (*at == ' ' || (!picnext && (*at == ',' || *at == ';'))) at++;
+        while (*at == ' ' || (!picnext && ((*at == ',' && !(pointis == ',' && isdigit(at[1] & 255))) || *at == ';'))) if (*at++ != ' ') comma = 1;
         if (*at && !(*at == '*' && at[1] == '>')) break;
         if (!newline()) return T_END;
     }
@@ -365,11 +368,11 @@ static int scan(void)
         tbuf[tlen = n] = 0;
         return T_STR;
     }
-    if (isdigit(c) || (c == '.' && isdigit(at[1] & 255))) {
+    if (isdigit(c) || (c == pointis && isdigit(at[1] & 255))) {
         for (p = at; isdigit(*p & 255); p++) ;
-        if (!ISNAME(*p & 255) || c == '.') {
-            if (*p == '.' && isdigit(p[1] & 255)) for (p++; isdigit(*p & 255); p++) ;
-            while (at < p) if (n < LONGEST) tbuf[n++] = *at++; else at++;
+        if (!ISNAME(*p & 255) || c == pointis) {
+            if (*p == pointis && isdigit(p[1] & 255)) for (p++; isdigit(*p & 255); p++) ;
+            for (; at < p; at++) if (n < LONGEST) tbuf[n++] = *at == ',' ? '.' : *at;
             tbuf[tlen = n] = 0;
             return T_NUM;
         }
@@ -394,6 +397,7 @@ static int scan(void)
         }
         return wordtoken();
     }
+    if ((c == '-' || c == '+') && at > text && at[-1] == ' ' && at[1] != ' ') comma |= 2;
     at++;
     tbuf[0] = c; tbuf[1] = 0; tlen = 1;
     switch (c) {

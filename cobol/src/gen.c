@@ -182,6 +182,7 @@ static int program(char *pic, char *to)
 {
     char *p, *q, *first = 0, *last = 0, *stop = 0, *t = to + 2;
     int c, all = 1, fl = 0, stars = 0, started = 0;
+    char in[1];
 
     for (p = pic; (c = *p) != 0; p++) {         /* which one floats, and from where to where */
         if (c == 'C' || c == 'D') { p++; continue; }
@@ -198,10 +199,11 @@ static int program(char *pic, char *to)
         started = 1;
         for (stop = last; stop[1] && strchr(",B0/", stop[1]); stop++) ;
     }
-    to[0] = (all && started) | stars; to[1] = fl;
+    to[0] = (all && started) | stars; to[1] = fl == '$' ? currency : fl;
     started = 0;
     for (p = pic; (c = *p) != 0; p++) {
-        q = c == 'B' ? " " : p;
+        in[0] = c == 'B' ? ' ' : c == '$' ? currency : c == ',' ? (pointis == ',' ? '.' : ',') : c;
+        q = in;
         if (fl && p >= first && p <= stop) {
             if (c == fl) *t++ = p == first ? 9 : 3;
             else if (c == '.') *t++ = 6;
@@ -265,20 +267,33 @@ static unsigned literaldata(struct opnd *o)
     return textdata(s, o->size);
 }
 
+static void find(struct opnd *o);
+int linkage;
+
+/* an address in the storage, or in what the caller gave */
+static void begin(struct opnd *o, unsigned at)
+{
+    if (!o->base) { opg(O_lag, storage, at); return; }
+    opg(O_ldg, linkage, (o->base - 1) * 2);
+    if (at) op1(O_adi, at);
+}
+
 void address(struct opnd *o)
 {
     int k, first = 1;
     unsigned at = o->at;
     struct sub *s;
 
-    if (o->kind != K_ITEM) { opb(O_lag, literaldata(o)); return; }
     if (o->tmp) { op1(O_ldl, o->tmp); return; }
-    for (k = 0; k < o->nsub; k++) if (!o->sub[k].item) at += (o->sub[k].add - 1) * o->sub[k].stride;
+    if (o->dyn) { o->slot = local(SLOT); find(o); return; }
+    if (o->kind != K_ITEM) { opb(O_lag, literaldata(o)); return; }
+    for (k = 0; k < o->nsub; k++) if (!VARIES(o->sub + k)) at += (o->sub[k].add - 1) * o->sub[k].stride;
+    if (o->base) { begin(o, at); first = 0; }
     for (k = 0; k < o->nsub; k++) {
         s = o->sub + k;
-        if (!s->item) continue;
+        if (!VARIES(s)) continue;
         codeline();
-        loadint(itemopnd(s->item));
+        if (s->loc) op1(O_ldl, s->loc); else if (s->n) intof(s->n); else loadint(itemopnd(s->item));
         if (s->add) op1(O_adi, s->add);
         op2(O_rng, 1, s->max);                  /* (and 1 less) */
         if (s->stride == 2) op0(O_lsl1); else if (s->stride != 1) { op1(O_con, s->stride); op0(O_mul); }
@@ -286,19 +301,51 @@ void address(struct opnd *o)
         first = 0;
     }
     if (first) opg(O_lag, storage, at);
+    if (o->ofs) {
+        codeline();
+        intof(o->ofs);
+        op2(O_rng, 1, o->most - o->size + 1);
+        op0(O_addp);
+    }
+}
+
+/* the address of something with dyn, and its slot is filled */
+static void find(struct opnd *o)
+{
+    struct opnd *p;
+
+    if (o->dyn == D_FUNC) { funcresult(o); return; }
+    if (o->dyn == D_UPTO) {
+        struct item *t = item(item(o->item)->odo);
+
+        op1(O_lal, o->slot);
+        op1(O_con, t->size); op1(O_con, t->occurs); op1(O_con, t->at - item(o->item)->at);
+        loadint(itemopnd(t->odo));
+        begin(o, o->at);
+        call("cb_upto", 6, 1);
+        return;
+    }
+    p = (struct opnd *)temp(sizeof(struct opnd));
+    *p = *o; p->ofs = 0; p->dyn = 0;
+    codeline();
+    op1(O_lal, o->slot);
+    if (o->len) intof(o->len); else op1(O_con, -1);
+    if (o->ofs) intof(o->ofs); else op1(O_con, 1);
+    op1(O_con, o->most); address(p);
+    call("cb_part", 5, 1);
 }
 
 void once(struct opnd *o)
 {
     int k;
 
-    for (k = 0; k < o->nsub; k++) if (o->sub[k].item) {
-        address(o);
-        k = local(2);
-        op1(O_stl, k);
-        o->tmp = k;
-        return;
-    }
+    if (o->tmp) return;
+    for (k = 0; k < o->nsub && !VARIES(o->sub + k); k++) ;
+    if (!o->dyn && !o->ofs && k == o->nsub) return;
+    address(o);
+    k = local(2);
+    op1(O_stl, k);
+    o->tmp = k;
 }
 
 static unsigned root(struct opnd *o)
@@ -313,23 +360,39 @@ int overlap(struct opnd *a, struct opnd *b)
 {
     int k;
 
+    if (a->kind == K_FUNC || a->dyn || a->ofs || a->base || b->base) return 1;
     if (a->kind != K_ITEM) return 0;
     if (root(a) == root(b)) return 1;
-    for (k = 0; k < a->nsub; k++) if (a->sub[k].item && !a->tmp && root(itemopnd(a->sub[k].item)) == root(b)) return 1;
+    for (k = 0; k < a->nsub; k++) if (a->sub[k].n) return 1; else if (a->sub[k].item && !a->tmp && root(itemopnd(a->sub[k].item)) == root(b)) return 1;
     return 0;
 }
 
 void both(struct opnd *o)
 {
+    if (o->dyn) {
+        if (o->tmp) { op1(O_lal, o->slot); op1(O_ldl, o->tmp); return; }
+        o->slot = local(SLOT);
+        op1(O_lal, o->slot); find(o);
+        return;
+    }
     opb(O_lag, describe(o));
     address(o);
+}
+
+void sized(struct opnd *o)
+{
+    int k = o->tmp;
+
+    if (!o->dyn) { op1(O_con, o->size); address(o); return; }
+    if (!k) { k = local(2); address(o); op1(O_stl, k); }
+    op1(O_ldl, o->slot + 2); op1(O_ldl, k);
 }
 
 /* ---- ints */
 int small(struct opnd *o)
 {
     if (o->kind == K_NUM) return o->scale == 0 && o->size <= 4;
-    if (o->kind != K_ITEM || o->size != 2 || o->scale) return 0;
+    if (o->kind != K_ITEM || o->size != 2 || o->scale || o->dyn) return 0;
     return o->type == F_COMP || (o->type == F_COMP5 && o->flags & SIGNED);
 }
 
@@ -338,14 +401,14 @@ void loadint(struct opnd *o)
 {
     if (o->kind == K_NUM && small(o)) { op1(O_con, o->neg ? -atoi(o->text) : atoi(o->text)); return; }
     if (!small(o)) { both(o); call("cb_int", 2, 1); return; }
-    if (!o->nsub) { opg(O_ldg, storage, o->at); return; }
+    if (!o->nsub && !o->base) { opg(O_ldg, storage, o->at); return; }
     address(o);
     op0(O_ldi);
 }
 
 void storeint(struct opnd *o)
 {
-    if (!o->nsub) { opg(O_stg, storage, o->at); return; }
+    if (!o->nsub && !o->base) { opg(O_stg, storage, o->at); return; }
     address(o);
     op0(O_sai);
 }
@@ -366,8 +429,8 @@ static void digits(struct opnd *t, struct opnd *o, char *s)
 
 static void fill(struct opnd *to, int c)
 {
-    if (to->size == 1) { op1(O_con, c); address(to); op0(O_sac); return; }
-    op1(O_con, c); op1(O_con, to->size); address(to);
+    if (to->size == 1 && !to->dyn) { op1(O_con, c); address(to); op0(O_sac); return; }
+    op1(O_con, c); sized(to);
     call("cb_fill", 3, 0);
 }
 
@@ -393,6 +456,12 @@ void move(struct opnd *to, struct opnd *from)
     char s[LONGEST + 2];
     int k, numeric = NUMBER(to), v;
 
+    if (from->zeros && !numeric && to->type != F_NED) from = astext(from);
+    if (from->kind == K_FIG && to->type == F_ANED) {
+        struct opnd *o = (struct opnd *)temp(sizeof(struct opnd));
+
+        *o = *from; o->kind = K_ALL; o->type = F_ALNUM; from = o;
+    }
     if (from->kind == K_FIG) {
         if (from->fig == '0' && from->type == F_DISP) {
             if (numeric || to->type == F_NED) from = zeros('0');
@@ -417,10 +486,11 @@ void move(struct opnd *to, struct opnd *from)
             return;
         }
         if (from->size == 1) { fill(to, *from->text); return; }
-        op1(O_con, from->size); opb(O_lag, textdata(from->text, from->size)); op1(O_con, to->size); address(to);
+        op1(O_con, from->size); opb(O_lag, textdata(from->text, from->size)); sized(to);
         call("cb_all", 4, 0);
         return;
     }
+    if (to->dyn || from->dyn) goto general;
     if (from->kind == K_NUM && numeric) {               /* it is known now what it will be */
         digits(to, from, s);
         for (v = 0, k = 0; k < from->size; k++) if (from->text[k] != '0') v = 1;
