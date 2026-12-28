@@ -1,4 +1,4 @@
-/* Sound: see sound.h. Half a wave is a loop in gfx.asm of 5 cycles, some times and a fraction. How many cycles a second are
+/* Sound: see sound.h. Half a wave is a loop in gfx.asm of LOOP cycles, some times and a fraction. How many cycles a second are
  * ours, for interrupts take some, is measured once against the system's clock */
 #include <sound.h>
 #include <ctype.h>
@@ -7,10 +7,17 @@
 int _spare(void);
 
 #define LOUD 0xbc               /* the bits that change; bit 1 is the serial port's */
-#define OVER 1690               /* what half a wave takes beside its loops: 33 cycles / 5 * 256 */
-#define TURN (40 * 5 + 37)      /* the cycles of a turn in calib */
+#ifdef M6809
+#define LOOP 8
+#define OVER 1216               /* what half a wave takes beside its loops: 38 cycles / 8 * 256 */
+#define TURN (40 * 5 + 38)      /* the cycles of a turn in calib */
+#else
+#define LOOP 5
+#define OVER 1690               /* 33 cycles / 5 * 256 */
+#define TURN (40 * 5 + 37)
+#endif
 
-static unsigned long speed = 0; /* cycles a second * 1024 / 5 */
+static unsigned long speed = 0; /* cycles a second * 1024 / LOOP */
 #ifdef OS9
 #define PIA ((unsigned char *)0xff00)
 static char pia[3];
@@ -34,7 +41,7 @@ static int begin(void)
     if (!speed) {
         _g.op = G_CALIB;
         n = _gfx(&_g);          /* turns in 8 ticks, 60 or 50 a second */
-        speed = (unsigned long)n * (n < (29860L + 35832L) * 4 / TURN ? TURN * 2397L / 100 : TURN * 1997L / 100) << 6;
+        speed = (unsigned long)n * (n < (29860L + 35832L) * 4 / TURN ? TURN * (11985L / LOOP) / 100 : TURN * (9985L / LOOP) / 100) << 6;
         for (n = 0; n < 12; n++) { q = speed / notes[n]; halves[n] = (q << 6) + ((speed - q * notes[n] << 6) / notes[n]); }
     }
     return 1;

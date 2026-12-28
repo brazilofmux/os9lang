@@ -797,9 +797,15 @@ ca1a    orcc    #$50
         lda     <OWN
         sta     ,u
         andcc   #$AF
+        ifdef   M6809
+        lda     #CALC
+ca2     deca
+        bne     ca2
+        else
         ldw     #CALC
 ca2     decw
         bne     ca2
+        endc
         cmpb    <TT
         beq     ca1
         stb     <TT
@@ -813,6 +819,64 @@ ca5     tfr     y,d
         rts
 
 * LN halves of a wave, each LH loops of 5 cycles, 8 bits behind the point; C: the bits that change
+        ifdef   M6809
+* (on a 6809 of 8 cycles, and 38 more for each half)
+tone    ldd     G.LH,y
+        std     <KH
+        ldd     G.LH+2,y
+        std     <KH+2
+        ldx     #256
+        ldd     <KH+1
+        cmpd    #256
+        blo     to0
+        ldx     #16
+to0     stx     <MCK
+        clr     <FRAC
+        pshs    y
+        lda     #2
+to1     sta     <TT
+        ldy     ,s
+        ldd     G.LN+2,y
+        subd    <MCK
+        tfr     d,x
+        ldd     G.LN,y
+        sbcb    #0
+        sbca    #0
+        bcs     to2
+        std     G.LN,y
+        stx     G.LN+2,y
+        ldx     <MCK
+        bra     to3
+to2     ldx     G.LN+2,y        the last
+        beq     to9
+        clra
+        clrb
+        std     G.LN,y
+        std     G.LN+2,y
+to3     ldy     <KH+1           the first is less by what this took
+        cmpy    #10
+        blo     to4
+        leay    -9,y
+to4     lda     <TT
+        sta     >$FF20
+        eora    <COL
+        bra     to6
+to5     sta     >$FF20
+        eora    <COL
+        ldb     <FRAC
+        addb    <KH+3
+        stb     <FRAC
+        ldy     <KH+1
+        bcc     to6
+        leax    ,x              one loop more
+        leax    ,x
+to6     leay    -1,y
+        bne     to6
+        leax    -1,x
+        bne     to5
+        bra     to1
+to9     puls    y,pc
+        else
 tone    ldq     G.LH,y
         stq     <KH
         ldd     #256
@@ -857,3 +921,4 @@ to6     decw
         bne     to5
         bra     to1
 to9     rts
+        endc
