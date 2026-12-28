@@ -409,7 +409,7 @@ void corresponding(struct opnd *a, struct opnd *b, int op, int how)
 }
 
 /* ---- SEARCH */
-static struct node *upto1(int t)        /* how many elements there are */
+struct node *upto1(int t)        /* how many elements there are */
 {
     return leaf(item(t)->odo ? itemopnd(item(t)->odo) : number((long)item(t)->occurs));
 }

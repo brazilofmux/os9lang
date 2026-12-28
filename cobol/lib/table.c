@@ -23,24 +23,15 @@ enum {
 int cb_int(char *p, struct field *f);
 long cb_long(char *p, struct field *f);
 
-static jmp_buf home;
-static int failed;
+extern jmp_buf cb_home;
+extern int cb_failed;
+#define home cb_home
+#define failed cb_failed
+#define statusof cb_statusof
+int cb_statusof(int e);
+void cb_disk(void);
 static struct file *opened = 0;
 static uchar ends = 0;
-
-void error(int e) { failed = e; longjmp(home, 1); }
-
-/* what an error of the two others is */
-static int statusof(int e)
-{
-    switch (e) {
-    case E_INUSE: return 61;
-    case E_NOFILE: case E_CREATE: return cb_error(30);
-    case E_NOTDBF: case E_NDX: return 39;
-    case E_READONLY: return 37;
-    }
-    return e == E_WRITE ? cb_error(30) : 30;
-}
 
 static unsigned low(char *s) { return (s[0] & 255) | (s[1] & 255) << 8; }
 static void setlow(char *s, unsigned v) { s[0] = v; s[1] = v >> 8; }
@@ -539,7 +530,7 @@ void cb_topen(struct file *f, int mode)
     s = cb_filename(f);
     if (!*s) { cb_result(f, 31, 0); return; }
     naming(tname, s, -1);
-    if (!ends) { ends = 1; initdisk(); atexit(finish); cb_idle = idle; }
+    if (!ends) { ends = 1; cb_disk(); atexit(finish); cb_idle = idle; }
     /* OS-9 keeps others away from a file that is changed, but not this program */
     for (g = opened; g; g = T(g)->next) if ((mode != INPUT || g->mode != INPUT) && strcmp(NAMEOF(T(g)), tname) == 0) { cb_result(f, 61, 0); return; }
     g = f;

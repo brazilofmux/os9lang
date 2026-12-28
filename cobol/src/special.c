@@ -137,6 +137,18 @@ void collating(void)
     next();
 }
 
+int ordernamed(void)
+{
+    int k;
+
+    if (tok != T_NAME) error("the name of an alphabet is missing", tbuf);
+    if (is("NATIVE") || is("STANDARD-1") || is("STANDARD-2")) { next(); return 0; }
+    k = find(ALPHABET);
+    if (!k) error("there is no ALPHABET of this name", tbuf);
+    next();
+    return names[k - 1].what;
+}
+
 int order(void)
 {
     char s[256];

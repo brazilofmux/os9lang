@@ -1,0 +1,12 @@
+wrongsr2.cob:24: this is a file for SORT
+wrongsr2.cob:25: this is a file for SORT
+wrongsr2.cob:26: a record for SORT is written with RELEASE
+wrongsr2.cob:27: a record for SORT is written with RELEASE
+wrongsr2.cob:28: this is a file for SORT
+wrongsr2.cob:29: this must be a record, not a file: SF
+wrongsr2.cob:30: this is no record of a file with an SD
+wrongsr2.cob:31: this file has no SD
+wrongsr2.cob:32: AT END is missing: .
+wrongsr2.cob:33: a table in another one cannot be sorted
+wrongsr2.cob:34: this is no table, and no file with an SD
+wrongsr2.cob:35: this key is not in the table

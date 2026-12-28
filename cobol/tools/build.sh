@@ -7,9 +7,9 @@ import re
 w = sorted(open("src/words.txt").read().split())
 open("build/words.h", "w").write("".join(f'W({x.replace("-", "_")}, "{x}")\n' for x in w))
 P
-S="text gen data screen expr files tables report fd func more special calls verbs main"; m=; for f in $S; do m="$m src/$f.c"; done
+S="text gen data screen expr files tables report sort fd func more special calls verbs main"; m=; for f in $S; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-comment -Wno-sign-compare -Wno-deprecated-declarations -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Ibuild -I$C/src -I$C/include/.. -Itools/host -o build/cob1 $m || exit 1
-X="../xbase/src/disk.c ../xbase/src/ndx.c"        # xBase's: table.c needs them
+X="../xbase/src/disk.c ../xbase/src/ndx.c ../xbase/src/sort.c"        # xBase's: table.c needs them
 o=; for f in lib/*.c $X; do n=build/r_$(basename "$f" .c).o; $C/build/c1 -DOS9 -DTREE -I$C/include -I../xbase/src "$f" build/t.p && $C/build/c2n build/t.p "$n" || { echo "$f failed"; exit 1; }; o="$o $n"; done
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c 'cd /w/cobol/build; rm -f num; timeout 60 lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I ../../c/build -I ../../c/engine -I ../../engine -l -o num ../lib/num.asm > num.lst'
 [ -s build/num ] && python3 $C/tools/asmobj.py cb_n build/num build/r_n.o var cb_ws > /dev/null || { echo "num.asm failed"; exit 1; }

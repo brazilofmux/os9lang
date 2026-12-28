@@ -743,7 +743,7 @@ void datadivision(void)
             if (ended || firstone) fatal("FILE SECTION must be the first one", 0);
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             continue;
-        case W_FD: filerecords(0); filerecords(filedescription()); want('.', "a period is missing"); continue;
+        case W_FD: filerecords(0); filerecords(filedescription(0)); want('.', "a period is missing"); continue;
         case W_WORKING_STORAGE:
             if (ended) fatal("SCREEN SECTION and REPORT SECTION must be the last ones", 0);
             filerecords(0);
@@ -752,7 +752,9 @@ void datadivision(void)
             inlinkage = 0;
             continue;
         case T_NUM: if (inreports) reportentry(); else if (ended) screens(); else entry(); continue;
-        case T_NAME: if (!inreports || !is("RD")) break; rd(); continue;
+        case T_NAME:
+            if (!ended && !inreports && is("SD")) { filerecords(0); filerecords(filedescription(1)); want('.', "a period is missing"); continue; }
+            if (!inreports || !is("RD")) break; rd(); continue;
         case W_SCREEN:
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             filerecords(0); endofitems();

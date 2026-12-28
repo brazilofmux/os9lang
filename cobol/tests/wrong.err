@@ -6,6 +6,6 @@ wrong.cob:13: a subscript is missing: T
 wrong.cob:14: this table has no such element
 wrong.cob:15: this is no condition: DISPLAY
 wrong.cob:16: a ) is missing: .
-wrong.cob:19: this statement is not known yet: SORT
+wrong.cob:19: this is no table, and no file with an SD
 wrong.cob:18: there is no paragraph of this name: NOWHERE
 10 errors

@@ -52,6 +52,9 @@ void call(char *f, int words, int result)
     op2(O_call, k, words * 2 | result << 8);
 }
 
+/* a function whose result is not needed. (call(f, n, 0) would leave it on the stack) */
+void callstatus(char *f, int words) { call(f, words, 1); op0(O_drop); }
+
 /* what num.asm does: see there */
 void number1(int op, int words, int result)
 {

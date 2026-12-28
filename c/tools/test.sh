@@ -39,8 +39,8 @@ done
 # the compiler itself: c3 and pasm.py must agree on that, too
 [ $# = 0 ] && [ -z "$NATIVE" ] && for p in c1 c2 c3; do
     l=; [ -f src/$p.pages ] && { l="$W/2/pages"; grep '^page' src/$p.pages > "$l"; }      # (what is in every page is native code only)
-    build/c1 -S -Iinclude -Ibuild src/$p.c "$W/2/t" && python3 ../pascal/tools/pasm.py -C ${l:+-c $l} "$W/2/t" build/c.lib "$W/2/a"
-    build/c1 -Iinclude -Ibuild src/$p.c "$W/2/p" && build/c2 "$W/2/p" "$W/2/o" && build/c3 ${l:+-p $l} "$W/2/o" build/clib "$W/2/b"
+    build/c1 -S -DNOFAR -Iinclude -Ibuild src/$p.c "$W/2/t" && python3 ../pascal/tools/pasm.py -C ${l:+-c $l} "$W/2/t" build/c.lib "$W/2/a"
+    build/c1 -DNOFAR -Iinclude -Ibuild src/$p.c "$W/2/p" && build/c2 "$W/2/p" "$W/2/o" && build/c3 ${l:+-p $l} "$W/2/o" build/clib "$W/2/b"
     if cmp "$W/2/a" "$W/2/b"; then good=$((good+1)); else echo "FAIL  $p itself"; bad=$((bad+1)); fi
 done
 [ -n "$run" ] && {

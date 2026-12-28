@@ -1,3 +1,3 @@
-get2 put2 final putfar get4 gets0 find keep
-page copy fetch go header main nextsector openfile place placefunc put4 room sector tables tonames
-page add choose fromlib isasked number publish readindex resolve use
+get2 put2 final putfar get4 gets0 farther find text number
+page add choose fromlib header keep newname publish readindex resolve use wanting
+page copy fetch go main nextsector openfile place placefunc put4 room sector tables tonames

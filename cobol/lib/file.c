@@ -48,7 +48,7 @@ int cb_result(struct file *f, int st, int how)
 int cb_error(int st)
 {
     switch (errno) {
-    case ENOSPC: return 34;
+    case ENOSPC: case 217: return 34;           /* 217: it is in too many pieces */
     case ENOENT: return 35;
     case EACCES: case 242: return 37;           /* write protected */
     case 215: return 31;                        /* this is no name */
@@ -144,6 +144,23 @@ static int exists(char *s)
     return 1;
 }
 
+/* a file has 48 pieces at most. If it grows by 8 sectors at a time, as it does if nothing is said, and another one does, too, 96K are its end.
+ * So: 32 sectors. What is too much goes back when it is closed */
+static void bigpieces(int path)
+{
+    struct registers r;
+    char o[32];
+    int was = errno;
+
+    r.rg_a = path; r.rg_b = SS_OPT; r.rg_x = (word)o;
+    if (_os9(I_GETSTT, &r) >= 0 && o[0] == 1) {                 /* 1: a disk */
+        o[14] = 32;
+        r.rg_a = path; r.rg_b = SS_OPT; r.rg_x = (word)o;
+        _os9(I_SETSTT, &r);
+    }
+    errno = was;
+}
+
 void cb_open(struct file *f, int mode)
 {
     static char *modes[] = { "r", "w", "r+", "a" };
@@ -170,6 +187,7 @@ void cb_open(struct file *f, int mode)
     }
     f->mode = mode;
     if (f->f) {
+        if (mode != INPUT) bigpieces(fileno(f->f));
         if (!ends) { ends = 1; atexit(closeall); }
         f->next = opened; opened = f;
     }

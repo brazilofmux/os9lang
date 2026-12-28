@@ -40,7 +40,7 @@ $(p 4)shell <go >>go.e
     podman run --rm --user 0:0 -v "$w":/w localhost/cmoc:latest sh -c 'cd /w; for n in $0; do for e in r x e; do os9 copy -l d1.dsk,$n.$e r/$n.$e; done; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/ 2>/dev/null; os9 copy -l d1.dsk,go.e go.e' "$all"
     [ -f "$w/r/done.x" ] || echo "session $k did not finish"
 }
-set -- $run; k=0; [ $M = IX -o $M = RL ] && AT=${AT:-4}; AT=${AT:-8}       # (their files are large)
+set -- $run; k=0; [ $M = IX -o $M = RL -o $M = ST ] && AT=${AT:-4}; AT=${AT:-8}       # (their files are large)
 while [ $# -gt 0 ]; do                  # those that belong together stay together
     k=$((k+1)); l=; c=0; while [ $# -gt 0 ] && { [ $c -lt $AT ] || follows $1; }; do l="$l $1"; c=$((c+1)); shift; done
     session $k $l &

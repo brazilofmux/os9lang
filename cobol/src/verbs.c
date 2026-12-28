@@ -71,7 +71,7 @@ static int findpara1(char *s)
     return k;
 }
 
-static int findpara(void)
+int findpara(void)
 {
     char s[62];
 
@@ -983,7 +983,11 @@ static int statement(void)
     case W_GENERATE: generate(); break;
     case W_TERMINATE: initiates(1); break;
     case W_SUPPRESS: suppress(); break;
-    case W_ALTER: case W_MERGE: case W_RELEASE: case W_RETURN: case W_SORT: case W_REPLACE:
+    case W_SORT: sorting(0); break;
+    case W_MERGE: sorting(1); break;
+    case W_RELEASE: release(); break;
+    case W_RETURN: returns(); break;
+    case W_ALTER: case W_REPLACE:
         error("this statement is not known yet", tbuf);
     default: return 0;
     }

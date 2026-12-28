@@ -28,6 +28,19 @@ static char io[PIECE];
 #ifdef OS9
 #define SS_TICKS 0x10
 #define SS_LOCK 0x11
+/* a file has 48 pieces at most. If it grows by 8 sectors at a time, as it does if nothing is said, and another one does, too, 96K are its end.
+ * So: 32 sectors. What is too much goes back when it is closed */
+static void bigpieces(int path)
+{
+    struct registers r;
+    char o[32];
+
+    r.rg_a = path; r.rg_b = SS_OPT; r.rg_x = (unsigned)o;
+    if (_os9(I_GETSTT, &r) < 0 || o[0] != 1) return;            /* 1: a disk */
+    o[14] = 32;
+    r.rg_a = path; r.rg_b = SS_OPT; r.rg_x = (unsigned)o;
+    _os9(I_SETSTT, &r);
+}
 /* 0: to read, 1: and write, 2: a new one, 4: as 1 and alone, 5: as 0 and alone. -1: another process has it */
 static int rawopen(char *name, int how, int *path)
 {
@@ -40,6 +53,7 @@ static int rawopen(char *name, int how, int *path)
     if (how == 2) _os9(I_DELETE, &r), r.rg_x = (unsigned)s, r.rg_a = 3, r.rg_b = 0x1b;
     if (_os9(how == 2 ? I_CREATE : I_OPEN, &r) < 0) return errno == 253 ? -1 : 0;
     *path = r.rg_a;
+    if (how && how != 5) bigpieces(*path);
     return 1;
 }
 static void rawclose(int path) { struct registers r; r.rg_a = path; _os9(I_CLOSE, &r); }

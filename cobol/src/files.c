@@ -12,7 +12,7 @@ unsigned pagename = 0;
 static unsigned later[FILES * 4 + 1];   /* names of items for LINAGE */
 static int nlater = 0;
 
-static int filenamed(void)
+int filenamed(void)
 {
     char s[256];
     int k;
@@ -21,7 +21,7 @@ static int filenamed(void)
     return 0;
 }
 
-static int thefile(void)
+int thefile(void)
 {
     int k;
 
@@ -29,6 +29,15 @@ static int thefile(void)
     k = filenamed();
     if (!k) error("there is no SELECT for this file", tbuf);
     next();
+    return k;
+}
+
+/* one that is no SORT's */
+static int realfile(void)
+{
+    int k = thefile();
+
+    if (files[k].flags & SORTFILE) error("this is a file for SORT", 0);
     return k;
 }
 
@@ -204,7 +213,7 @@ static void aline(struct afile *f, int k)
     else f->lines[k] = integer();
 }
 
-int filedescription(void)
+int filedescription(int sort)
 {
     int k, top;
     struct afile *f;
@@ -213,6 +222,7 @@ int filedescription(void)
     k = thefile();
     f = files + k;
     if (f->first) error("this file has an FD already", 0);
+    if (sort) { if (f->org >= INDEXED) error("this file cannot be sorted: SORT needs one of its own", 0); f->flags |= SORTFILE; f->org = SEQ; }
     while (tok != '.') {
         have(W_IS);
         if (maybe("BLOCK")) {
@@ -251,7 +261,7 @@ int filedescription(void)
             if (maybe("V")) { if (f->org == SEQ) f->org = VARYING; } else if (maybe("F")) f->flags |= FIXED; else error("F or V is missing", tbuf);
         } else if (maybe("LINAGE")) {
             have(W_IS);
-            if (f->org >= INDEXED) error("this file cannot be printed", 0);
+            if (f->org >= INDEXED || sort) error("this file cannot be printed", 0);
             f->org = LINES;
             f->linage = ++things;
             aline(f, 0);
@@ -266,7 +276,7 @@ int filedescription(void)
                 aline(f, top);
             }
         } else if (tok == W_REPORT || is("REPORTS")) {
-            if (f->org >= INDEXED) error("this file cannot be printed", 0);
+            if (f->org >= INDEXED || sort) error("this file cannot be printed", 0);
             f->org = LINES;
             next(); reportof(k);
         }
@@ -325,7 +335,7 @@ void filesknown(void)
 }
 
 /* ---- the statements */
-static void thing(int k) { opg(O_lag, files[k].thing, 0); }
+void filething(int k) { opg(O_lag, files[k].thing, 0); }
 
 static int modeword(void)
 {
@@ -350,7 +360,7 @@ void use(int k)
     m = modeword();
     if (m) { if (uses[m - 1]) error("there is a section for this already", 0); uses[m - 1] = k; return; }
     do {
-        m = thefile();
+        m = realfile();
         if (files[m].use[0]) error("there is a section for this already", 0);
         for (j = 0; j < 4; j++) files[m].use[j] = k;
     } while (tok == T_NAME);
@@ -365,14 +375,14 @@ void openfiles(void)
     if (!m) error("INPUT, OUTPUT, I-O or EXTEND is missing", tbuf);
     do {
         do {
-            k = thefile();
+            k = realfile();
             if (m == IO && files[k].org == LINES) error("lines cannot be opened for I-O", 0);
             if ((m == INPUT || m == IO) && hasreport(k)) error("a file with a REPORT is for OUTPUT or EXTEND", 0);
             if (m == EXTEND && files[k].linage) error("a file with LINAGE cannot be opened to EXTEND it", 0);
             if (m == EXTEND && files[k].access) error("a file must have ACCESS SEQUENTIAL to EXTEND it", 0);
             if (is("REVERSED")) error("REVERSED is not known", 0);
             if (have(W_WITH) || tok == W_NO) { want(W_NO, "NO REWIND is missing"); if (!maybe("REWIND")) error("REWIND is missing", tbuf); }
-            op1(O_con, m); thing(k); call(files[k].org >= INDEXED ? "cb_topen" : "cb_open", 2, 0);
+            op1(O_con, m); filething(k); call(files[k].org >= INDEXED ? "cb_topen" : "cb_open", 2, 0);
         } while (filenamed());
         m = modeword();
     } while (m);
@@ -384,13 +394,13 @@ void closefiles(void)
 
     next();
     do {
-        k = thefile(); how = 0;
+        k = realfile(); how = 0;
         if (maybe("REEL") || maybe("UNIT")) { how = 2; if (have(W_FOR)) maybe("REMOVAL"); }
         if (have(W_WITH) || tok == W_NO || is("LOCK")) {
             if (maybe("LOCK")) how = 1;
             else { want(W_NO, "LOCK or NO REWIND is missing"); if (!maybe("REWIND")) error("REWIND is missing", tbuf); if (!how) how = 4; }
         }
-        op1(O_con, how); thing(k); call(files[k].org >= INDEXED ? "cb_tclose" : "cb_close", 2, 0);
+        op1(O_con, how); filething(k); call(files[k].org >= INDEXED ? "cb_tclose" : "cb_close", 2, 0);
     } while (filenamed());
 }
 
@@ -427,20 +437,20 @@ static void phrases(int word, int n, int phrase)
 
 /* READ for file k, and what follows: AT END, or word = W_INVALID: INVALID KEY. f: what reads, with so many words, the first one is pushed
  * here: is there such a phrase? key: another one that must be */
-static void reads(char *f, int words, int k, struct opnd *to, int word, int key)
+void reads(char *f, int words, int k, struct opnd *to, int word, int key)
 {
     int n, l, phrase = word == W_END ? tok == W_AT || tok == W_END : tok == W_INVALID;
 
     op1(O_con, phrase);
     if (words == 3) op1(O_con, key);
-    thing(k);
+    filething(k);
     if (!phrase && !to && !notphrase(word, 0, 0)) { call(f, words, 0); return; }
     n = local(2);
     call(f, words, 1); op1(O_stl, n);
     if (to) {
         l = newlabel();
         op1(O_ldl, n); jump(O_jt, l);
-        if (several(files + k)) { both(to); thing(k); call("cb_into", 3, 0); }
+        if (several(files + k)) { both(to); filething(k); call("cb_into", 3, 0); }
         else {
             struct opnd *from = itemopnd(files[k].first);
 
@@ -459,7 +469,7 @@ void readfile(void)
     struct opnd *to = 0;
 
     next();
-    k = thefile();
+    k = realfile();
     next1 = have(W_NEXT); have(W_RECORD);
     if (have(W_INTO)) to = receiver();
     if (files[k].org < INDEXED || !files[k].access || next1) {
@@ -497,10 +507,10 @@ void deletefile(void)
     int k;
 
     next();
-    k = thefile(); have(W_RECORD);
+    k = realfile(); have(W_RECORD);
     if (files[k].org < INDEXED) error("DELETE needs an indexed or a relative file", 0);
     if (!files[k].access && (tok == W_INVALID || notphrase(W_INVALID, 0, 0))) error("DELETE has no INVALID KEY with ACCESS SEQUENTIAL", 0);
-    invalidfollows(); thing(k); tablecall("cb_tdelete", 2);
+    invalidfollows(); filething(k); tablecall("cb_tdelete", 2);
     have(W_END_DELETE);
 }
 
@@ -532,7 +542,7 @@ void startfile(void)
     unsigned size = 0;
 
     next();
-    k = thefile(); f = files + k;
+    k = realfile(); f = files + k;
     if (f->org < INDEXED) error("START needs an indexed or a relative file", 0);
     if (f->access == 1) error("START needs ACCESS SEQUENTIAL or DYNAMIC", 0);
     if (f->org == RELATIVE && !f->relkey) error("START needs the file's RELATIVE KEY", 0);
@@ -547,8 +557,16 @@ void startfile(void)
             size = item(j)->size;
         }
     }
-    invalidfollows(); op1(O_con, size); op1(O_con, rel); op1(O_con, key); thing(k); tablecall("cb_tstart", 5);
+    invalidfollows(); op1(O_con, size); op1(O_con, rel); op1(O_con, key); filething(k); tablecall("cb_tstart", 5);
     have(W_END_START);
+}
+
+/* FROM: the record gets it */
+void movefrom(struct opnd *rec, struct opnd *from)
+{
+    if (rec->type == F_ALPHA && NUMBER(from) && from->kind != K_FIG) error("a number cannot be moved to a field of letters", 0);
+    if (NUMBER(rec) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
+    move(rec, from);
 }
 
 /* WRITE, or again: REWRITE */
@@ -564,6 +582,7 @@ void writefile(int again)
     k = finditem();
     f = filewith(k);
     if (!f || item(k)->parent || item(k)->type >= F_COND || k == files[f].counter) { fetch(item(k)->name, s); error("this is no record of a file", s); }
+    if (files[f].flags & SORTFILE) error("a record for SORT is written with RELEASE", 0);
     if (again && files[f].org == LINES) error("a line cannot be written again: REWRITE needs records", 0);
     rec = itemopnd(k);
     if (have(W_FROM)) from = operand();
@@ -584,29 +603,25 @@ void writefile(int again)
             if (!have(W_LINE)) maybe("LINES");
         }
     }
-    if (from) {
-        if (rec->type == F_ALPHA && NUMBER(from) && from->kind != K_FIG) error("a number cannot be moved to a field of letters", 0);
-        if (NUMBER(rec) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
-        move(rec, from);
-    }
+    if (from) movefrom(rec, from);
     if (files[f].org >= INDEXED) {
         if (rec->dyn) error("the records of a table have only one length", 0);
-        invalidfollows(); op1(O_con, rec->size); thing(f);
+        invalidfollows(); op1(O_con, rec->size); filething(f);
         tablecall(again ? "cb_trewrite" : "cb_twrite", 3);
         have(again ? W_END_REWRITE : W_END_WRITE);
         return;
     }
     if (rec->dyn) { sized(rec); op0(O_drop); } else op1(O_con, rec->size);
-    if (again) { thing(f); call("cb_rewrite", 2, 0); have(W_END_REWRITE); return; }
+    if (again) { filething(f); callstatus("cb_rewrite", 2); have(W_END_REWRITE); return; }
     if (lines) loadint(lines); else op1(O_con, -1);
-    op1(O_con, how); thing(f);
-    call("cb_write", 4, 0);
+    op1(O_con, how); filething(f);
+    callstatus("cb_write", 4);
     n = tok == W_AT || is("END-OF-PAGE") || is("EOP");
     if (n || notphrase(-1, "END-OF-PAGE", "EOP")) {
         if (how && !lines) error("END-OF-PAGE cannot be together with PAGE", 0);
         if (!files[f].linage) error("END-OF-PAGE needs LINAGE in the file's FD", 0);
         no = newlabel(); done = newlabel();
-        thing(f); call("cb_eop", 1, 1); jump(O_jf, no);
+        filething(f); call("cb_eop", 1, 1); jump(O_jf, no);
         if (n) { have(W_AT); if (!maybe("END-OF-PAGE") && !maybe("EOP")) error("END-OF-PAGE is missing", tbuf); statements(); }
         jump(O_jmp, done);
         label(no);
@@ -697,7 +712,7 @@ int writefiles(void)
     if (!nfiles) return 0;
     for (k = 1; k <= nfiles; k++) extfunction(files[k].org >= INDEXED ? "cb_tclose" : "cb_close");
     begindata(list = ++things);
-    for (k = 1; k <= nfiles; k++) if (files[k].first) { dataaddress(files[k].thing, 0); datafunction(extfunction(files[k].org >= INDEXED ? "cb_tclose" : "cb_close")); }
+    for (k = 1; k <= nfiles; k++) if (files[k].first && !(files[k].flags & SORTFILE)) { dataaddress(files[k].thing, 0); datafunction(extfunction(files[k].org >= INDEXED ? "cb_tclose" : "cb_close")); }
     dataword(0);
     enddata();
     return list;

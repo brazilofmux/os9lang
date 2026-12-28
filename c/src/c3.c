@@ -16,6 +16,11 @@
 #include <string.h>
 #ifdef OS9
 #include <os9.h>
+#ifndef NOFAR                   /* (pasm.py has none of its functions: tools/test.sh) */
+#include <far.h>
+#endif
+#else
+#define NOFAR
 #endif
 
 typedef unsigned char uchar;
@@ -47,8 +52,7 @@ enum {
 #define HEADER 22
 #define PAGES 64
 #define FILES 60
-#define HASH 32
-#define HEADS 128
+#define HASH 64
 
 /* FAR: another number is meant; NATIVE: the engine's function, by a pointer to it; LOST: not found */
 enum { NONE, FUNC, DATA, ROOM, FAR, NATIVE, LOST };
@@ -61,17 +65,16 @@ struct thing {
     unsigned size;
     int nref, nlin;
     long where;                 /* in the file */
-    int refs;                   /* what it needs: where in needs; how many */
-    int nneeds;
-    unsigned addr;              /* in memory, or in the page */
+    int refs;                   /* what it needs: where in needs */
+    unsigned addr;              /* in memory, or in the page. As long as that is not known: how many things it needs */
     unsigned pointer;           /* where its page and place are */
 };
 
 struct name {
     struct name *next;
-    int number;                 /* 0: the one that a library has is not wanted */
-    int file;
-    char s[1];
+    int number;                 /* of the thing with this name. 0: somebody asked for it, but nobody has it yet */
+    unsigned hash;
+    unsigned s;                 /* the name itself: in texts */
 };
 
 static struct file {
@@ -89,7 +92,9 @@ static int nsrc = 1;
 
 static struct thing *things;
 static int nthings = 0;
-static int *needs, nneeds = 0;
+static int nneeds = 0;
+/* outside of the 64K, in blocks of 8K: all names, those that are here and those that are asked for, and what each thing needs */
+static struct space { int blocks[8]; unsigned used; } texts, needs;
 static struct name *names[HASH];
 static int *reloff, *relto;
 static FILE *in, *out;
@@ -116,6 +121,38 @@ static char *room(unsigned size)
     if (!p) fail("there is not enough memory", 0);
     memset(p, 0, size);
     return p;
+}
+
+#ifdef NOFAR
+static char *memory[17];
+static int faralloc(void) { static int n = 0; memory[++n] = room(8192); return n; }
+static void farget(int b, unsigned at, void *to, int n) { memcpy(to, memory[b] + at, n); }
+static void farput(int b, unsigned at, const void *from, int n) { memcpy(memory[b] + at, from, n); }
+#endif
+
+/* n bytes more in one: where. They are all in one block */
+static unsigned farther(struct space *x, void *from, unsigned n)
+{
+    unsigned at = x->used;
+    int *b;
+
+    if ((at & 8191) + n > 8192) at = (at | 8191) + 1;
+    if (at < x->used || at > 65535u - n) fail("the program is too large", 0);
+    b = &x->blocks[at >> 13];
+    if (!*b && !(*b = faralloc())) fail("there is not enough memory", 0);
+    farput(*b, at & 8191, from, n);
+    x->used = at + n;
+    return at;
+}
+
+/* the name that is there */
+static char *text(unsigned at)
+{
+    static char s[128];
+    unsigned n = 8192 - (at & 8191);
+
+    farget(texts.blocks[at >> 13], at & 8191, s, n < 128 ? n : 128);
+    return s;
 }
 
 /* room for what is small and stays: malloc needs some for each piece. (Where an int has 32 bits, a pointer
@@ -278,77 +315,58 @@ static void put4(long v)
 }
 
 /* ------------------------------------------------------------------ names */
+static unsigned asking;         /* the hash of the last one */
 static struct name **find(char *s)
 {
     unsigned h = 0;
     char *p;
     struct name **n;
 
-    for (p = s; *p; p++) h = h * 5 + *p;
-    for (n = &names[h & (HASH - 1)]; *n && strcmp((*n)->s, s) != 0; n = &(*n)->next) ;
+    for (p = s; *p; p++) h = h * 5 + *p & 65535u;
+    asking = h;
+    for (n = &names[h & (HASH - 1)]; *n && ((*n)->hash != h || strcmp(text((*n)->s), s) != 0); n = &(*n)->next) ;
     return n;
+}
+
+static struct name *newname(char *s)
+{
+    struct name **n = find(s);
+
+    if (!*n) {
+        *n = (struct name *)keep(sizeof(struct name));
+        (*n)->hash = asking;
+        (*n)->s = farther(&texts, s, strlen(s) + 1);
+    }
+    return *n;
 }
 
 /* file number k's thing number is s */
 static void publish(int k, int number, char *s)
 {
-    struct name **n = find(s);
+    struct name *n = newname(s);
 
-    if (*n) {
-        if (files[k].islib && files[k].f != files[(*n)->file].f) return;        /* the program, or a library before this, has its own */
+    if (n->number) {
+        if (files[k].islib && files[k].f != files[things[n->number].file].f) return;        /* the program, or a library before this, has its own */
         fail("defined twice:", s);
     }
-    *n = (struct name *)keep(sizeof(struct name) + (unsigned)strlen(s));
-    (*n)->number = number;
-    (*n)->file = k;
-    strcpy((*n)->s, s);
+    n->number = number;
 }
 
 /* ------------------------------------------------------------------ the files */
-/* what is not here: its kind is LOST at first, and refs the place of its name */
-static char *wanted;            /* all these names */
-static unsigned nwanted = 0;
-
-/* Which files of the libraries are needed? The others' tables would only take room. Here is each name that is asked for,
- * after the place + 1 of the one before it with the same hash, 2 bytes */
-static uchar *asked, *lastasked;
-static unsigned heads[HEADS];
-
-static int isasked(char *s, int add)
-{
-    char *q;
-    uchar *p;
-    unsigned c = 0, k;
-
-    for (q = s; *q; q++) c = c * 3 + *q;
-    c &= HEADS - 1;
-    for (k = heads[c]; k; k = p[0] << 8 | p[1]) {
-        p = asked + k - 1;
-        if (strcmp((char *)p + 2, s) == 0) return 1;
-    }
-    if (add) {
-        lastasked[0] = heads[c] >> 8;
-        lastasked[1] = heads[c];
-        heads[c] = lastasked - asked + 1;
-        strcpy((char *)lastasked + 2, s);
-        lastasked += strlen(s) + 3;
-    }
-    return 0;
-}
+/* What is not here: its kind is LOST at first, and refs the place of its name in texts */
 
 static void gets0(char *s)
 {
     while ((*s++ = get()) != 0) ;
 }
 
-/* the file that begins at place at of in: its index; how long the names are that it asks for */
-static unsigned header(long at, char *name)
+/* the file that begins at place at of in: its index */
+static void header(long at, char *name)
 {
     go(in, at);
     if (get2() != ('c' << 8 | 'c') || get2() != ('O' << 8 | '1')) fail("this is not from c2:", name);
     go(in, get4() + at);
-    get4();
-    return get2();
+    get4(); get2();
 }
 
 /* from there to its names */
@@ -395,9 +413,9 @@ static void fromlib(struct lib *l)
     go(in, 8 + 4L * count);
     for (k = 0; k < count; k++) {
         for (i = 0; i < size; i++) one[i] = get();
-        for (take = 0; gets0(s), s[0]; ) if (!take && isasked(s, 0)) take = 1;
+        for (take = 0; gets0(s), s[0]; ) if (!take && *find(s)) take = 1;
         if (take) for (i = 0; i < size; i++) set[i] |= one[i];
-        while (gets0(s), s[0]) if (take) isasked(s, 1);
+        while (gets0(s), s[0]) if (take) newname(s);
     }
     go(in, 8L);
     for (k = 0; k < count; k++) {
@@ -406,29 +424,25 @@ static void fromlib(struct lib *l)
     }
 }
 
+/* Which files of the libraries are needed? The others' tables would only take room */
 static void choose(void)
 {
-    unsigned n = 9;
     int k, c;
     char s[128];
 
-    for (k = 0; k < nfiles; k++) { in = files[k].f; n += 2 * header(0L, files[k].name); }
-    for (k = 0; k < nlibs; k++) { in = libs[k].f; go(in, 6L); n += 2 * get2(); }
-    lastasked = asked = (uchar *)room(n);
-    isasked("_start", 1);
+    newname("_start");
     for (k = 0; k < nfiles; k++) {
         in = files[k].f;
         header(0L, files[k].name); tonames();
-        while ((c = get()) != 0) { get2(); gets0(s); if (c != 'P' && c != 'F') isasked(s, 1); }
+        while ((c = get()) != 0) { get2(); gets0(s); if (c != 'P' && c != 'F') newname(s); }
     }
     for (k = 0; k < nlibs; k++) fromlib(&libs[k]);
-    free(asked);
 }
 
 /* room for what is in all the files */
 static void tables(void)
 {
-    unsigned n = 1, d = 1, w = 1;
+    unsigned n = 1, d = 1;
     int k;
 
     for (k = 0; k < nfiles; k++) {
@@ -436,12 +450,10 @@ static void tables(void)
         go(in, files[k].at);
         if (get2() != ('c' << 8 | 'c') || get2() != ('O' << 8 | '1')) fail("this is not from c2:", files[k].name);
         go(in, files[k].index = get4() + files[k].at);
-        n += get2(); d += get2(); w += get2();
+        n += get2(); d += get2();
     }
     if (sizeof(int) == 2 && (n > 65535u / sizeof(struct thing) || d > 32767)) fail("the program is too large", 0);
     things = (struct thing *)room(n * sizeof(struct thing));
-    needs = (int *)room(d * sizeof(int));
-    wanted = room(w);
 }
 
 #ifndef OS9
@@ -490,9 +502,9 @@ static void readindex(int k)
         t->nref = get2();
         t->nlin = get2();
         t->where = get4() + files[k].at;
-        t->nneeds = get2();
+        t->addr = get2();
         t->refs = nneeds;
-        for (i = 0; i < t->nneeds; i++) needs[nneeds++] = base + get2();
+        for (i = t->addr; i; i--) { int n = base + get2(); farther(&needs, &n, sizeof n); nneeds++; }
         if (t->kind != FUNC) continue;
         for (i = 0; (s[i] = get()) != 0; i++) ;
 #ifndef OS9
@@ -524,9 +536,7 @@ static void readindex(int k)
         t->kind = LOST;
         t->file = k;
         t->size = c;
-        t->refs = nwanted;
-        strcpy(wanted + nwanted, s);
-        nwanted += strlen(s) + 1;
+        t->refs = (int)farther(&texts, s, strlen(s) + 1);
     }
 }
 
@@ -559,18 +569,19 @@ static void resolve(void)
 {
     struct thing *t;
     struct name *n;
-    char *s;
+    char *s, name[128];
     int k;
 
     for (t = things; t <= things + nthings; t++) {
         if (t->kind != LOST) continue;
-        s = wanted + t->refs;
+        s = text(t->refs);
+        strcpy(name, s); s = name;
         if (t->size == 'X') {
             for (k = 0; natives[k].name && strcmp(natives[k].name, s) != 0; k++) ;
-            if (natives[k].name) { t->kind = NATIVE; t->refs = k; t->nneeds = 0; t->nlin = 1; t->size = 6 + natives[k].size - natives[k].size / 4; continue; }
+            if (natives[k].name) { t->kind = NATIVE; t->refs = k; t->addr = 0; t->nlin = 1; t->size = 6 + natives[k].size - natives[k].size / 4; continue; }
         }
         n = *find(s);
-        if (!n) continue;
+        if (!n || !n->number) continue;
         if ((things[n->number].kind == FUNC) != (t->size == 'X')) fail("in one file a function, in another a variable:", s);
         t->kind = FAR;
         t->refs = n->number;
@@ -586,36 +597,46 @@ static int number(char *s)
 
 static int floats = 0;          /* the program uses them: it needs crunlib */
 
+/* what is used, but not looked at yet: a list, and if there is no room in it a flag, 64 */
+#define LIST 200
+static int *list, count = 0, missed = 0;
+
+static void wanting(int n)
+{
+    things[n].flag |= 1;
+    if (count < LIST) list[count++] = n; else { things[n].flag |= 64; missed = 1; }
+}
+
 static void use(int n)
 {
-    int *list, count = 0, k, wait = 0;
+    int k, wait = 0;
     int print = number("_fltout"), scan = number("_fltin"), none = number("_noflt");
     struct thing *t;
 
-    list = (int *)room((nthings + 1) * sizeof(int));
-    list[count++] = n;
-    things[n].flag |= 1;
+    list = (int *)room(LIST * sizeof(int));
+    wanting(n);
     while (count) {
         t = things + list[--count];
         if (t->flag & 16) floats = 1;
-        for (k = 0; k < t->nneeds; k++) {
-            n = final(needs[t->refs + k]);
-            needs[t->refs + k] = n;
+        for (k = 0; k < t->addr; k++) {
+            unsigned at = (t->refs + k) * sizeof n;
+
+            farget(needs.blocks[at >> 13], at & 8191, &n, sizeof n);
+            n = final(n);
             if (things[n].flag & 1) continue;
-            if (things[n].kind == LOST) fail("not defined:", wanted + things[n].refs);
+            if (things[n].kind == LOST) fail("not defined:", text(things[n].refs));
             if (n == print) { wait |= 1; continue; }            /* only if there are floats */
             if (n == scan) { wait |= 2; continue; }
-            things[n].flag |= 1;
-            list[count++] = n;
+            wanting(n);
         }
+        if (!count && missed) for (missed = 0, k = 1; k <= nthings; k++) if (things[k].flag & 64) { things[k].flag &= ~64; wanting(k); }
         if (count || !wait) continue;
         for (k = 1; k < 3; k++) {
             if (!(wait & k)) continue;
             n = k == 1 ? print : scan;
             if (!floats) { things[n].kind = FAR; things[n].refs = none; n = none; }
             if (things[n].flag & 1) continue;
-            things[n].flag |= 1;
-            list[count++] = n;
+            wanting(n);
         }
         wait = 0;
         if (floats) print = scan = 0;
@@ -848,12 +869,10 @@ int main(int argc, char *argv[])
     end = things + nthings + 1;
     resolve();
     n = *find("main");
-    if (!n) fail("not defined:", "main");
+    if (!n || !n->number) fail("not defined:", "main");
     n = *find("_start");
-    if (!n) fail("not defined:", "_start");
+    if (!n || !n->number) fail("not defined:", "_start");
     use(n->number);
-    free(needs);                /* their room for these */
-    free(wanted);
     for (k = 1, t = things; t < end; t++) if (t->flag & 1) k++;
     used = u = (int *)room(k * sizeof(int));
     for (t = things; t < end; t++) if (t->flag & 1) *u++ = t - things;

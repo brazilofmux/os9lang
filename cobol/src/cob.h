@@ -121,7 +121,8 @@ int newlabel(void);
 void label(int l);
 void jump(int op, int l);
 void caseq(int v, int l);
-void call(char *f, int words, int result);      /* a function of the runtime, or of C */
+void call(char *f, int words, int result);
+void callstatus(char *f, int words);      /* a function of the runtime, or of C */
 void number1(int op, int words, int result);     /* cb_n of ../lib/num.asm */
 void begindata(int g);
 void databyte(int c);
@@ -222,6 +223,7 @@ int symbolic(void);                     /* the character that this name stands f
 int classnamed(void);                   /* the number of the data for the CLASS of this name, or 0 */
 int mnemonic(void);                     /* is this the name of a device? */
 void collating(void);                   /* PROGRAM COLLATING SEQUENCE is here */
+int ordernamed(void);                   /* and of the alphabet that is named here */
 int order(void);                        /* the number of its table, 0: as the characters are */
 extern int highest, lowest;             /* HIGH-VALUE and LOW-VALUE of that */
 
@@ -260,6 +262,7 @@ struct afile {
     int table;                          /* the number of its struct table for ../lib/table.h */
 };
 #define FIXED 16                        /* in flags, and not for the runtime: RECORD CONTAINS n */
+#define SORTFILE 32                     /* it has an SD */
 enum { SEQ, LINES, VARYING, INDEXED, RELATIVE };        /* org */
 #define FILES 15
 extern struct afile files[FILES + 1];    /* from 1 on */
@@ -269,7 +272,12 @@ int maybe(char *w);                     /* a word that is not reserved, and past
 unsigned integer(void);
 int filewith(int k);                    /* the file that item k belongs to, or 0 */
 void inputoutput(void);                 /* INPUT-OUTPUT SECTION */
-int filedescription(void);              /* FD: which one */
+int filedescription(int sort);          /* FD, or SD: which one */
+int filenamed(void);                    /* the name of a file is here: its number, or 0 */
+int thefile(void);                      /* and past it */
+void filething(int k);                  /* pushes the address of its struct file */
+void reads(char *f, int words, int k, struct opnd *to, int word, int key);
+void movefrom(struct opnd *rec, struct opnd *from);
 int sharing(int k);
 void endfile(int k);                    /* all of its records are there */
 void filesknown(void);                  /* the names of items can be asked for */
@@ -297,6 +305,11 @@ void initiates(int end);                /* INITIATE, TERMINATE */
 void generate(void);
 void suppress(void);
 
+/* ---- sort.c */
+void sorting(int merge);                /* SORT, MERGE */
+void release(void);
+void returns(void);
+
 /* ---- tables.c */
 struct akey { uchar file, dups; unsigned name, at, size; };     /* where it is in the record */
 #define KEYS 40
@@ -318,6 +331,7 @@ void inspect(void);
 void initialize(void);
 void corresponding(struct opnd *a, struct opnd *b, int op, int how);
 void search(void);
+struct node *upto1(int t);              /* how many elements the table has */
 
 void divisions(void);                   /* main.c: what is before DATA DIVISION */
 
@@ -329,6 +343,7 @@ void cancel(void);
 
 /* ---- verbs.c */
 int isoperand(void);
+int findpara(void);                     /* the name of a paragraph or section, and past it */
 void addto(struct opnd *o, struct opnd *from, int how, int sub);
 int procedures(int *table);
 void statements(void);

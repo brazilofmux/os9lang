@@ -1,0 +1,4 @@
+wrongsr3.cob:24: USING or INPUT PROCEDURE is missing: GIVING
+wrongsr3.cob:25: a key cannot be in a table
+wrongsr3.cob:26: the key is missing
+3 errors

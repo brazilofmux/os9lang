@@ -1,0 +1,12 @@
+wrongsr1.cob:24: a key cannot be in a table
+wrongsr1.cob:25: the records of a file behind USING are longer than those that are sorted
+wrongsr1.cob:26: the records of a file behind GIVING are shorter than those that are sorted
+wrongsr1.cob:27: the first key must be ASCENDING, and where the RECORD KEY of an indexed file is
+wrongsr1.cob:28: this file is there twice
+wrongsr1.cob:29: MERGE needs two files at least
+wrongsr1.cob:30: USING is missing: INPUT
+wrongsr1.cob:31: the key is missing
+wrongsr1.cob:32: this file has no SD
+wrongsr1.cob:33: a key must be in the record of the file that is sorted
+wrongsr1.cob:34: a file with an SD cannot be here
+wrongsr1.cob:35: there is no ALPHABET of this name: NONE

@@ -4,6 +4,9 @@
 #include "table.h"
 #include "ndx.h"
 
+#ifdef OS9
+char *_sbrk(int n);
+#endif
 #define WAYS 16
 static char *buf = 0;                   /* entries of w bytes, then their places */
 static unsigned short *places, *spare;
@@ -14,13 +17,13 @@ static i32 length;
 static i32 at[WAYS], stop[WAYS];
 static unsigned short order1[WAYS];     /* which run has the next one, the one after it ... */
 static int ways, given;
-static char temp[] = "xbsort.tmp";
+char *sorttemp = "xbsort.tmp";          /* (COBOL has other names) */
 
 void sortdone(void)
 {
     if (buf) free(buf);
     buf = 0;
-    if (file >= 0) { diskclose(file); file = -1; remove(temp); }
+    if (file >= 0) { diskclose(file); file = -1; remove(sorttemp); }
 }
 
 void sortbegin(int k)
@@ -29,7 +32,16 @@ void sortbegin(int k)
 
     sortdone();
     w = k + 4;
-    for (size = 8192; !(buf = malloc(size)); size -= 512) if (size < 1536) error(E_MEMORY);
+    size = 8192;
+#ifdef OS9
+    {                                   /* the stack will need some of what is free now */
+        char here;
+        unsigned free1 = &here - _sbrk(0);
+
+        if (free1 < 8192 + 2048) size = free1 < 1536 + 2048 ? 1536 : free1 - 2048;
+    }
+#endif
+    for (; !(buf = malloc(size)); size -= 512) if (size < 1536) error(E_MEMORY);
     if (size > 2560) { free(buf); buf = malloc(size -= 1024); }         /* others need some, too */
     room2 = size / (w + 2 * sizeof *places);
     places = (unsigned short *)(buf + (room2 * w + 1 & ~1));
@@ -62,7 +74,7 @@ static void run1(void)                  /* what is there becomes a run in the fi
     int k;
 
     sort1();
-    if (file < 0) file = diskopen(temp, 2);
+    if (file < 0) file = diskopen(sorttemp, 2);
     for (k = 0; k < n; k++) { diskwrite(file, total, buf + places[k], w); total += w; }
     n = 0;
 }
