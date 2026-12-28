@@ -1,0 +1,568 @@
+/* Operands, arithmetic expressions, conditions */
+#include "cob.h"
+
+struct node *node(int op, struct node *l, struct node *r)
+{
+    struct node *n = (struct node *)temp(sizeof(struct node));
+
+    n->op = op; n->l = l; n->r = r;
+    return n;
+}
+
+struct node *leaf(struct opnd *o)
+{
+    struct node *n = node(N_OPND, 0, 0);
+
+    n->o = o;
+    return n;
+}
+
+/* ---- operands */
+struct opnd *itemopnd(int k)
+{
+    struct opnd *o = (struct opnd *)temp(sizeof(struct opnd));
+    struct item *i = item(k);
+
+    o->kind = K_ITEM; o->item = k;
+    o->type = i->type; o->flags = i->flags; o->digits = i->digits; o->scale = i->scale; o->size = i->size; o->at = i->at;
+    return o;
+}
+
+struct opnd *number(long v)
+{
+    struct opnd *o = (struct opnd *)temp(sizeof(struct opnd));
+
+    o->kind = K_NUM; o->type = F_DISP;
+    if (v < 0) { o->neg = 1; v = -v; o->flags = SIGNED; }
+    o->text = (char *)temp(12);
+    sprintf(o->text, "%ld", v);
+    o->size = o->digits = strlen(o->text);
+    return o;
+}
+
+/* tbuf is the text of a number */
+static struct opnd *literal(void)
+{
+    struct opnd *o = (struct opnd *)temp(sizeof(struct opnd));
+    char *p, *q;
+
+    o->kind = K_NUM; o->type = F_DISP;
+    q = o->text = (char *)temp(tlen + 2);
+    for (p = tbuf; *p == '0' && isdigit(p[1] & 255); p++) ;
+    for (; *p; p++) if (*p == '.') o->scale = strlen(p + 1); else *q++ = *p;
+    if (q - o->text > 18) error("a number can have 18 digits", tbuf);
+    o->size = o->digits = q - o->text;
+    next();
+    return o;
+}
+
+static int isfigure(int t)
+{
+    switch (t) {
+    case W_ZERO: case W_ZEROS: case W_ZEROES: return '0';
+    case W_SPACE: case W_SPACES: return ' ';
+    case W_QUOTE: case W_QUOTES: return '"';
+    case W_HIGH_VALUE: case W_HIGH_VALUES: return 255;
+    case W_LOW_VALUE: case W_LOW_VALUES: return 256;
+    }
+    return 0;
+}
+
+void subscripts(struct opnd *o, int k)
+{
+    int up[8], n = 0, j, a;
+    struct sub *s;
+
+    for (; k; k = item(k)->parent) if (item(k)->occurs) {
+        if (n == 3) error("a table can have three dimensions", 0);
+        up[n++] = k;
+    }
+    o->nsub = n;
+    if (!n) {
+        if (tok == '(') error("this is no table; parts of a field are not known yet", 0);
+        return;
+    }
+    if (tok != '(') { char t[256]; fetch(item(o->item)->name, t); error("a subscript is missing", t); }
+    next();
+    for (j = 0; j < n; j++) {
+        s = o->sub + j;
+        k = up[n - 1 - j];
+        s->stride = item(k)->size; s->max = item(k)->occurs;
+        if (tok == T_NUM) {
+            if (strchr(tbuf, '.')) error("a subscript must be a whole number", tbuf);
+            s->add = tlen > 4 ? 32767 : atoi(tbuf);
+            next();
+            if (s->add < 1 || s->add > s->max) error("this table has no such element", 0);
+            continue;
+        }
+        if (tok != T_NAME) error("a subscript is missing", tbuf);
+        a = finditem();
+        if (item(a)->type < F_DISP || item(a)->type > F_PACK || item(a)->scale > 0) error("a subscript must be a whole number", 0);
+        for (k = a; k; k = item(k)->parent) if (item(k)->occurs) error("a subscript cannot have one itself", 0);
+        s->item = a;
+        if (tok == '+' || tok == '-') {
+            a = tok;
+            next();
+            if (tok != T_NUM || strchr(tbuf, '.') || tlen > 4) error("a number is missing", tbuf);
+            s->add = a == '+' ? atoi(tbuf) : -atoi(tbuf);
+            next();
+        }
+    }
+    if (tok == ':') error("parts of a field are not known yet", 0);
+    want(')', "a ) is missing");
+}
+
+struct opnd *operand(void)
+{
+    struct opnd *o;
+    int k, neg;
+
+    switch (tok) {
+    case T_NAME:
+        k = finditem();
+        if (item(k)->type == F_COND) error("a condition cannot be here", 0);
+        o = itemopnd(k);
+        subscripts(o, k);
+        return o;
+    case '+': case '-':
+        neg = tok == '-';
+        next();
+        if (tok != T_NUM) error("a number is missing", tbuf);
+        o = literal();
+        o->neg = neg; o->flags |= SIGNED;
+        return o;
+    case T_NUM: return literal();
+    case T_STR:
+        o = (struct opnd *)temp(sizeof(struct opnd));
+        o->kind = K_STR; o->type = F_ALNUM; o->size = tlen;
+        o->text = (char *)temp(tlen + 1);
+        memcpy(o->text, tbuf, tlen);
+        if (!tlen) { o->size = 1; *o->text = ' '; }
+        next();
+        return o;
+    case W_ALL:
+        next();
+        if (isfigure(tok)) return operand();
+        if (tok != T_STR) error("a literal is missing", tbuf);
+        o = operand();
+        o->kind = K_ALL;
+        return o;
+    case W_FUNCTION: error("functions are not known yet", 0);
+    }
+    k = isfigure(tok);
+    if (!k) error("a field or a literal is missing", tok == T_END ? "" : tbuf);
+    o = (struct opnd *)temp(sizeof(struct opnd));
+    o->kind = K_FIG; o->fig = k; o->size = 1;
+    o->type = k == '0' ? F_DISP : F_ALNUM;
+    if (k == '0') { o->digits = 1; }
+    o->text = (char *)temp(2); o->text[0] = k;
+    next();
+    return o;
+}
+
+struct opnd *receiver(void)
+{
+    struct opnd *o;
+
+    if (tok != T_NAME) error("the name of a field is missing", tok == T_END ? "" : tbuf);
+    o = operand();
+    return o;
+}
+
+/* ---- expressions and conditions; a condition can be in the parentheses of either */
+static struct node *subject;            /* of the relation before: it can be left out */
+static int subrel;
+static struct node *either(void);
+
+static int isnumeric(struct node *n)
+{
+    return n->op != N_OPND || NUMBER(n->o) || (n->o->kind == K_FIG && n->o->fig == '0');
+}
+
+struct node *condname(int k, struct opnd *o)
+{
+    uchar v[256];
+    char s[256];
+    int n = fetch(item(k)->value, (char *)v), j, m;
+    struct node *all = 0, *a, *x[2];
+    struct opnd *c;
+
+    for (j = 0; j < n; j += 4) {
+        for (m = 0; m < 2; m++) {
+            unsigned h = v[j + 2 * m] << 8 | v[j + 2 * m + 1];
+            int len;
+
+            if (!h) { x[m] = 0; continue; }
+            len = fetch(h, s);
+            c = (struct opnd *)temp(sizeof(struct opnd));
+            c->text = (char *)temp(len + 1);
+            c->size = len - 1;
+            c->type = F_ALNUM;
+            memcpy(c->text, s + 1, len);
+            if (*s == 'S') c->kind = K_STR;
+            else if (*s == 'A') c->kind = K_ALL;
+            else if (*s == 'F') { c->kind = K_FIG; c->fig = s[1] ? s[1] : 0; c->size = 1; if (s[1] == '0') { c->type = F_DISP; c->digits = 1; } }
+            else {
+                char *p = c->text, *q = c->text;
+
+                c->kind = K_NUM; c->type = F_DISP;
+                if (*p == '-') { c->neg = 1; c->flags = SIGNED; p++; }
+                for (; *p; p++) if (*p == '.') c->scale = strlen(p + 1); else *q++ = *p;
+                *q = 0;
+                c->size = c->digits = q - c->text;
+            }
+            x[m] = leaf(c);
+        }
+        if (x[1]) a = node(N_AND, relation(leaf(o), R_GE, x[0]), relation(leaf(o), R_LE, x[1]));
+        else a = relation(leaf(o), R_EQ, x[0]);
+        all = all ? node(N_OR, all, a) : a;
+    }
+    return all;
+}
+
+static struct node *primary(void)
+{
+    struct node *n;
+    int k;
+
+    if (tok == '(') {
+        struct node *s = subject;
+        int r = subrel;
+
+        next();
+        subject = 0;
+        n = either();
+        want(')', "a ) is missing");
+        subject = s; subrel = r;
+        return n;
+    }
+    if (tok == '-' || tok == '+') {
+        k = tok;
+        next();
+        if (tok == T_NUM) { struct opnd *o = operand(); if (k == '-') { o->neg = 1; o->flags |= SIGNED; } return leaf(o); }
+        n = primary();
+        if (n->op >= N_COND || !isnumeric(n)) error("a number is missing", 0);
+        return k == '-' ? node(N_NEG, n, 0) : n;
+    }
+    if (tok == T_NAME) {
+        k = finditem();
+        if (item(k)->type == F_COND) {
+            struct opnd *o = itemopnd(item(k)->parent);
+
+            subscripts(o, item(k)->parent);
+            return condname(k, o);
+        }
+        n = leaf(itemopnd(k));
+        subscripts(n->o, k);
+        return n;
+    }
+    return leaf(operand());
+}
+
+static struct node *arith(int op, struct node *l, struct node *r)
+{
+    if (l->op >= N_COND || r->op >= N_COND || !isnumeric(l) || !isnumeric(r)) error("arithmetic needs numbers", 0);
+    return node(op, l, r);
+}
+
+static struct node *powers(void)
+{
+    struct node *n = primary();
+
+    while (tok == T_POWER) { next(); n = arith(N_POW, n, primary()); }
+    return n;
+}
+
+static struct node *product(void)
+{
+    struct node *n = powers();
+    int t;
+
+    while (tok == '*' || tok == '/') { t = tok; next(); n = arith(t == '*' ? N_MUL : N_DIV, n, powers()); }
+    return n;
+}
+
+static struct node *sum(void)
+{
+    struct node *n = product();
+    int t;
+
+    while (tok == '+' || tok == '-') { t = tok; next(); n = arith(t == '+' ? N_ADD : N_SUB, n, product()); }
+    return n;
+}
+
+struct node *relation(struct node *l, int rel, struct node *r)
+{
+    struct node *n = node(N_REL, l, r);
+
+    n->rel = rel;
+    return n;
+}
+
+/* an operator of a relation, or -1 */
+static int relop(void)
+{
+    int r;
+
+    switch (tok) {
+    case '=': next(); return R_EQ;
+    case T_NE: next(); return R_NE;
+    case T_GE: next(); return R_GE;
+    case T_LE: next(); return R_LE;
+    case W_EQUAL: case W_EQUALS: next(); have(W_TO); return R_EQ;
+    case '>': case '<': r = tok == '>' ? R_GT : R_LT; next(); break;
+    case W_GREATER: case W_LESS: r = tok == W_GREATER ? R_GT : R_LT; next(); have(W_THAN); break;
+    default: return -1;
+    }
+    return r;
+}
+
+static int isrelop(void)
+{
+    return tok == '=' || tok == T_NE || tok == T_GE || tok == T_LE || tok == '>' || tok == '<' || tok == W_EQUAL || tok == W_EQUALS || tok == W_GREATER || tok == W_LESS;
+}
+
+static uchar opposite[] = { R_NE, R_EQ, R_GE, R_GT, R_LE, R_LT };
+
+/* GREATER THAN OR EQUAL TO: after OR there is EQUAL then, which can begin nothing else but a relation without its subject */
+static int orequal = 0;                 /* OR was read already */
+static int fullrelop(int word)
+{
+    int r = relop();
+
+    if (word && (r == R_GT || r == R_LT) && tok == W_OR) {
+        next();
+        if (tok == W_EQUAL) { next(); have(W_TO); return r == R_GT ? R_GE : R_LE; }
+        orequal = 1;
+    }
+    return r;
+}
+
+static struct node *comparison(void)
+{
+    struct node *l, *n;
+    int neg = 0, r, what;
+
+    if (subject && isrelop()) { l = subject; goto relate; }
+    l = sum();
+    if (l->op >= N_COND) return l;
+    if (tok == W_IS) next();
+    if (tok == W_NOT) { neg = 1; next(); }
+    if (isrelop()) {
+relate:
+        r = fullrelop(tok == W_GREATER || tok == W_LESS);
+        if (neg) r = opposite[r];
+        subject = l; subrel = r;
+        n = sum();
+        if (n->op >= N_COND) error("a field is missing", 0);
+        return relation(l, r, n);
+    }
+    what = -1;
+    switch (tok) {
+    case W_NUMERIC: what = 0; break;
+    case W_ALPHABETIC: what = 1; break;
+    case W_ALPHABETIC_LOWER: what = 2; break;
+    case W_ALPHABETIC_UPPER: what = 3; break;
+    case W_POSITIVE: what = 10 + R_GT; break;
+    case W_NEGATIVE: what = 10 + R_LT; break;
+    case W_ZERO: case W_ZEROS: case W_ZEROES: what = 10 + R_EQ; break;
+    }
+    if (what >= 0) {
+        next();
+        if (what < 10) {
+            if (l->op != N_OPND || l->o->kind != K_ITEM) error("a field is missing before this", 0);
+            n = node(N_CLASS, l, 0);
+        } else {
+            if (!isnumeric(l)) error("only a number has a sign", 0);
+            n = node(N_SIGN, l, 0);
+            what -= 10;
+        }
+        n->rel = what;
+        return neg ? node(N_NOT, n, 0) : n;
+    }
+    if (neg) error("a relation is missing after NOT", tbuf);
+    if (subject) return relation(subject, subrel, l);
+    return l;
+}
+
+static struct node *negation(void)
+{
+    struct node *n;
+    int r;
+
+    if (tok != W_NOT) return comparison();
+    next();
+    if (subject && isrelop()) {                 /* NOT belongs to the operator */
+        r = opposite[fullrelop(tok == W_GREATER || tok == W_LESS)];
+        subrel = r;
+        n = sum();
+        return relation(subject, r, n);
+    }
+    n = negation();
+    if (n->op < N_COND) error("a condition is missing after NOT", 0);
+    return node(N_NOT, n, 0);
+}
+
+static struct node *truth(struct node *n)
+{
+    if (n->op < N_COND) error("this is no condition", tbuf);
+    return n;
+}
+
+static struct node *conjunction(void)
+{
+    struct node *n = negation();
+
+    while (!orequal && tok == W_AND) { truth(n); next(); n = node(N_AND, n, truth(negation())); }
+    return n;
+}
+
+static struct node *either(void)
+{
+    struct node *n = conjunction();
+
+    while (tok == W_OR || orequal) {
+        truth(n);
+        if (orequal) orequal = 0; else next();
+        n = node(N_OR, n, truth(conjunction()));
+    }
+    return n;
+}
+
+struct node *expression(void) { subject = 0; orequal = 0; return either(); }
+struct node *condition(void) { return truth(expression()); }
+
+/* ---------------------------------------------------------------- code */
+int intable(struct node *n, int *neg)
+{
+    long a, b, r;
+    int m = 0;
+    struct opnd *o = n->o;
+
+    switch (n->op) {
+    case N_OPND:
+        if (o->kind == K_FIG && o->fig == '0' && o->type == F_DISP) return 1;
+        if (!small(o)) return 0;
+        if (o->kind == K_NUM) { if (o->neg) *neg = 1; m = atoi(o->text); return m ? m : 1; }
+        if (o->type == F_COMP5) { *neg = 1; return 32767; }
+        if (o->flags & SIGNED) *neg = 1;
+        for (m = 1, a = 0; a < o->digits; a++) m *= 10;
+        return m - 1;
+    case N_ADD: case N_SUB: case N_MUL:
+        a = intable(n->l, neg); b = a ? intable(n->r, neg) : 0;
+        if (!b) return 0;
+        r = n->op == N_MUL ? a * b : a + b;
+        if (n->op == N_SUB) *neg = 1;
+        return r <= 32767 ? (int)r : 0;
+    case N_NEG: *neg = 1; return intable(n->l, neg);
+    }
+    return 0;
+}
+
+void loadnode(struct node *n)
+{
+    if (n->op == N_OPND) { if (n->o->kind == K_FIG) op1(O_con, 0); else loadint(n->o); return; }
+    loadnode(n->l);
+    if (n->op == N_NEG) { op0(O_neg); return; }
+    loadnode(n->r);
+    op0(n->op == N_ADD ? O_addp : n->op == N_SUB ? O_sub : O_mul);
+}
+
+void load(struct node *n)
+{
+    static char ops[] = { 0, '+', '-', '*', '/', '^', 'n' };
+
+    if (n->op == N_OPND) { both(n->o); call("cb_load", 2, 0); return; }
+    load(n->l);
+    if (n->r) load(n->r);
+    if (n->op == N_POW) { call("cb_pow", 0, 0); return; }
+    op1(O_con, ops[n->op]);
+    call("cb_op", 1, 0);
+}
+
+static uchar swapped[] = { R_EQ, R_NE, R_GT, R_GE, R_LT, R_LE };
+static uchar compares[] = { O_eq, O_ne, O_lt, O_le, O_gt, O_ge };
+
+/* text against text, or a figurative constant on the right */
+static void comparetext(struct opnd *a, struct opnd *b)
+{
+    if (b->kind == K_FIG) { op1(O_con, b->fig & 255); op1(O_con, a->size); address(a); call("cb_cmpf", 3, 1); return; }
+    op1(O_con, b->size); address(b); op1(O_con, a->size); address(a);
+    call(b->kind == K_ALL ? "cb_cmpa" : "cb_cmpx", 4, 1);
+}
+
+static int constant(struct opnd *o) { return o->kind != K_ITEM; }
+
+/* leaves an int, which is to be compared with 0: the result is the operator for it */
+static int compare(struct node *l, int rel, struct node *r)
+{
+    struct opnd *a, *b;
+    int neg = 0;
+
+    if (intable(l, &neg) && intable(r, &neg)) {
+        loadnode(l); loadnode(r);
+        return rel | 16;
+    }
+    if (l->op == N_OPND && r->op == N_OPND) {
+        a = l->o; b = r->o;
+        if (constant(a) && !constant(b)) { a = b; b = l->o; rel = swapped[rel]; }
+        if (b->kind == K_FIG && b->fig == '0' && b->type == F_DISP && NUMBER(a)) { both(a); call("cb_sign", 2, 1); return rel; }
+        if (b->kind == K_FIG || b->kind == K_ALL) {
+            if (a->kind == K_FIG || a->kind == K_ALL) error("two constants cannot be compared", 0);
+            comparetext(a, b);
+            return rel;
+        }
+        if (NUMBER(a) && NUMBER(b)) { both(b); both(a); call("cb_cmpn", 4, 1); return rel; }
+        if (NUMBER(b)) { struct opnd *c = a; a = b; b = c; rel = swapped[rel]; }
+        if (NUMBER(a) && b->type != F_GROUP) {
+            if (a->scale > 0) error("a number with decimals cannot be compared with text", 0);
+            op1(O_con, b->size); address(b); both(a);
+            call("cb_cmpt", 4, 1);
+            return rel;
+        }
+        comparetext(a, b);
+        return rel;
+    }
+    if (!isnumeric(l) || !isnumeric(r)) error("arithmetic needs numbers", 0);
+    load(l); load(r);
+    call("cb_cmp", 0, 1);
+    return rel;
+}
+
+void branch(struct node *n, int l, int sense)
+{
+    int k, r;
+
+    switch (n->op) {
+    case N_TRUE: if (sense) jump(O_jmp, l); return;
+    case N_FALSE: if (!sense) jump(O_jmp, l); return;
+    case N_NOT: branch(n->l, l, !sense); return;
+    case N_AND: case N_OR:
+        if ((n->op == N_OR) == sense) { branch(n->l, l, sense); branch(n->r, l, sense); return; }
+        k = newlabel();
+        branch(n->l, k, !sense);
+        branch(n->r, l, sense);
+        label(k);
+        return;
+    case N_REL:
+        r = compare(n->l, n->rel, n->r);
+        if (r & 16) r &= 15; else op1(O_con, 0);
+        op0(compares[r]);
+        break;
+    case N_SIGN: {
+        int neg = 0;
+
+        if (intable(n->l, &neg)) loadnode(n->l);
+        else if (n->l->op == N_OPND) { both(n->l->o); call("cb_sign", 2, 1); }
+        else { load(n->l); load(leaf(number(0L))); call("cb_cmp", 0, 1); }
+        op1(O_con, 0); op0(compares[n->rel]);
+        break;
+    }
+    case N_CLASS:
+        op1(O_con, n->rel); both(n->l->o);
+        call("cb_class", 3, 1);
+        break;
+    default: error("this is no condition", 0);
+    }
+    jump(sense ? O_jt : O_jf, l);
+}

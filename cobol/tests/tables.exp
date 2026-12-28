@@ -1,0 +1,20 @@
+mon TUE wed THU fri SAT sun .
+THUmonsun
+fri
+THU
+04
++000560.00
+row 00002.50 00001.50 00001.50 +015
+row 00002.50 00001.50 00003.00 +025
+row 00002.50 00001.50 00004.50 +035
+row 00002.50 00001.50 00006.00 +045
+row +021
+03 +003
+1cd
+1ab
++0002 00002.50
+[    ]
++099
+there is none
+exit 2
+crun: program line 34: index out of range

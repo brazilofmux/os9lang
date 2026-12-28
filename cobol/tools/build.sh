@@ -1,0 +1,17 @@
+#!/bin/sh
+# Build the COBOL compiler: build/cob1 for this computer, build/cob1.pc for the CoCo, and the runtime, build/coblib. Build C first (../c/tools/build.sh)
+cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
+rm -f build/cob1 build/coblib build/cob1.pc
+python3 - <<'P' || exit 1
+import re
+w = sorted(open("src/words.txt").read().split())
+open("build/words.h", "w").write("".join(f'W({x.replace("-", "_")}, "{x}")\n' for x in w))
+P
+S="text gen data expr verbs main"; m=; for f in $S; do m="$m src/$f.c"; done
+clang -std=c89 -Wall -Wextra -Wno-comment -Wno-sign-compare -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Ibuild -I$C/src -I$C/include/.. -Itools/host -o build/cob1 $m || exit 1
+o=; for f in lib/*.c; do n=build/r_$(basename "$f" .c).o; $C/build/c1 -I$C/include "$f" build/t.p && $C/build/c2n build/t.p "$n" || { echo "$f failed"; exit 1; }; o="$o $n"; done
+l=; for f in $C/build/l_*.o; do case $f in *n.o) ;; *) l="$l $f";; esac; done
+$C/build/c3 -l build/coblib $o $l
+[ -n "$HOSTONLY" ] && exit 0
+o=; for f in $S; do $C/build/c1 -DOS9 -Ibuild -I$C/src -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
+$C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o $C/build/clib build/cob1.pc && ls -l build/cob1.pc

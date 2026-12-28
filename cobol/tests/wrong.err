@@ -1,0 +1,11 @@
+wrong.cob:5: this is no picture: 9(3)X.Y
+wrong.cob:7: this VALUE must be a literal in quotes
+wrong.cob:11: this name is not known: D
+wrong.cob:12: this must be a number
+wrong.cob:13: a subscript is missing: T
+wrong.cob:14: this table has no such element
+wrong.cob:15: this is no condition: DISPLAY
+wrong.cob:16: a ) is missing: .
+wrong.cob:19: this statement is not known yet: SORT
+wrong.cob:20: there is no paragraph of this name: NOWHERE
+10 errors

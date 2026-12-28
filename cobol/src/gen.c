@@ -1,0 +1,371 @@
+/* What is written: operations for c2; operands; MOVE */
+#include "cob.h"
+
+FILE *out;
+int things = 0, ninstr = 0, storage;
+static int nlabels = 0, maxlabel = 0, inframe = 0, largest = 0, outline = 0;
+
+static void out2(int v) { putc(v >> 8 & 255, out); putc(v & 255, out); }
+static void outs(char *s) { do putc(*s, out); while (*s++); }
+
+static void codeline(void)
+{
+    if (line && line != outline) { putc(O_line, out); out2(outline = line); }
+}
+
+void op0(int op) { putc(op, out); ninstr++; }
+void op1(int op, int v) { putc(op, out); out2(v); ninstr++; }
+void op2(int op, int a, int b) { putc(op, out); out2(a); out2(b); ninstr++; }
+void opg(int op, int g, int off) { op2(op, g, off); }
+int newlabel(void) { return ++nlabels; }
+/* (c2 begins to count where the last function's largest one was) */
+static void uselabel(int l) { if (l > maxlabel) maxlabel = l; }
+void label(int l) { uselabel(l); putc(O_label, out); out2(l); }
+void jump(int op, int l) { uselabel(l); op1(op, l); }
+
+void caseq(int v, int l) { uselabel(l); op2(O_caseq, v, l); }
+
+/* ---- functions and variables that are elsewhere */
+static struct ext { struct ext *next; int number; char kind, name[1]; } *exts = 0;
+
+static int external(int kind, char *name)
+{
+    struct ext *e;
+
+    for (e = exts; e; e = e->next) if (e->kind == kind && strcmp(e->name, name) == 0) return e->number;
+    e = (struct ext *)room(sizeof(struct ext) + strlen(name));
+    e->kind = kind; e->number = ++things;
+    strcpy(e->name, name);
+    e->next = exts; exts = e;
+    return e->number;
+}
+
+int extvar(char *name) { return external('G', name); }
+
+/* words: of the arguments; result: of what it gives */
+void call(char *f, int words, int result)
+{
+    int k = external('P', f);
+
+    codeline();
+    op2(O_call, k, words * 2 | result << 8);
+}
+
+/* ---- data */
+static uchar bytes[128];
+static int nbytes = 0;
+static void flushbytes(void)
+{
+    if (!nbytes) return;
+    putc(O_byte, out); putc(nbytes, out);
+    fwrite((char *)bytes, 1, nbytes, out);
+    nbytes = 0;
+}
+void begindata(int g) { putc(O_data, out); out2(g); }
+void databyte(int c) { bytes[nbytes++] = c; if (nbytes == 128) flushbytes(); }
+void dataword(int v) { databyte(v >> 8); databyte(v); }
+void datafunction(int f) { flushbytes(); if (f) { putc(O_wordp, out); out2(f); } else dataword(0); }
+void enddata(void) { flushbytes(); putc(O_end, out); }
+
+/* the last texts are looked at again: most programs say some things often */
+#define TEXTS 24
+static struct { int g; unsigned n; char s[14]; } texts[TEXTS];
+static int ntexts = 0;
+
+int textdata(char *s, unsigned n)
+{
+    int k;
+    unsigned i;
+
+    if (n <= 14) for (k = 0; k < TEXTS; k++) if (texts[k].g && texts[k].n == n && memcmp(texts[k].s, s, n) == 0) return texts[k].g;
+    begindata(++things);
+    for (i = 0; i < n; i++) databyte(s[i]);
+    enddata();
+    if (n <= 14) {
+        k = ntexts++ % TEXTS;
+        texts[k].g = things; texts[k].n = n;
+        memcpy(texts[k].s, s, n);
+    }
+    return things;
+}
+
+/* ---- functions */
+void beginproc(int f, char *name)
+{
+    putc(O_proc, out); out2(f); outs(name);
+    outline = 0; inframe = largest = 0; ninstr = 0;
+    codeline();
+}
+
+void endproc(void) { nlabels = maxlabel; putc(O_endp, out); out2(largest); }
+
+int local(int bytes)
+{
+    inframe += bytes;
+    if (inframe > largest) largest = inframe;
+    return -inframe;
+}
+int localsave(void) { return inframe; }
+void localend(int k) { inframe = k; }
+
+/* the names; and where they begin, at the end */
+long names1;
+void finish(void)
+{
+    struct ext *e;
+
+    putc(O_end, out);
+    names1 = ftell(out);
+    out2(things); outs("program");
+    for (e = exts; e; e = e->next) { putc(O_ext, out); putc(e->kind, out); out2(e->number); outs(e->name); }
+}
+
+/* ---- operands */
+/* descriptions that were written, to use them again */
+#define DESCS 60
+static struct { uchar type, flags, digits; signed char scale; unsigned size; int g; } descs[DESCS];
+static int ndescs = 0;
+
+int describe(struct opnd *o)
+{
+    int k, pic = 0;
+    char s[256];
+
+    if (o->desc) return o->desc;
+    if (o->kind == K_ITEM && (o->type == F_NED || o->type == F_ANED)) {
+        if (item(o->item)->desc) return o->desc = item(o->item)->desc;
+        k = fetch(item(o->item)->pic, s);
+        pic = textdata(s, k + 1);
+    } else for (k = 0; k < DESCS && descs[k].g; k++)
+        if (descs[k].type == o->type && descs[k].flags == (o->flags & 31) && descs[k].digits == o->digits && descs[k].scale == o->scale && descs[k].size == o->size)
+            return o->desc = descs[k].g;
+    begindata(o->desc = ++things);
+    databyte(o->type); databyte(o->flags & 31);
+    dataword(o->size);
+    databyte(o->digits); databyte(o->scale);
+    if (pic) { flushbytes(); putc(O_word, out); out2(pic); out2(0); } else dataword(0);
+    enddata();
+    if (pic) item(o->item)->desc = o->desc;
+    else {
+        k = ndescs++ % DESCS;
+        descs[k].type = o->type; descs[k].flags = o->flags & 31; descs[k].digits = o->digits; descs[k].scale = o->scale; descs[k].size = o->size; descs[k].g = o->desc;
+    }
+    return o->desc;
+}
+
+/* a literal's bytes: a number as digits with its sign */
+static int literaldata(struct opnd *o)
+{
+    char s[60];
+
+    if (o->kind != K_NUM || !o->neg) return textdata(o->text, o->size);
+    memcpy(s, o->text, o->size);
+    s[o->size - 1] |= 0x40;
+    return textdata(s, o->size);
+}
+
+void address(struct opnd *o)
+{
+    int k, first = 1;
+    unsigned at = o->at;
+    struct sub *s;
+
+    if (o->kind != K_ITEM) { opg(O_lag, literaldata(o), 0); return; }
+    if (o->tmp) { op1(O_ldl, o->tmp); return; }
+    for (k = 0; k < o->nsub; k++) if (!o->sub[k].item) at += (o->sub[k].add - 1) * o->sub[k].stride;
+    for (k = 0; k < o->nsub; k++) {
+        s = o->sub + k;
+        if (!s->item) continue;
+        codeline();
+        loadint(itemopnd(s->item));
+        if (s->add) op1(O_adi, s->add);
+        op2(O_rng, 1, s->max);                  /* (and 1 less) */
+        if (s->stride == 2) op0(O_lsl1); else if (s->stride != 1) { op1(O_con, s->stride); op0(O_mul); }
+        if (first) opg(O_adp, storage, at); else op0(O_addp);
+        first = 0;
+    }
+    if (first) opg(O_lag, storage, at);
+}
+
+void once(struct opnd *o)
+{
+    int k;
+
+    for (k = 0; k < o->nsub; k++) if (o->sub[k].item) {
+        address(o);
+        k = local(2);
+        op1(O_stl, k);
+        o->tmp = k;
+        return;
+    }
+}
+
+static unsigned root(struct opnd *o)
+{
+    int k = o->item;
+
+    while (item(k)->parent) k = item(k)->parent;
+    return item(k)->at;
+}
+
+int overlap(struct opnd *a, struct opnd *b)
+{
+    int k;
+
+    if (a->kind != K_ITEM) return 0;
+    if (root(a) == root(b)) return 1;
+    for (k = 0; k < a->nsub; k++) if (a->sub[k].item && !a->tmp && root(itemopnd(a->sub[k].item)) == root(b)) return 1;
+    return 0;
+}
+
+void both(struct opnd *o)
+{
+    int d = describe(o);
+
+    opg(O_lag, d, 0);
+    address(o);
+}
+
+/* ---- ints */
+int small(struct opnd *o)
+{
+    if (o->kind == K_NUM) return o->scale == 0 && o->size <= 4;
+    if (o->kind != K_ITEM || o->size != 2 || o->scale) return 0;
+    return o->type == F_COMP || (o->type == F_COMP5 && o->flags & SIGNED);
+}
+
+/* any number as an int; one that is none, or too large, is 0 */
+void loadint(struct opnd *o)
+{
+    if (o->kind == K_NUM && small(o)) { op1(O_con, o->neg ? -atoi(o->text) : atoi(o->text)); return; }
+    if (!small(o)) { both(o); call("cb_int", 2, 1); return; }
+    if (!o->nsub) { opg(O_ldg, storage, o->at); return; }
+    address(o);
+    op0(O_ldi);
+}
+
+void storeint(struct opnd *o)
+{
+    if (!o->nsub) { opg(O_stg, storage, o->at); return; }
+    address(o);
+    op0(O_sai);
+}
+
+/* ---- MOVE */
+/* the digits of number o as field t has them. 0: too many */
+static void digits(struct opnd *t, struct opnd *o, char *s)
+{
+    int k = ((int)o->size - o->scale) - (t->digits - t->scale), n = t->digits, m = o->size;
+    char *p = o->text;
+
+    if (k > 0) { p += k; m -= k; } else while (k < 0 && n) { *s++ = '0'; n--; k++; }
+    if (m < 0) m = 0;
+    if (m > n) m = n;
+    memcpy(s, p, m);
+    memset(s + m, '0', n - m);
+}
+
+static void fill(struct opnd *to, int c)
+{
+    if (to->size == 1) { op1(O_con, c); address(to); op0(O_sac); return; }
+    op1(O_con, c); op1(O_con, to->size); address(to);
+    call("cb_fill", 3, 0);
+}
+
+static void copybytes(struct opnd *to, int g, unsigned n)
+{
+    if (n == 1) { opg(O_ldgc, g, 0); address(to); op0(O_sac); return; }
+    if (n == 2) { opg(O_ldg, g, 0); address(to); op0(O_sai); return; }
+    address(to); opg(O_lag, g, 0); op1(O_mov, n);
+}
+
+/* text of n characters is what the field will be, or the figure c if n is 0 */
+static struct opnd *zeros(int c)
+{
+    struct opnd *o = (struct opnd *)temp(sizeof(struct opnd));
+
+    o->kind = K_NUM; o->type = F_DISP; o->flags = SIGNED; o->size = o->digits = 1;
+    o->text = (char *)temp(2); o->text[0] = c;
+    return o;
+}
+
+void move(struct opnd *to, struct opnd *from)
+{
+    char s[LONGEST + 2];
+    int k, numeric = NUMBER(to), v;
+
+    if (from->kind == K_FIG) {
+        if (from->fig == '0' && from->type == F_DISP) {
+            if (numeric || to->type == F_NED) from = zeros('0');
+            else { fill(to, '0'); return; }
+        } else {
+            if (numeric) error("this cannot be moved to a number", 0);
+            fill(to, from->fig);
+            return;
+        }
+    }
+    if (from->kind == K_ALL) {
+        if (numeric || to->type == F_NED || to->type == F_ANED) {       /* as many as there are digits */
+            struct opnd *o = (struct opnd *)temp(sizeof(struct opnd));
+
+            *o = *from;
+            o->kind = K_STR; o->size = numeric ? to->digits : to->size;
+            if (o->size > LONGEST) error("ALL cannot be moved there", 0);
+            if (!o->size) o->size = 1;
+            o->text = (char *)temp(o->size);
+            for (k = 0; k < o->size; k++) o->text[k] = from->text[k % from->size];
+            move(to, o);
+            return;
+        }
+        if (from->size == 1) { fill(to, *from->text); return; }
+        op1(O_con, from->size); opg(O_lag, textdata(from->text, from->size), 0); op1(O_con, to->size); address(to);
+        call("cb_all", 4, 0);
+        return;
+    }
+    if (from->kind == K_NUM && numeric) {               /* it is known now what it will be */
+        digits(to, from, s);
+        for (v = 0, k = 0; k < from->size; k++) if (from->text[k] != '0') v = 1;
+        if (small(to)) {
+            for (v = 0, k = 0; k < to->digits; k++) v = v * 10 + (s[k] - '0');
+            op1(O_con, from->neg && to->flags & SIGNED ? -v : v);
+            storeint(to);
+            return;
+        }
+        if (to->type == F_DISP) {
+            v = v && from->neg && to->flags & SIGNED;
+            if (to->flags & SEPARATE) {
+                if (to->flags & LEADING) { memmove(s + 1, s, to->digits); s[0] = v ? '-' : '+'; } else s[to->digits] = v ? '-' : '+';
+            } else if (v) s[to->flags & LEADING ? 0 : to->digits - 1] |= 0x40;
+            copybytes(to, textdata(s, to->size), to->size);
+            return;
+        }
+    }
+    if (from->kind == K_STR && (to->type == F_GROUP || to->type == F_ALPHA || to->type == F_ALNUM) && !(to->flags & JUST) && from->size >= to->size) {
+        copybytes(to, textdata(from->text, to->size), to->size);
+        return;
+    }
+    if (from->kind == K_STR && (to->type == F_GROUP || to->type == F_ALPHA || to->type == F_ALNUM) && !(to->flags & JUST) && to->size <= 30) {
+        memcpy(s, from->text, from->size);
+        memset(s + from->size, ' ', to->size - from->size);
+        copybytes(to, textdata(s, to->size), to->size);
+        return;
+    }
+    if (from->kind == K_ITEM) {
+        if (small(to) && small(from)) {
+            if (from->flags & SIGNED && !(to->flags & SIGNED)) goto general;    /* (its sign goes) */
+            loadint(from);
+            if (to->type != F_COMP5 && (from->digits > to->digits || from->type == F_COMP5)) { for (v = 1, k = 0; k < to->digits; k++) v *= 10; op1(O_con, v); op0(O_mod); }
+            storeint(to);
+            return;
+        }
+        if (to->size == from->size && (
+            (numeric && to->type == from->type && !((to->flags ^ from->flags) & 31) && to->digits == from->digits && to->scale == from->scale) ||
+            (!(to->flags & JUST) && to->type <= F_ALNUM && from->type <= F_NED))) {
+            address(to); address(from); op1(O_mov, to->size);
+            return;
+        }
+    }
+general:
+    both(from); both(to);
+    call("cb_move", 4, 0);
+}

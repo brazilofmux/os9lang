@@ -1,0 +1,156 @@
+/* cob1: a COBOL compiler. It writes what c2 and c2n read: see ../../c/src/c2.c. ../docs/design.md says how it works */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <setjmp.h>
+
+typedef unsigned char uchar;
+
+/* ---- text.c: the source, a word at a time */
+enum { T_END, T_NAME, T_NUM, T_STR, T_POWER, T_GE, T_LE, T_NE, T_PSEUDO };     /* others are their characters, or a word of COBOL: */
+#define W(id, s) W_##id,
+enum { T_WORDS = 127,
+#include "words.h"
+    W_last };
+#undef W
+#define LONGEST 250                     /* characters of a word, a literal, a picture */
+extern int tok;                         /* what is here */
+extern char tbuf[LONGEST + 2];          /* its text; words in capitals */
+extern int tlen;
+extern int line;                        /* and where. 0 in a file of COPY */
+extern int debugging;                   /* lines with D in column 7 count */
+void source(char *name, int form, char *dir);
+void next(void);
+int have(int t);
+void want(int t, char *what);
+void skipto(int a, int b, int c, int d);        /* to one of these words, whatever is before it */
+void picword(void);                     /* after PICTURE: the next one is a picture */
+void error(char *s, char *w);           /* does not come back, but goes on after the next period */
+void warn(char *s, char *w);            /* an error that does */
+void fatal(char *s, char *w);
+extern int errors;
+extern jmp_buf again;
+
+/* memory that is not in the 64K: texts of up to 255 characters. 0 is none */
+unsigned keep(char *s, int n);
+int fetch(unsigned h, char *s);         /* how many characters; and a 0 behind them */
+void *room(unsigned n);                 /* near memory, for ever, with 0 in it */
+void *temp(unsigned n);                 /* until the statement ends */
+extern unsigned used;                   /* of temp's */
+
+/* ---- data.c */
+/* as in ../lib/cb.h */
+enum { F_GROUP, F_ALPHA, F_ALNUM, F_ANED, F_NED, F_DISP, F_COMP, F_COMP5, F_PACK, F_COND };
+#define SIGNED 1
+#define SEPARATE 2
+#define LEADING 4
+#define JUST 8
+#define BLANKZERO 16
+#define REDEF 32                        /* it, or a group that it is in, redefines */
+#define INDEX 64                        /* INDEXED BY */
+#define WRONG 128                       /* there was an error in it */
+
+struct item {
+    int link;                           /* the next one with this hash */
+    unsigned name;                      /* 0: FILLER */
+    uchar hash, level, type, flags;
+    int parent;                         /* number of the group, 0: none */
+    unsigned at, size;                  /* where in the storage, and one of them if there are more */
+    unsigned occurs;                    /* 0: no OCCURS */
+    uchar digits;
+    signed char scale;
+    unsigned pic;                       /* of an edited one */
+    int desc;                           /* the data with its description, 0: not yet written */
+    unsigned value;                     /* VALUE: in keep's memory, a character for its kind before it */
+};
+struct item *item(int k);
+extern int nitems;
+int hashof(char *s);
+int finditem(void);                     /* name [OF name ...]: its number; and past it */
+void datadivision(void);
+void initial(void);                     /* writes how the storage begins */
+
+/* ---- gen.c */
+#define O(name, what) O_##name,
+enum { O_none,
+#include "ops.h"
+    O_count };
+#undef O
+extern FILE *out;
+extern int things, ninstr;
+extern int storage;                     /* the number of WORKING-STORAGE */
+void op0(int op);
+void op1(int op, int v);
+void op2(int op, int a, int b);
+void opg(int op, int g, int off);
+int newlabel(void);
+void label(int l);
+void jump(int op, int l);
+void caseq(int v, int l);
+void call(char *f, int words, int result);      /* a function of the runtime, or of C */
+void begindata(int g);
+void databyte(int c);
+void dataword(int v);
+void datafunction(int f);
+void enddata(void);
+int local(int bytes);                   /* place in the frame, until localend */
+int localsave(void);
+void localend(int k);
+void beginproc(int f, char *name);
+void endproc(void);
+void finish(void);
+extern long names1;                     /* where finish began */
+int extvar(char *name);
+
+/* an operand */
+struct sub { int item, add; unsigned stride, max; };    /* item 0: only add */
+struct opnd {
+    uchar kind, type, flags, digits;
+    signed char scale;
+    uchar nsub;
+    int item;
+    unsigned at, size;
+    int desc;
+    char *text;                         /* of a literal: size characters; of a number its digits, neg */
+    uchar neg, fig;                     /* fig: the character of a figurative constant */
+    struct sub sub[3];
+    int tmp;                            /* the local variable with its address, 0: none */
+};
+enum { K_ITEM, K_STR, K_NUM, K_FIG, K_ALL };
+#define NUMBER(o) ((o)->type >= F_DISP && (o)->type <= F_PACK)
+void address(struct opnd *o);           /* of an item, or a literal */
+void once(struct opnd *o);              /* finds the address now, for more than one use */
+int overlap(struct opnd *a, struct opnd *b);    /* can they have bytes in common? */
+int describe(struct opnd *o);           /* its description's number */
+void both(struct opnd *o);              /* pushes the description, then the address */
+int small(struct opnd *o);              /* an int will do */
+void loadint(struct opnd *o);
+void storeint(struct opnd *o);          /* what is on top */
+int textdata(char *s, unsigned n);
+void move(struct opnd *to, struct opnd *from);
+
+/* ---- expr.c */
+struct node { uchar op, rel; struct node *l, *r; struct opnd *o; };
+enum { N_OPND, N_ADD, N_SUB, N_MUL, N_DIV, N_POW, N_NEG, N_COND, /* from here on true or false */
+    N_REL, N_CLASS, N_SIGN, N_TRUE, N_FALSE, N_AND, N_OR, N_NOT };
+enum { R_EQ, R_NE, R_LT, R_LE, R_GT, R_GE };
+struct opnd *operand(void);             /* a field with its subscripts, a literal, a figurative constant */
+struct opnd *receiver(void);            /* a field that can be changed */
+struct opnd *number(long v);
+struct opnd *itemopnd(int k);
+void subscripts(struct opnd *o, int k); /* what follows the name of item k */
+struct node *expression(void);          /* also a condition */
+struct node *condition(void);
+struct node *node(int op, struct node *l, struct node *r);
+struct node *leaf(struct opnd *o);
+struct node *relation(struct node *l, int rel, struct node *r);
+struct node *condname(int k, struct opnd *o);   /* item k has level 88 */
+void branch(struct node *n, int l, int sense);  /* goes to l if n is sense */
+void load(struct node *n);              /* on the runtime's stack */
+int intable(struct node *n, int *neg);  /* the largest that its value can be, if an int is enough for all of it; else 0. neg: or below 0 */
+void loadnode(struct node *n);          /* as an int */
+
+/* ---- verbs.c */
+void procedures(void);
+void statements(void);
