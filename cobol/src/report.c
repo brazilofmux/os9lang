@@ -295,6 +295,10 @@ static void addline(int n, int fixed, int page)
     g->nlines++;
 }
 
+/* the entries that the next one is in: their names can stand behind OF */
+static struct inside { int level, item; } inside[49];
+static int ninside;
+
 void reportentry(void)
 {
     int level, n, plus, haspic = 0, col = 0, colplus = 0, flags = 0, k, lineno = line, isline = 0;
@@ -319,13 +323,14 @@ void reportentry(void)
         q = NEW(group);
         for (lastg = &r->groups; *lastg; lastg = &(*lastg)->next) ;
         *lastg = g = q;
-        groupdone = 0;
+        groupdone = 0; ninside = 0;
         l = 0; linelevel = 0;
         g->line = lineno;
         g->item = additem(name, r->item);
         i = item(g->item);
         i->type = F_REPORT; i->level = 1; i->desc = item(r->item)->desc; i->size = ++r->ngroups;
     } else if (linelevel >= level) linelevel = 0;
+    while (ninside && inside[ninside - 1].level >= level) ninside--;
     s = 0; c = 0;
     k = newitem();                              /* what is printed */
     item(k)->flags = REDEF;
@@ -410,6 +415,12 @@ void reportentry(void)
     if (!from && !value && !s) {
         if (haspic || col) error("SOURCE, SUM or VALUE is missing", 0);
         nitems--;                               /* (k is not needed) */
+        if (name && level != 1) {
+            k = additem(name, ninside ? inside[ninside - 1].item : g->item);
+            i = item(k);
+            i->type = F_REPORT; i->level = 5; i->desc = item(g->item)->desc;
+            inside[ninside].level = level; inside[ninside++].item = k;
+        }
         next();
         return;
     }
@@ -426,7 +437,7 @@ void reportentry(void)
     } else if (!haspic) error("a picture is missing", 0);
     if (s) {
         if (i->type < F_NED) error("SUM needs the picture of a number", 0);
-        s->item = additem(name, g->item);
+        s->item = additem(name, ninside ? inside[ninside - 1].item : g->item);
         i = item(s->item);
         i->level = 5; i->type = F_PACK; i->flags = SIGNED; i->digits = item(k)->digits; i->scale = item(k)->scale;
         i->size = i->digits / 2 + 1;
@@ -588,6 +599,17 @@ static void functions(void)
     adds = begin("add");                        /* the fields of a GENERATE for this DETAIL */
     for (s = r->sums; s; s = s->next) for (c = s->clauses; c; c = c->next) {
         no = 0;
+        for (some = 0, u = c->upon; u; u = u->next) for (p = u->next; p; p = p->next) some |= p->item == u->item;
+        if (some) {                             /* one is there twice, and is added twice */
+            for (p = c->upon; p; p = p->next) {
+                no = newlabel(); yes = newlabel();
+                which(); op1(O_con, item(p->item)->size); op0(O_eq); jump(O_jt, yes); jump(O_jmp, no);
+                label(yes);
+                for (u = c->terms; u; u = u->next) if (u->o->nsub || !counter(u->item)) add(s, u);
+                label(no);
+            }
+            continue;
+        }
         if (c->upon) {
             no = newlabel(); yes = newlabel();
             for (u = c->upon; u; u = u->next) { which(); op1(O_con, item(u->item)->size); op0(O_eq); jump(O_jt, yes); }
@@ -760,7 +782,7 @@ static int report1(void)
     if (inuse) error("this cannot be in a section with USE BEFORE REPORTING", 0);
     if (tok != T_NAME) error("the name of the report is missing", tbuf);
     k = finditem();
-    if (item(k)->type != F_REPORT) error("this is no report", 0);
+    if (item(k)->type != F_REPORT || item(k)->level != 1) error("this is no report", 0);
     return k;
 }
 

@@ -373,6 +373,10 @@ Two programs of slow32-public's tests for locks say the same with its compiler, 
 Not tried: a real CoCo, more than five programs at once, a table on a floppy that gets full while several write to it, and a hard disk of a real driver.
 `IX215A` stops with status 30, as it did before: with its variables there is no room in the 64K for the window to the cache.
 
+### Reports, later
+
+A field can have several `SUM`s, each with its own `UPON`; a `DETAIL` that is named twice behind `UPON` is added twice; and the name of a line or of a group of fields can stand behind `OF`: `SUM TOTAL OF FIRST-LINE`. `tests/reports3` has these.
+
 ### Examples and the disk
 
 `examples/` has `hello`, `sales` (`SORT` and a report with control breaks), `roster` and `tickets` (locks). COBOL and its library need 378K, too much beside Pascal, so they have a disk of their own with `dsort`: os9lang-4, and os9lang-6809-3.

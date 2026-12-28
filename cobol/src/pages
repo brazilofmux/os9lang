@@ -1,17 +1,18 @@
-page aspicture capitals checkvalue condition88 endgroup entry1 indexname keep latername nameit newlink origin programid release term usageword valueof
-page block divisions filedescription filelist isglobal main newdata newreports newtables overlap plain programs public put4 report1 reportof skipto source special usesrc
-page acceptscreen another beforereport bound datadivision entry exits filerecords filesknown newentry newfiles newspecial openit ordernamed position range screens sharing sorting
-page addto aline body branch condition evaluate isword length matches perform replacing sameword shared span step textword tryopen when1
-page address arith begin begindata beginproc both call closeit codeline compare constant copybytes dataaddress datablock datafunction describe enddata endproc external extfunction extvar filething find flushbytes flushtext funcvalue ifopen inblocks intable invalidfollows isnumeric jump label literaldata load loadint loadnode local number1 op0 op1 op2 opb opg out2 room sized sizephrase small stopproc store storeint textdata uselabel which
-page callstatus digits fill inputoutput linefunction lockphrases move movefrom nolocks notphrase openfiles readfile reads telllocks writefile
-page accept1 akey assign control cursorat due endfile endscreen findall fixed hasreport number2 organization placeof selects shortest showscreen unstring
-page begins clause close1 endofitems fetch filenamed filewith finditem hashof initial is iscolumn isitem isplace item itemopnd laterfind leaf literal lookup maybe named newitem node number3 odoin operand place places powers primary product realfile receiver relation subscripts sum symbolic temp thefile whole
-page acceptat callprogram characters comparetext counter end endreports entryword functions generate named1 order pushkeys use walk
-page display displayat figure findpara have ifs integer isoperand kindword localend localsave modeword moves newlabel next phrases picword procedures scan statement statements using want wordtoken
-page arithmetic caseq comparison conjunction either expression firstof fullrelop function goback goes isrelop negation number part picture regions relop subscript truth whole1 writereports
-page alphabet astext callit chars condname element funcresult inspect intof kept keyitem keysknown keywith onphrase placed plainly setint strings work
-page additem aname newplace partof rd relink reportentry suppress
-page add1 addkey addsub cancel compute divide doop equals finish giving keyphrases loadopnd multiply numeric once outs program receivers resolveodo sets sortfile
-page addtext bytes closefiles cut databyte dataword endsection field fills findpara1 flushblock getline1 heading initiates isname moreline newline newpara para resolve show1 startproc table usebegins width writetable
-page accepted add addline copy deletefile itemnamed lateritem needslinks one pseudo rdword some startfile startrelation tablecall terms writefiles
-page checkgroup checkkey isdevice nextof onechar returncode returns search setlinks several sorttable tables typeof1 upto upto1 zeros
+item out2 databyte op2 localsave is localend usebegins
+page alphabet aspicture capitals checkvalue closeit entry1 entryword isdevice keep nameit newitem overlap program pseudo valueof
+page beginproc call closefiles codeline comparison external extvar fill finish fullrelop isrelop keysknown negation nolocks openfiles outs relop reportentry room telllocks
+page astext chars checkgroup datadivision endofitems entry filelist filerecords filesknown hasreport invalidfollows length newentry order plainly position sharing startfile strings zeros
+page begins body bound callit cancel compute deletefile element figure funcvalue isglobal isword lockphrases nextof once ordernamed perform returns showscreen step suppress tablecall work
+page add another characters counter due end endfile endproc endsection findall functions named1 newplace odoin part plain several shortest span stopproc walk which
+page acceptat addkey addline generate keyphrases keywith main newdata newfiles newreports newspecial programs public put4 rd rdword relink table use writereports
+page copy cursorat digits divisions getline1 linefunction loadnode matches moreline move movefrom moves newline placed replacing sameword skipto small storeint textword
+page additem bytes clause displayat fetch filenamed filewith hashof indexname initial initiates isitem laterfind lookup newlink one places realfile setlinks shared some thefile
+page accept1 begindata block dataaddress datablock datafunction dataword enddata field fills flushblock flushbytes needslinks number2 procedures pushkeys reads report1 returncode search sorttable upto1 usesrc using
+page display divide finditem have iscolumn isoperand isplace kindword literal maybe modeword next number3 numeric operand picword programid readfile receiver scan usageword want wordtoken
+page arithmetic condition conjunction either expression ifopen ifs itemopnd kept leaf named newlabel node number place powers primary product relation sets sortfile sorting statement statements subscripts sum temp truth
+page add1 addsub beforereport branch equals findpara findpara1 firstof keyitem newtables notphrase onphrase openit picture placeof range receivers sizephrase source startrelation tryopen
+page arith begin compare comparetext constant cut endscreen filedescription find funcresult heading intable intof isname isnumeric newpara para resolve startproc symbolic
+page accepted akey assign callprogram endgroup fixed inputoutput itemnamed latername multiply organization reportof selects tables term terms width
+page address addto both callstatus copybytes describe doop filething flushtext giving inblocks jump label literaldata load loadint loadopnd local number1 op0 op1 opb opg phrases setint sized store textdata unstring uselabel writefile
+page addtext aline caseq control endreports exits extfunction function goback goes integer lateritem onechar partof resolveodo show1 subscript typeof1 whole1 writefiles
+page acceptscreen aname checkkey close1 condition88 condname evaluate inspect origin regions release screens special upto when1 whole writetable

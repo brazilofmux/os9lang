@@ -6,7 +6,7 @@
 cd "$(dirname "$0")/.." || exit 1
 if [ -z "$ONLY$PROGS" ]; then
     A=$(mktemp -d); trap 'rm -rf "$A"' EXIT; k=0
-    for t in "flow evaluate tables copy arith cond edit decl" "flow display screens screens2 files print rc" "flow altkey fromxb" "flow roster longfile" "flow sorts locks" "flow reports1 reports2" "flow funcs strings parts init searches calls"; do
+    for t in "flow evaluate tables copy arith cond edit decl" "flow display screens screens2 files print rc" "flow altkey fromxb" "flow roster longfile" "flow sorts locks" "flow reports1 reports2 reports3" "flow funcs strings parts init searches calls"; do
         k=$((k+1)); (ONLY="$t" bash tools/cobtest.sh > "$A/$k" 2>&1; echo $? > "$A/$k.s") & done; wait; cat "$A"/?; [ "$(cat "$A"/*.s | tr -d '\n')" = 0000000 ]; exit
 fi
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/p" "$W/x"
