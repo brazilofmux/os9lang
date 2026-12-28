@@ -1303,7 +1303,19 @@ pb6     ldb     #4
         beq     pb7
         tst     <NB
         bpl     pb7
-        inc     <OVER
+        tst     <SGN
+        beq     pb6b
+        ldx     #NB             the lowest number has a place: -32768
+        ldb     <BS
+        lda     ,x+
+        suba    #$80
+        decb
+pb6a    ora     ,x+
+        decb
+        bne     pb6a
+        tsta
+        beq     pb7
+pb6b    inc     <OVER
 pb7     tst     <OVER
         beq     pb8
         lda     <HOW

@@ -19,7 +19,7 @@ working-storage section.
 01 bc pic s9(3)v99 comp value -1.5.
 procedure division.
 display a "|" b "|" c "|" c5 "|" d "|" f "|" g "|" j "|" k "|" l "|" m "|" n "|" bb "|" bc "|" 12.5 "|" -3 "|".
-move a to e. display e. move a to f. display f "|". move b to f. display f "|". move c to f display f "|".
+move a to e. display e.. move b to f. display f "|". move c to f display f "|".
 move "12.5" to a. display a. move "abc" to b. display b. move f to b. display b.
 add 1 to b giving e. display e. move spaces to g. display g "|". display spaces "|" zero "|" all "xy" "|" quote.
 move 12345 to b display b. move -5 to b display b. compute b = 7 / 2 display b. compute b rounded = 7 / 2 display b.

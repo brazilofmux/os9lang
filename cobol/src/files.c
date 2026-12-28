@@ -547,9 +547,7 @@ void reads(char *f, int words, int k, struct opnd *to, int word, int key)
         else {
             struct opnd *from = itemopnd(files[k].first);
 
-            if (to->type == F_ALPHA && NUMBER(from)) error("a number cannot be moved to a field of letters", 0);
-            if (NUMBER(to) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
-            move(to, from);
+            movefrom(to, from);
         }
         label(l);
     }
@@ -661,13 +659,8 @@ void startfile(void)
     have(W_END_START);
 }
 
-/* FROM: the record gets it */
-void movefrom(struct opnd *rec, struct opnd *from)
-{
-    if (rec->type == F_ALPHA && NUMBER(from) && from->kind != K_FIG) error("a number cannot be moved to a field of letters", 0);
-    if (NUMBER(rec) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
-    move(rec, from);
-}
+/* FROM: the record gets it; or INTO */
+void movefrom(struct opnd *rec, struct opnd *from) { checkmove(rec, from); move(rec, from); }
 
 /* WRITE, or again: REWRITE */
 void writefile(int again)

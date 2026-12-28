@@ -41,3 +41,19 @@ int cb_ocmpt(char *a, struct field *f, char *b, word m, uchar *t)
     cb_get(d, a, f);
     return cb_ocmpx(d, f->digits, b, m, t);
 }
+
+/* MAX, MIN and so on, ORD and CHAR, by it */
+extern int (*cb_comparing)(char *, word, char *, word);
+void cb_whole(long v);
+static uchar *its;
+static int byit(char *a, word n, char *b, word m) { return cb_ocmpx(a, n, b, m, its); }
+void cb_byorder(uchar *t) { its = t; cb_comparing = byit; }
+void cb_oord(char *p, word n, uchar *t) { (void)n; cb_whole(AT(*p) + 1L); }
+char *cb_ochar(uchar *t, char *p)
+{
+    int k;
+
+    for (k = 0; k < 255 && t[k] != (*p & 255); k++) ;
+    *p = k;
+    return p;
+}

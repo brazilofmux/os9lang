@@ -465,8 +465,7 @@ static void moves(void)
     do {
         to = receiver();
         if (tok == T_NAME && (from->kind == K_ITEM || from->kind == K_FUNC)) once(from);
-        if (to->type == F_ALPHA && NUMBER(from) && from->kind != K_FIG) error("a number cannot be moved to a field of letters", 0);
-        if (NUMBER(to) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
+        checkmove(to, from);
         move(to, from);
     } while (tok == T_NAME);
 }
@@ -776,7 +775,7 @@ static void display(void)
                 o[n++] = q;
                 continue;
             }
-            if (tok == T_NAME) {
+            if (tok == T_NAME && !figure(tok) && (strcmp(tbuf, "LENGTH") || isitem())) {
                 k = finditem();
                 if (item(k)->type == F_SCREEN) {
                     if (n) error("a screen needs a DISPLAY of its own", 0);

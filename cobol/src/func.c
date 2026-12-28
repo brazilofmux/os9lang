@@ -110,31 +110,34 @@ static void element(struct node *n, int k, int istext)
         op1(O_ldl, s->loc); op1(O_con, s->max); op0(O_le); jump(O_jt, again);
         return;
     }
-    if (istext) { sized(n->o); call("cb_texts", 2, 0); }
+    if (istext) { sized(n->o); call(n->o->kind == K_FUNC ? "cb_textof" : "cb_texts", 2, 0); }
     else { load(n); call("cb_numbers", 0, 0); }
 }
 
 /* the arguments; and the function is called, but for the slot of one that gives text */
 static void work(struct opnd *o)
 {
-    int k, kind = functions[o->fn].kind, istext = !isnumeric(leaf(o));
+    int k, kind = functions[o->fn].kind, istext = !isnumeric(leaf(o)), q = 0;
 
+    if (kind == 'm' || kind == 'o' || kind == 't' || kind == 'c') q = order();
     switch (kind) {
     case 'n': for (k = 0; k < o->nargs; k++) { load(o->args[k]); waiting++; } waiting -= o->nargs; callit(o, 0, 0); return;
     case 'r': if (o->nargs) load(o->args[0]); op1(O_con, o->nargs); callit(o, 1, 0); return;
     case 'l': sized(o->args[0]->o); call("cb_length", 2, 0); return;
     case 't':
+        if (q && strcmp(functions[o->fn].name, "ORD") == 0) { opg(O_lag, q, 0); sized(o->args[0]->o); call("cb_oord", 3, 0); return; }
         for (k = o->nargs - 1; k >= 0; k--) sized(o->args[k]->o);
         if (functions[o->fn].most == 2 && o->nargs == 1) { call("cbf_numval", 2, 0); return; }
         callit(o, o->nargs * 2, 0);
         return;
     case 'a': if (strcmp(functions[o->fn].name, "TRIM") == 0) { op1(O_con, o->how); sized(o->args[0]->o); callit(o, 4, 1); } else { sized(o->args[0]->o); callit(o, 3, 1); } return;
-    case 'c': intof(o->args[0]); callit(o, 2, 1); return;
+    case 'c': intof(o->args[0]); callit(o, 2, 1); if (q) { opg(O_lag, q, 0); call("cb_ochar", 2, 1); } return;
     case 'd': callit(o, 1, 1); return;
     }
     call("cb_list", 0, 0);
     if (kind != 's' && !isnumeric(o->args[0])) istext = 1;
     for (k = 0; k < o->nargs; k++) element(o->args[k], 0, istext);
+    if (q && istext) { opg(O_lag, q, 0); call("cb_byorder", 1, 0); }
     if (kind == 'm' && istext) { op1(O_con, strcmp(functions[o->fn].name, "MAX") == 0); call("cb_mostof", 2, 1); return; }
     if (kind == 'o' && istext) { op1(O_con, strcmp(functions[o->fn].name, "ORD-MAX") == 0); call("cb_ordof", 1, 0); return; }
     callit(o, 0, 0);

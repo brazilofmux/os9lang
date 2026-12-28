@@ -279,6 +279,7 @@ int thefile(void);                      /* and past it */
 void filething(int k);                  /* pushes the address of its struct file */
 void reads(char *f, int words, int k, struct opnd *to, int word, int key);
 void movefrom(struct opnd *rec, struct opnd *from);
+void checkmove(struct opnd *to, struct opnd *from);
 int sharing(int k);
 void endfile(int k);                    /* all of its records are there */
 void filesknown(void);                  /* the names of items can be asked for */

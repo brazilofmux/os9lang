@@ -44,6 +44,15 @@ with p7n and c2n; what p7 says is the output if it refuses it. More for it:
   .pcode                   not native code; PCODE=1 in the environment: all
   .differs, .noqb          Free Pascal, the referee, does something else; not for it
 
+For COBOL an example without PROGRAM-ID is what stands in WORKING-STORAGE, a line
+PROCEDURE DIVISION. and the statements, or only these; in free form. More for it:
+  also="two.cob"           other programs that this one CALLs, a file="" from before
+  .screen  keys="Ada<down> <enter>"  what is on the window at the end is the
+                           output; .look: and the places that look otherwise
+  .differs, .noqb          GnuCOBOL, the referee, does something else; not for it. GNUCOBOL
+                           names a container with it, else cobc is taken; S32COB
+                           names slow32-public's s32-cobol, to ask that one instead
+
 Forth's " ok" at the end of a line is left out. Needs what tools/run.sh
 needs; for the 6809 NOS9 names a NitrOS-9 disk for it."""
 import os, re, shutil, subprocess, sys, tempfile
@@ -419,17 +428,133 @@ class Pascal:
         return plain(ours) == plain(theirs)
 
 
-for lang in (Forth, C, Basic): lang.same = lambda ours, theirs: False
+class Cobol:
+    command = ""
+    extra = ()
+    first = "-x\n"
+    DIR = ROOT + "/cobol"
+    batch = 12                  # a program with tables has 50K
+    other = "slow32-public's compiler" if "S32COB" in os.environ else "GnuCOBOL"
+
+    def shell(e): return "shell" in e.classes
+
+    def disk(cpu, full=False):
+        "crun; and the compiler, too, for what is typed at the shell"
+        d = f"{OUT}/cobol{cpu}{'c' if full else ''}.dsk"; os.makedirs(OUT, exist_ok=True); c = C.DIR + "/build"; b = Cobol.DIR + "/build"; nine = "/9" if cpu == "9" else ""
+        files = {f"{c}{nine}/crun": "CMDS/crun", f"{c}{nine}/crunlib": "CMDS/crunlib"}
+        if full:
+            files.update({f"{b}/cobol": "CMDS/cobol", f"{b}{nine}/cob1.pc": "CMDS/cob1", f"{b}/coblib{'9' if nine else ''}": "CC/coblib"})
+            for f in ("cc0", "c2n", "c3"): files[f"{c}{nine}/{f}.pc"] = "CMDS/" + f
+        for f in files:
+            if not os.path.exists(f): sys.exit(f"manual: {f} is not there: c/tools/build.sh and cobol/tools/build.sh make it")
+        if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
+            w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS"); os.mkdir(w + "/CC")
+            for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
+            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; [ ! -f CC/coblib ] || os9 copy CC/coblib d.dsk,CC/coblib")
+            if r.returncode: sys.exit("manual: no disk with COBOL: " + r.stderr)
+            shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
+        return d
+
+    def wrapped(e): return not re.search(r"PROGRAM-ID|^ *COPY +program", e.text, re.I) and "whole" not in e.classes
+
+    def text(e):
+        "The whole program. What goes around an example stands on its first line, so that the lines' numbers stay"
+        if not Cobol.wrapped(e): return e.text
+        t = e.text if e.text.endswith("\n") else e.text + "\n"
+        data = re.search(r"^PROCEDURE DIVISION", t, re.M | re.I)
+        early = re.match(r"(SPECIAL-NAMES|INPUT-OUTPUT SECTION|FILE-CONTROL)\b", t, re.I)
+        head = "IDENTIFICATION DIVISION. PROGRAM-ID. PROG. "
+        if early:
+            head += "ENVIRONMENT DIVISION. " + {"S": "CONFIGURATION SECTION. ", "I": "", "F": "INPUT-OUTPUT SECTION. "}[early[1][0].upper()]
+            if not re.search(r"^DATA DIVISION", t, re.M | re.I): t = re.sub(r"^(FILE|WORKING-STORAGE) SECTION\.", r"DATA DIVISION. \g<0>", t, count=1, flags=re.M | re.I)
+        elif not data: head += "PROCEDURE DIVISION. "
+        elif re.match(r"(FILE|WORKING-STORAGE|LINKAGE|SCREEN|REPORT) SECTION", t, re.I): head += "DATA DIVISION. "
+        elif not re.match("PROCEDURE", t, re.I): head += "DATA DIVISION. WORKING-STORAGE SECTION. "
+        return head + t + ("" if re.search(r"^END PROGRAM|STOP RUN|GOBACK", t, re.M | re.I) or "nostop" in e.classes else "STOP RUN.\n")
+
+    def folder(e, d):
+        os.makedirs(d, exist_ok=True)
+        for f, t in {**e.files, "prog.cob": Cobol.text(e)}.items(): write(f"{d}/{f}", t)
+        return ["prog.cob"] + e.attrs.get("also", "").split()
+
+    def typed(e):
+        if "keys" not in e.attrs: return Basic.typed(e)
+        return "".join(chr(Cobol.keys()[t[1:-1]]) if len(t) > 1 else t for t in re.findall(r"<\w+>|.", e.attrs["keys"]))
+
+    def keys():
+        s = open(Cobol.DIR + "/tools/scr.py").read(); return {**eval(re.search(r"^KEYS = (dict\(.*\))$", s, re.M)[1]), "del": 7, "break": 5}
+
+    def put(e, n, w):
+        if "shell" in e.classes: return C.put(e, n, w)
+        d = f"{w}/c{n}"; b = C.DIR + "/build/"; c = Cobol.DIR + "/build/"; nine = os.path.basename(w).startswith("cpu9")
+        sh = lambda *a: subprocess.run(a, capture_output=True, text=True, cwd=d, encoding="latin-1")
+        fs = Cobol.folder(e, d); objs = []; said = ""; form = ["-free"] if Cobol.wrapped(e) else []
+        for k, f in enumerate(fs):
+            o = f[:-4] + ".o"
+            r = sh(c + "cob1", *form, *(["-called"] if k else ["-with=" + x for x in fs[1:]]), f, "t.p"); said += r.stdout + r.stderr
+            if r.returncode: continue
+            r = sh(b + "c2n", *(["-9"] if nine else []), "t.p", o); said += r.stdout + r.stderr; objs.append(o)
+        if said: return said
+        r = sh(b + "c3", *objs, c + ("coblib9" if nine else "coblib"), f"{w}/bin/p{n}")
+        if r.returncode: return r.stdout + r.stderr
+        write(f"{w}/bin/i{n}", Cobol.typed(e) if "keys" in e.attrs else Cobol.typed(e).replace("\n", "\r")); return [f"crun p{n} {e.attrs.get('args', '')} <i{n} >o{n}a >>o{n}b"]
+
+    def clean(text): return text
+
+    def after(e, text, raw):
+        "The window of an example with .screen"
+        if "screen" not in e.classes or raw is None: return text
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(raw); f.flush()
+            r = subprocess.run([sys.executable, Cobol.DIR + "/tools/scr.py", "show", f.name], capture_output=True, text=True).stdout
+        ls = r.split("\n"); cut = max((k for k, l in enumerate(ls) if l == "-- cleared"), default=-1); ls = ls[cut + 1:]
+        return "\n".join(l for l in ls if "look" in e.classes or not re.match(r"  -- line |cursor \d", l))
+
+    def words():
+        w = {x: "a word" for x in open(Cobol.DIR + "/src/words.txt").read().split()}
+        for f in sorted(os.listdir(Cobol.DIR + "/src")):
+            if not f.endswith(".c"): continue
+            s = open(f"{Cobol.DIR}/src/{f}").read()
+            for m in re.finditer(r'\b(?:maybe|is|isa)\("([A-Z][A-Z0-9-]+)"', s): w.setdefault(m[1], "a word in its place")
+        s = open(Cobol.DIR + "/src/func.c").read()
+        for m in re.finditer(r'\{ *"([A-Z][A-Z0-9-]*)"', s): w["FUNCTION " + m[1]] = "a function"
+        return w
+
+    def entry(w):
+        w = re.sub(r"\s*[.(]$", "", w.strip())
+        return w if re.fullmatch(r"[A-Z][A-Z0-9-]*( [A-Z][A-Z0-9-]*){0,2}|-\w+", w) else ""
+
+    def referee(e):
+        d = tempfile.mkdtemp()
+        try:
+            fs = Cobol.folder(e, d); free = Cobol.wrapped(e) or not re.match(r" {6}|\d{6}", e.text); write(d + "/i", Basic.typed(e))
+            if "S32COB" in os.environ:
+                for k, f in enumerate(fs): os.rename(f"{d}/{f}", f"{d}/{f[:-4]}.cbl"); fs[k] = f[:-4] + ".cbl"
+                r = subprocess.run([os.environ["S32COB"], "-free" if free else "-fixed", *fs, "-o", "x.s32x"], capture_output=True, text=True, cwd=d)
+                if r.returncode: return None, "refused: " + (r.stdout + r.stderr).strip()[:300]
+                r = subprocess.run([os.environ["DBT"], "x.s32x"], capture_output=True, text=True, cwd=d, encoding="latin-1", stdin=open(d + "/i"), timeout=20)
+                return r.stdout[:20000], ""
+            do = f"cobc -x {'-free' if free else '-fixed'} -o x {' '.join(fs)} 2>e || exit 99; timeout 5 ./x {e.attrs.get('args', '')} <i | head -c 20000"
+            image = os.environ.get("GNUCOBOL")
+            r = subprocess.run(["podman", "run", "--rm", "--network=none", "-v", d + ":/w", "-w", "/w", image, "sh", "-c", do] if image else ["sh", "-c", do], cwd=d, capture_output=True, text=True, encoding="latin-1")
+            if r.returncode == 99: return None, "refused: " + "; ".join(re.findall(r"error: (.*)", open(d + "/e").read())[:3])
+            return r.stdout + r.stderr, ""
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def agree(ours, msg): return bool(ours) and msg.startswith("refused") and re.match(r"\w+\.\w+:\d+: ", ours[0]) is not None
+
+
+for lang in (Forth, C, Basic, Cobol): lang.same = lambda ours, theirs: False
 Basic.other, Basic.first = "QBasic", ""
 Forth.first = ""
 Basic.referee = Basic.qbasic
 Basic.agree = lambda ours, msg: bool(ours) and (msg.lower() in ours[-1].lower() or ours[0].startswith("bc: ") and msg != "it did not end")
-LANGS = {"forth": Forth, "basic": Basic, "c": C, "pascal": Pascal}
+LANGS = {"forth": Forth, "basic": Basic, "c": C, "pascal": Pascal, "cobol": Cobol}
 
 
 def machine(lang, cpu, batch):
     "Run the examples on one machine; the list of what they wrote, None for one that did not end"
-    w = tempfile.mkdtemp(prefix="cpu" + cpu); disk = lang.disk(cpu)
+    w = tempfile.mkdtemp(prefix="cpu" + cpu); disk = lang.disk(cpu, True) if hasattr(lang, "shell") and lang.shell(batch[0]) else lang.disk(cpu)
     try:
         shutil.copy(disk, w + "/d.dsk"); os.mkdir(w + "/in"); os.mkdir(w + "/bin"); go = []; ini(cpu, w); said = {}
         for n, e in enumerate(batch):
@@ -449,7 +574,7 @@ def machine(lang, cpu, batch):
         vcc = os.environ.get("VCC", HOME + "/vcc")
         with open(w + "/log", "w") as log:
             subprocess.run([vcc + "/build/vcc-headless", HOME + "/roms/coco3.rom", str(frames), keys], env=env, stdout=log, stderr=log, timeout=300)
-        podman(w, "mkdir o; for f in $(os9 dir d.dsk | tail -n +3); do case $f in o[0-9]*|z*|errs) os9 copy -l d.dsk,$f o/$f;; esac; done")
+        podman(w, "mkdir o; for f in $(os9 dir d.dsk | tail -n +3); do case $f in o[0-9]*|z*|errs) os9 copy -l d.dsk,$f o/$f;; esac; done" + "".join(f"; os9 copy d.dsk,o{n}a o/r{n}" for n, e in enumerate(batch) if "screen" in e.classes))
         res = []
         for n in range(len(batch)):
             if n in said: res.append(said[n]); continue
@@ -459,6 +584,8 @@ def machine(lang, cpu, batch):
                 f = f"{w}/o/o{n}{k}"
                 if os.path.exists(f):
                     x = open(f, encoding="latin-1", newline="").read(); t += x + ("\n" if x and not x.endswith("\n") else "")
+            raw = f"{w}/o/r{n}"
+            if hasattr(lang, "after"): t = lang.after(batch[n], t, open(raw, "rb").read() if os.path.exists(raw) else None)
             res.append(lang.clean(t))
         if os.environ.get("KEEP"): shutil.copytree(w, os.environ["KEEP"] + f"/{cpu}-{os.getpid()}-{id(batch)}")
         return res
@@ -467,8 +594,12 @@ def machine(lang, cpu, batch):
 
 def run(lang, cpus, found):
     "{(cpu, index): text}"
-    for c in cpus: lang.disk(c)
-    jobs = [(c, list(range(i, min(i + BATCH, len(found))))) for c in cpus for i in range(0, len(found), BATCH)]; got = {}
+    size = getattr(lang, "batch", BATCH); of = getattr(lang, "shell", lambda e: False); got = {}
+    kinds = [[k for k, e in enumerate(found) if of(e) == x] for x in (False, True)]
+    for c in cpus:
+        lang.disk(c)
+        if kinds[1]: lang.disk(c, True)
+    jobs = [(c, ks[i:i + n]) for c in cpus for ks, n in zip(kinds, (size, 4)) for i in range(0, len(ks), n)]
     with ThreadPoolExecutor(8) as pool:
         while jobs:
             again = []
@@ -584,7 +715,7 @@ def build(name, what):
 
 def trial(f):
     e = Example(); e.text = open(f).read(); e.files = {}; e.attrs = {}; e.where = f; e.classes = []
-    m = re.match(r"(?:[\\']|/\*|\{) manual: (.*)\n", e.text)
+    m = re.match(r"(?:[\\']|/\*|\{|\*>) manual: (.*)\n", e.text)
     if m: e.attrs = {k: v for _, k, v in ATTR.findall(m[1]) if k}; e.classes = [c for c, _, _ in ATTR.findall(m[1]) if c]; e.text = e.text[m.end():]
     return e
 

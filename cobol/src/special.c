@@ -31,7 +31,7 @@ static void add(unsigned name, int kind, int what)
     symbols = 1;
 }
 
-int symbolic(void) { int k = tok == T_NAME ? find(SYMBOL) : 0; return k ? names[k - 1].what + 1 : 0; }
+int symbolic(void) { int k = tok == T_NAME ? find(SYMBOL) : 0; return !k ? 0 : names[k - 1].what ? names[k - 1].what : 256; }
 int classnamed(void) { int k = find(CLASS); return k ? names[k - 1].what : 0; }
 
 static char *devices[] = { "SYSIN", "SYSIPT", "SYSOUT", "SYSLIST", "SYSLST", "SYSPUNCH", "SYSERR", "CONSOLE", "PRINTER", 0 };
@@ -190,6 +190,8 @@ static void aswitch(void)
     }
 }
 
+static int isswitch(void) { return tok == T_NAME && (strncmp(tbuf, "SWITCH-", 7) == 0 || strncmp(tbuf, "UPSI-", 5) == 0); }
+
 static void symbolics(void)
 {
     unsigned n[20];
@@ -200,7 +202,7 @@ static void symbolics(void)
         for (k = 0; tok == T_NAME && k < 20; k++) n[k] = keep(tbuf, tlen), next();
         have(W_IS); have(W_ARE);
         for (m = 0; m < k; m++) { if (tok != T_NUM) error("the number of a character is missing", tbuf); add(n[m], SYMBOL, onechar()); }
-    } while (tok == T_NAME && !is("ALPHABET") && !is("CLASS") && !is("CRT") && !is("CURSOR") && !is("SYMBOLIC") && !isdevice());
+    } while (tok == T_NAME && !is("ALPHABET") && !is("CLASS") && !is("CRT") && !is("CURSOR") && !is("SYMBOLIC") && !is("C01") && !is("FORMFEED") && !isswitch() && !isdevice());
 }
 
 void special(void)
@@ -217,7 +219,7 @@ void special(void)
         else if (is("ALPHABET")) { next(); alphabet(); }
         else if (is("CLASS")) { next(); n = aname(); have(W_IS); characters(t, 0); add(n, CLASS, table(t)); }
         else if (is("SYMBOLIC")) { next(); symbolics(); }
-        else if (tok == T_NAME && (strncmp(tbuf, "SWITCH-", 7) == 0 || strncmp(tbuf, "UPSI-", 5) == 0)) aswitch();
+        else if (isswitch()) aswitch();
         else if (have(W_CURRENCY)) {
             have(W_SIGN); have(W_IS);
             if (tok != T_STR || tlen != 1 || isdigit(*tbuf & 255) || strchr("ABCDPRSVXZ*+-,.;()\"/= ", *tbuf)) error("this cannot be the currency sign", tbuf);

@@ -1,0 +1,4 @@
+badmove.cob:13: a number with decimals cannot be moved to a text
+badmove.cob:14: a number with decimals cannot be moved to a text
+badmove.cob:16: these fields do not go together: M
+3 errors

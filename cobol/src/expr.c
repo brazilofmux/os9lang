@@ -250,6 +250,16 @@ struct opnd *astext(struct opnd *o)
 
 static int constant(struct opnd *o) { return o->kind != K_ITEM && o->kind != K_FUNC; }
 
+/* is this MOVE one that the standard has? */
+void checkmove(struct opnd *to, struct opnd *from)
+{
+    if (NUMBER(from) && from->kind != K_FIG && to->type >= F_ALPHA && to->type <= F_ANED) {
+        if (to->type == F_ALPHA) error("a number cannot be moved to a field of letters", 0);
+        if (from->scale > 0) error("a number with decimals cannot be moved to a text", 0);
+    }
+    if (NUMBER(to) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
+}
+
 /* ---- expressions and conditions; a condition can be in the parentheses of either */
 static struct node *subject;            /* of the relation before: it can be left out */
 static int subrel;

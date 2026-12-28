@@ -231,15 +231,17 @@ static struct opnd *child(struct opnd *o, int k)
     return c;
 }
 
-/* the next item of group k behind item j, that is none of those that only describe it again */
+/* the next item of group k behind item j (k: the first), that is none of those that only describe it again: their place is not behind it */
 static int nextin(int k, int j)
 {
+    int before = j;
+
     for (j++; j <= nitems; j++) {
         struct item *i = item(j);
 
         if (i->flags & INDEX && i->parent == 0) continue;
         if (!i->parent) return 0;
-        if (i->parent == k && i->type < F_COND && !(i->flags & REDEF && !(item(k)->flags & REDEF)) && i->level != 66) return j;
+        if (i->parent == k && i->type < F_COND && i->level != 66 && (before == k || i->at > item(before)->at)) return j;
     }
     return 0;
 }
@@ -392,7 +394,7 @@ static int corr1(struct opnd *a, struct opnd *b, int op, int how)
             if (x->type == F_GROUP && y->type == F_GROUP) n += corr1(x, y, op, how);
             else if (op) { if (NUMBER(x) && NUMBER(y)) { addto(y, x, how, op == '-'); n++; } }
             else {
-                if ((y->type == F_ALPHA && NUMBER(x)) || (NUMBER(y) && x->type == F_ALPHA)) error("these fields do not go together", s);
+                if ((NUMBER(x) && (y->type == F_ALPHA || (x->scale > 0 && (y->type == F_ALNUM || y->type == F_ANED)))) || (NUMBER(y) && x->type == F_ALPHA)) error("these fields do not go together", s);
                 move(y, x); n++;
             }
             used = mark;

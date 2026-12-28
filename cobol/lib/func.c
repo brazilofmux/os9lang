@@ -79,7 +79,7 @@ static struct big *push(void)
     return b;
 }
 
-static void pushlong(long v)
+void cb_whole(long v)
 {
     struct big *b = push();
 
@@ -152,9 +152,9 @@ void cbf_pi(void) { static word w[] = { 3846, 7932, 3589, 9265, 1415, 3 }; const
 void cbf_e(void) { static word w[] = { 3536, 452, 8459, 8182, 7182, 2 }; constant(w); }
 
 void cbf_abs(void) { TOP->neg = 0; }
-void cbf_sign(void) { struct big *b = TOP; int v = iszero(b) ? 0 : b->neg ? -1 : 1; drop(); pushlong((long)v); }
+void cbf_sign(void) { struct big *b = TOP; int v = iszero(b) ? 0 : b->neg ? -1 : 1; drop(); cb_whole((long)v); }
 void cbf_integer_part(void) { whole(TOP); }
-void cbf_integer(void) { int neg = TOP->neg; if (whole(TOP) && neg) { pushlong(1L); cb_n(32 + 2); } }
+void cbf_integer(void) { int neg = TOP->neg; if (whole(TOP) && neg) { cb_whole(1L); cb_n(32 + 2); } }
 void cbf_fraction_part(void) { cb_n(32 + 7); whole(TOP); cb_n(32 + 2); }
 
 /* a, b: a - b * (a / b as a whole number) */
@@ -182,9 +182,9 @@ void cbf_factorial(void)
 {
     long n = poplong();
 
-    pushlong(1L);
+    cb_whole(1L);
     if (n > 30) n = 0;
-    for (; n > 1; n--) { pushlong(n); cb_n(32 + 4); }
+    for (; n > 1; n--) { cb_whole(n); cb_n(32 + 4); }
 }
 
 void cbf_random(int seed)
@@ -212,7 +212,7 @@ void cbf_annuity(void)
     cb_fromreal(TOP, r == 0.0 ? 1.0 / n : r / (1.0 - pow(1.0 + r, -n)));
 }
 
-void cb_length(char *p, word n) { (void)p; pushlong((long)n); }
+void cb_length(char *p, word n) { (void)p; cb_whole((long)n); }
 
 /* ---- the days since the last one of 1600 */
 static int before[] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365 };
@@ -221,7 +221,7 @@ static int leap(int y) { return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0); }
 static long yearbegins(int y) { y -= 1601; return y * 365L + y / 4 - y / 100 + y / 400; }
 
 static long ofday(int y, int d) { return y < 1601 || y > 9999 || d < 1 || d > 365 + leap(y) ? 0 : yearbegins(y) + d; }
-void cbf_integer_of_day(void) { long v = poplong(); pushlong(ofday((int)(v / 1000), (int)(v % 1000))); }
+void cbf_integer_of_day(void) { long v = poplong(); cb_whole(ofday((int)(v / 1000), (int)(v % 1000))); }
 void cbf_integer_of_date(void)
 {
     long v = poplong();
@@ -232,7 +232,7 @@ void cbf_integer_of_date(void)
         last = before[m] - before[m - 1] + (m == 2 && leap(y));
         v = d < 1 || d > last ? 0 : ofday(y, before[m - 1] + d + (m > 2 && leap(y)));
     }
-    pushlong(v);
+    cb_whole(v);
 }
 
 /* the year, and which day of it is in *d; 0: there is none */
@@ -247,22 +247,23 @@ static int yearof(long n, int *d)
     return y;
 }
 
-void cbf_day_of_integer(void) { int d = 0, y = yearof(poplong(), &d); pushlong(y * 1000L + d); }
+void cbf_day_of_integer(void) { int d = 0, y = yearof(poplong(), &d); cb_whole(y * 1000L + d); }
 void cbf_date_of_integer(void)
 {
     int d = 0, y = yearof(poplong(), &d), m, l;
 
-    if (!y) { pushlong(0L); return; }
+    if (!y) { cb_whole(0L); return; }
     l = leap(y);
-    if (l && d == 60) { pushlong(y * 10000L + 229); return; }
+    if (l && d == 60) { cb_whole(y * 10000L + 229); return; }
     if (l && d > 60) d--;
     for (m = 1; before[m] < d; m++) ;
-    pushlong(y * 10000L + m * 100L + (d - before[m - 1]));
+    cb_whole(y * 10000L + m * 100L + (d - before[m - 1]));
 }
 
 /* ---- lists of numbers, or of texts. One can be asked for while another is made */
 #define DEEP 8
-struct atext { char *p; word n; };
+struct atext { char *p; word n; uchar own; };       /* own: a copy */
+int (*cb_comparing)(char *, word, char *, word) = cb_cmpx;      /* or by the program's order: alpha.c */
 static struct { struct big *b; } all;
 static int count = 0, size = 0;                 /* how many are there, and have room */
 static int marks[DEEP], nmarks = 0;
@@ -281,7 +282,16 @@ static void more(void)
 void cb_numbers(void) { more(); all.b[count - 1] = *TOP; drop(); }
 /* (each has the place of a number) */
 #define TEXT(k) (*(struct atext *)(all.b + (k)))
-void cb_texts(char *p, word n) { more(); TEXT(count - 1).p = p; TEXT(count - 1).n = n; }
+void cb_texts(char *p, word n) { more(); TEXT(count - 1).p = p; TEXT(count - 1).n = n; TEXT(count - 1).own = 0; }
+/* what a function gave: its room could be needed again before the list is complete */
+void cb_textof(char *p, word n)
+{
+    char *q = malloc(n ? n : 1);
+
+    if (!q) _fail(9);
+    memcpy(q, p, n);
+    cb_texts(q, n); TEXT(count - 1).own = 1;
+}
 
 /* a with b */
 static int compare(struct big *a, struct big *b)
@@ -296,30 +306,40 @@ static int most(int largest, int istext)
     int k = marks[nmarks - 1], best = k, c;
 
     for (k++; k < count; k++) {
-        c = istext ? cb_cmpx(TEXT(k).p, TEXT(k).n, TEXT(best).p, TEXT(best).n) : compare(all.b + k, all.b + best);
+        c = istext ? cb_comparing(TEXT(k).p, TEXT(k).n, TEXT(best).p, TEXT(best).n) : compare(all.b + k, all.b + best);
         if (largest ? c > 0 : c < 0) best = k;
     }
+    cb_comparing = cb_cmpx;
     return best;
 }
 static void endlist(void) { count = marks[--nmarks]; }
 
 static void extreme(int largest) { int k = most(largest, 0); *push() = all.b[k]; endlist(); }
-static void place(int largest, int istext) { int k = most(largest, istext) - marks[nmarks - 1] + 1; endlist(); pushlong((long)k); }
+static void endtexts(void) { int k; for (k = marks[nmarks - 1]; k < count; k++) if (TEXT(k).own) free(TEXT(k).p); endlist(); }
+static void place(int largest, int istext) { int k = most(largest, istext) - marks[nmarks - 1] + 1; if (istext) endtexts(); else endlist(); cb_whole((long)k); }
 void cbf_max(void) { extreme(1); }
 void cbf_min(void) { extreme(0); }
 void cbf_ord_max(void) { place(1, 0); }
 void cbf_ord_min(void) { place(0, 0); }
 void cb_ordof(int largest) { place(largest, 1); }
-char *cb_mostof(int largest, struct field *f) { int k = most(largest, 1); char *p = text(f, TEXT(k).p, TEXT(k).n); endlist(); return p; }
+char *cb_mostof(int largest, struct field *f) 
+{
+    int k = most(largest, 1);
+    char *p = text(f, TEXT(k).p, TEXT(k).n);
+
+    if (TEXT(k).own) p = memcpy(cb_room(f->size), p, f->size);
+    endtexts();
+    return p;
+}
 
 static void sum(void)
 {
     int k;
 
-    pushlong(0L);
+    cb_whole(0L);
     for (k = marks[nmarks - 1]; k < count; k++) { *push() = all.b[k]; cb_n(32 + 1); }
 }
-static void by(int n) { pushlong((long)n); cb_n(32 + 5); }
+static void by(int n) { cb_whole((long)n); cb_n(32 + 5); }
 void cbf_sum(void) { sum(); endlist(); }
 void cbf_mean(void) { sum(); by(count - marks[nmarks - 1]); endlist(); }
 static void ends(int op) { int a = most(1, 0), b = most(0, 0); *push() = all.b[a]; *push() = all.b[b]; cb_n(32 + op); endlist(); }
@@ -348,7 +368,7 @@ void cbf_variance(void)
 
     sum(); by(n);
     mean = *TOP; drop();
-    pushlong(0L);
+    cb_whole(0L);
     for (k = marks[nmarks - 1]; k < count; k++) { *push() = all.b[k]; *push() = mean; cb_n(32 + 2); cb_n(32 + 7); cb_n(32 + 4); cb_n(32 + 1); }
     by(n);
     endlist();
@@ -406,7 +426,7 @@ char *cbf_char(int n, struct field *f)
     *q = n < 1 || n > 256 ? 0 : n - 1;
     return text(f, q, 1);
 }
-void cbf_ord(char *p, word n) { (void)n; pushlong((*p & 255) + 1L); }
+void cbf_ord(char *p, word n) { (void)n; cb_whole((*p & 255) + 1L); }
 
 static void two(char *p, int n) { p[0] = '0' + n / 10 % 10; p[1] = '0' + n % 10; }
 char *cbf_current_date(struct field *f)
