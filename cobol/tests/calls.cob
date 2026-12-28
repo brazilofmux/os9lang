@@ -1,0 +1,122 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. CALLS.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 A PIC 9(4) VALUE 12.
+       01 B PIC S9(3)V99 COMP-3 VALUE -1.5.
+       01 T.
+          03 E PIC X(4) OCCURS 5 VALUE "abcd".
+       01 I PIC 99 VALUE 3.
+       01 N PIC X(8) VALUE "counts".
+       01 R PIC S9(7) COMP.
+       01 SHARED IS EXTERNAL.
+          03 S1 PIC X(5).
+          03 S2 PIC 9(5).
+       01 G GLOBAL.
+          03 G1 PIC X(6) VALUE "global".
+          03 G2 PIC 99 OCCURS 4 INDEXED BY GX VALUE 7.
+          03 G3 PIC 9 VALUE 1.
+             88 G-ONE VALUE 1.
+       01 FMT PIC -(6)9.99.
+       PROCEDURE DIVISION.
+       P1.
+           MOVE "first" TO S1. MOVE 77 TO S2.
+           CALL "ADDS" USING A B RETURNING R.
+           DISPLAY A " " R. MOVE B TO FMT. DISPLAY FMT.
+           CALL "ADDS" USING BY CONTENT A BY REFERENCE B
+               RETURNING R.
+           DISPLAY A " " R.
+           CALL "ADDS" USING BY CONTENT 0100 BY REFERENCE B RETURNING R END-CALL
+           DISPLAY A " " R " " S1 S2.
+           CALL "Upper" USING E(I) E(I + 1)(2:2) .
+           DISPLAY T.
+           PERFORM 3 TIMES CALL N END-PERFORM.
+           CANCEL N. CALL N. CALL "COUNTS".
+           PERFORM 2 TIMES CALL "FRESH" END-PERFORM.
+           CALL "NOWHERE" ON EXCEPTION DISPLAY "none"
+             NOT ON EXCEPTION DISPLAY "there?" END-CALL.
+           CALL "ADDS" USING A B R ON EXCEPTION DISPLAY "none"
+             NOT ON EXCEPTION DISPLAY "there" END-CALL.
+           MOVE "WHO" TO N
+           CALL N ON OVERFLOW DISPLAY "no " N END-CALL
+           SET GX TO 2.
+           CALL "INNER". DISPLAY G " " G2(GX). DISPLAY RETURN-CODE.
+           EXIT PROGRAM.
+           DISPLAY "still here".
+           MOVE 3 TO RETURN-CODE.
+           CALL "LAST-ONE".
+           DISPLAY "never".
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. INNER.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 G1 PIC X(5) VALUE "local".
+       01 OWN GLOBAL PIC 99 VALUE 5.
+       PROCEDURE DIVISION.
+           DISPLAY G1 " " G1 OF G " " G2(GX) OWN.
+           IF G-ONE DISPLAY "one".
+           ADD 1 TO G2(GX). SET GX UP BY 1. MOVE 2 TO G3.
+           MOVE 42 TO RETURN-CODE.
+           CALL "DEEPER". DISPLAY OWN.
+       ID DIVISION.
+       PROGRAM-ID. DEEPER.
+       PROCEDURE DIVISION.
+           DISPLAY OWN G2(2) G3. ADD 3 TO OWN. MOVE "LOBAL" TO G1.
+       END PROGRAM DEEPER.
+       END PROGRAM INNER.
+       END PROGRAM CALLS.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. ADDS.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 SHARED IS EXTERNAL.
+          03 S1 PIC X(5).
+          03 S2 PIC 9(5).
+       LINKAGE SECTION.
+       77 X PIC 9(4).
+       77 Y PIC S9(3)V99 COMP-3.
+       77 Z PIC S9(7) COMP.
+       PROCEDURE DIVISION USING X Y RETURNING Z.
+       MAIN SECTION.
+       P1.
+           PERFORM P2. GO TO P3.
+       P2.
+           ADD 1 TO X. SUBTRACT 1 FROM Y.
+       P3.
+           COMPUTE Z = X * 2. ADD 1 TO S2. MOVE "again" TO S1.
+           IF X > 13 PERFORM P4. DISPLAY "small".
+           EXIT PROGRAM.
+       P4.
+           DISPLAY "large". GOBACK.
+       END PROGRAM ADDS.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. UPPER.
+       DATA DIVISION.
+       LINKAGE SECTION.
+       01 W PIC X(4).
+       01 V PIC XX.
+       PROCEDURE DIVISION USING W, V.
+           MOVE FUNCTION UPPER-CASE(W) TO W.
+           INSPECT V CONVERTING "bc" TO "**".
+       END PROGRAM UPPER.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. COUNTS.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 K PIC 99 VALUE 5.
+       PROCEDURE DIVISION.
+           DISPLAY "counts " K. ADD 1 TO K.
+       END PROGRAM COUNTS.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. FRESH IS INITIAL PROGRAM.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 K PIC 99 VALUE 5.
+       PROCEDURE DIVISION.
+           DISPLAY "fresh " K. ADD 1 TO K.
+       END PROGRAM FRESH.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. LAST-ONE.
+       PROCEDURE DIVISION.
+           DISPLAY "stops " RETURN-CODE. STOP RUN.
+       END PROGRAM LAST-ONE.

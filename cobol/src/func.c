@@ -120,7 +120,7 @@ static void work(struct opnd *o)
     int k, kind = functions[o->fn].kind, istext = !isnumeric(leaf(o));
 
     switch (kind) {
-    case 'n': for (k = 0; k < o->nargs; k++) load(o->args[k]); callit(o, 0, 0); return;
+    case 'n': for (k = 0; k < o->nargs; k++) { load(o->args[k]); waiting++; } waiting -= o->nargs; callit(o, 0, 0); return;
     case 'r': if (o->nargs) load(o->args[0]); op1(O_con, o->nargs); callit(o, 1, 0); return;
     case 'l': sized(o->args[0]->o); call("cb_length", 2, 0); return;
     case 't':

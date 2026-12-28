@@ -104,7 +104,8 @@ static void find(void)
 
 static void usage(void)
 {
-    if (cobol) fputs("Usage: cobol [-free] [-fixed] [-Ifolder] [-p list] prog [-o name]     compiles prog.cob into prog, for crun\n"
+    if (cobol) fputs("Usage: cobol [-c] [-free] [-fixed] [-Ifolder] [-p list] prog [other ...] [-o name]     compiles prog.cob into prog, for crun;\n"
+        "            other.cob or other.o: programs that it CALLs. -c: makes only the .o of such ones\n"
         "       cobol -fd table.dbf [>file.cpy]     writes the FD and the record of a table\n", stderr);
     else if (*me == 'p') fputs("Usage: pc [-c] [-f list] [-p list] prog [-o name]     compiles prog.pas into prog, for crun\n", stderr);
     else fputs("Usage: c89 [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n"
@@ -120,7 +121,7 @@ static char *source(char *name)
 
     strcpy(s, name);
     p = s + n - 4;
-    if (cobol) return n > 4 && *p == '.' ? s : strcat(s, ".cob");
+    if (cobol) return (n > 4 && *p == '.') || ends(s, ".o") ? s : strcat(s, ".cob");
     if (n > 4 && p[0] == '.' && (p[1] & 0xdf) == 'P' && (p[2] & 0xdf) == 'A' && (p[3] & 0xdf) == 'S') *p = 0;
     return strcat(s, ".pas");
 }
@@ -143,7 +144,7 @@ int main(int argc, char *argv[])
         else if (a[0] == '-' && (a[1] == 'I' || a[1] == 'D') && noptions < FILES) options[noptions++] = a;
         else if (cobol && (strcmp(a, "-free") == 0 || strcmp(a, "-fixed") == 0) && noptions < FILES) options[noptions++] = a;
         else if (cobol && strcmp(a, "-fd") == 0 && k + 1 < argc) table = argv[++k];
-        else if (*me != 'c' || cobol) { if (*a == '-' || nfiles) usage(); files[nfiles++] = source(a); }
+        else if (*me != 'c' || cobol) { if (*a == '-' || (nfiles && !cobol) || nfiles == FILES) usage(); files[nfiles++] = source(a); }
         else if ((ends(a, ".c") || ends(a, ".o")) && nfiles < FILES) files[nfiles++] = a;
         else if (ends(a, ".pas") && !nfiles) { files[nfiles++] = a; pascal = 1; library = "/p7lib"; first = "@p7n"; }
         else usage();
@@ -153,16 +154,16 @@ int main(int argc, char *argv[])
         add(first, " -fd"); add(table, "");
         return run(MEMORY);
     }
-    if (!nfiles || (pascal && (nfiles > 1 || (noptions && !cobol)))) usage();       /* a Pascal program is one file */
+    if (!nfiles || (pascal && !cobol && (nfiles > 1 || noptions)) || (cobol && ends(*files, ".o"))) usage();       /* a Pascal program is one file */
     if (!prog) {
         prog = with(files[0], 0);
         prog[strlen(prog) - 1] = 0;             /* the . too */
     }
     find();
-    if (pascal) {                               /* p7n or cob1 would only say that it cannot open a file */
-        FILE *f = fopen(*files, "r");
+    if (pascal) for (k = 0; k < nfiles; k++) {  /* p7n or cob1 would only say that it cannot open a file */
+        FILE *f = fopen(files[k], "r");
 
-        if (!f) { fprintf(stderr, "%s: cannot open %s\n", me, *files); return 1; }
+        if (!f) { fprintf(stderr, "%s: cannot open %s\n", me, files[k]); return 1; }
         fclose(f);
     }
     for (k = 0; k < nfiles && !bad; k++) {
@@ -173,6 +174,8 @@ int main(int argc, char *argv[])
         add(first, "");
         for (j = 0; j < noptions; j++) add(options[j], "");
         if (!pascal) add("-I", folder);
+        if (cobol && (k || only)) add("-called", "");         /* the first one begins, and must know the others */
+        else if (cobol) for (j = 1; j < nfiles; j++) add("-with=", files[j]);
         add(files[k], ""); add(p, "");
         bad = run(MEMORY);
         if (!bad) {

@@ -18,6 +18,15 @@ int ntkeys = 0;
 static struct { int table; unsigned name, least; int line; } odos[ODOS];
 static int nodos = 0;
 
+/* Programs in programs: the items of those around this one stay, for what is GLOBAL. Those of this one begin with firstitem */
+#define DEEP 8
+static int firsts[DEEP], deep = 0, firstitem = 1;
+#define GLOBALS 60
+static struct { uchar deep, base; int item, thing; unsigned at; } globals[GLOBALS];     /* thing, at: where, for its own program; base: or its number there */
+static int nglobals = 0;
+static struct { int item, base; } externs[40];      /* item 0: RETURN-CODE; -1: SWITCH-0 and so on */
+static int nexterns = 0;
+
 struct item *item(int k) { return chunks[(unsigned)k / CHUNK] + (unsigned)k % CHUNK; }
 
 int newitem(void)
@@ -26,6 +35,7 @@ int newitem(void)
 
     if (k / CHUNK == CHUNKS) fatal("there are too many items", 0);
     if (!chunks[k / CHUNK]) chunks[k / CHUNK] = (struct item *)room(CHUNK * sizeof(struct item));
+    memset((char *)item(k), 0, sizeof(struct item));
     return k;
 }
 
@@ -47,13 +57,48 @@ void nameit(int k)
     heads[i->hash & 127] = k;
 }
 
+static void relink(int k)
+{
+    struct item *i = item(k);
+
+    if (!i->name) return;
+    i->link = heads[i->hash & 127];
+    heads[i->hash & 127] = k;
+}
+
+/* an address that is not the caller's, but set when the program begins */
+static int newlink(void) { if (nlinks == 250) fatal("there are too many items that come from elsewhere", 0); return ++nlinks; }
+
+static void isglobal(int k)
+{
+    if (nglobals == GLOBALS) fatal("there are too many GLOBAL items", 0);
+    globals[nglobals].deep = deep; globals[nglobals++].item = k;
+}
+
+/* RETURN-CODE is there if the program wants it */
+static int returncode(char *s)
+{
+    int k;
+    struct item *i;
+
+    if (strcmp(s, "RETURN-CODE")) return 0;
+    if (nexterns == 40) fatal("there are too many EXTERNAL items", 0);
+    k = newitem(); i = item(k);
+    i->name = keep(s, strlen(s)); i->hash = hashof(s);
+    relink(k);
+    i->level = 77; i->type = F_COMP5; i->flags = SIGNED; i->size = 4; i->digits = 9;
+    i->base = newlink();
+    externs[nexterns].item = 0; externs[nexterns++].base = i->base;
+    return k;
+}
+
 int isitem(void)
 {
     char s[256];
     int k, h = hashof(tbuf);
 
     for (k = heads[h & 127]; k; k = item(k)->link) if (item(k)->hash == h) { fetch(item(k)->name, s); if (strcmp(s, tbuf) == 0) return k; }
-    return 0;
+    return returncode(tbuf);
 }
 
 int itemnamed(unsigned name)
@@ -67,6 +112,15 @@ int itemnamed(unsigned name)
     if (!k) error("this name of SPECIAL-NAMES is not known", tbuf);
     strcpy(tbuf, s);
     return k;
+}
+
+/* the first item of the program that has item k */
+static int firstof(int k)
+{
+    int d = deep;
+
+    while (d && firsts[d] > k) d--;
+    return firsts[d];
 }
 
 /* the item with the name first, which is in groups with the n names */
@@ -89,9 +143,11 @@ static int lookup(char *first, unsigned *names, int n)
             if (strcmp(s, t) == 0) j++;
         }
         if (j < n) continue;
+        if (found && k < firstof(found)) break;         /* it is that of a program around this one */
         if (found) error("there is more than one of this name; say in which group (OF)", first);
         found = k;
     }
+    if (!found && !n) found = returncode(first);
     if (!found) error("this name is not known", first);
     return found;
 }
@@ -446,7 +502,7 @@ static void entry1(void)
     i = item(k);
     i->level = level; i->parent = up; i->at = at;
     if (up) { i->flags = item(up)->flags & REDEF; i->base = item(up)->base; }
-    else if (inlinkage) { if (nlinks == 60) error("there are too many items of level 01 in LINKAGE SECTION", 0); i->base = ++nlinks; }
+    else if (inlinkage) { i->base = newlink(); }
     else if (infile) {
         if (level != 1) error("a file has records of level 01", 0);
         if (files[infile].first || sharing(infile)) i->flags = REDEF;
@@ -484,6 +540,21 @@ static void entry1(void)
             haspic = 1;
             next();
             continue;
+        case W_IS:
+            next();
+            if (tok != W_GLOBAL && tok != W_EXTERNAL) error("this clause is not known", tbuf);
+            continue;
+        case W_GLOBAL:
+            next();
+            if (up || !i->name) error("only an item of level 01 with a name can be GLOBAL", 0);
+            isglobal(k);
+            continue;
+        case W_EXTERNAL:
+            next();
+            if (up || infile || inlinkage || !i->name || level != 1 || i->flags & REDEF) error("only an item of level 01 in WORKING-STORAGE can be EXTERNAL", 0);
+            if (nexterns == 40) error("there are too many EXTERNAL items", 0);
+            if (!i->base) { i->base = newlink(); i->at = 0; externs[nexterns].item = k; externs[nexterns++].base = i->base; }
+            continue;
         case W_USAGE:
             next(); have(W_IS);
             if (!(usage = usageword())) error("this usage is not known", tbuf);
@@ -491,6 +562,7 @@ static void entry1(void)
         case W_VALUE: case W_VALUES:
             next(); have(W_IS); have(W_ARE);
             i->value = valueof();
+            if (item(k)->base && !inlinkage) error("what is EXTERNAL can have no VALUE", 0);
             if (infile || inlinkage) error("what is in a file or comes from the caller can have no VALUE", 0);
             if (i->flags & REDEF) error("what redefines something can have no VALUE", 0);
             continue;
@@ -599,7 +671,7 @@ void endofitems(void)
     if (ended) return;
     ended = 1;
     while (nopen) close1();
-    for (k = 1; k <= nitems; k++) if (item(k)->flags & INDEX) { item(k)->at = total; total += 2; }
+    for (k = firstitem; k <= nitems; k++) if (item(k)->flags & INDEX) { item(k)->at = total; total += 2; }
     resolveodo();
 }
 
@@ -788,7 +860,7 @@ void initial(void)
 
     begindata(beginning = ++things);
     place = nfill = 0;
-    for (k = 1; k <= nitems; k++) {
+    for (k = firstitem; k <= nitems; k++) {
         if (item(k)->parent || item(k)->flags & (REDEF | INDEX) || item(k)->type >= F_COND || item(k)->base) continue;
         some(' ', item(k)->at - place);
         one(k);
@@ -798,4 +870,86 @@ void initial(void)
     databyte(-2);
     enddata();
     putc(O_bss, out); putc(storage >> 8, out); putc(storage, out); putc(total >> 8, out); putc(total, out);
+}
+
+/* ---- programs in programs */
+static int begins(int k) { return item(k)->level == 1 || (item(k)->level == 77 && !(item(k)->flags & INDEX)); }
+
+/* what follows item k in the 01 with the number first (or index: nothing); 0: that was the last one */
+static int nextof(int k, int first, int end)
+{
+    if (item(first)->flags & INDEX) return 0;
+    for (k++; k < end && !begins(k); k++) if (!(item(k)->flags & INDEX)) return k;
+    return 0;
+}
+
+void newdata(int level)
+{
+    int k, j;
+
+    memset((char *)heads, 0, sizeof heads);
+    if (level >= DEEP) fatal("too many programs in programs", 0);
+    if (level > deep) { firsts[level] = nitems + 1; }           /* (each is left after its last item) */
+    else nitems = firsts[level] - 1;
+    if (!level) { firsts[0] = 1; nitems = 0; }
+    deep = level; firstitem = firsts[level];
+    total = 0; infile = inlinkage = firstone = nlinks = ntkeys = nodos = nopen = ended = 0; nexterns = 0;
+    while (nglobals && globals[nglobals - 1].deep >= level) nglobals--;
+    for (j = 0; j < nglobals; j++) {
+        uchar base = newlink();
+
+        for (k = globals[j].item; k; k = nextof(k, globals[j].item, firstitem)) { item(k)->base = base; relink(k); }
+    }
+}
+
+/* the function that is called each time that the program begins. The items of this one that are GLOBAL are now as those in it want them */
+void setlinks(void)
+{
+    int j, k, end = nitems + 1;
+    unsigned at;
+    char s[256];
+
+    for (j = 0; j < nexterns; j++) {
+        k = externs[j].item;
+        if (!k) opg(O_lag, extvar("cb_rc"), 0);
+        else if (k < 0) opg(O_lag, extvar("cb_switch"), -k - 1);
+        else {
+            fetch(item(k)->name, s);
+            op1(O_con, whole(item(k))); opb(O_lag, textdata(s, strlen(s) + 1));
+            call("cb_external", 2, 1);
+        }
+        opg(O_stg, linkage, (externs[j].base - 1) * 2);
+    }
+    for (j = 0; j < nglobals; j++) if (globals[j].deep == deep && !(item(globals[j].item)->flags & INDEX)) {    /* and the indexes of its tables */
+        for (k = globals[j].item + 1; k < end && !begins(k); k++) {
+            if (item(k)->flags & INDEX) isglobal(k);
+            if (item(k)->odo) error("a table with DEPENDING cannot be GLOBAL", 0);
+        }
+    }
+    for (j = 0; j < nglobals; j++) {
+        if (globals[j].deep == deep) {
+            k = globals[j].item;
+            globals[j].base = item(k)->base; globals[j].at = at = item(k)->at;
+            globals[j].thing = item(k)->base ? linkage : storage;
+            for (; k; k = nextof(k, globals[j].item, end)) item(k)->at -= at;
+            continue;
+        }
+        if (globals[j].base) { opg(O_ldg, globals[j].thing, (globals[j].base - 1) * 2); if (globals[j].at) op1(O_adi, globals[j].at); }
+        else opg(O_lag, globals[j].thing, globals[j].at);
+        opg(O_stg, linkage, (item(globals[j].item)->base - 1) * 2);
+    }
+}
+
+int usesrc(void) { int j; for (j = 0; j < nexterns; j++) if (!externs[j].item) return 1; return 0; }
+int needslinks(void) { return nexterns || nglobals; }
+
+int external1(int n)
+{
+    int k = newitem();
+    struct item *i = item(k);
+
+    if (nexterns == 40) fatal("there are too many EXTERNAL items", 0);
+    i->level = SWITCH; i->type = F_ALNUM; i->size = 1; i->base = newlink();
+    externs[nexterns].item = -1 - n; externs[nexterns++].base = i->base;
+    return k;
 }

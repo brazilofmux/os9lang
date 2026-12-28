@@ -585,13 +585,18 @@ void intof(struct node *n)
     op1(O_ldl, k);
 }
 
+int waiting = 0;                        /* the numbers on the runtime's stack: ../lib/pow.c has room for 20, and a function needs some */
 void load(struct node *n)
 {
     static char ops[] = { 0, 1, 2, 4, 5, 0, 6 };
 
     if (n->op == N_OPND) { if (n->o->kind == K_FUNC) funcvalue(n->o); else { both(n->o); number1(0, 2, 0); } return; }
     load(n->l);
-    if (n->r) load(n->r);
+    if (n->r) {
+        if (++waiting == 15) { waiting = 0; error("this expression is too deep", 0); }
+        load(n->r);
+        waiting--;
+    }
     if (n->op == N_POW) { call("cb_pow", 0, 0); return; }
     number1(ops[n->op], 0, 0);
 }

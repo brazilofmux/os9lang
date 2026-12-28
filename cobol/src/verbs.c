@@ -24,6 +24,7 @@ static int newpara(void)
 
     if (k / PCHUNK == 64) fatal("there are too many paragraphs", 0);
     if (!pchunks[k / PCHUNK]) pchunks[k / PCHUNK] = (struct para *)room(PCHUNK * sizeof(struct para));
+    memset((char *)para(k), 0, sizeof(struct para));
     para(k)->last = k;
     return k;
 }
@@ -866,7 +867,7 @@ static void goes(void)
 static void exits(void)
 {
     next();
-    if (have(W_PROGRAM)) { op1(O_con, 0); call("cb_stop", 1, 0); return; }
+    if (have(W_PROGRAM)) { call("cb_exitprogram", 0, 0); return; }
     if (have(W_PARAGRAPH)) { goback(-topara); return; }
     if (have(W_SECTION)) { if (!section) error("this is in no section", 0); goback(-section); return; }
     if (have(W_PERFORM)) {
@@ -901,7 +902,7 @@ static void sets(void)
             up = tok == W_ON;
             if (!up && tok != W_OFF) error("ON or OFF is missing", tbuf);
             next();
-            while (ns) { op1(O_con, '0' + up); opg(O_stgc, storage, item(switches[--ns])->at); }
+            while (ns) { address(itemopnd(switches[--ns])); op1(O_con, '0' + up); call("cb_setswitch", 2, 0); }
             if (tok != T_NAME) return;
             continue;
         }
@@ -950,13 +951,15 @@ static int statement(void)
     case W_EXIT: exits(); break;
     case W_SET: sets(); break;
     case W_CONTINUE: next(); break;
-    case W_GOBACK: next(); op1(O_con, 0); call("cb_stop", 1, 0); break;
+    case W_GOBACK: next(); call("cb_goback", 0, 0); break;
+    case W_CALL: callprogram(); break;
+    case W_CANCEL: cancel(); break;
     case W_STOP:
         next();
         want(W_RUN, "RUN is missing");
         if (!have(W_RETURNING)) have(W_GIVING);
-        if (isoperand()) loadint(numeric(operand())); else op1(O_con, 0);
-        call("cb_stop", 1, 0);
+        if (isoperand()) { loadint(numeric(operand())); call("cb_stop", 1, 0); }
+        else call("cb_stoprun", 0, 0);
         break;
     case W_NEXT:
         next(); want(W_SENTENCE, "SENTENCE is missing");
@@ -976,7 +979,7 @@ static int statement(void)
     case W_INSPECT: inspect(); break;
     case W_INITIALIZE: initialize(); break;
     case W_SEARCH: search(); break;
-    case W_ALTER: case W_CALL: case W_CANCEL: case W_GENERATE: case W_INITIATE: case W_MERGE:
+    case W_ALTER: case W_GENERATE: case W_INITIATE: case W_MERGE:
     case W_RELEASE: case W_RETURN: case W_SORT: case W_TERMINATE: case W_REPLACE:
         error("this statement is not known yet", tbuf);
     default: return 0;
@@ -1000,29 +1003,33 @@ void statements(void)
     depth--;
 }
 
-void procedures(void)
+/* where it begins; and the number of the list of its paragraphs. The end: at PROGRAM of END PROGRAM, or at a program in this one, or T_END */
+int procedures(int *table)
 {
+    static int begun;                   /* 1: USING was there */
     char s[62];
-    int k, table, main1;
+    int k;
 
+    nparas = here = section = inproc = declaring = begin = 0;
     want(W_PROCEDURE, "PROCEDURE DIVISION is missing"); want(W_DIVISION, "DIVISION is missing");
-    if (tok == W_USING || tok == W_RETURNING) fatal("USING is not known yet", 0);
-    want('.', "a period is missing");
-    if (have(W_DECLARATIVES)) { want('.', "a period is missing"); declaring = 1; }
+    begun = 0;
     if (setjmp(again)) {
         depth = 0; loops = 0;
         while (tok != '.' && tok != T_END) next();
         if (tok == '.') next();
     }
-    while (tok != T_END) {
-        used = 0; depth = 0; sentence = 0; loops = 0;
+    if (!begun) {
+        begun = 1;
+        using(); want('.', "a period is missing");
+    }
+    if (begun == 1) { begun = 2; if (have(W_DECLARATIVES)) { declaring = 1; want('.', "a period is missing"); } }
+    while (tok != T_END && tok != W_IDENTIFICATION && tok != W_ID) {
+        used = 0; depth = 0; sentence = 0; loops = 0; waiting = 0;
         localend(0);
         if (tok == W_END) {
             next();
             if (declaring && tok == W_DECLARATIVES) { next(); want('.', "a period is missing"); endsection(); declaring = 0; continue; }
             if (tok != W_PROGRAM) error("this cannot be here", "END");
-            next(); next(); if (tok == '.') next();
-            if (tok != T_END) error("something is behind the program's end", tbuf);
             break;
         }
         if (tok == T_NAME || tok == T_NUM) {
@@ -1045,22 +1052,10 @@ void procedures(void)
     endsection();
     resolve();
     if (declaring) warn("END DECLARATIVES is missing", 0);
-    writefiles();
-    putc(O_bss, out); putc(linkage >> 8, out); putc(linkage, out); putc(0, out); putc(2 * nlinks + 2, out);
-    /* the table of all, and the beginning */
-    table = ++things;
-    begindata(table);
+    *table = ++things;
+    begindata(*table);
     for (k = 0; k < 3; k++) dataword(0);
     for (k = 1; k <= nparas; k++) { datafunction(para(k)->func); dataword(para(k)->next); dataword(para(k)->last); }
     enddata();
-    main1 = ++things;
-    beginproc(main1, "main");
-    opg(O_lag, beginning, 0); opg(O_lag, storage, 0); call("cb_init", 2, 0);
-    if (pointis == ',') { op1(O_con, 2); opg(O_stgc, extvar("cb_ws"), 4); }
-    op1(O_con, 0); op1(O_con, begin ? begin : 1); call("cb_perform", 2, 0);
-    op1(O_con, 0); op0(O_retf);
-    endproc();
-    finish();
-    putc(O_pub, out); putc('P', out); putc(main1 >> 8, out); putc(main1, out); fputs("main", out); putc(0, out);
-    putc(O_pub, out); putc('G', out); putc(table >> 8, out); putc(table, out); fputs("cb_para", out); putc(0, out);
+    return begin ? begin : 1;
 }

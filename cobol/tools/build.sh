@@ -7,7 +7,7 @@ import re
 w = sorted(open("src/words.txt").read().split())
 open("build/words.h", "w").write("".join(f'W({x.replace("-", "_")}, "{x}")\n' for x in w))
 P
-S="text gen data screen expr files tables fd func more special verbs main"; m=; for f in $S; do m="$m src/$f.c"; done
+S="text gen data screen expr files tables fd func more special calls verbs main"; m=; for f in $S; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-comment -Wno-sign-compare -Wno-deprecated-declarations -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Ibuild -I$C/src -I$C/include/.. -Itools/host -o build/cob1 $m || exit 1
 X="../xbase/src/disk.c ../xbase/src/ndx.c"        # xBase's: table.c needs them
 o=; for f in lib/*.c $X; do n=build/r_$(basename "$f" .c).o; $C/build/c1 -DOS9 -DTREE -I$C/include -I../xbase/src "$f" build/t.p && $C/build/c2n build/t.p "$n" || { echo "$f failed"; exit 1; }; o="$o $n"; done
@@ -26,5 +26,6 @@ $C/build/c3 -l9 build/coblib9 $o $l
 [ -n "$HOSTONLY" ] && exit 0
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c 'cd /w/cobol/build; timeout 60 lwasm -3 -f os9 -DCOBOL -o cobol ../../c/engine/cc.asm'
 [ -s build/cobol ] || { echo "cobol failed"; exit 1; }      # the command
-o=; q=; for f in $S; do $C/build/c1 -DOS9 -Ibuild -I$C/src -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o && $C/build/c2n -9 build/t.p build/9/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; q="$q build/9/$f.o"; done
+rm -rf build/coco; python3 tools/messages.py build/coco > /dev/null || exit 1
+o=; q=; for f in $S messages; do $C/build/c1 -DOS9 -DMESSAGES -Ibuild -Isrc -I$C/src -I$C/include build/coco/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o && $C/build/c2n -9 build/t.p build/9/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; q="$q build/9/$f.o"; done
 $C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o $C/build/clib build/cob1.pc && $C/build/c3 $([ -f src/pages ] && echo -p src/pages) $q $C/build/clib9 build/9/cob1.pc && ls -l build/cob1.pc

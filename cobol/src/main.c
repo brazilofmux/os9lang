@@ -1,11 +1,13 @@
-/* cob1 [-free | -fixed] [-Ifolder] prog.cob prog.p
- * cob1 -fd table.dbf */
+/* cob1 [-free | -fixed] [-Ifolder] [-called | -with=other.cob ...] prog.cob prog.p
+ * cob1 -fd table.dbf
+ * -called: nothing begins in this file, others CALL its programs. -with: those that the first file can CALL */
 #include "cob.h"
+#define WITH 40
 
 static void put4(long v) { putc((int)(v >> 24), out); putc((int)(v >> 16), out); putc((int)(v >> 8), out); putc((int)v, out); }
 
 /* what is before DATA DIVISION */
-static void divisions(void)
+void divisions(void)
 {
     skipto(W_ENVIRONMENT, W_DATA, W_PROCEDURE, W_SPECIAL_NAMES);
     if (tok == W_ENVIRONMENT) {
@@ -27,17 +29,20 @@ static void divisions(void)
 
 int main(int argc, char *argv[])
 {
-    int form = 0, k;
+    int form = 0, k, called = 0, nwith = 0;
+    char *with[WITH];
     char *dir = 0;
 
     for (k = 1; k < argc && argv[k][0] == '-'; k++) {
         if (strcmp(argv[k], "-free") == 0) form = 2;
         else if (strcmp(argv[k], "-fixed") == 0) form = 1;
         else if (argv[k][1] == 'I') dir = argv[k] + 2;
+        else if (strcmp(argv[k], "-called") == 0) called = 1;
+        else if (strncmp(argv[k], "-with=", 6) == 0 && nwith < WITH) with[nwith++] = argv[k] + 6;
         else break;
     }
     if (argc == 3 && strcmp(argv[1], "-fd") == 0) return describetable(argv[2]);
-    if (argc - k != 2) { fprintf(stderr, "Usage: cob1 [-free | -fixed] [-Ifolder] prog.cob prog.p\n"); return 1; }
+    if (argc - k != 2) { fprintf(stderr, "Usage: cob1 [-free | -fixed] [-Ifolder] [-called | -with=other.cob ...] prog.cob prog.p\n"); return 1; }
     source(argv[k], form, dir);
     out = fopen(argv[k + 1], "wb");
     if (!out) { fprintf(stderr, "cobol: cannot write %s\n", argv[k + 1]); return 1; }
@@ -45,13 +50,8 @@ int main(int argc, char *argv[])
     put4(0x7fffffffL);
     if (setjmp(again)) return 1;                /* (before the data: no way to go on) */
     next();
-    divisions();
-    storage = ++things; linkage = ++things;
-    datadivision();
-    if (setjmp(again)) return 1;
-    initial();
-    procedures();
-    if (setjmp(again)) return 1;
+    programs(argv[k], called, with, nwith);
+    if (tok != T_END) return 1;                 /* an error, and no way to go on */
     putc(O_end, out);
     put4(names1);
     if (fclose(out)) { fprintf(stderr, "cobol: cannot write %s\n", argv[k + 1]); return 1; }

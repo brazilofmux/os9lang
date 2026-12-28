@@ -10,7 +10,10 @@ get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s
 run=
 for f in "$D/$M"/*.CBL "$D/$M"/*.SUB; do    # .SUB: goes on with the files of the one before
     [ -f "$f" ] || continue; n=$(basename "${f%.*}"); [ $# -gt 0 ] && { case " $* " in *" $n "*) ;; *) continue;; esac; }
-    if build/cob1 -fixed "-I$D/copy" "$f" "$W/$n.p" > "$W/$n.msg" 2>&1 && $C/build/c2n ${N:+-9} "$W/$n.p" "$W/$n.o" >> "$W/$n.msg" 2>&1 && $C/build/c3 "$W/$n.o" build/coblib$N "$W/$n" >> "$W/$n.msg" 2>&1
+    w=; q=; [ -d "$D/$M/lib" ] && { more="$f"; while [ -n "$more" ]; do        # IC: what it CALLs is in other files, and what these CALL
+        l=; for g in $(cat $more | cut -c7-72 | grep -v '^\*' | grep -o "$M[0-9][0-9][0-9][AM]" | sort -u); do h=$D/$M/lib/$g.CBL; [ -f "$h" ] || continue; case "$w " in *"/$g.CBL "*) continue;; esac; w="$w -with=$h"; q="$q $W/$g.o"; l="$l $h"
+            build/cob1 -fixed "-I$D/copy" -called "$h" "$W/$g.p" && $C/build/c2n ${N:+-9} "$W/$g.p" "$W/$g.o"; done; more=$l; done; }
+    if build/cob1 -fixed "-I$D/copy" $w "$f" "$W/$n.p" > "$W/$n.msg" 2>&1 && $C/build/c2n ${N:+-9} "$W/$n.p" "$W/$n.o" >> "$W/$n.msg" 2>&1 && $C/build/c3 "$W/$n.o" $q build/coblib$N "$W/$n" >> "$W/$n.msg" 2>&1
     then run="$run $n"; else echo "$n does not compile: $(head -1 "$W/$n.msg" | sed 's|^[^ ]*/||')"; fi
 done
 run=$(echo $run | tr ' ' '\n' | sort)
@@ -19,7 +22,7 @@ session() {     # number, programs
     local k=$1 w="$W/s$1"; shift; rm -rf "$w"; mkdir -p "$w/o" "$w/r"; local all="$*"
     for n in $*; do cp "$W/$n" "$w/o/"; [ -f "$D/$M/$n.DAT" ] && tr '\n' '\r' < "$D/$M/$n.DAT" > "$w/o/$n.in"; done;     # (.DAT: what it reads by ACCEPT)
     cp $C/build/${N:+9/}crun $C/build/${N:+9/}crunlib "$w/"
-    : > "$w/none"; { echo -x; src=; for n in $*; do i=none; [ -f "$w/o/$n.in" ] && i=$n.in; echo "crun $n <$i >$n.x >>$n.e"; echo "/dd/cmds/rename REPORT $n.r"; echo "/dd/cmds/del $n"; src="$src $D/$M/$n.[CS][BU][LB]"; shift
+    : > "$w/none"; { echo -x; src=; for n in $*; do i=none; [ -f "$w/o/$n.in" ] && i=$n.in; echo "crun $n +1 <$i >$n.x >>$n.e"; echo "/dd/cmds/rename REPORT $n.r"; echo "/dd/cmds/del $n"; src="$src $D/$M/$n.[CS][BU][LB]"; shift
             [ $# -gt 0 ] && follows $1 && continue
             for j in $(grep -ho "XXXXX[0-9][0-9][0-9]" $src | sort -u); do
                 echo "/dd/cmds/del $j"; [ $M = IX -o $M = RL ] && for e in .dbf .ndx 1.ndx 2.ndx 3.ndx; do echo "/dd/cmds/del $j$e"; done; done; src=; done; echo "echo all done >done.x"; } > "$w/go"

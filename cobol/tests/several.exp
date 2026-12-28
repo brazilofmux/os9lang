@@ -1,0 +1,18 @@
+off
+opened 00
+one         
+two         
+end         
+000005 logger  
+on
+first
+ 1.234,50 01234,50
+17
+on
+first
+ 1.234,50 01234,50
+17
+000005
+nothing to do
+exit 1
+CALL NOT-THERE: there is no such program

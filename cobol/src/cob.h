@@ -91,6 +91,11 @@ void picture(struct item *i, int screen);
 void aspicture(struct item *i);         /* when all of its clauses are known */
 void endofitems(void);
 void datadivision(void);
+void newdata(int level);                /* another program begins, in so many others */
+int needslinks(void);
+int usesrc(void);                       /* does this program know RETURN-CODE? */
+int external1(int n);                   /* the item for SWITCH-n */
+void setlinks(void);                    /* what is GLOBAL or EXTERNAL: writes how it gets its addresses */
 void initial(void);                     /* writes how the storage begins */
 
 /* ---- gen.c */
@@ -192,6 +197,7 @@ struct node *leaf(struct opnd *o);
 struct node *relation(struct node *l, int rel, struct node *r);
 struct node *condname(int k, struct opnd *o);   /* item k has level 88 */
 void branch(struct node *n, int l, int sense);  /* goes to l if n is sense */
+extern int waiting;                     /* numbers that are there already */
 void load(struct node *n);              /* on the runtime's stack */
 int intable(struct node *n, int *neg);  /* the largest that its value can be, if an int is enough for all of it; else 0. neg: or below 0 */
 void loadnode(struct node *n);          /* as an int */
@@ -206,6 +212,7 @@ extern int allok;                       /* ALL can be a subscript here */
 
 /* ---- special.c */
 void special(void);
+void newspecial(void);
 extern int symbols;                     /* is something named there that finditem does not know: symbolic characters, classes */
 int symbolic(void);                     /* the character that this name stands for, + 1; or 0 */
 int classnamed(void);                   /* the number of the data for the CLASS of this name, or 0 */
@@ -264,7 +271,8 @@ void openfiles(void);
 void closefiles(void);
 void readfile(void);
 void writefile(int again);
-void writefiles(void);                  /* what the runtime must know of them */
+int writefiles(void);                   /* what the runtime must know of them; the number of a list of them, or 0 */
+void newfiles(void);
 void deletefile(void);
 void startfile(void);
 
@@ -274,6 +282,7 @@ struct akey { uchar file, dups; unsigned name, at, size; };     /* where it is i
 extern struct akey akeys[KEYS + 1];     /* from 1 on; of a file, RECORD KEY is the first one */
 extern int nakeys;
 void keysknown(void);
+void newtables(void);
 int keywith(int f, int k, int part);
 void writetable(int k, struct opnd *rel);
 
@@ -289,8 +298,16 @@ void initialize(void);
 void corresponding(struct opnd *a, struct opnd *b, int op, int how);
 void search(void);
 
+void divisions(void);                   /* main.c: what is before DATA DIVISION */
+
+/* ---- calls.c */
+void programs(char *file, int called, char **with, int nwith);      /* all that are in the file */
+void using(void);
+void callprogram(void);
+void cancel(void);
+
 /* ---- verbs.c */
 int isoperand(void);
 void addto(struct opnd *o, struct opnd *from, int how, int sub);
-void procedures(void);
+int procedures(int *table);
 void statements(void);

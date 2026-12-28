@@ -2,7 +2,7 @@
 #include "cb.h"
 #include <math.h>
 
-int cb_ws[380];
+int cb_ws[560];                         /* 160 for num.asm, and 20 numbers */
 
 double cb_real(struct big *b)
 {

@@ -2,23 +2,30 @@
 # Compile tests/NAME.cob and run them under NitrOS-9 in VCC, headless, all in one session; the output must be NAME.exp,
 # (NAME.d: files that it finds; NAME.prg: what xBase then does with its tables, and says; 
 # of one with NAME.keys what is then on the screen: see scr.py)
+# (NAME.w: other programs that it CALLs)
 # then "exit" and the status if that is not 0. NAME.inp is the input, NAME.err what the compiler must say instead.
 #   tools/test.sh [NAME ...]     (KEEP=folder keeps everything, V=n shows n lines of a difference, TESTS=folder: other tests)
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
 # ENG=9: what a 6809 gets (without the 6309's instructions); CPU=9: on a 6809, too, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1; C=../c; T=${TESTS:-tests}; [ "$CPU" = 9 ] && ENG=9
+if [ $# = 0 ] && [ -z "$KEEP" ]; then              # all of them: in four sessions at once
+    A=$(mktemp -d) || exit 1; trap 'rm -rf "$A"' EXIT; bad=0
+    for k in 0 1 2 3; do SHARE=$k bash tools/test.sh $(ls "$T"/*.exp "$T"/*.err 2>/dev/null | sed 's|.*/||; s|\.[a-z]*$||' | sort -u | awk "NR % 4 == $k") > "$A/$k" 2>&1 & done; wait
+    grep -hv "passed, .* failed$" "$A"/?; cat "$A"/? | awk '/passed, .* failed$/ { g += $1; b += $3; n++ } END { if (n != 4) b++; print g " passed, " b " failed"; exit b > 0 }'; exit
+fi
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 run=; bad=0; good=0
-[ "$T" = tests ] && [ $# = 0 ] && { build/cob1 -fd tests/fromxb.d/fromxb.dbf | cmp - tests/people.cpy && good=1 || { echo "FAIL  cobol -fd"; bad=1; }; }
+[ "$T" = tests ] && [ "$SHARE" = 0 ] && { build/cob1 -fd tests/fromxb.d/fromxb.dbf | cmp - tests/people.cpy && good=1 || { echo "FAIL  cobol -fd"; bad=1; }; }
 for f in "$T"/*.cob $([ "$T" = tests ] && echo examples/*.cob); do
     n=$(basename "$f" .cob); e=$T/$n; [ -f "$e.exp" ] || [ -f "$e.err" ] || continue
     [ $# -gt 0 ] && { case " $* " in *" $n "*) ;; *) continue;; esac; }
-    build/cob1 $COBOPT "-I$T" "$f" "$W/$n.p" > "$W/$n.msg" 2>&1; st=$?
+    w=; q=; for g in "$e.w"/*.cob; do [ -f "$g" ] || continue; m=$(basename "$g" .cob); w="$w -with=$g"; q="$q $W/$m.o"; build/cob1 $COBOPT -called "$g" "$W/$m.p" && $C/build/c2n ${ENG:+-9} "$W/$m.p" "$W/$m.o"; done
+    build/cob1 $COBOPT "-I$T" $w "$f" "$W/$n.p" > "$W/$n.msg" 2>&1; st=$?
     if [ -f "$e.err" ]; then
         if [ $st = 1 ] && diff <(sed 's|^[^ ]*/||' "$W/$n.msg") "$e.err" > "$W/$n.d"; then good=$((good+1)); else echo "FAIL  $n: $(head -${V:-2} "$W/$n.d")"; bad=$((bad+1)); fi; continue
     fi
-    if [ $st != 0 ] || ! $C/build/c2n ${ENG:+-9} "$W/$n.p" "$W/$n.o" >> "$W/$n.msg" 2>&1 || ! $C/build/c3 "$W/$n.o" build/coblib$ENG "$W/o/$n" >> "$W/$n.msg" 2>&1; then
+    if [ $st != 0 ] || ! $C/build/c2n ${ENG:+-9} "$W/$n.p" "$W/$n.o" >> "$W/$n.msg" 2>&1 || ! $C/build/c3 "$W/$n.o" $q build/coblib$ENG "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
     run="$run $n"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
     [ -d "$e.d" ] && cp "$e.d"/* "$W/i/"

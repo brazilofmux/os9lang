@@ -17,6 +17,8 @@ int nakeys = 0;
 static struct { uchar file; int line; unsigned end; } cuts[40];  /* START compares up to there */
 static int ncuts = 0;
 
+void newtables(void) { nakeys = ncuts = 0; }
+
 static int elementary(struct item *i) { return i->type != F_GROUP && i->type < F_COND && !(i->flags & INDEX); }
 
 /* a name for a field, as xBase has them. no: numbers behind it, or "" */

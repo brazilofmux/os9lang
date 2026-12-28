@@ -160,6 +160,7 @@ static void selects(void)
             f->status = latername();
         } else if (maybe("RESERVE")) { integer(); if (!maybe("AREA")) maybe("AREAS"); }
         else if (maybe("PADDING")) { maybe("CHARACTER"); have(W_IS); if (tok != T_STR && tok != T_NAME) error("a character is missing", tbuf); next(); }
+        else if (tok == W_GLOBAL || tok == W_EXTERNAL) error("a file cannot be GLOBAL or EXTERNAL here", 0);
         else error("a period is missing, or this clause is not known", tbuf);
     }
     next();
@@ -266,6 +267,7 @@ int filedescription(void)
                 aline(f, top);
             }
         } else if (tok == W_REPORT || is("REPORTS")) error("REPORT is not known yet", 0);
+        else if (tok == W_GLOBAL || tok == W_EXTERNAL) error("a file cannot be GLOBAL or EXTERNAL here", 0);
         else error("a period is missing, or this clause is not known", tbuf);
     }
     return k;
@@ -615,10 +617,18 @@ static struct opnd *lateritem(unsigned name, int number1)
 
 static void field(struct opnd *o) { if (o) { dataaddress(storage, o->at); datablock(o->desc); } else { dataword(0); dataword(0); } }
 
-void writefiles(void)
+void newfiles(void)
+{
+    memset((char *)files, 0, sizeof files);
+    nfiles = nlater = 0; pagename = 0;
+    uses[0] = uses[1] = uses[2] = uses[3] = 0;
+    newtables();
+}
+
+int writefiles(void)
 {
     static int k;
-    int j, open1, write1;
+    int j, open1, write1, list;
     struct afile *f;
     struct opnd *status, *dep, *name, *v[4];
     unsigned text;
@@ -671,4 +681,11 @@ void writefiles(void)
         enddata();
     }
     errorline = 0;
+    if (!nfiles) return 0;
+    for (k = 1; k <= nfiles; k++) extfunction(files[k].org >= INDEXED ? "cb_tclose" : "cb_close");
+    begindata(list = ++things);
+    for (k = 1; k <= nfiles; k++) if (files[k].first) { dataaddress(files[k].thing, 0); datafunction(extfunction(files[k].org >= INDEXED ? "cb_tclose" : "cb_close")); }
+    dataword(0);
+    enddata();
+    return list;
 }

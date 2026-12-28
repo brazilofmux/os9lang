@@ -6,6 +6,14 @@ int currency = '$', symbols = 0, highest = 255, lowest = 256;
 enum { SYMBOL, CLASS, ALPHABET, DEVICE };
 static struct { unsigned name; uchar kind; int what; } names[NAMES];    /* what: the character; the number of its data (an alphabet: 0 if it is ours) */
 static int nnames = 0, sequence = 0;    /* the alphabet of the program, a name in keep's memory */
+static int known = -1;                  /* the number of its table, -1: not looked for */
+
+void newspecial(void)
+{
+    currency = '$'; symbols = 0; highest = 255; lowest = 256;
+    nnames = sequence = 0; known = -1;
+    pointis = '.'; crtname = cursorname = 0;
+}
 
 static int find(int kind)
 {
@@ -131,7 +139,6 @@ void collating(void)
 
 int order(void)
 {
-    static int known = -1;
     char s[256];
     int k;
 
@@ -153,10 +160,11 @@ static void aswitch(void)
     int k, on, c;
     char v[4];
 
+    k = atoi(strrchr(tbuf, '-') + 1);
+    if (k > 15) error("this is no switch", tbuf);
+    k = external1(k);
     next(); have(W_IS);
-    if (tok == T_NAME) { k = plain(tbuf, F_ALNUM, 1, 0); next(); } else k = plain("", F_ALNUM, 1, 0);
-    item(k)->level = SWITCH;
-    item(k)->value = keep("S0", 2);
+    if (tok == T_NAME) { nameit(k); next(); }
     while (tok == W_ON || tok == W_OFF) {
         on = tok == W_ON;
         next(); have(W_STATUS); have(W_IS);

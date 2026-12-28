@@ -5,10 +5,12 @@
 
 /* the program's paragraphs, from 1 on. Of a section: last is where it ends. No function: nothing in it */
 struct para { int (*f)(void); int next, last; };
-extern struct para cb_para[];
+struct para *cb_para;                   /* of the program that runs: see prog.c */
+void cb_goback(void);
+extern long cb_rc;
 
 /* the PERFORMs that are not finished */
-static struct active { struct active *out; int to; jmp_buf back; } *active = 0;
+struct active { struct active *out; int to; jmp_buf back; } *cb_active = 0;
 
 /* From paragraph k to the end of paragraph (or section) to. A paragraph gives 0 when it has come to its end, n for GO TO n, -n if it is
  * as if n had come to its end. GO TO can leave the range, and come to the end of one that is around it: then that one has ended */
@@ -18,8 +20,8 @@ void cb_perform(int k, int to)
     struct para *p;
     struct active me, *a;
 
-    me.out = active; me.to = to = cb_para[to].last;
-    active = &me;
+    me.out = cb_active; me.to = to = cb_para[to].last;
+    cb_active = &me;
     if (setjmp(me.back) == 0) for (;;) {
         p = cb_para + k;
         r = p->f ? (*p->f)() : 0;
@@ -28,9 +30,9 @@ void cb_perform(int k, int to)
         if (k == to) break;
         if (jumped) for (a = me.out; a; a = a->out) if (a->to == k) longjmp(a->back, 1);
         k = p->next;
-        if (!k) exit(0);                        /* the program's end */
+        if (!k) cb_goback();                        /* the program's end */
     }
-    active = me.out;
+    cb_active = me.out;
 }
 
 /* WORKING-STORAGE as it is at the beginning. s: n and text, 0 and a character and how many, -1 and how many bytes again, from how far back; -2 */
@@ -54,6 +56,7 @@ void cb_init(char *p, char *s)
 }
 
 void cb_stop(int n) { exit(n); }
+void cb_stoprun(void) { exit((int)cb_rc); }
 
 /* DISPLAY of one thing */
 void cb_plain(char *s, int n) { fwrite(s, 1, n, stdout); }
@@ -105,6 +108,7 @@ void cb_accept(char *p, struct field *f)
     char *s = line(&n);
 
     if (!s) return;
+    if (f->type == F_DISP && n > f->digits && strspn(s, "0123456789") >= n) n = f->digits;     /* (more digits than it has: the first ones) */
     g.type = F_ALNUM; g.flags = 0; g.size = n; g.digits = g.scale = 0; g.pic = 0;
     cb_move(p, f, s, &g);
 }

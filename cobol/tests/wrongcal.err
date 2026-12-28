@@ -1,0 +1,12 @@
+wrongcal.cob:8: a file cannot be GLOBAL or EXTERNAL here
+wrongcal.cob:13: only an item of level 01 with a name can be GLOBAL
+wrongcal.cob:14: what is EXTERNAL can have no VALUE
+wrongcal.cob:5: this file has no FD: F
+wrongcal.cob:22: BY VALUE is not known
+wrongcal.cob:23: this must be a text
+wrongcal.cob:24: this cannot be given to a program
+wrongcal.cob:25: the name of a field is missing: 5
+wrongcal.cob:33: this must be an item of level 01 or 77 in LINKAGE SECTION
+wrongcal.cob:35: this name is not known: A
+wrongcal.cob:36: this is not the program that ends here: OTHER
+wrongcal.cob:20: there is no program of this name: MISSING

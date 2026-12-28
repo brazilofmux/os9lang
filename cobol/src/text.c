@@ -51,10 +51,46 @@ int fetch(unsigned h, char *s)
     return n;
 }
 
+#ifdef MESSAGES
+/* The texts of the errors are not in the 64K while the program runs: see ../tools/messages.py */
+extern char messages[];
+extern unsigned messagesize;
+static int away[2];
+static char *left = 0;                  /* what room can give of the place where they were */
+
+static void putaway(void)
+{
+    unsigned n = messagesize > 8192 ? 8192 : messagesize;
+
+    if (!(away[0] = faralloc()) || !(away[1] = faralloc())) { away[0] = 0; return; }
+    farput(away[0], 0, messages, n);
+    if (messagesize > n) farput(away[1], 0, messages + n, messagesize - n);
+    left = messages;
+}
+
+static char *message(char *s)
+{
+    static char t[120];
+    unsigned at = s - messages, k = 0;
+
+    if (!away[0] || s < messages || at >= messagesize) return s;
+    do farget(away[at >> 13], at & 8191, t + k, 1), at++; while (t[k++] && k < sizeof t - 1);
+    return t;
+}
+#endif
+
 void *room(unsigned n)
 {
-    char *p = malloc(n);
+    char *p;
 
+#ifdef MESSAGES
+    if (left && n <= messages + messagesize - left) {
+        p = left; left += n;
+        memset(p, 0, n);
+        return p;
+    }
+#endif
+    p = malloc(n);
     if (!p) fatal("there is not enough memory", 0);
     memset(p, 0, n);
     return p;
@@ -109,6 +145,9 @@ static void where(void)
 void warn(char *s, char *w)
 {
     where();
+#ifdef MESSAGES
+    s = message(s);
+#endif
     if (w && *w) fprintf(stderr, "%s: %s\n", s, w); else fprintf(stderr, "%s\n", s);
     if (++errors >= 12) exit(1);
 }
@@ -311,6 +350,9 @@ static int tryopen(char *dir, char *name, char *ending)
 void source(char *name, int f, char *dir)
 {
     form = f; copydir = dir;
+#ifdef MESSAGES
+    putaway();
+#endif
     if (!tryopen(0, name, "")) { fprintf(stderr, "cobol: cannot open %s\n", name); exit(1); }
 }
 
