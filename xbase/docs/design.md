@@ -297,12 +297,12 @@ So:
 ### What NitrOS-9 does when several open one file
 
 Found on 2026-12-28 with COBOL's `tools/sharetest.sh`, which has five programs open and close one table all the time. xBase 0.1 and 0.2 did not know this: tables that several change at once could be damaged there, now and then, when one of them opened or closed the table
-at the wrong moment. All of it is in `disk.c`, in `rawshare`, `early`, `longer` and `diskclose`. Seen with the RBF of NitrOS-9 3.3.0, and explained with its source, which may be newer than what runs here.
+at the wrong moment. All of it is in `disk.c`, in `rawshare`, `early`, `longer` and `diskclose`. The first two of these were shown with a small assembler program, on NitrOS-9 3.3.0 with a 6309 and a 6809; the source of its RBF explains them. The others are what helped, or precautions.
 
 - **Opening for change, closing and growing** each read the file's descriptor sector, change it and write it. If two do that at once, a piece that was just added to the file is lost. So: only while all of the file is locked. To open it, it is locked by way of a second path that only reads.
-- **A path that is being opened** has the size of the directory, and whoever opens the file at that moment takes over that size. So the size from the second path counts, and that one is opened again if its size is the directory's.
-- **Closing** a path that stands at the end of the file gives sectors behind it back, also when others have the file open. So: go to the beginning first.
-- **The descriptor stays in the path's buffer** after the file got longer, and is used again although another process has changed it. So: read something.
+- **A path that is being opened** has the size of the directory, and whoever opens the file at that moment takes over that size; closing the file writes it to the disk. So the size from the second path counts, and that one is opened again if its size is the directory's.
+- **Closing** a path that stands at the end of the file gives sectors behind it back. A test with two paths that both change the file did not do any harm; as a precaution we go to the beginning first.
+- **The descriptor** could still be in the path's buffer after the file got longer, and be used again although another process has changed it. A test did not show that; as a precaution we read something.
 - **The last sector** stays in the path's buffer, too, and a seek within it does not forget it. So: seek to two different sectors when a lock is given back.
 - **Who had to wait for a lock** may go on without having it. So: `SS.Ticks` 1, and try again.
 - **A path that only reads** does not see that the file got longer.
