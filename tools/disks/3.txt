@@ -23,8 +23,8 @@ programs are faster, some very much. Seconds, in the emulator:
   queens                                   39.7       6.4
   wave, sines                               4.0       2.5
   words of a short file                     1.1       1.4
-  compile hello                            10.8      15.0
-  compile words                            20.2      22.0
+  compile hello                            10.8      14.4
+  compile words                            20.2      21.6
   compile wave                             38.1      18.2
   compile a program of 791 lines          326.9     191.9
 

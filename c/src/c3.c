@@ -145,22 +145,59 @@ static uchar *rp = 0, *rend = 0;
 static FILE *nowin = 0;         /* the file that was read last, and where it is */
 static long nowat = 0;
 
+#ifdef OS9
+/* Behind these are more, as a library is gone through several times: copies of what was read, in the memory that nobody has yet, from
+ * its upper end down. Each sector has its one place there. If malloc wants the memory it is just taken: only the copies above _sbrk(0)
+ * are there still */
+#define STACK 1500              /* what we need below main */
+static struct copy { FILE *f; unsigned at; int n; uchar b[256]; } *copies;      /* number k is copies[-k] */
+static unsigned ncopies = 0;
+char *_sbrk(int n);
+
+static void nocopies(void)
+{
+    struct copy *c = copies;
+    unsigned k;
+
+    ncopies = ((unsigned)copies - (unsigned)_sbrk(0)) / sizeof(struct copy);
+    for (k = ncopies; k; k--) (--c)->f = 0;
+}
+
+/* the place for sector at of a file, or 0 */
+static struct copy *kept(unsigned at)
+{
+    struct copy *c;
+
+    if (!ncopies) return 0;
+    c = copies - 1 - at % ncopies;
+    return (unsigned)c < (unsigned)_sbrk(0) ? 0 : c;
+}
+#endif
+
 /* what f has at at, up to 256 bytes: how many */
 static int fetch(FILE *f, long at, uchar *b)
 {
+    int n;
 #ifdef OS9
     struct registers r;             /* fread would take each byte by itself */
+    struct copy *c = kept((unsigned)(at >> 8));
 
+    if (c && c->f == f && c->at == (unsigned)(at >> 8)) { memcpy(b, c->b, 256); return c->n; }
     if (nowin != f || nowat != at) {
+        nowin = 0;
         r.rg_a = f->_path; r.rg_x = at >> 16; r.rg_u = (unsigned)at;
         if (_os9(I_SEEK, &r) < 0) return 0;
     }
     r.rg_a = f->_path; r.rg_x = (unsigned)b; r.rg_y = 256;
-    return _os9(I_READ, &r) < 0 ? 0 : r.rg_y;
+    n = _os9(I_READ, &r) < 0 ? 0 : r.rg_y;
+    if (c) { c->f = f; c->at = at >> 8; c->n = n; memcpy(c->b, b, 256); }
 #else
     if (nowin != f || nowat != at) fseek(f, at, SEEK_SET);
-    return fread(b, 1, 256, f);
+    n = fread(b, 1, 256, f);
 #endif
+    nowin = f;
+    nowat = at + 256;
+    return n;
 }
 
 /* that sector of f, to be read from its byte k */
@@ -177,8 +214,6 @@ static void sector(FILE *f, long at, int k)
         s.f = f;
         s.at = at;
         s.n = fetch(f, at, s.b);
-        nowin = f;
-        nowat = at + 256;
     }
     sectors[0] = s;
     rp = s.b + k;
@@ -197,6 +232,9 @@ static void forget(void)
     int k;
 
     for (k = 0; k < SECTORS; k++) sectors[k].f = 0;
+#ifdef OS9
+    nocopies();
+#endif
     nowin = 0;
     rp = rend = 0;
 }
@@ -212,7 +250,10 @@ static int nextsector(void)
 
 static int get2(void)
 {
-    int v = get();
+    int v;
+
+    if (rp + 1 < rend) { rp += 2; return rp[-2] << 8 | rp[-1]; }
+    v = get();
 
     return v << 8 | get();
 }
@@ -785,10 +826,15 @@ int main(int argc, char *argv[])
     struct name *n;
     unsigned addr, data, mainat, mem, vars;
     uchar mainpage;
+    int *used, *u;              /* the numbers of what is used, then 0 */
     int k, m, p, lines = 0, src = 0, f;
     unsigned v, w;
     long codelen;
 
+#ifdef OS9
+    copies = (struct copy *)((unsigned)&t - STACK);
+    nocopies();
+#endif
     if (argc > 3 && strcmp(argv[1], "-l") == 0) { library(argv[2], argv + 3, argc - 3); return 0; }
     if (argc > 4 && strcmp(argv[1], "-p") == 0) { readlist(argv[2]); argv += 2; argc -= 2; }
     if (argc < 3) { fprintf(stderr, "Usage: c3 [-p list] prog.o ... library prog, or c3 -l library file.o ...\n"); return 1; }
@@ -805,7 +851,12 @@ int main(int argc, char *argv[])
     use(n->number);
     free(needs);                /* their room for these */
     free(wanted);
-    for (k = 1, t = things; t < end; t++) if ((t->flag & 1) && t->nref > k) k = t->nref;
+    for (k = 1, t = things; t < end; t++) if (t->flag & 1) k++;
+    used = u = (int *)room(k * sizeof(int));
+    for (t = things; t < end; t++) if (t->flag & 1) *u++ = t - things;
+#define USED (u = used; *u && (t = things + *u, 1); u++)
+    k = 1;
+    for USED if (t->nref > k) k = t->nref;
     reloff = (int *)room(k * sizeof(int));
     relto = (int *)room(k * sizeof(int));
 
@@ -820,16 +871,16 @@ int main(int argc, char *argv[])
     }
     for (k = 0; k < nwants; k++)
         for (p = wants[k].first; p; p = things[p].pointer) if ((things[p].flag & 5) == 1) { placefunc(p, wants[k].page); things[p].flag |= 4; }
-    for (t = things; t < end; t++) {
-        if (!(t->flag & 1) || (t->kind != FUNC && t->kind != NATIVE)) continue;
+    for USED {
+        if (t->kind != FUNC && t->kind != NATIVE) continue;
         if (!(t->flag & 4)) placefunc(t - things, -1);
     }
     mainat = place(7, &mainpage, -1);
     addr = DATA0;
-    for (t = things; t < end; t++) if ((t->flag & 1) && t->kind == DATA) { t->addr = addr; addr += t->size; if (addr > 0xe000u) fail("the variables are too large", 0); }
+    for USED if (t->kind == DATA) { t->addr = addr; addr += t->size; if (addr > 0xe000u) fail("the variables are too large", 0); }
     /* pointers to functions: only c2 knows which there are, in the references */
-    for (t = things; t < end; t++) {
-        if (!(t->flag & 1) || (t->kind != FUNC && t->kind != DATA) || !t->nref) continue;
+    for USED {
+        if ((t->kind != FUNC && t->kind != DATA) || !t->nref) continue;
         in = files[t->file].f;
         go(in, t->where + t->size);
         for (k = 0; k < t->nref; k++) {
@@ -838,10 +889,10 @@ int main(int argc, char *argv[])
             if (p & 0x8000u) things[final(files[t->file].base + mem)].flag |= 2;
         }
     }
-    for (t = things; t < end; t++) if (t->flag & 2) { t->pointer = addr; addr += 3; }
+    for USED if (t->flag & 2) { t->pointer = addr; addr += 3; }
     data = addr - DATA0;
-    for (t = things; t < end; t++)
-        if ((t->flag & 1) && t->kind == ROOM) {
+    for USED
+        if (t->kind == ROOM) {
             t->addr = addr;
             if (t->size > 0xe000u - addr) fail("the variables are too large", 0);
             addr += t->size;
@@ -860,8 +911,8 @@ int main(int argc, char *argv[])
     put2(0);                    /* later: the lines */
     put2(0);                    /* and the memory */
     vars = addr;
-    for (t = things; t < end; t++) if ((t->flag & 1) && t->kind == DATA) copy(t);
-    for (t = things; t < end; t++) if (t->flag & 2) putfar(t);
+    for USED if (t->kind == DATA) copy(t);
+    for USED if (t->flag & 2) putfar(t);
     for (p = 0; p < npages; p++) {
         for (k = 0; k < norder; k++) {
             t = things + order[k];

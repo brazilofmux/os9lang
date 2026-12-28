@@ -21,12 +21,14 @@ static FILE *opened(FILE *f, const char *name, const char *mode)
         if (path < 0 && (mode[0] == 'r' || errno != ENOENT)) return 0;
     }
     if (path < 0) {
-        if (mode[0] == 'w') {                   /* away with the old one */
+        r.rg_a = access; r.rg_b = 0x0b; r.rg_x = (unsigned)name;        /* others may read it */
+        if (_os9(I_CREATE, &r) < 0) {
+            if (mode[0] != 'w' || errno != EEXIST) return 0;            /* away with the old one */
             r.rg_a = 2; r.rg_x = (unsigned)name;
             _os9(I_DELETE, &r);
+            r.rg_a = access; r.rg_b = 0x0b; r.rg_x = (unsigned)name;
+            if (_os9(I_CREATE, &r) < 0) return 0;
         }
-        r.rg_a = access; r.rg_b = 0x0b; r.rg_x = (unsigned)name;        /* others may read it */
-        if (_os9(I_CREATE, &r) < 0) return 0;
         path = r.rg_a;
     }
     f->_path = path;

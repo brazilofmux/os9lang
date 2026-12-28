@@ -112,5 +112,9 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
    *Messages, 27 December 2026*: a run-time error says as exactly as with `prun` what it was (`pascal/tools/errors.sh`: 45 errors, each on both). `crun` has one
    instruction, `rng`, for the index of an array and for a value; `c2` writes among the lines of the program's file which one it was, and only what
    reports errors, behind `crunlib`'s page, reads that. So `crun` did not change, and old and new programs, `crun` and `crunlib` go together.
+   *Small programs, 27 December 2026*: `pc hello` takes 14.4 s, 15.0 before, and 10.8 with `prun`. Where they go: 3.4 s to load `p7n` (21 pages, 0.15 s each;
+   `p7` had 124K, `p7n` has 201K), 0.7 for `c2n`, 0.5 for `c3`; and more than half of `c3`'s 5 s is NitrOS-9 opening, making and writing files. Tried and not
+   better: fewer routines of `p7n` in native code (`hello` 0.3 s slower with 50 of the 100, the program of 791 lines 6 s). Loading a page only when it is
+   needed would save 0.9 s at most, and the disk would have to stay in its drive.
 
 If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` checks sums and indexes.

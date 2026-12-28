@@ -14,9 +14,8 @@ page defset gpc initscanner setkw
 page bytesized condnot gnot gsetrel gswp gwith p7_halt p7_wri
 page declared enter findfield gfileopen gnewdecl gplace gswapbounds gwithfield keepname labelpart lookup namehash needident samename setmake stdid varpart withfield
 page assign bounds call gcall gcallbegin gfixadr gneg gresult gsetcheck gspill gstoreword gtext gunder isfile istext istp loadas p7_wln variable
-page constpart gmainentry grealbytes gtoreal isoheading p7_end p7_rwrt p7_wrsslow programme times
+page constpart gmainentry grealbytes gtoreal isoheading p7_end p7_rwrt p7_wrsslow programme times elemsize gcheck gfinish glitflush glitplace gprocexit gsetbytes gsqr malloc p7_fbind p7_reset
 page _start block declarations findlab gbodylabels gfilefn gforend gframestart gprocentry
 page fieldroom gcaseend gelement gindex ginline gscale gselectable gwithin options p7_outsslow selectors span
 page bytefield closeseq condition constant expect forbound galign gcaseerror gcasehit gchar gderefptr getsym gfield gglobal gnewnum gnonlocal gregs grelease gstdfile idchar ineof ineoln main nextch ordinal p7_eof p7_scmp room skipcomment
 page gmainexit gnew gwrstr iocheck openloop p7_wrs stdproc writeone
-page elemsize gcheck gfinish glitflush glitplace gprocexit gsetbytes gsqr malloc p7_fbind p7_reset
