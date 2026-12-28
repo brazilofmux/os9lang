@@ -14,7 +14,7 @@ fver = re.search(r"^FVER\s+equ\s+'(\S)", defs, re.M)[1]
 libver = int(re.search(r"^LIBVER\s+equ\s+(\d+)", defs, re.M)[1])
 codes = [" ".join(l.split()) for l in text("engine/pcode.txt").splitlines() if l.strip() and l[0] != "#"]
 places = []
-for l in (text("../engine/defs.asm") + defs).splitlines():
+for l in re.sub(r"(?ms)^ +ifdef +M6809$.*?^ +(else$(.*?)^ +)?endc$", lambda m: m[2] or "", text("../engine/defs.asm") + defs).splitlines():        # (a 6809's is another matter)
     w = l.split()
     if l[:1] == "*" or not w: continue
     if l[0].isspace(): w = w[:2] if w[0] in ("ifdef", "ifndef", "org") else w[:1] if w[0] in ("else", "endc") else None

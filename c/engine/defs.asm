@@ -63,7 +63,11 @@ FOFF    rmb     2               and where in it the blocks we have are; 0: ask t
 PICT    rmb     1               a picture covers the terminal that errors go to (c/lib/window.c)
 EFR     rmb     2               U when an error came
 ATERR   rmb     2               a function that is called after one, or 0 (../../pascal/lib/rt.c)
+        ifdef   M6809
+PMAP    equ     WORK+61         (crunlib has three pages there)
+        else
 PMAP    equ     WORK+63         where each page is: its address's first byte, or 0. 64 pages and crunlib (PARMS follows)
+        endc
 NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/native.c knows where, and
 *                               where PGW and HLIM are)
         ifne    PGW-$3D
@@ -94,8 +98,15 @@ NVEC    equ     $F0             native code's ways into crun: five jmp's (c/src/
 * tools/build.sh stops if the instructions, the layout of memory or crunlib are others than versions.txt has for these numbers
 FVER    equ     '5              programs: '3 is C 0.1 to 0.5, ISLISP 0.1 and 0.2, xBase 0.1; '4 is xBase 0.2 and os9lang 0.2 and 0.3
 LIBVER  equ     2               crunlib's first word
+        ifdef   M6809
+ERRSIZE equ     1200
+        else
 ERRSIZE equ     1100            at most: what is behind its page (crunerr.asm)
+        endc
 E.ZERO  equ     3
 E.OVF   equ     6
 E.INT   equ     7
 E.RNG   equ     8
+        ifdef   M6809
+        include m6809.asm
+        endc

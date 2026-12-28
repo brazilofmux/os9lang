@@ -287,10 +287,17 @@ re2     std     <NB
         orcc    #$50
         lda     <BLK
         sta     ,u
+        ifdef   M6809
+        pshs    y
+        ldy     #COL
+        lbsr    tfm_yxp
+        puls    y
+        else
         pshs    u
         ldu     #COL
         tfm     u,x+
         puls    u
+        endc
         lda     <OWN
         sta     ,u
         puls    cc
@@ -608,8 +615,8 @@ funnel  ldw     G.N,y
         leay    b,y
         sty     <CHAIN
 fu1     ldd     ,x+
-        jmp     [CHAIN]
-        lsld
+        jmp     [CHAIN]         9: go
+        lsld                    9: here
         lsld
         lsld
         lsld

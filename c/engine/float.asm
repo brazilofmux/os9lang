@@ -2,6 +2,20 @@
 * arithmetic is here (single.asm), a double's in crunlib, which is a page like the program's.
 * There is no -0, no infinity: what would be too large is an error
 
+        ifdef   M6809
+        ifndef  FLT9
+CRUN9   equ     1               what is not in crun then: crunlib.asm includes it
+l_fadd  equ     o_fop
+l_fsub  equ     o_fop
+l_fmul  equ     o_fop
+l_fdiv  equ     o_fop
+l_l2f   equ     o_fop
+l_ul2f  equ     o_fop
+l_f2l   equ     o_fop
+l_f2ul  equ     o_fop
+        endc
+        endc
+        ifndef  CRUN9
 * the two on the stack, by the routine at X
 l_fadd  leax    sadd,pcr
         bra     fbin
@@ -27,7 +41,14 @@ fbin    stx     <T2
         lbcs    ovf
         leas    4,s
         puls    d
+        ifdef   M6809
+        pshs    d
+        jmp     [LEND]
+        else
         NEXTE
+        endc
+        endc
+        ifndef  FLT9
 l_fneg  tstd
         bne     fn1
         ldx     ,s
@@ -102,6 +123,8 @@ cf9     ldw     <T0
         addr    w,s
         ldy     <IPSAV
         NEXTE
+        endc
+        ifndef  CRUN9
 * longs and floats
 l_l2f   ldx     #SBIAS+31
         pulsw
@@ -122,7 +145,12 @@ lf1     stx     <SEXP
         leax    6,s
         lbsr    sstore
         puls    d
+        ifdef   M6809
+        pshs    d
+        jmp     [LEND]
+        else
         NEXTE
+        endc
 * what is after the point goes. A negative one as an unsigned long is 2^32 more
 l_f2ul  clr     <ANY
         bra     fl0
@@ -166,7 +194,14 @@ fl4     pshs    a
         lbmi    ovf
         puls    a
 fl5     stw     ,s
+        ifdef   M6809
+        pshs    d
+        jmp     [LEND]
+        else
         NEXTE
+        endc
+        endc
+        ifndef  FLT9
 * doubles
 l_dld   tfr     d,x
         ldq     4,x
@@ -181,17 +216,51 @@ l_dst   ldx     #DRES
 l_dsa   tfr     d,x
         puls    d
 da1     std     ,x++
+        ifdef   M6809
+        puls    d
+        std     ,x++
+        puls    d
+        std     ,x++
+        puls    d
+        std     ,x
+        else
         ldw     #6
         tfm     s+,x+
+        endc
         puls    d
         NEXTE
 l_dsti  pshs    d
         ldx     8,s
+        ifdef   M6809
+        ldb     #4
+        stb     <T8
+dsi1    puls    d
+        std     ,x++
+        dec     <T8
+        bne     dsi1
+        else
         ldw     #8
         tfm     s+,x+
+        endc
         leas    2,s
         puls    d
         NEXTE
+        ifdef   M6809
+l_dtei  pshs    d
+        ldx     8,s
+        ldd     6,s             copied, and moved up over the address
+        std     6,x
+        std     8,s
+        ldd     4,s
+        std     4,x
+        std     6,s
+        ldd     2,s
+        std     2,x
+        std     4,s
+        ldd     ,s
+        std     ,x
+        std     2,s
+        else
 l_dtei  pshs    d
         ldx     8,s
         ldw     #8
@@ -204,15 +273,27 @@ l_dtei  pshs    d
         ldw     #8
         exg     d,x
         tfm     d-,x-
+        endc
         leas    2,s
         puls    d
         NEXTE
 l_ddup  pshs    d
         tfr     s,x
+        ifdef   M6809
+dd1     ldd     6,x
+        pshs    d
+        ldd     4,x
+        pshs    d
+        ldd     2,x
+        ldx     ,x
+        pshs    d
+        pshs    x
+        else
 dd1     leas    -8,s
         tfr     s,d
         ldw     #8
         tfm     x+,d+
+        endc
         puls    d
         NEXTE
 l_dres  pshs    d
@@ -221,6 +302,67 @@ l_dres  pshs    d
 l_ddrop leas    6,s
         puls    d
         NEXT
+        ifdef   M6809
+* those in crunlib: W9+1 is the byte after lop. Its first page has a row of jumps
+o_fop   pshs    d
+        ldb     <W9+1
+        cmpb    #3*32
+        blo     fop1
+        subb    #3*3            (between fdiv and l2f are three that are here)
+fop1    addb    #DFIRST+10*3-3*25  (after the ten for doubles)
+        bsr     dop1
+        puls    d
+        jmp     ,x              9: out ABXYU
+o_dop   pshs    d
+        ldb     <W9+1
+        bsr     dop1
+        jmp     ,x              9: out ABXYU
+dop1    sty     <IPSAV
+        clra
+        bsr     tolib
+        abx
+        leax    5-DFIRST,x
+        rts
+* page A of crunlib becomes the current one, and is read if it is not there: X is where. B, Y, U stay
+tolib   ldx     <PGW
+        stx     <PGWS
+        sta     <LPART
+        adda    <LIBP
+        lbsr    setpage
+        lda     <LPART
+        ldx     #LDED
+        tst     a,x
+        beq     tl2
+tl1     ldx     <WBASE
+        rts
+tl2     inc     a,x
+        pshs    b,y,u
+        lbsr    openlib
+        lbcs    badlib
+        pshs    a
+        lda     <LPART
+        ldb     #PGSIZE/256
+        mul
+        tfr     b,a
+        clrb
+        tfr     d,u
+        ldx     #0
+        lda     ,s
+        SYS     I$Seek
+        lda     ,s
+        ldx     <WBASE
+        ldy     #PGSIZE
+        SYS     I$Read
+        lbcs    badlib
+        puls    a
+        SYS     I$Close
+        ldx     <WBASE
+        ldx     ,x
+        cmpx    #LIBV9
+        lbne    badlib
+        puls    b,y,u
+        bra     tl1
+        else
 * those in crunlib: F the byte after lop
 o_dop   pshs    d
         tfr     f,b
@@ -232,6 +374,7 @@ o_dop   pshs    d
         ldx     <WBASE
         abx
         jmp     5-DFIRST,x
+        endc
 lend    ldx     <PGWS           back
         ldy     <IPSAV
         lbsr    again
@@ -244,12 +387,22 @@ lerr    pshs    b
         puls    b
         lbra    operr
 * int _num(int what, void *p, void *q, int a, int b)
+        ifdef   M6809
+r__num  lda     #1              the functions are in the second page, the digits in the third
+        ldb     1,s
+        cmpb    #15
+        blo     rn1
+        inca
+rn1     bsr     tolib
+        jmp     2,x             9: out YU
+        else
 r__num  ldx     <PGW
         stx     <PGWS
         lda     <LIBP
         lbsr    setpage
         ldx     <WBASE
         jmp     2,x
+        endc
 lret    std     <T1
         ldx     <PGWS
         ldy     <IPSAV
@@ -258,3 +411,4 @@ lret    std     <T1
         ldd     <T1
         lbra    rtres
         include dfirst.inc
+        endc

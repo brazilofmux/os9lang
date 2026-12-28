@@ -11,11 +11,45 @@
 EBIAS   equ     $3FFF
 * ------------------------------------------------------------ the core
 * the top number to y and the one under it to x; x to the stack; from it
+        ifdef   M6809
+popxy   puls    d
+        std     <T8
+        puls    d,y
+        std     <YE
+        sty     <YM
+        puls    d,y
+        std     <YM+2
+        sty     <YM+4
+        puls    d,y
+        std     <YM+6
+        sty     <XE
+        puls    d,y
+        std     <XM
+        sty     <XM+2
+        puls    d,y
+        std     <XM+4
+        sty     <XM+6
+        ldy     <T8
+        jmp     ,y
+        else
 popxy   puls    y
         ldw     #20
         ldd     #YE
         tfm     s+,d+
         jmp     ,y
+        endc
+        ifdef   M6809
+pushx   puls    y
+        ldd     <XM+4
+        ldx     <XM+6
+        pshs    d,x
+        ldd     <XM
+        ldx     <XM+2
+        pshs    d,x
+        ldd     <XE
+        pshs    d
+        jmp     ,y
+        else
 pushx   puls    y
         leas    -10,s
         ldd     #XE
@@ -23,20 +57,51 @@ pushx   puls    y
         ldw     #10
         tfm     d+,x+
         jmp     ,y
+        endc
+        ifdef   M6809
+popx    puls    y
+        puls    d
+        std     <XE
+        puls    d
+        std     <XM
+        puls    d
+        std     <XM+2
+        puls    d
+        std     <XM+4
+        puls    d
+        std     <XM+6
+        else
 popx    puls    y
         ldd     #XE
         ldw     #10
         tfm     s+,d+
+        endc
         clrd
         std     <XG
         jmp     ,y
 * the 10 bytes at X to the stack; the top number once more
+        ifdef   M6809
+dcon    puls    y
+        ldd     8,x
+        pshs    d
+        ldd     6,x
+        pshs    d
+        ldd     4,x
+        pshs    d
+        ldd     2,x
+        pshs    d
+        ldd     ,x
+        pshs    d
+        leax    10,x
+        jmp     ,y
+        else
 dcon    puls    y
         leas    -10,s
         tfr     s,d
         ldw     #10
         tfm     x+,d+
         jmp     ,y
+        endc
 ddup    puls    d
         tfr     s,x
         pshs    d
@@ -44,6 +109,19 @@ ddup    puls    d
 dswp    puls    d
         std     <DRET
         bsr     popxy
+        ifdef   M6809
+        ldx     #YE+10          (y is under x now)
+        lda     #2
+ds1a    ldb     #5
+ds2a    ldy     ,--x
+        pshs    y
+        decb
+        bne     ds2a
+        ldx     #XE+10
+        deca
+        bne     ds1a
+        jmp     [DRET]
+        else
         leas    -20,s
         tfr     s,x
         ldd     #XE
@@ -53,6 +131,7 @@ dswp    puls    d
         ldw     #10
         tfm     d+,x+
         jmp     [DRET]
+        endc
 
 * x to the left till its top bit is set, XE with it; Z and XE 0 if it is 0
 enorm   ldd     <XM
@@ -478,7 +557,9 @@ dv2     ldq     <XM             x is below y: what is left, by y's top, may be a
         lsrd
         rorw
         divq    <T0
+        ifndef  M6809
         bvs     dv3
+        endc
         tstw
         bpl     dv4
 dv3     ldw     #32767
@@ -818,6 +899,7 @@ negq    comd
         addw    #1
         adcd    #0
         rts
+        ifndef  NOD2L
 d2l     puls    d
         std     <ERET
         lbsr    popx
@@ -851,6 +933,7 @@ dn4     bsr     negq
         tsta
         lbpl    ovf
 dn5     jmp     [ERET]
+        endc
         ifdef   BASIC
 * a SINGLE as a DOUBLE, and back
 s2d     puls    d

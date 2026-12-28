@@ -41,9 +41,28 @@ o_subl  ldf     ,y+
 o_sub   subd    ,s++
         negd
         NEXT
+        ifdef   M6809
+o_mul   std     <T9             (only the low 16 bits)
+        lda     1,s
+        mul
+        std     <W9
+        lda     1,s
+        ldb     <T9
+        mul
+        addb    <W9
+        stb     <W9
+        lda     ,s++
+        ldb     <T9+1
+        mul
+        addb    <W9
+        tfr     b,a
+        ldb     <W9+1
+        NEXT
+        else
 o_mul   muld    ,s++
         tfr     w,d
         NEXTE
+        endc
 o_div   bsr     sgdiv
         tfr     w,d
         NEXTE
@@ -53,10 +72,38 @@ o_mod   bsr     sgdiv
 sgdiv    puls    x
         std     <T0
         beq     zero
+        ifdef   M6809
+        lda     ,s              the signs: of what is left, of the quotient
+        sta     <NEG2
+        eora    <T0
+        sta     <NEG2+1
+        ldd     <T0
+        bpl     sv1
+        negd
+        std     <T0
+sv1     ldd     ,s++
+        bpl     sv2
+        negd
+sv2     std     <W9
+        clrd
+        divq    <T0             (32768 by 1, too)
+        tst     <NEG2
+        bpl     sv3
+        negd
+sv3     tst     <NEG2+1
+        bpl     sv4
+        pshs    d
+        ldd     <W9
+        negd
+        std     <W9
+        puls    d
+sv4     jmp     ,x
+        else
         ldw     ,s++
         sexw
         divq    <T0
         jmp     ,x
+        endc
 zero    lbra    badzero
 o_divu  bsr     udiv
         tfr     w,d

@@ -660,7 +660,9 @@ sdc1    rts
 sdig    tfr     d,x
         stw     <STMP+2
         divq    <SVH
+        ifndef  M6809
         bvs     sg6
+        endc
         tstw                    (32768 itself: no matter if V tells it)
         bmi     sg6
 sg3     bsr     sdrem

@@ -569,10 +569,20 @@ pw1     ldd     10,s
         leas    10,s
         lbra    dend
 pw2     clr     <INV            the result's sign
+        ifdef   M6809
+        ldy     #XE
+        ldb     #5
+pw2b    ldx     ,s++
+        stx     ,y++
+        decb
+        bne     pw2b
+        leas    -10,s
+        else
         tfr     s,x
         ldd     #XE
         ldw     #10
         tfm     x+,d+
+        endc
         clrd
         std     <XG
         std     <EXPN

@@ -6,11 +6,12 @@
 # parameters, and the folder NAME.d has the other files of the program. EXTRA=folder has more tests.
 # NATIVE=1: the programs in native code, by c2n; NATIVE=2: the library, too; NATIVE=9: both without 6309 instructions.
 # CHECK=1: all with -g, the checks of pointers; NAME.opt has c1's options for one program.
+# ENG=9: with the crun for a 6809; CPU=9: on a 6809, too, with the NitrOS-9 disk that NOS9 names (80 tracks, two sides).
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib; [ "$NATIVE" = 9 ] && { c2="build/c2n -9"; lib=build/lib9; }
+run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib; [ "$CPU" = 9 ] && lib=build/clib9; [ "$NATIVE" = 9 ] && { c2="build/c2n -9"; lib=build/lib9; }
 [ -f build/c.lib ] || { echo "build it first"; exit 1; }
 for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     n=$(basename "$f" .c); e=${f%.c}
@@ -30,7 +31,7 @@ for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     if grep -q '<far.h>' "$f"; then cp "$W/2/prog" "$W/o/$n"        # (pasm.py does not know functions in assembler)
     elif [ $st != 0 ] || ! python3 ../pascal/tools/pasm.py -C "$W/$n.p" $more build/c.lib "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
-    if [ -n "$NATIVE" ]; then grep -q . "$W/$n.msg2" && { echo "FAIL  $n: $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }; cp "$W/2/prog" "$W/o/$n"; fi
+    if [ "$CPU" = 9 ] || [ -n "$NATIVE" ]; then grep -q . "$W/$n.msg2" && { echo "FAIL  $n: $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }; cp "$W/2/prog" "$W/o/$n"; fi
     cmp -s "$W/o/$n" "$W/2/prog" || { echo "FAIL  $n: c2 and c3 make something else. $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }
     run="$run $n"; [ -f "$e.arg" ] && cp "$e.arg" "$W/"; cp "$e.exp" "$W/$n.exp"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
 done
@@ -45,7 +46,8 @@ done
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
-cp build/crun build/crunlib "$W/"
+[ "$CPU" = 9 ] && { ENG=9; cp "$NOS9" "$W/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$W/run.ini"; }
+cp build/${ENG:+9/}crun build/${ENG:+9/}crunlib "$W/"
 { echo "-x"; for n in $run; do i=; [ -f "$W/i/$n.i" ] && i="<$n.i "; echo "crun $n $(cat "$W/$n.arg" 2>/dev/null) $i>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
     os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; for f in crun crunlib; do os9 copy $f d1.dsk,CMDS/$f
@@ -54,7 +56,8 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f 
 p() { printf '~%.0s' $(seq "$1"); }
 VCC_INI="$W/run.ini" VCC_DISK1="$W/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$W/screen" timeout 300 \
     "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-$((${CHECK:+2 *} 30000))}" "DOS
-$(p 60)chd /d1
+$(p 60)${CPU:+
+$(p 5)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/mfree
 $(p 4)shell <go >>go.e

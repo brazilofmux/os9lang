@@ -8,10 +8,39 @@ DEC64   equ     1
 R1      equ     WORK+32         256 bits of a product
 R2      equ     WORK+40
         org     0
+        ifdef   M6809
+* For a 6809 it is three pages, made one at a time, each with the arithmetic that it needs: LIB1 has the instructions, also the
+* floats', LIB2 the functions, LIB3 reading and printing. crun reads each when it is first needed (float.asm)
+NOD2L   equ     1
+begin   fdb     LIBV9
+        ifdef   LIB1
+        lbra    badzero         (there is none here)
+        include dops.inc
+FLT9    equ     1
+        lbra    l_fadd
+        lbra    l_fsub
+        lbra    l_fmul
+        lbra    l_fdiv
+        lbra    l_l2f
+        lbra    l_ul2f
+        lbra    l_f2l
+        lbra    l_f2ul
+        else
+        lbra    num
+        endc
+        else
 begin   fdb     LIBVER
         lbra    num
         include dops.inc
+        endc
 
+        ifdef   M6809
+        else
+LIB1    equ     1
+LIB2    equ     1
+LIB3    equ     1
+        endc
+        ifdef   LIB1
 * ---------------------------------------------------------- the instructions
 * They find their operands on the stack as they are in memory. (No interrupt may find anything of
 * use under S)
@@ -178,6 +207,7 @@ gl3     pshsw
         pshs    d
         jmp     [LEND]
 
+        endc
 * too large: an error, or what a function says
 ovf     ldx     <LSP
         bne     ov1
@@ -226,10 +256,23 @@ P1      equ     2
 P2      equ     4
 P3      equ     6
 P4      equ     8
+        ifndef  LIB1
+LIBN    equ     1
+        endc
+        ifndef  M6809
+LIBN    equ     1
+        endc
+        ifdef   LIBN
 num     sts     <LSP
         clrd
         std     <LEFT
         ldb     WHAT+1,s
+        ifndef  LIB2
+        cmpb    #16             here are only these
+        blo     n_digs
+        beq     n_copy
+        lbra    n_real
+        else
         cmpb    #13
         bhs     nu2
         ldx     P1,s
@@ -262,19 +305,27 @@ numtab  lbra    r_dsqr
         lbra    n_atn2
         lbra    n_scale
         lbra    n_split
+        ifdef   LIB3
         lbra    n_digs
         lbra    n_copy
         lbra    n_real
+        endc
 n_floor lbsr    dint
         bra     dend
 n_fix   lbsr    dfix
         bra     dend
+        endc
+        ifdef   LIB2
 dnend   ldd     ,s              less than 0
         beq     dend
         eim     #$80;,s
+        endc
 * the result is on the stack
-dend    ldd     <LEFT
+dend    equ     *
+        ifdef   LIB2
+        ldd     <LEFT
         bne     n_atn2b
+        endc
 dend1   ldx     <LSP
         ldx     P1,x
         lbsr    dstore
@@ -284,6 +335,7 @@ fret    lds     <LSP
         ldw     #0
         stw     <LSP
         jmp     [LRET]
+        ifdef   LIB2
 * log 10: that of 2, 10, 100 and so on is right by rounding
 n_log10 lbsr    dlog
         leax    d_ln10,pcr
@@ -384,6 +436,9 @@ n_split ldx     P1,s
         ldd     <EXPN
         lbra    fret
 
+        endc
+        endc
+        ifdef   LIB3
 DMAX    equ     800
 dstart  leax    DIGITS,pcr
         stx     <DB
@@ -491,12 +546,30 @@ nr9     lbsr    pushx
 nr0     clrd
         std     <XE
         bra     nr9
+        endc
+        ifdef   LIB1
+        ifndef  LIBN
+fret    equ     *               (ovf is never a function's here)
+        jmp     [LRET]
+        endc
+        endc
         include double.asm
+        ifdef   LIB2
         include dfuncs.asm
+        endc
+        ifdef   M6809
+        ifdef   LIB1
+E.OVF1  equ     1
+        include float.asm
+        include single.asm
+        endc
+        endc
+        ifdef   LIB3
         include decimal.asm
-DIGITS  equ     *
+DIGITS  equ     *               9: run, before this
 BUF     equ     DIGITS+DMAX+10  dec4.asm's
         ifgt    BUF-begin+2*BSIZE-PGSIZE
         error   crunlib is too large
+        endc
         endc
         end

@@ -1,8 +1,18 @@
 * C's instructions in the second table: longs. The high word is in D, the low one under it
 * (the number is 3 times the instruction's, and a signed byte: those from 43 on are before lops)
+        ifdef   M6809
+o_lop   stb     <T9
+        ldb     ,y+
+        stb     <W9+1           (o_dop wants it)
+        leax    lops,pcr
+        leax    b,x
+        ldb     <T9
+        jmp     ,x              9: go
+        else
 o_lop   ldf     ,y+
         leax    lops,pcr
         jmp     f,x
+        endc
 lops2   include lops2.inc
 l_lld   tfr     d,x
         ldq     ,x
@@ -262,7 +272,14 @@ l_push  puls    x
         cmpd    <HLIM
         lblo    stkovf
         tfr     d,s
+        ifdef   M6809
+        pshs    y
+        tfr     d,y
+        lbsr    tfm_xpyp
+        puls    y
+        else
         tfm     x+,d+
+        endc
         puls    d
         NEXTE
 * what stops if a result does not fit

@@ -109,8 +109,18 @@ o_sac   tfr     d,x
         NEXT
 o_mov   tfr     d,x             copy: from D, to the address under it
         puls    d
+        ifdef   M6809
+        pshs    d
+        ldd     ,y++
+        std     <W9
+        sty     <IPSAV
+        puls    y
+        lbsr    tfm_xpyp
+        ldy     <IPSAV
+        else
         ldw     ,y++
         tfm     x+,d+
+        endc
         puls    d
         NEXTE
 * made of several
@@ -163,6 +173,28 @@ o_lx2   pshs    d
         ldx     ,y++
         ldd     d,x
         NEXT
+        ifdef   M6809
+o_sxc   stb     <T9
+        ldb     ,y+
+        ldx     b,u
+        ldd     ,y++
+        leax    d,x
+        ldb     <T9
+        stb     ,x
+        puls    d
+        NEXT
+o_sx2   std     <T9
+        ldb     ,y+
+        ldd     b,u
+        lslb
+        rola
+        addd    ,y++
+        tfr     d,x
+        ldd     <T9
+        std     ,x
+        puls    d
+        NEXT
+        else
 o_sxc   ldf     ,y+
         ldx     f,u
         ldw     ,y++
@@ -176,6 +208,7 @@ o_sx2   ldf     ,y+
         std     w,x
         puls    d
         NEXTE
+        endc
 o_ldcp  pshs    d
         ldf     ,y+
         ldx     f,u
@@ -211,6 +244,37 @@ o_ldov  pshs    d
         abx
         ldd     ,x
         NEXT
+        ifdef   M6809
+o_avl   std     <T9
+        ldb     ,y+
+        ldd     b,u
+        std     <T8
+        ldb     ,y+
+        leax    b,u
+        ldd     ,x
+        addd    <T8
+        std     ,x
+        ldd     <T9
+        NEXT
+o_zxc   std     <T9
+        ldb     ,y+
+        ldx     b,u
+        ldd     ,y++
+        clr     d,x
+        ldd     <T9
+        NEXT
+o_zx2   std     <T9
+        ldb     ,y+
+        ldd     b,u
+        lslb
+        rola
+        addd    ,y++
+        tfr     d,x
+        clr     ,x
+        clr     1,x
+        ldd     <T9
+        NEXT
+        else
 o_avl   ldf     ,y+
         ldx     f,u
         ldf     ,y+
@@ -232,6 +296,7 @@ o_zx2   ldf     ,y+
         leax    1,x
         clr     w,x
         NEXTE
+        endc
 
 * jumps: from the operand's own address, a byte; or it is 0, and a word follows
 jfar    ldd     1,y             (D is free here)
@@ -239,10 +304,20 @@ jfar    ldd     1,y             (D is free here)
         leay    d,y
         puls    d
         NEXT
+        ifdef   M6809
+o_jmp   stb     <T9
+        ldb     ,y
+        beq     kfar9
+        leay    b,y
+        ldb     <T9
+        NEXT
+kfar9   ldb     <T9
+        else
 o_jmp   ldf     ,y
         beq     kfar
         leay    f,y
         NEXT
+        endc
 kfar    leay    1,y             (and here it is not)
         ldw     ,y
         leay    w,y
@@ -313,12 +388,96 @@ o_jigt  CMPI    bgt
 o_jige  CMPI    bge
 o_caseq cmpd    ,y++            if equal, D goes too
         beq     cq1
+        ifdef   M6809
+        tst     ,y+
+        else
         ldf     ,y+
+        endc
         beq     cq2
         NEXT
 cq2     leay    2,y
         NEXT
 cq1     lbra    jgo
+        ifdef   M6809
+* a local variable with a constant; D stays: B is in T9 meanwhile
+CMPL    macro
+        stb     <T9
+        ldb     ,y+
+        ldx     b,u
+        cmpx    ,y++
+        \1      lskip
+        ldb     ,y
+        beq     lfar
+        leay    b,y
+        ldb     <T9
+        NEXT
+        endm
+CMPV    macro
+        stb     <T9
+        ldb     ,y+
+        ldx     b,u
+        ldb     ,y+
+        cmpx    b,u
+        \1      lskip
+        ldb     ,y
+        beq     lfar
+        leay    b,y
+        ldb     <T9
+        NEXT
+        endm
+NXTL    macro
+        stb     <T9
+        ldb     ,y+
+        ldx     b,u
+        leax    1,x
+        stx     b,u
+        cmpx    ,y++
+        \1      lskip
+        ldb     ,y
+        beq     lfar
+        leay    b,y
+        ldb     <T9
+        NEXT
+        endm
+NXTV    macro
+        stb     <T9
+        ldb     ,y+
+        ldx     b,u
+        leax    1,x
+        stx     b,u
+        ldb     ,y+
+        cmpx    b,u
+        \1      lskip
+        ldb     ,y
+        beq     lfar
+        leay    b,y
+        ldb     <T9
+        NEXT
+        endm
+o_jleq  CMPL    beq
+o_jlne  CMPL    bne
+o_jllt  CMPL    blt
+o_jlle  CMPL    ble
+lskip   ldb     ,y+
+        beq     lskip2
+        ldb     <T9
+        NEXT
+lskip2  leay    2,y
+        ldb     <T9
+        NEXT
+lfar    ldb     <T9
+        lbra    kfar
+o_jlgt  CMPL    bgt
+o_jlge  CMPL    bge
+o_jvlt  CMPV    blt
+o_jvle  CMPV    ble
+o_jvgt  CMPV    bgt
+o_jvge  CMPV    bge
+o_nlgt  NXTL    bgt
+o_nlge  NXTL    bge
+o_nvgt  NXTV    bgt
+o_nvge  NXTV    bge
+        else
 * a local variable with a constant; D stays
 CMPL    macro
         ldf     ,y+
@@ -401,6 +560,7 @@ NXTV    macro
 mfar    lbra    kfar
 o_nvgt  NXTV    bgt
 o_nvge  NXTV    bge
+        endc
 * on in another page: a routine of several pages
 o_far   std     <T1
         lda     ,y+
@@ -416,7 +576,7 @@ o_far   std     <T1
 * follow; and it returns by jmp <NVEC+6 or +9. So what a call comes back to is P-code: how much the
 * arguments take, and nat. A native function in the same page is called without all this: see native.c;
 * it comes to NVEC+12 if the stack is full
-o_nat   jmp     ,y
+o_nat   jmp     ,y              9: out ABYU
 n_esc   puls    y
         NEXTE
 * calls
@@ -489,6 +649,20 @@ rf7     ldf     ,y+
         NEXT
 rf8     tfr     x,w             it is mostly where it was
         ldx     #PMAP
+        ifdef   M6809
+        std     <T8
+        lda     <W9
+        ldb     a,x
+        cmpb    <W9+1
+        bne     rf9
+        std     <PGW
+        sta     <PAGE4
+        stb     <WBASE
+        ldd     <T8
+        bra     rf7
+rf9     ldd     <T8
+        ldx     <W9
+        else
         cmpf    e,x
         bne     rf9
         stw     <PGW
@@ -497,6 +671,7 @@ rf8     tfr     x,w             it is mostly where it was
         lde     #TAB/256
         bra     rf7
 rf9     tfr     w,x
+        endc
         bsr     again
         bra     rf7
 o_retl  ldx     ,s              the low word

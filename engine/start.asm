@@ -1,12 +1,19 @@
 * shared by prun, brun and crun: starting: the program read, its code in blocks, the windows
 * ---------------------------------------------------------------- starting
+        ifdef   CC
+start   tfr     x,d             our variables: all 0 (what is in memory before is anything)
+        ldx     #NVEC
+st0     clr     ,-x
+        cmpx    #0
+        bne     st0
+        sty     <STOP
+        std     <T2
+        else
 start   sty     <STOP
         stx     <T2
         clr     <HAVE
-        ifdef   CC
-        clr     <PICT
-        endc
         clr     <NWIN           (quit looks at it, also before there are windows)
+        endc
         ifdef   BASIC
         lbsr    startup
         else
@@ -18,18 +25,18 @@ start   sty     <STOP
         ldb     #26
         stb     <RERR
         else
-        clrd
-        std     <STDOUT
-        std     <STDIN
-        std     <ERRP
-        std     <LSP
-        std     <FREEL
         leax    lend,pcr
         stx     <LEND
         leax    lerr,pcr
         stx     <LERR
         leax    lret,pcr
         stx     <LRET
+        ifdef   M6809
+        ldd     #$6E9F          jmp []
+        std     <J
+        lda     #TAB/256
+        sta     <J+2
+        endc
         lda     #$7E            five jmp's
         sta     <NVEC
         sta     <NVEC+3
@@ -193,10 +200,25 @@ st4     ldd     WORK+4          and the storage after it, cleared
         ldd     WORK+8
         subd    WORK+4
         subd    WORK+6
+        ifdef   M6809
+        lsra
+        rorb
+        tfr     d,y             (C stays)
+        bcc     st4c
+        clr     ,x+
+st4c    cmpy    #0
+        beq     st4e
+        ldd     #0
+st4d    std     ,x++
+        leay    -1,y
+        bne     st4d
+st4e    equ     *
+        else
         tfr     d,w
         clr     ,-s
         tfm     s,x+
         leas    1,s
+        endc
 * the code
         ifdef   BASIC
         tst     <INMEM
@@ -211,11 +233,17 @@ st4a    lsra
         bne     st4a
         endc
         ifdef   CC
+        ifdef   M6809
+        andb    #$7F            crunlib's pages have their place; they are read when they are needed
+        stb     <LIBP
+        addb    #LPAGES
+        else
         tstb                    does it need crunlib? Then one more
         bpl     st4b
         andb    #$7F
         incb
 st4b    equ     *
+        endc
         endc
         stb     <PAGES
         SYS     F$AllRAM
@@ -245,9 +273,17 @@ st5     pshs    a
         ifdef   BASIC
         cmpa    WORK+10
         else
+        ifdef   M6809
+        cmpa    <LIBP
+        else
         cmpa    <PAGES
         endc
+        endc
         ifdef   CC
+        ifdef   M6809
+        bne     st5
+        bra     st5d
+        else
         beq     st5c
         ldb     WORK+10
         andb    #$7F
@@ -262,17 +298,20 @@ st5     pshs    a
         pshs    a
         lda     <LIBP
         bra     st5
+        endc
 openlib leax    libname,pcr
         lda     #5              in the execution directory
         SYS     I$Open
         rts
 libname fcc     /crunlib/
         fcb     13
+        ifndef  M6809
 st5c    tst     WORK+10
         bpl     st5d
         ldx     <T0             is it of this version?
         cmpx    #LIBVER
         lbne    badlib
+        endc
 st5d    equ     *
         else
         bne     st5
@@ -317,8 +356,13 @@ windows equ     *
         clr     <VICT
         ldx     #WINS
         ifdef   CC
+        ifdef   M6809
+        ldy     #PMAP+64+LPAGES
+        ldb     #64+LPAGES
+        else
         ldy     #PMAP+65
         ldb     #65
+        endc
 st6a    clr     ,-y
         decb
         bne     st6a

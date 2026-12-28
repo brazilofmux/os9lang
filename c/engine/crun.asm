@@ -26,7 +26,9 @@ name    fcs     /crun/
         include arith.asm
         include long.asm
         include float.asm
+        ifndef  M6809
         include single.asm
+        endc
         include natives.asm
 * ----------------------------------------------------------------- errors, the end
 badzero ldb     #E.ZERO
@@ -45,7 +47,11 @@ rterr   stb     <ERRNO
 er2     lbsr    openlib
         bcs     noline
         ldx     #0
+        ifdef   M6809
+        ldu     #LPAGES*PGSIZE
+        else
         ldu     #PGSIZE
+        endc
         SYS     I$Seek
         leas    -ERRSIZE,s
         leax    ,s
