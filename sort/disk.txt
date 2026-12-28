@@ -1,0 +1,21 @@
+dsort: sorts, merges, selects, sums, joins and splits files
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+  dsort in out                          lines, in order
+  dsort in out "SORT FIELDS=(1,8,CH,A,29,9,FS,D)"
+  dsort sales.txt SYSIN=best.srt TOP=best
+
+The second one sorts by the 8 characters at position 1, ascending, and then
+by the number in the 9 characters at position 29, descending. The third is an
+example on this disk: the five largest sales. Its statements are in best.srt.
+
+What is to be done is said in statements as those of DFSORT, the sorting
+program of IBM's mainframes: SORT, MERGE, INCLUDE, OMIT, SUM, INREC, OUTREC,
+OPTION, OUTFIL, JOINKEYS, REFORMAT. All of them, and the formats of numbers,
+are in https://github.com/brazilofmux/os9lang/blob/main/sort/README.md
+
+A file can be larger than memory: then srtNNN files are made for a while in
+the current folder, or where SORTWK=/dd/ says.
+
+It needs crun and crunlib. The records can be lines, or those of COBOL's
+sequential files: RECORD TYPE=F,LENGTH=n.

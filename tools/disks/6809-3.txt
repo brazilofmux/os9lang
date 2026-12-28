@@ -1,0 +1,38 @@
+COBOL and dsort for NitrOS-9 Level 2 on the 6809
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+This is disk 3 of 3 for a CoCo 3 with the processor that it came with, a 6809,
+and 512K. It works by itself. If yours has a 6309, take os9lang-4: what is on
+it runs faster. With this disk in drive 1, on an 80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+
+  cobol hello         compile hello.cob: allow half a minute
+  crun hello          and run it
+
+  sales roster tickets      more programs to try; roster, the largest, takes
+                            two minutes
+
+  dsort sales.txt SYSIN=best.srt TOP=best     the five largest sales
+
+The disk has room for two or three of the large ones when they are compiled:
+delete what you do not need, or compile on a larger disk.
+
+Afterwards, "chx /dd/cmds" gives you the usual commands back.
+
+cobol.txt and dsort.txt say more.
+
+To install it on a larger disk, /dd here, with this disk in the drive:
+
+  chx /dd/cmds
+  chd /d1/cmds
+  dsave -r /dd/cmds ! shell
+  makdir /dd/CC
+  chd /d1/cc
+  dsave -r /dd/CC ! shell
+
+If another of the disks is installed there already, makdir says so; that is no
+harm. The files that are on several disks are the same.
+
+All this was tested in an emulator (VCC), not yet on a real CoCo.

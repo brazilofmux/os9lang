@@ -1,7 +1,7 @@
 # os9lang
 
 Languages for NitrOS-9 Level 2 on the Tandy Color Computer 3, written for small
-memory, for a 6309; C, Pascal, ISLISP and xBase also for a [6809](docs/6809.md). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, and xBase.
+memory, for a 6309; C, Pascal, ISLISP, xBase and COBOL also for a [6809](docs/6809.md). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, xBase, and COBOL.
 
 - `forth/kernel.asm`: the Forth's kernel, direct threaded, with 16-bit cells.
   It runs at `$0100` in the process's data area.
@@ -34,8 +34,10 @@ functions, streams, files, `format`, a garbage collector with 128K of cells; `co
 
 `xbase/` is a database language as dBASE III PLUS had it, with much of Clipper: the prompt with expressions, variables and dates, tables in `.dbf` files, programs, indexes, screens, memos, reports, labels, and locks for several users. See its [README](xbase/README.md) and [design](xbase/docs/design.md).
 
-`tools/release-all.sh FOLDER` makes three 720K disks with all the languages (the third is Pascal), which can be installed together on a larger disk: one `CMDS`, one `crun`
-for C, ISLISP, Pascal and xBase; and two for a CoCo with a 6809. `tools/disks/` has their texts.
+`cobol/` is a COBOL-85 with screens, reports and sorting, whose indexed files are xBase's tables. See its [README](cobol/README.md) and [design](cobol/docs/design.md). `sort/` is [`dsort`](sort/README.md), a command that sorts, merges, selects, sums, joins and splits files.
+
+`tools/release-all.sh FOLDER` makes four 720K disks with all the languages (the third is Pascal, the fourth COBOL and `dsort`), which can be installed together on a larger disk: one `CMDS`, one `crun`
+for C, ISLISP, Pascal, xBase and COBOL; and three for a CoCo with a 6809. `tools/disks/` has their texts.
 
 It needs Level 2, where a process's data starts at address 0.
 

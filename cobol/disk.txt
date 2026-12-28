@@ -1,0 +1,58 @@
+COBOL for NitrOS-9 Level 2 on the 6309
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
+80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+  cobol hello         compile hello.cob; the readme says how long it takes
+  crun hello          run it
+
+More to compile and run in the same way:
+
+  sales               reads sales.txt, sorts it, writes a report with totals
+                      for each seller and region: "list sales.lst"
+  roster              the members of a club, on a screen with a form, in a
+                      table that xBase can use, too
+  tickets             seats of a theatre, sold at several windows at once.
+                      Two at a time need more than 512K
+
+Your own program goes in a file that ends in .cob; any editor will do, such
+as NitrOS-9's own: /dd/cmds/edit myprog.cob
+Then "cobol myprog" and "crun myprog". Afterwards, "chx /dd/cmds" gives you
+the usual commands back.
+
+It is COBOL-85, with
+
+- SCREEN SECTION: forms with colours, fields to fill in, keys
+- INDEXED and RELATIVE files: they are tables of dBASE III PLUS, .dbf, with
+  indexes, .ndx. SHARING and LOCK MODE let several programs change one at the
+  same time, xBase among them. (Take the xBase of disk 2 of this release;
+  older ones can damage a table that is shared)
+- REPORT SECTION, SORT and MERGE, CALL, STRING, UNSTRING, INSPECT, SEARCH,
+  EVALUATE, COPY REPLACING, functions, numbers of 18 digits, COMP, COMP-3
+
+and without ALTER, the debugging and communication modules, tables with
+records of several lengths. What the compiler does not know it refuses, and
+says in which line.
+
+All it can be told:
+
+  cobol [-c] [-free] [-fixed] [-Ifolder] [-p list] prog [other ...] [-o name]
+
+  other      other.cob or other.o: programs that prog CALLs
+  -c         makes only prog.o, for a program that others CALL
+  -free      the source is in free form. -fixed: in columns 7 to 72, with
+             line numbers before them. Without either, it finds out
+  -Ifolder   where COPY looks, too
+  -p list    paragraphs that belong together, those of a line in one page of
+             memory: faster, for large programs
+
+  cobol -fd table.dbf >table.cpy     writes the FD of a table, for COPY
+
+In CMDS: cobol runs cob1, the compiler, then c2n and c3, which are C's, too.
+crun runs what they make, and needs crunlib beside it. The library is
+CC/coblib. A finished program needs only crun and crunlib.
+
+dsort, also on this disk, sorts files: see dsort.txt.

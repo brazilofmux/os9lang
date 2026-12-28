@@ -372,3 +372,8 @@ and nobody may see half a change. It found what "What NitrOS-9 does when several
 Two programs of slow32-public's tests for locks say the same with its compiler, but for the number of locks. NIST's numbers are those of step 5; ST is new.
 Not tried: a real CoCo, more than five programs at once, a table on a floppy that gets full while several write to it, and a hard disk of a real driver.
 `IX215A` stops with status 30, as it did before: with its variables there is no room in the 64K for the window to the cache.
+
+### Examples and the disk
+
+`examples/` has `hello`, `sales` (`SORT` and a report with control breaks), `roster` and `tickets` (locks). COBOL and its library need 378K, too much beside Pascal, so they have a disk of their own with `dsort`: os9lang-4, and os9lang-6809-3.
+All examples were compiled and run from these disks in the emulator, `roster` there only compiled. Seconds to compile, on a 6309: `hello` 18, `sales` 41, `tickets` 46, `roster` 59; on a 6809 about 1.7 times that. `sales` runs for 3.5 seconds.

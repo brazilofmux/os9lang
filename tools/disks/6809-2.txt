@@ -1,7 +1,7 @@
 Pascal and xBase for NitrOS-9 Level 2 on the 6809
 https://github.com/brazilofmux/os9lang    MIT licence, see "license"
 
-This is disk 2 of 2 for a CoCo 3 with the processor that it came with, a 6809,
+This is disk 2 of 3 for a CoCo 3 with the processor that it came with, a 6809,
 and 512K. It works by itself. If yours has a 6309, take the other disks: what
 is on them runs faster, some twice as fast or more. With this disk in drive 1,
 on an 80 column screen:
