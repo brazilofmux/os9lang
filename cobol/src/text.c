@@ -60,7 +60,7 @@ void *room(unsigned n)
 }
 
 /* for a statement: pieces that stay, and are used again by the next one */
-#define PIECE 1000
+#define PIECE 1024
 static struct piece { struct piece *next; long align; char b[PIECE]; } *pieces = 0;
 unsigned used = 0;
 

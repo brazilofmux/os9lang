@@ -117,24 +117,23 @@ static unsigned inblocks(char *s, int n)
 /* an operation with something in a block */
 void opb(int op, unsigned b) { op2(op, blocks[b >> 10], b & 1023); }
 
-/* the last texts are looked at again: most programs say some things often */
-#define TEXTS 24
+/* short texts are looked for: most programs say some things often. Each has one place where it can be */
+#define TEXTS 32
 static struct { unsigned b, n; char s[14]; } texts[TEXTS];
-static int ntexts = 0;
 
 unsigned textdata(char *s, unsigned n)
 {
     int k;
     unsigned b;
 
-    if (n <= 14) for (k = 0; k < TEXTS; k++) if (texts[k].b && texts[k].n == n && memcmp(texts[k].s, s, n) == 0) return texts[k].b;
-    b = inblocks(s, n);
-    if (n <= 14) {
-        k = ntexts++ % TEXTS;
+    if (n > 14 || !n) return inblocks(s, n);
+    k = ((s[0] & 255) + (s[n - 1] & 255) * 3 + n * 5) & (TEXTS - 1);
+    if (texts[k].n != n || memcmp(texts[k].s, s, n) != 0) {
+        b = inblocks(s, n);
         texts[k].b = b; texts[k].n = n;
         memcpy(texts[k].s, s, n);
     }
-    return b;
+    return texts[k].b;
 }
 
 /* ---- functions */
@@ -171,9 +170,8 @@ void finish(void)
 
 /* ---- operands */
 /* descriptions that were written, to use them again */
-#define DESCS 60
+#define DESCS 64                        /* (each has one place, too) */
 static struct { uchar type, flags, digits; signed char scale; unsigned size, b; } descs[DESCS];
-static int ndescs = 0;
 
 /* The picture of a number as ../lib/num.asm wants it: what each place is, as far as that is known before there is a number */
 static int program(char *pic, char *to)
@@ -233,9 +231,11 @@ unsigned describe(struct opnd *o)
         k = fetch(item(o->item)->pic, s);
         if (o->type == F_NED) k = program(s, t); else strcpy(t, s);
         pic = textdata(t, k + 1);
-    } else for (k = 0; k < DESCS && descs[k].b; k++)
-        if (descs[k].type == o->type && descs[k].flags == (o->flags & 31) && descs[k].digits == o->digits && descs[k].scale == o->scale && descs[k].size == o->size)
+    } else {
+        k = (o->type + (o->flags & 31) * 4 + o->digits * 2 + (o->scale & 255) * 8 + o->size) & (DESCS - 1);
+        if (descs[k].b && descs[k].type == o->type && descs[k].flags == (o->flags & 31) && descs[k].digits == o->digits && descs[k].scale == o->scale && descs[k].size == o->size)
             return o->desc = descs[k].b;
+    }
     s[0] = o->type; s[1] = o->flags & 31;
     s[2] = o->size >> 8; s[3] = o->size;
     s[4] = o->digits; s[5] = o->scale;
@@ -245,7 +245,6 @@ unsigned describe(struct opnd *o)
         fixes[nfixes].at = (o->desc & 1023) + 6; fixes[nfixes++].to = pic;
         item(o->item)->desc = o->desc;
     } else {
-        k = ndescs++ % DESCS;
         descs[k].type = o->type; descs[k].flags = o->flags & 31; descs[k].digits = o->digits; descs[k].scale = o->scale; descs[k].size = o->size; descs[k].b = o->desc;
     }
     return o->desc;

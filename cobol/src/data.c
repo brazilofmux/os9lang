@@ -8,7 +8,7 @@ int nitems = 0;                         /* the last one's number: they begin wit
 static int heads[128];
 static unsigned total = 0;              /* bytes in the storage */
 
-struct item *item(int k) { return chunks[k / CHUNK] + k % CHUNK; }
+struct item *item(int k) { return chunks[(unsigned)k / CHUNK] + (unsigned)k % CHUNK; }
 
 static int newitem(void)
 {

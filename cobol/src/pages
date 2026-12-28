@@ -1,0 +1,8 @@
+out2 item databyte op2 localsave addtext localend
+page bytes condition88 endofitems fills initial main one put4 some source tryopen zeros
+page address body both branch call codeline compare constant copybytes describe digits endproc external extvar flushtext goback inblocks jump label literaldata load loadint loadopnd move number1 op0 op1 opb opg room sizephrase small stopproc store storeint textdata uselabel
+page display fetch finditem hashof have ifs isoperand itemopnd leaf literal moves newlabel next node operand phrases receiver relation scan skipto statement statements subscripts temp want wordtoken
+page addto comparetext intable loadnode local once overlap perform picture step
+page arith checkvalue close1 comparison condition conjunction datadivision either entry entry1 expression fullrelop indexname isnumeric isrelop keep nameit negation newitem picword powers primary product relop sum truth usageword valueof whole
+page add1 addsub compute condname divide divisions doop fill getline1 giving isfigure moreline multiply newline numeric receivers sets
+page begindata beginproc caseq cut datafunction dataword enddata endsection evaluate exits findpara finish flushblock flushbytes goes heading isname newpara outs para procedures resolve startproc when1

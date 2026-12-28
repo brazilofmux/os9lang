@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-static int windows = 2, cross = 0, n, size[2048], page[2048], best[2048], load[64], pages, cap, len[64], traces;
+static int windows = 2, cross = 0, miss = 1, n, size[2048], page[2048], best[2048], load[64], pages, cap, len[64], traces;
 static unsigned short *trace[64];
 
 static long changes(void)
@@ -22,7 +22,7 @@ static long changes(void)
             for (j = 0; j < windows && w[j] != p; j++) ;
             if (j == windows) {         /* not that which we come from */
                 do v = (v + 1) % windows; while (w[v] == was && windows > 1);
-                w[v] = p; m += cross ? 4 : 1;
+                w[v] = p; m += miss;
             }
             was = p;
         }
@@ -35,7 +35,8 @@ int main(int c, char **v)
     int id, s, p;
     if (c < 7 || c - 6 > 64) return 2;
     if (getenv("WINDOWS")) windows = atoi(getenv("WINDOWS"));
-    if (getenv("CROSS")) cross = 1;             /* a call or return to another page counts, too: a quarter */
+    if (getenv("CROSS")) { cross = atoi(getenv("CROSS")); miss = 4 * cross; }   /* a call or return to another page counts, too: a quarter, */
+    if (getenv("MISS")) miss = atoi(getenv("MISS"));                            /* or as MISS says */
     FILE *f = fopen(v[1], "r");
     if (!f) return 2;
     cap = atoi(v[2]); pages = atoi(v[3]); srandom(atoi(v[4]));

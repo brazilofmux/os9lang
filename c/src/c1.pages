@@ -1,7 +1,9 @@
-page cheap codeline cond drop gen genasg gencall genchange genplace isbyte jump label linkname load narrow near op0 op1 opa opf opn out2 outs simple store words
-page base change conversion define directive gotolabel include inrange newif number realnumber realop restline setmacro skip take tryopen
-page arguments chars enumeration expanded external findtag getpool globalvar macroof main replace shared specifier structure switches
-page argsize binary cast constop convert databyte element function initial integer isint make noresult same zeros
-page add adds block charc copytoken declarator declare findfield get got have isstorage istype kept keyof localdecl loopbody mktype newfunc newthing next peek perm ptaker push pushtext readword release room scan setsym statement suffix symof two typename undeclare values want wantword white word
-page adr after assign binding call con condition conditional constant dataline expr field fit genreal inblock ind inmemory isnull isnum isptr node numeric operand operators parameters place power primary ptrto realcon string temp unary value wide
-page lowbyte
+got isptr wide add out2 keyof temp node have op1 isnum words get release ind symof narrow op0 two isbyte
+page binary cast cheap codeline constant constant4 convert isnull label loopbody numeric operand peek ptaker same simple statement value values
+page change con constop conversion element enumeration expanded fit genreal gotolabel inmemory integer isint make power push pushtext realop zeros
+page adds argsize arguments call charc condition copytoken macroof next perm readword replace restline scan want white word
+page base cond drop funcno gen genasg gencall genchange genplace jump load lowbyte near newthing opa opf store
+page adr after assign binding conditional databyte dataline expr field findfield initial mktype operators place primary ptrto string unary
+page block declarator declare external findtag function globalvar inblock isstorage istype localdecl newfunc opn outs parameters setsym shared specifier structure suffix typename undeclare
+page caseq define directive getpool include inrange kept newif realcon room setmacro skip switches tryopen wantword
+page chars linkname main noresult number realnumber take
