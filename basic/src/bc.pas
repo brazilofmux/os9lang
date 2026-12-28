@@ -294,9 +294,9 @@ begin
    53: write(output, 'TYPE without END TYPE');
    54: write(output, 'RESUME is for the main program');
    55: write(output, 'AS expected');
-   56: write(output, '";" expected');
-   57: write(output, 'reserved word, or not supported yet');
-   58: write(output, 'CASE expected')
+   56: write(output, '";" expected');             { 57 to 59 are basic's own, in basic.pas }
+   60: write(output, 'reserved word, or not supported yet');
+   61: write(output, 'CASE expected')
    end
 end;
 
@@ -676,7 +676,7 @@ begin
    end;
    if (k = 0) and not seek then begin
       if like in [svar, sconst, sfixed, sarray, sfunc, sproc] then begin
-         if refused then error(57);
+         if refused then error(60);
          if (like <> sproc) and not naming then if isproc(h) then error(28)
       end;
       if (nsym = symmax) or (npool + nlen > poolmax) then error(12);
@@ -4137,7 +4137,7 @@ begin
       if intype > 0 then begin if not ending then afield end
       else begin
       if (nest > 0) and not (tok in [teol, tcolon, kcase, kend]) then
-         if bkind[nest] = bselect then if bconst[nest] = 0 then error(58);
+         if bkind[nest] = bselect then if bconst[nest] = 0 then error(61);
       if (tok = kelse) and (nest > 0) then begin
          if bkind[nest] = bif then begin stm(0, 0); otherwise; free := true end
       end

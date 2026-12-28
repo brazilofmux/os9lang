@@ -9,6 +9,10 @@ ab
 OK
 "=" expected
 OK
+reserved word, or not supported yet
+OK
+CASE expected
+OK
 yes
 OK
  1 

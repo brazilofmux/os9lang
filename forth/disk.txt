@@ -21,3 +21,6 @@ Break stops a loop that does not end.
 In CMDS, "forth" has everything in it and needs "forth.ovl" beside it.
 "forth63" is the bare kernel; type INCLUDE core.f first in that one.
 The .f files are the source. More is in the README on the web page.
+
+The reference manual of this Forth is a PDF, with the releases at
+github.com/brazilofmux/os9lang

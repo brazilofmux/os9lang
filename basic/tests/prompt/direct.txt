@@ -3,6 +3,8 @@ x=5:print x
 print x*2;
 ? "a";"b"
 prnt x
+print peek(1)
+select case 1:print 2:case 1:end select
 if x=5 then print "yes"
 for i=1 to 3:print i:next
 for i=1 to 3

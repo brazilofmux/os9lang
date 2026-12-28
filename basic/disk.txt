@@ -70,3 +70,6 @@ In CMDS: basic runs basic1 with crun, and brun for your program. bc runs bc1, th
 compiler, and bcasm, the assembler, with crun. crunlib belongs to crun.
 A finished program needs only brun and brunlib, which must be together.
 Programs compiled with version 0.3 or before must be compiled again.
+
+The reference manual of this BASIC is a PDF, with the releases at
+github.com/brazilofmux/os9lang

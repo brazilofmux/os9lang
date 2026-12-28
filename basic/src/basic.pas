@@ -220,7 +220,7 @@ begin
    if (pass = 2) and not quiet then begin
       freshline;
       if l <> dirkey then begin write(output, 'line '); wkey(l); write(output, ': ') end;
-      if n = 57 then write(output, 'line too complex')
+      if n = 57 then write(output, 'line too complex')          { message has these numbers free }
       else if n = 58 then write(output, 'out of memory')
       else if n = 59 then write(output, 'only in a line with a number')
       else message(n);

@@ -32,6 +32,14 @@ Each comes with the number of the line in the file, or the line's own number in 
 | SUB, FUNCTION or DEF within another, or within a statement | |
 | RESUME is for the main program | |
 
+`basic` has three of its own:
+
+| Message | Means |
+|-----------|----------------------|
+| only in a line with a number | section 2.2 |
+| line too complex | write it in two lines |
+| out of memory | |
+
 If the compiler finds no mistake, the assembler `bcasm` can still say:
 
 | Message | Means |
