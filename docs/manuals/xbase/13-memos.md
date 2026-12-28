@@ -1,7 +1,7 @@
 # Memos {#memos}
 
 A field of type `M` is a text of any length. The texts stand in a file beside the table, with its name and the ending `.dbt`; in the record is only a number that says where.
-Both files belong together: `File` `.DBT` `file cannot be opened.` says that one is missing.
+Both files belong together: `.DBT file cannot be opened.` says that one is missing.
 
 ## Putting text in {#memo-write}
 

@@ -114,7 +114,7 @@ return n
 ## Arrays {#arrays}
 
 `DECLARE` *name*`[`*n*`]` / `DECLARE` *name*`[`*rows*`,` *columns*`]` [, ... ]
-:   makes an array of variables, `name[1]` to `name[n]`, or a table of them. It has at most 2,000 elements in all. `PUBLIC`, `PRIVATE`, `LOCAL` and `STATIC` do it as well.
+:   makes an array of variables, `name[1]` to `name[n]`, or a table of them. It has at most 2,000 elements in all; memory has room for some 800 (section 19.2). `PUBLIC`, `PRIVATE`, `LOCAL` and `STATIC` do it as well.
 
 The elements have no value at first, and may be of different types. A number with decimals as an index is cut. An index that is too large or below 1 is an
 error: `Not an array, or it has no such element.`

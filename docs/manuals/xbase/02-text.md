@@ -11,6 +11,7 @@ The same goes for functions.
 ```{.xbase .run as="dbase"}
 use members
 disp off name for recn() = 2
+go 2
 repl city with "Boston"
 ? city, subs(name, 2, 3)
 ```
@@ -18,6 +19,8 @@ repl city with "Boston"
 ```{.output}
  name
  Grace
+
+Boston   rac
 ```
 
 ## Lines {#lines}

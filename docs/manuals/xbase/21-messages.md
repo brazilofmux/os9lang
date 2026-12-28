@@ -54,13 +54,13 @@ The numbers are those of `ERROR()`. They are dBASE's own where it has such an er
 :   another table has it.
 
 `Database is not indexed.` (26)
-:   `SEEK`, `FIND`, `REINDEX` and relations need an index.
+:   `SEEK`, `FIND` and `REINDEX` need an index; so does a relation, unless its expression is a number.
 
 `Not a numeric expression.` (27)
 :   as it says.
 
 `File cannot be created.` (29)
-:   the name is not good, there is a folder that is called so, or the disk is protected.
+:   the name is not good or is taken (`RENAME`), there is a folder that is called so, or the disk is protected.
 
 `Position is off the screen.` (30)
 :   section 11.1.

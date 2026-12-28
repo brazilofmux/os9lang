@@ -27,7 +27,7 @@
 | characters in the expression of an index | 220 |
 | fields in `SORT` | 10 |
 | variables for `SUM`, `AVERAGE` | 32 |
-| memos in one line of `LIST` or `?` | 6 |
+| memos longer than a line, side by side in `LIST` or `?` | 6 |
 | characters in a memo | the disk |
 | characters in the editor | 5,000 |
 | characters of `KEYBOARD` | 64 |

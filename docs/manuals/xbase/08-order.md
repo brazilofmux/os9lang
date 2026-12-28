@@ -70,7 +70,22 @@ expression does not suit the table is refused: `Index file does not match databa
 `FOUND()`
 :   did the last `SEEK`, `FIND`, `LOCATE` or `CONTINUE` find one? Each table has its own.
 
-A text need only be the beginning of the key: `SEEK "K"` finds Konrad. `SET EXACT ON` wants all of it.
+A text need only be the beginning of the key: `SEEK "K"` finds Konrad, with `SET EXACT ON`, too. Of a text that is longer than the key only the first part counts. Both are so in Clipper; in dBASE III PLUS `SET EXACT ON` wants all of the key, and a longer text is never found.
+
+```{.xbase .run as="clipper"}
+use members
+index on left(name, 3) to short
+set exact on
+seek "Ko"
+? found()
+seek "Konrad"
+? found()
+```
+
+```{.output}
+.T.
+.T.
+```
 
 ```{.xbase .run}
 use members index members

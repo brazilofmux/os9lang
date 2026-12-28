@@ -61,7 +61,7 @@ report form dues noeject plain
 `REPORT FORM` *file* [ *scope* ] [ `FOR` ... ] [ `WHILE` ... ] [ `HEADING` *text* ] [ `PLAIN` ] [ `SUMMARY` ] [ `NOEJECT` ] [ `TO PRINT` ] [ `TO FILE` *file* ]
 :   writes the report.
 
-`HEADING` puts a text next to the page number, `;` in it begins another line. `PLAIN` leaves out the number and the date, and shows the title only on the first page. `SUMMARY` is "Totals only". `NOEJECT` leaves out the new page before the first one.
+`HEADING` puts a text next to the page number, `;` in it begins another line. `PLAIN` leaves out the number and the date, and shows the title only on the first page. `SUMMARY` is the same as `Totals only` in the form. `NOEJECT` leaves out the new page before the first one.
 
 With groups the table must be in their order, by an index or sorted.
 

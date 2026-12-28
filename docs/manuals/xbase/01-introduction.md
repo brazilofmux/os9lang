@@ -15,7 +15,9 @@ through a table, find records in it, change them, show them or make sums of them
 `QUIT`
 :   ends xBase, in a program, too. All files are closed.
 
-```{.xbase .run args="Ada 36" as="clipper"}
+The first line here is what starts it; the others are the file `age.prg`:
+
+```{.xbase .run cmd="xbase age" args="Ada 36" as="clipper"}
 parameters who, age
 ? who, "is", val(age) + 1, "next year"
 quit

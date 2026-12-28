@@ -1,6 +1,6 @@
 # xBase
 
-A database language as dBASE III PLUS had it, for a CoCo 3 with a 6309 and NitrOS-9 Level 2. The [design](docs/design.md) says how it is made. All seven steps of it are
+A database language as dBASE III PLUS had it, for a CoCo 3 with NitrOS-9 Level 2, a 6309 or a 6809. The [design](docs/design.md) says how it is made, the [reference manual](../docs/manuals/xbase/) describes every command and function, with examples, and names what is not as in dBASE and Clipper. All seven steps of it are
 there: the prompt with expressions, variables and dates, tables in `.dbf` files as dBASE III writes them, programs, indexes in `.ndx` files, screens, memos in `.dbt` files, reports and labels, and tables that several processes use at once.
 
     . price = 19.99

@@ -38,7 +38,7 @@ Printing goes to /p. Several users at one table: SET EXCLUSIVE OFF, RLOCK(),
 FLOCK(), UNLOCK, NETERR(). Two xBases at once need more than 512K.
 
 All commands and functions, and where it differs from dBASE, are in the
-README and the design on the web page above.
+reference manual: a PDF, with the releases at github.com/brazilofmux/os9lang
 
 In CMDS: xbase runs xbase0 with crun, which needs crunlib. To install it on
 your own disk, copy CMDS to where your commands are. The same crun runs C,

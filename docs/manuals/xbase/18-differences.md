@@ -16,18 +16,20 @@ Here is what is not as in dBASE III PLUS 1.1 or in Clipper Summer '87. What Clip
 - An error with a number that is too large for its field leaves the field as it was; dBASE fills it with stars.
 - `EOF()` and `BOF()` are both true if there is no record to be seen. dBASE says that `BOF()` is false after `GO TOP`.
 - `SKIP` at an end of the table is no error.
-- `INDEX`, `REINDEX` and `PACK` go to the first record.
+- `REINDEX` and `PACK` go to the first record; dBASE stays at the end.
+- `SEEK` does not mind `SET EXACT`, and a text longer than the key finds it (section 8.2).
+- After `SET ORDER` the next `SKIP` goes on from the current record; dBASE loses its place.
 - Indexes are kept up with `SET ORDER TO 0`, too.
-- A changed key goes behind those that are the same.
+- Records with the same key stand in the order of their numbers. In dBASE one whose key was changed goes behind the others.
 - `APPEND FROM ... FOR` looks at the records of the other table, and at text files, too.
 - Procedures may stand in the program's own file, and need no `SET PROCEDURE`.
 - `CREATE` *table* `(` ... `)`.
 - Names may be longer than ten characters, but only ten count.
-- `BREAK` takes a "press SPACE" away, too.
+- `BREAK` takes a message that waits for the space bar away, too.
 - `ON KEY` does not get `BREAK`.
 - `SUBSTR()` with 0 or less, and `TRANSFORM()` with decimals that a picture has no place for, go by Clipper.
-- The marks of files with text, CTRL-Z, are read but not written.
-- `CENTURY`, dates: a day that is not in the calendar is an empty date.
+- The CTRL-Z at the end of a text file is understood, but not written.
+- `CTOD()` of a day that is not in the calendar is an empty date.
 
 ## Other than in Clipper {#clipper-differences}
 
