@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the COBOL compiler: build/cob1 for this computer, build/cob1.pc for the CoCo, and the runtime, build/coblib. Build C first (../c/tools/build.sh)
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
-rm -f build/cob1 build/coblib build/cob1.pc
+rm -f build/cob1 build/coblib build/cobol build/cob1.pc
 python3 - <<'P' || exit 1
 import re
 w = sorted(open("src/words.txt").read().split())
@@ -10,8 +10,10 @@ P
 S="text gen data expr verbs main"; m=; for f in $S; do m="$m src/$f.c"; done
 clang -std=c89 -Wall -Wextra -Wno-comment -Wno-sign-compare -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Ibuild -I$C/src -I$C/include/.. -Itools/host -o build/cob1 $m || exit 1
 o=; for f in lib/*.c; do n=build/r_$(basename "$f" .c).o; $C/build/c1 -I$C/include "$f" build/t.p && $C/build/c2n build/t.p "$n" || { echo "$f failed"; exit 1; }; o="$o $n"; done
-l=; for f in $C/build/l_*.o; do case $f in *n.o) ;; *) l="$l $f";; esac; done
+l="$C/build/l_gfx.o $C/build/l_farasm.o"; for f in $C/lib/*.c; do l="$l $C/build/l_$(basename "$f" .c)n.o"; done
 $C/build/c3 -l build/coblib $o $l
 [ -n "$HOSTONLY" ] && exit 0
+podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c 'cd /w/cobol/build; timeout 60 lwasm -3 -f os9 -DCOBOL -o cobol ../../c/engine/cc.asm'
+[ -s build/cobol ] || { echo "cobol failed"; exit 1; }      # the command
 o=; for f in $S; do $C/build/c1 -DOS9 -Ibuild -I$C/src -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
 $C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o $C/build/clib build/cob1.pc && ls -l build/cob1.pc

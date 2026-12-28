@@ -1,11 +1,17 @@
 * cc: starts the P-code program @cc0, which does the work, with the same command line:
-* it becomes crun.  With PASCAL defined it is pc, for Pascal: cc0 is told by -pc
+* it becomes crun.  With PASCAL defined it is pc, for Pascal: cc0 is told by -pc;
+* with COBOL, cobol, and -cobol
+        ifdef   COBOL
+        nam     cobol
+        ttl     COBOL: compile and link
+        else
         ifdef   PASCAL
         nam     pc
         ttl     Pascal: compile and link
         else
         nam     cc
         ttl     C: compile and link
+        endc
         endc
 
 F$Chain equ     $05
@@ -22,18 +28,26 @@ line    rmb     256
 stack   rmb     300
 data    equ     .
 
+        ifdef   COBOL
+name    fcs     /cobol/
+        else
         ifdef   PASCAL
 name    fcs     /pc/
         else
 name    fcs     /cc/
         endc
+        endc
         fcb     1
 crun    fcc     "crun"
         fcb     13
+        ifdef   COBOL
+prog    fcc     "@cc0 -cobol "
+        else
         ifdef   PASCAL
 prog    fcc     "@cc0 -pc "
         else
 prog    fcc     "@cc0 "
+        endc
         endc
 plen    equ     *-prog
 

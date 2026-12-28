@@ -6,6 +6,7 @@
  *
  * cc [-n] [-p list] prog.pas [-o prog] compiles a Pascal program: p7n (../../pascal) takes c1's place, CC/p7lib clib's.
  * pc prog is the same as cc -n prog.pas; the command pc gives us -pc before the rest.
+ * cobol prog compiles a COBOL program in the same way: cob1 (../../cobol) and CC/coblib. The command gives us -cobol.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,8 +24,9 @@ static char *prog = 0, *list = 0, *names = 0, *options[FILES];
 static int noptions = 0;
 static int only = 0, native = 0;        /* -c, -n */
 static char folder[16], line[LINE + 2];
-static int pascal = 0;
-static char *me = "cc";                 /* or pc */
+static int pascal = 0, cobol = 0;       /* only one file, and what it is */
+static char *me = "cc";                 /* or pc, or cobol */
+static char *first = "@c1";             /* what reads the language */
 static char *library = "/clib";
 
 static void add(char *a, char *b)
@@ -99,13 +101,14 @@ static void find(void)
 
 static void usage(void)
 {
-    if (*me == 'p') fputs("Usage: pc [-c] [-f list] [-p list] prog [-o name]     compiles prog.pas into prog, for crun\n", stderr);
+    if (cobol) fputs("Usage: cobol [-free] [-fixed] [-Ifolder] [-p list] prog [-o name]     compiles prog.cob into prog, for crun\n", stderr);
+    else if (*me == 'p') fputs("Usage: pc [-c] [-f list] [-p list] prog [-o name]     compiles prog.pas into prog, for crun\n", stderr);
     else fputs("Usage: cc [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n"
           "       cc [-c] [-n] [-f list] [-p list] prog.pas [-o prog]\n", stderr);
     exit(1);
 }
 
-/* pc's program: name or name.pas, also in capitals */
+/* pc's program: name or name.pas, also in capitals; cobol's in the same way, or name.cbl */
 static char *source(char *name)
 {
     int n = strlen(name);
@@ -113,6 +116,7 @@ static char *source(char *name)
 
     strcpy(s, name);
     p = s + n - 4;
+    if (cobol) return n > 4 && *p == '.' ? s : strcat(s, ".cob");
     if (n > 4 && p[0] == '.' && (p[1] & 0xdf) == 'P' && (p[2] & 0xdf) == 'A' && (p[3] & 0xdf) == 'S') *p = 0;
     return strcat(s, ".pas");
 }
@@ -122,7 +126,8 @@ int main(int argc, char *argv[])
     int k, j, bad = 0;
     char *a, *o, *p;
 
-    if (argc > 1 && strcmp(argv[1], "-pc") == 0) { me = "pc"; pascal = native = 1; library = "/p7lib"; }
+    if (argc > 1 && strcmp(argv[1], "-pc") == 0) { me = "pc"; pascal = native = 1; library = "/p7lib"; first = "@p7n"; }
+    if (argc > 1 && strcmp(argv[1], "-cobol") == 0) { me = "cobol"; pascal = native = cobol = 1; library = "/coblib"; first = "@cob1"; }
     for (k = 1 + pascal; k < argc; k++) {
         a = argv[k];
         if (strcmp(a, "-c") == 0) only = 1;
@@ -132,18 +137,19 @@ int main(int argc, char *argv[])
         else if (strcmp(a, "-o") == 0 && k + 1 < argc) prog = argv[++k];
         else if (strcmp(a, "-p") == 0 && k + 1 < argc) list = argv[++k];
         else if (a[0] == '-' && (a[1] == 'I' || a[1] == 'D') && noptions < FILES) options[noptions++] = a;
-        else if (*me == 'p') { if (*a == '-' || nfiles) usage(); files[nfiles++] = source(a); }
+        else if (cobol && (strcmp(a, "-free") == 0 || strcmp(a, "-fixed") == 0) && noptions < FILES) options[noptions++] = a;
+        else if (*me != 'c' || cobol) { if (*a == '-' || nfiles) usage(); files[nfiles++] = source(a); }
         else if ((ends(a, ".c") || ends(a, ".o")) && nfiles < FILES) files[nfiles++] = a;
-        else if (ends(a, ".pas") && !nfiles) { files[nfiles++] = a; pascal = 1; library = "/p7lib"; }
+        else if (ends(a, ".pas") && !nfiles) { files[nfiles++] = a; pascal = 1; library = "/p7lib"; first = "@p7n"; }
         else usage();
     }
-    if (!nfiles || (pascal && (nfiles > 1 || noptions))) usage();       /* a Pascal program is one file */
+    if (!nfiles || (pascal && (nfiles > 1 || (noptions && !cobol)))) usage();       /* a Pascal program is one file */
     if (!prog) {
         prog = with(files[0], 0);
         prog[strlen(prog) - 1] = 0;             /* the . too */
     }
     find();
-    if (pascal) {                               /* p7n would only say that it cannot open a file */
+    if (pascal) {                               /* p7n or cob1 would only say that it cannot open a file */
         FILE *f = fopen(*files, "r");
 
         if (!f) { fprintf(stderr, "%s: cannot open %s\n", me, *files); return 1; }
@@ -154,7 +160,7 @@ int main(int argc, char *argv[])
         if (nfiles > 1) printf("%s\n", files[k]);
         p = with(files[k], 'p');
         o = with(files[k], 'o');
-        add(pascal ? "@p7n" : "@c1", "");
+        add(first, "");
         for (j = 0; j < noptions; j++) add(options[j], "");
         if (!pascal) add("-I", folder);
         add(files[k], ""); add(p, "");

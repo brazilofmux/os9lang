@@ -392,7 +392,7 @@ static void divide(void)
             if (!is) { op1(O_con, 0); opg(O_stg, extvar("cb_size"), 0); }
             loadopnd(a); loadopnd(b); loadopnd(a); loadopnd(b); doop('/');
             store(q, how | k | 4);
-            opg(O_lag, describe(q), 0); call("cb_cut", 1, 0);
+            opb(O_lag, describe(q)); call("cb_cut", 1, 0);
             doop('*'); doop('-');
             store(r, how | 8);
         } else {
@@ -701,7 +701,7 @@ static int ntext = 0;
 static void flushtext(void)
 {
     if (!ntext) return;
-    op1(O_con, ntext); opg(O_lag, textdata(text1, ntext), 0);
+    op1(O_con, ntext); opb(O_lag, textdata(text1, ntext));
     call("cb_shows", 2, 0);
     ntext = 0;
 }
@@ -735,7 +735,7 @@ static void display(void)
         flushtext();
         call("cb_flush", 0, 0);
     } else {
-        addtext("\r", 1);
+        addtext("\015", 1);            /* ('\\n' is 13 only for our own C) */
         flushtext();
     }
     have(W_END_DISPLAY);

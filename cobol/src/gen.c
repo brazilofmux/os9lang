@@ -67,26 +67,67 @@ void dataword(int v) { databyte(v >> 8); databyte(v); }
 void datafunction(int f) { flushbytes(); if (f) { putc(O_wordp, out); out2(f); } else dataword(0); }
 void enddata(void) { flushbytes(); putc(O_end, out); }
 
+/* Texts and descriptions are put into blocks: each thing that has a number of its own costs c3 memory. Where one is: the number of the
+ * block * 1024, and its place in it */
+#define BLOCK 1024
+#define BLOCKS 64
+static int blocks[BLOCKS], nblocks = 0; /* their numbers as things */
+static char block[BLOCK];               /* the last one: it is written when it is full */
+static int inblock = BLOCK;
+static struct { int at; unsigned to; } fixes[40];       /* words in it that are addresses */
+static int nfixes = 0;
+
+static void flushblock(void)
+{
+    int k, f = 0;
+
+    if (!nblocks) return;
+    begindata(blocks[nblocks]);
+    for (k = 0; k < inblock; k++) {
+        if (f < nfixes && fixes[f].at == k) {
+            flushbytes();
+            putc(O_word, out); out2(blocks[fixes[f].to >> 10]); out2(fixes[f++].to & 1023);
+            k++;
+        } else databyte(block[k]);
+    }
+    enddata();
+    nfixes = 0;
+}
+
+static unsigned inblocks(char *s, int n)
+{
+    if (inblock + n > BLOCK || nfixes == 40) {
+        flushblock();
+        if (++nblocks == BLOCKS) fatal("there are too many literals", 0);
+        blocks[nblocks] = ++things;
+        inblock = 0;
+    }
+    memcpy(block + inblock, s, n);
+    inblock += n;
+    return (unsigned)nblocks << 10 | (inblock - n);
+}
+
+/* an operation with something in a block */
+void opb(int op, unsigned b) { op2(op, blocks[b >> 10], b & 1023); }
+
 /* the last texts are looked at again: most programs say some things often */
 #define TEXTS 24
-static struct { int g; unsigned n; char s[14]; } texts[TEXTS];
+static struct { unsigned b, n; char s[14]; } texts[TEXTS];
 static int ntexts = 0;
 
-int textdata(char *s, unsigned n)
+unsigned textdata(char *s, unsigned n)
 {
     int k;
-    unsigned i;
+    unsigned b;
 
-    if (n <= 14) for (k = 0; k < TEXTS; k++) if (texts[k].g && texts[k].n == n && memcmp(texts[k].s, s, n) == 0) return texts[k].g;
-    begindata(++things);
-    for (i = 0; i < n; i++) databyte(s[i]);
-    enddata();
+    if (n <= 14) for (k = 0; k < TEXTS; k++) if (texts[k].b && texts[k].n == n && memcmp(texts[k].s, s, n) == 0) return texts[k].b;
+    b = inblocks(s, n);
     if (n <= 14) {
         k = ntexts++ % TEXTS;
-        texts[k].g = things; texts[k].n = n;
+        texts[k].b = b; texts[k].n = n;
         memcpy(texts[k].s, s, n);
     }
-    return things;
+    return b;
 }
 
 /* ---- functions */
@@ -114,6 +155,7 @@ void finish(void)
 {
     struct ext *e;
 
+    flushblock();
     putc(O_end, out);
     names1 = ftell(out);
     out2(things); outs("program");
@@ -123,12 +165,13 @@ void finish(void)
 /* ---- operands */
 /* descriptions that were written, to use them again */
 #define DESCS 60
-static struct { uchar type, flags, digits; signed char scale; unsigned size; int g; } descs[DESCS];
+static struct { uchar type, flags, digits; signed char scale; unsigned size, b; } descs[DESCS];
 static int ndescs = 0;
 
-int describe(struct opnd *o)
+unsigned describe(struct opnd *o)
 {
-    int k, pic = 0;
+    int k;
+    unsigned pic = 0;
     char s[256];
 
     if (o->desc) return o->desc;
@@ -136,25 +179,26 @@ int describe(struct opnd *o)
         if (item(o->item)->desc) return o->desc = item(o->item)->desc;
         k = fetch(item(o->item)->pic, s);
         pic = textdata(s, k + 1);
-    } else for (k = 0; k < DESCS && descs[k].g; k++)
+    } else for (k = 0; k < DESCS && descs[k].b; k++)
         if (descs[k].type == o->type && descs[k].flags == (o->flags & 31) && descs[k].digits == o->digits && descs[k].scale == o->scale && descs[k].size == o->size)
-            return o->desc = descs[k].g;
-    begindata(o->desc = ++things);
-    databyte(o->type); databyte(o->flags & 31);
-    dataword(o->size);
-    databyte(o->digits); databyte(o->scale);
-    if (pic) { flushbytes(); putc(O_word, out); out2(pic); out2(0); } else dataword(0);
-    enddata();
-    if (pic) item(o->item)->desc = o->desc;
-    else {
+            return o->desc = descs[k].b;
+    s[0] = o->type; s[1] = o->flags & 31;
+    s[2] = o->size >> 8; s[3] = o->size;
+    s[4] = o->digits; s[5] = o->scale;
+    s[6] = s[7] = 0;
+    o->desc = inblocks(s, 8);
+    if (pic) {
+        fixes[nfixes].at = (o->desc & 1023) + 6; fixes[nfixes++].to = pic;
+        item(o->item)->desc = o->desc;
+    } else {
         k = ndescs++ % DESCS;
-        descs[k].type = o->type; descs[k].flags = o->flags & 31; descs[k].digits = o->digits; descs[k].scale = o->scale; descs[k].size = o->size; descs[k].g = o->desc;
+        descs[k].type = o->type; descs[k].flags = o->flags & 31; descs[k].digits = o->digits; descs[k].scale = o->scale; descs[k].size = o->size; descs[k].b = o->desc;
     }
     return o->desc;
 }
 
 /* a literal's bytes: a number as digits with its sign */
-static int literaldata(struct opnd *o)
+static unsigned literaldata(struct opnd *o)
 {
     char s[60];
 
@@ -170,7 +214,7 @@ void address(struct opnd *o)
     unsigned at = o->at;
     struct sub *s;
 
-    if (o->kind != K_ITEM) { opg(O_lag, literaldata(o), 0); return; }
+    if (o->kind != K_ITEM) { opb(O_lag, literaldata(o)); return; }
     if (o->tmp) { op1(O_ldl, o->tmp); return; }
     for (k = 0; k < o->nsub; k++) if (!o->sub[k].item) at += (o->sub[k].add - 1) * o->sub[k].stride;
     for (k = 0; k < o->nsub; k++) {
@@ -220,9 +264,7 @@ int overlap(struct opnd *a, struct opnd *b)
 
 void both(struct opnd *o)
 {
-    int d = describe(o);
-
-    opg(O_lag, d, 0);
+    opb(O_lag, describe(o));
     address(o);
 }
 
@@ -272,11 +314,11 @@ static void fill(struct opnd *to, int c)
     call("cb_fill", 3, 0);
 }
 
-static void copybytes(struct opnd *to, int g, unsigned n)
+static void copybytes(struct opnd *to, unsigned b, unsigned n)
 {
-    if (n == 1) { opg(O_ldgc, g, 0); address(to); op0(O_sac); return; }
-    if (n == 2) { opg(O_ldg, g, 0); address(to); op0(O_sai); return; }
-    address(to); opg(O_lag, g, 0); op1(O_mov, n);
+    if (n == 1) { opb(O_ldgc, b); address(to); op0(O_sac); return; }
+    if (n == 2) { opb(O_ldg, b); address(to); op0(O_sai); return; }
+    address(to); opb(O_lag, b); op1(O_mov, n);
 }
 
 /* text of n characters is what the field will be, or the figure c if n is 0 */
@@ -318,7 +360,7 @@ void move(struct opnd *to, struct opnd *from)
             return;
         }
         if (from->size == 1) { fill(to, *from->text); return; }
-        op1(O_con, from->size); opg(O_lag, textdata(from->text, from->size), 0); op1(O_con, to->size); address(to);
+        op1(O_con, from->size); opb(O_lag, textdata(from->text, from->size)); op1(O_con, to->size); address(to);
         call("cb_all", 4, 0);
         return;
     }

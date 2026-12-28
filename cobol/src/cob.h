@@ -61,7 +61,7 @@ struct item {
     uchar digits;
     signed char scale;
     unsigned pic;                       /* of an edited one */
-    int desc;                           /* the data with its description, 0: not yet written */
+    unsigned desc;                      /* the data with its description, 0: not yet written */
     unsigned value;                     /* VALUE: in keep's memory, a character for its kind before it */
 };
 struct item *item(int k);
@@ -84,6 +84,7 @@ void op0(int op);
 void op1(int op, int v);
 void op2(int op, int a, int b);
 void opg(int op, int g, int off);
+void opb(int op, unsigned b);           /* with something that textdata or describe gave */
 int newlabel(void);
 void label(int l);
 void jump(int op, int l);
@@ -111,7 +112,7 @@ struct opnd {
     uchar nsub;
     int item;
     unsigned at, size;
-    int desc;
+    unsigned desc;
     char *text;                         /* of a literal: size characters; of a number its digits, neg */
     uchar neg, fig;                     /* fig: the character of a figurative constant */
     struct sub sub[3];
@@ -122,12 +123,12 @@ enum { K_ITEM, K_STR, K_NUM, K_FIG, K_ALL };
 void address(struct opnd *o);           /* of an item, or a literal */
 void once(struct opnd *o);              /* finds the address now, for more than one use */
 int overlap(struct opnd *a, struct opnd *b);    /* can they have bytes in common? */
-int describe(struct opnd *o);           /* its description's number */
+unsigned describe(struct opnd *o);           /* its description's number */
 void both(struct opnd *o);              /* pushes the description, then the address */
 int small(struct opnd *o);              /* an int will do */
 void loadint(struct opnd *o);
 void storeint(struct opnd *o);          /* what is on top */
-int textdata(char *s, unsigned n);
+unsigned textdata(char *s, unsigned n);
 void move(struct opnd *to, struct opnd *from);
 
 /* ---- expr.c */

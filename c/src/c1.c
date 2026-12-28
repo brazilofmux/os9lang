@@ -1779,6 +1779,13 @@ static int newthing(void)
     return ++things;
 }
 
+/* a function's number: it gets one when it is used, as the most of what a header declares never is, and each takes c3's memory */
+static int funcno(struct sym *f)
+{
+    if (!f->val) f->val = newthing();
+    return f->val;
+}
+
 static struct sym *findfield(struct type *t, struct name *n)
 {
     struct sym *f;
@@ -1837,7 +1844,7 @@ static struct sym *newfunc(struct name *n, struct type *t)
 {
     struct sym *s = (struct sym *)perm(SMALL);
 
-    s->name = n; s->kind = FUNCT; s->type = t; s->val = newthing();
+    s->name = n; s->kind = FUNCT; s->type = t;
     s->next = funcs; funcs = s;
     return s;
 }
@@ -2431,7 +2438,7 @@ static void gencall(struct node *n, int used)
     if (n->t->kind != DOUBLE && n->t->kind != VOID) k += words(n->t) << 8;
     a = n->l;
     if (a->op == N_ADR && a->s && a->s->kind == FUNCT) {
-        opf(O_call, a->s->val, k);
+        opf(O_call, funcno(a->s), k);
         a->s->given |= 2;
     } else { genplace(a); op1(O_calli, k); }
     if (n->t->kind == DOUBLE) { if (used) op0(O_dres); }
@@ -2476,7 +2483,7 @@ static void gen(struct node *n, int used)
         return;
     case N_ADR:
         if (!used) return;
-        if (n->s && n->s->kind == FUNCT) { opf(O_lap, n->s->val, 0); n->s->given |= 2; }
+        if (n->s && n->s->kind == FUNCT) { opf(O_lap, funcno(n->s), 0); n->s->given |= 2; }
         else opa(n->s ? O_lag : O_lal, n->s, (int)n->val, 0);
         return;
     case N_IND:
@@ -2977,7 +2984,7 @@ static struct type *initial(struct type *t)
         databyte((int)(v->val & 255));
     } else if (v->op == N_ADR && v->s && t->size == 2) {
         dataline();
-        if (v->s->kind == FUNCT) { opf(O_wordp, v->s->val, 0); v->s->given |= 2; }
+        if (v->s->kind == FUNCT) { opf(O_wordp, funcno(v->s), 0); v->s->given |= 2; }
         else opa(O_word, v->s, (int)v->val, 0);
     } else fail("a constant is needed", 0);
     if (open) { have(','); want('}'); }
@@ -3366,7 +3373,7 @@ static void function(struct sym *f, struct type *t)
     if (result->kind == STRUCT) at = 8;
     strings = 0;
     if (fname != procfile) outfile(procfile = fname);
-    opn(O_proc, 'P', f->val, f->name->s, 0);
+    opn(O_proc, 'P', funcno(f), f->name->s, 0);
     codeline();
     for (q = list; q; q = q->next) {
         if (!q->name) fail("a parameter's name is missing", 0);
