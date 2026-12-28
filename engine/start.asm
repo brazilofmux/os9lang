@@ -8,6 +8,12 @@ st0     clr     ,-x
         bne     st0
         sty     <STOP
         std     <T2
+        ifndef  M6809
+        ldb     #1
+        fdb     $104F           clrd. On a 6809 it is clra
+        tstb
+        lbne    badcpu
+        endc
         else
 start   sty     <STOP
         stx     <T2

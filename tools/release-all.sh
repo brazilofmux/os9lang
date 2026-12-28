@@ -1,6 +1,7 @@
 #!/bin/sh
 # Make the three disks with all languages from a fresh build: tools/release-all.sh FOLDER
 # os9lang-1.dsk: C and ISLISP; os9lang-2.dsk: BASIC, xBase and Forth; os9lang-3.dsk: Pascal (720K: 80 tracks, two sides)
+# The same for a CoCo with a 6809, but for BASIC and Forth: os9lang-6809-1.dsk: C and ISLISP; os9lang-6809-2.dsk: Pascal and xBase
 # prun, for Pascal's older P-code, is only for tests here and on no disk
 [ -n "$1" ] || { echo "release-all: into which folder?"; exit 1; }
 mkdir -p "$1" && OUT=$(cd "$1" && pwd) && cd "$(dirname "$0")/.." || exit 1
@@ -25,6 +26,17 @@ for l in c islisp; do cp $l/disk.txt "$a/$l.txt"; done; for l in basic xbase for
 cp c/build/crun c/build/crunlib c/build/c89 $P/pc "$c/CMDS/"; for p in cc0 c2 c2n c3; do cp c/build/$p.pc "$c/CMDS/$p"; done; cp $P/p7n.pc "$c/CMDS/p7n"; cp $P/p7lib "$c/CC/"
 cp pascal/examples/*.pas LICENSE "$c/"; mv "$c/LICENSE" "$c/license"; cp pascal/disk.txt "$c/pascal.txt"; cp tools/disks/3.txt "$c/readme"
 cp tools/disks/1.txt "$a/readme"; cp tools/disks/2.txt "$b/readme"
+# for a 6809: the same files from build/9, and the commands that only start crun
+e=$W/4; f=$W/5; mkdir -p "$e/CMDS" "$e/CC" "$f/CMDS" "$f/CC"; N=c/build/9
+for d in $e $f; do cp $N/crun $N/crunlib c/build/c89 "$d/CMDS/"; for p in c2 c2n c3 cc0; do cp $N/$p.pc "$d/CMDS/$p"; done; cp LICENSE "$d/license"; done
+cp $N/c1.pc "$e/CMDS/c1"; cp c/include/*.h "$e/CC/"; cp c/build/clib9 "$e/CC/clib"
+cp islisp/build/command "$e/CMDS/islisp"; cp islisp/build/9/islisp.pc "$e/CMDS/islisp0"; cp islisp/build/islisp.img "$e/CMDS/"
+cp $P/pc "$f/CMDS/"; cp $P/9/p7n.pc "$f/CMDS/p7n"; cp $P/p7lib9 "$f/CC/p7lib"
+cp xbase/build/command "$f/CMDS/xbase"; cp xbase/build/9/xbase.pc "$f/CMDS/xbase0"
+cp c/examples/*.c islisp/examples/*.lsp "$e/"; cp pascal/examples/*.pas xbase/examples/* "$f/"
+text() { sed -e 's/on the 6309$/on the 6809/' -e 's/CoCo 3 with a 6309 and 512K/CoCo 3 with 512K/' -e 's/native 6309 code/native 6809 code/' -e 's/native code for the 6309/native code for the 6809/' \
+    -e 's/it takes some 5 seconds/it takes some 10 seconds/' $1/disk.txt > "$2/$1.txt"; ! grep -n 6309 "$2/$1.txt" || { echo "release-all: $1.txt speaks of the 6309"; exit 1; }; }
+text c "$e"; text islisp "$e"; text pascal "$f"; text xbase "$f"; cp tools/disks/6809-1.txt "$e/readme"; cp tools/disks/6809-2.txt "$f/readme"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c '
     cd /w; for f in forth forth.ovl forth63; do os9 copy forth.dsk,CMDS/$f 2/CMDS/$f || exit 1; done; os9 copy forth.dsk,blocks 2/blocks || exit 1
     make() { d=/w/$1; cd /w/$2 || exit 1; os9 format -e -t80 -ds -dd -q $d -n"$3" > /dev/null || exit 1
@@ -34,5 +46,6 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c '
         for f in $(find * -type f); do os9 copy $d,$f /w/back || exit 1; case $f in CMDS/*|*/clib|*/p7lib|*.frm|blocks) ;; *) tr "\r" "\n" < /w/back > /w/back2; mv /w/back2 /w/back;; esac
             cmp $f /w/back || exit 1; rm -f /w/back; done    # read back
         os9 dcheck $d | tail -3; os9 free $d | tail -2; }
-    make os9lang-1.dsk 1 "os9lang 1 C ISLISP"; make os9lang-2.dsk 2 "os9lang 2 BASIC xBase Forth"; make os9lang-3.dsk 3 "os9lang 3 Pascal"' || exit 1
-cp "$W"/os9lang-1.dsk "$W"/os9lang-2.dsk "$W"/os9lang-3.dsk "$OUT/"; ls -l "$OUT"
+    make os9lang-1.dsk 1 "os9lang 1 C ISLISP"; make os9lang-2.dsk 2 "os9lang 2 BASIC xBase Forth"; make os9lang-3.dsk 3 "os9lang 3 Pascal"
+    make os9lang-6809-1.dsk 4 "os9lang 6809 1 C ISLISP"; make os9lang-6809-2.dsk 5 "os9lang 6809 2 Pascal xBase"' || exit 1
+cp "$W"/os9lang-1.dsk "$W"/os9lang-2.dsk "$W"/os9lang-3.dsk "$W"/os9lang-6809-1.dsk "$W"/os9lang-6809-2.dsk "$OUT/"; ls -l "$OUT"

@@ -1,0 +1,41 @@
+C and ISLISP for NitrOS-9 Level 2 on the 6809
+https://github.com/brazilofmux/os9lang    MIT licence, see "license"
+
+This is disk 1 of 2 for a CoCo 3 with the processor that it came with, a 6809,
+and 512K. If yours has a 6309, take the other disks: what is on them runs
+faster, up to twice as fast. With this disk in drive 1, on an 80 column screen:
+
+  chd /d1
+  chx /d1/cmds
+
+  c89 hello.c         C: compile hello.c
+  crun hello          and run it
+
+  islisp              Lisp: the prompt, after 10 seconds. Ctrl and Break
+                      together leave it
+  islisp queens.lsp   runs a program
+
+Afterwards, "chx /dd/cmds" gives you the usual commands back.
+
+There is a text for each: c.txt, islisp.txt. They were written for disks with
+one language, but all is as they say, except that the C compiler's source is
+not here.
+
+To install all on a larger disk, /dd here, type this with disk 1 in the drive:
+
+  chx /dd/cmds
+  chd /d1/cmds
+  dsave -r /dd/cmds ! shell
+  makdir /dd/CC
+  chd /d1/cc
+  dsave -r /dd/CC ! shell
+
+and the same with disk 2. makdir says then that CC is there; that is no harm.
+The files that are on both disks are the same.
+
+crun runs all of these programs, and those that you compile. It has the same
+name as on the disks for the 6309, but each runs only its own programs, and
+says so if one is for the other. Your source is the same for both: compile it
+again. That goes for .o files, too. BASIC and Forth still need a 6309.
+
+All this was tested in an emulator (VCC), not yet on a real CoCo.

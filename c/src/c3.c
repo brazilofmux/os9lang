@@ -4,7 +4,7 @@
  * and names; what it does not name goes where there is room. Names before the first "page" are of small native functions
  * that go into every page, so that native code reaches them by the short call.
  *
- * A library is ccL2, how many files are in it, how long its directory is, the length of each file (4 bytes), the directory,
+ * A library is ccL2 (ccM2: for a 6809), how many files are in it, how long its directory is, the length of each file (4 bytes), the directory,
  * the files. The directory has for each file which files it needs, itself included (a bit each), its names, and the names that
  * these files want from elsewhere; after both comes an empty one. So a file that is not needed is not looked at. Of the
  * others only what is used goes into the program, and only that is read, but for the indexes. c2.c says what is in such a file,
@@ -369,6 +369,7 @@ static void tonames(void)
 #define LIBS 8
 static struct lib { FILE *f; char *name; } libs[LIBS];
 static int nlibs = 0;
+static char nine = 0;           /* for a 6809: c3 -l9 marks a library so, and what is linked with it is marked, too */
 
 static void add(FILE *f, char *name, long at, int islib)
 {
@@ -538,6 +539,7 @@ static void openfile(char *name)
     go(in, 0L);
     k = get2() == ('c' << 8 | 'c') ? get2() : 0;
     if (k == ('O' << 8 | '1')) { add(in, name, 0L, 0); return; }
+    if (k == ('M' << 8 | '2')) { nine = 1; k = 'L' << 8 | '2'; }
     if (k == ('L' << 8 | '1')) fail("this library is of an older c3:", name);
     if (k != ('L' << 8 | '2')) fail("this is not from c2:", name);
     if (nlibs == LIBS) fail("too many files", 0);
@@ -792,7 +794,7 @@ static void library(char *name, char **argv, int argc)
     } while (more);
     out = fopen(name, "wb");
     if (!out) fail("cannot write", name);
-    fwrite("ccL2", 1, 4, out);
+    fwrite(nine ? "ccM2" : "ccL2", 1, 4, out);
     put2(argc); put2(0);
     for (k = 0; k < argc; k++) {
         in = fopen(argv[k], "rb");
@@ -835,6 +837,7 @@ int main(int argc, char *argv[])
     copies = (struct copy *)((unsigned)&t - STACK);
     nocopies();
 #endif
+    if (argc > 3 && strcmp(argv[1], "-l9") == 0) { nine = 1; argv[1] = "-l"; }
     if (argc > 3 && strcmp(argv[1], "-l") == 0) { library(argv[2], argv + 3, argc - 3); return 0; }
     if (argc > 4 && strcmp(argv[1], "-p") == 0) { readlist(argv[2]); argv += 2; argc -= 2; }
     if (argc < 3) { fprintf(stderr, "Usage: c3 [-p list] prog.o ... library prog, or c3 -l library file.o ...\n"); return 1; }
@@ -904,7 +907,7 @@ int main(int argc, char *argv[])
     if (getenv("C3MAP")) map();
 #endif
     codelen = (long)(npages - 1) * PAGE + pages[npages - 1];
-    fwrite("ccP5", 1, 4, out);       /* the 5 is FVER of ../engine/defs.asm */
+    fwrite(nine ? "cc95" : "ccP5", 1, 4, out);       /* the 5 is FVER of ../engine/defs.asm */
     put2(DATA0); put2(data); put2(addr);
     putc(npages | (floats ? 128 : 0), out); putc(mainpage, out); put2(mainat);
     put4(HEADER + data + codelen);

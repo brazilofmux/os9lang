@@ -229,6 +229,7 @@ large for `c1` to be linked on the CoCo. Now it opens the tables only of the fil
 One `crun` serves C, ISLISP and xBase, and disks get mixed. So the fourth byte of a program is a version, `FVER` in `engine/defs.asm`:
 
 - `3` is C 0.1 to 0.5, ISLISP 0.1 and 0.2, xBase 0.1; `4` is xBase 0.1 and 0.2 on the common disks 0.1 to 0.3, with their C and ISLISP; `5` has the checks of sums and indexes.
+- The third byte is `P`, or `9` for a program made with a 6809's library; each processor's `crun` runs only its own (`../../docs/6809.md`).
 - `crun` runs programs of its own version and of those before; for a later one it says "needs a newer crun". The ones up to 0.5 take only `3` and call the others no program.
 - `crunlib` begins with a number, too, `LIBVER`, and must be the one that `crun` was built with: else "needs its crunlib". It has not changed since C 0.2. Behind its page the file has what finds an error's line (`crunerr.asm`, with `FVER`); with an older
   `crunlib` a program runs, but an error is only "run-time error".

@@ -21,7 +21,7 @@ podman run -i --rm localhost/cmoc:latest sh -c 'mkdir /tmp/9 && cd /tmp/9 && cat
 [ -s build/9/num ] && python3 $C/tools/asmobj.py cb_n build/9/num build/9/r_n.o var cb_ws > /dev/null || { echo "num.asm failed for the 6809"; exit 1; }
 o=build/9/r_n.o; for f in lib/*.c; do n=build/9/r_$(basename "$f" .c).o; $C/build/c1 -I$C/include "$f" build/t.p && $C/build/c2n -9 build/t.p "$n" || { echo "$f failed"; exit 1; }; o="$o $n"; done
 l="$C/build/l_gfx9.o $C/build/l_farasm9.o"; for f in $C/lib/*.c; do l="$l $C/build/l_$(basename "$f" .c)9.o"; done
-$C/build/c3 -l build/coblib9 $o $l
+$C/build/c3 -l9 build/coblib9 $o $l
 [ -n "$HOSTONLY" ] && exit 0
 podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c 'cd /w/cobol/build; timeout 60 lwasm -3 -f os9 -DCOBOL -o cobol ../../c/engine/cc.asm'
 [ -s build/cobol ] || { echo "cobol failed"; exit 1; }      # the command

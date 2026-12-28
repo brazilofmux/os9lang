@@ -11,7 +11,11 @@ CC      equ     1
 FASTMAP equ     1               setpage changes the blocks itself
         include defs.asm
 MAGIC   equ     $6363           ccP5: the file's first bytes; the 5 is FVER
+        ifdef   M6809
+MAGIC2  equ     $3900           (cc95: made with a library for a 6809. The others have the 6309's instructions)
+        else
 MAGIC2  equ     $5000
+        endc
 E.PTR   equ     4
 E.MEM   equ     9
 MAXERR  equ     25              the last of errors.txt
@@ -78,6 +82,10 @@ ovf     ldb     #E.OVF
         lbra    operr
 badnew  leax    m_new,pcr
         bra     bf1
+        ifndef  M6809
+badcpu  leax    m_cpu,pcr
+        bra     bf1
+        endc
 badlib  leax    m_lib,pcr       (there is none, or it is of another version)
         bra     bf1
 badfile leax    m_bad,pcr
@@ -94,11 +102,15 @@ say     pshs    x
         SYS     I$WritLn
         rts
 m_err   fcc     "crun: "
-m_bad   fcc     "no program"
+        ifdef   M6809
+m_bad   fcc     "not a program for a 6809"
+        else
+m_bad   fcc     "not a program for a 6309"
+        fcb     13
+m_cpu   fcc     "needs a 6309"
+        endc
         fcb     13
 m_new   fcc     "needs a newer crun"
-        fcb     13
-m_noln  fcc     "run-time error (its crunlib would say more)"
         fcb     13
 m_lib   fcc     "needs its crunlib"
         fcb     13
@@ -126,6 +138,8 @@ qt9     puls    b
         SYS     F$Exit
 * a signal ends the program: Break and the like
 sig     bra     quit
+m_noln  fcc     "run-time error (no crunlib)"
+        fcb     13
         include inexec.asm
         include digits.asm
 

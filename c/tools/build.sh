@@ -37,7 +37,7 @@ open("build/9/crunlib", "wb").write(b"".join(a.ljust(7680, b"\0") for a in p) + 
 for f in lib/*.c; do build/c1 -S -Iinclude "$f" build/lib.p && cat build/lib.p >> build/c.lib || { echo "$f failed"; rm -f build/c.lib; exit 1; }; done
 o=; m=; q=; r=
 for f in lib/*.c; do n=build/l_$(basename "$f" .c); build/c1 -Iinclude "$f" build/lib.p && build/c2 build/lib.p $n.o && build/c2n build/lib.p ${n}n.o && { [ $f != lib/sound.c ] || build/c1 -DM6809 -Iinclude $f build/lib.p; } && build/c2n -9 build/lib.p ${n}9.o || { echo "$f failed"; exit 1; }; case $f in */graph.c|*/sound.c) o="$o ${n}n.o"; r="$r ${n}9.o";; *) o="$o $n.o"; r="$r $n.o";; esac; m="$m ${n}n.o"; q="$q ${n}9.o"; done    # (drawing and sound are native code in both)
-build/c3 -l build/clib $o build/l_gfx.o build/l_farasm.o; build/c3 -l build/nlib $m build/l_gfx.o build/l_farasm.o; build/c3 -l build/clib9 $r build/l_gfx9.o build/l_farasm9.o; build/c3 -l build/lib9 $q build/l_gfx9.o build/l_farasm9.o
+build/c3 -l build/clib $o build/l_gfx.o build/l_farasm.o; build/c3 -l build/nlib $m build/l_gfx.o build/l_farasm.o; build/c3 -l9 build/clib9 $r build/l_gfx9.o build/l_farasm9.o; build/c3 -l9 build/lib9 $q build/l_gfx9.o build/l_farasm9.o
 for p in c1 c2 c2n c3 cc0; do      # in native code
     l=; [ -f src/$p.pages ] && l="-p src/$p.pages"; s=$p; [ $p = c2n ] && { s=c2; l="$l -DNATIVE"; }
     tools/cc.sh -n $l -Ibuild src/$s.c -o build/$p.pc && tools/cc.sh -9 -DM6809 $l -Ibuild src/$s.c -o build/9/$p.pc || exit 1

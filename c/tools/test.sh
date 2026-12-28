@@ -11,7 +11,7 @@
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib; [ "$CPU" = 9 ] && lib=build/clib9; [ "$NATIVE" = 9 ] && { c2="build/c2n -9"; lib=build/lib9; }
+[ "$NATIVE" = 9 ] && ENG=9; run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib; [ "$CPU$ENG" ] && lib=build/clib9; [ "$NATIVE" = 9 ] && { c2="build/c2n -9"; lib=build/lib9; }
 [ -f build/c.lib ] || { echo "build it first"; exit 1; }
 for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     n=$(basename "$f" .c); e=${f%.c}
@@ -32,6 +32,7 @@ for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     elif [ $st != 0 ] || ! python3 ../pascal/tools/pasm.py -C "$W/$n.p" $more build/c.lib "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
     if [ "$CPU" = 9 ] || [ -n "$NATIVE" ]; then grep -q . "$W/$n.msg2" && { echo "FAIL  $n: $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }; cp "$W/2/prog" "$W/o/$n"; fi
+    [ -n "$ENG" ] && [ "$(head -c 4 "$W/o/$n")" = ccP5 ] && printf 9 | dd of="$W/o/$n" bs=1 seek=2 conv=notrunc 2> /dev/null      # (c3 marks what is for a 6809)
     cmp -s "$W/o/$n" "$W/2/prog" || { echo "FAIL  $n: c2 and c3 make something else. $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }
     run="$run $n"; [ -f "$e.arg" ] && cp "$e.arg" "$W/"; cp "$e.exp" "$W/$n.exp"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
 done

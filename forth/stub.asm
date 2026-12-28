@@ -5,6 +5,10 @@
 stubgo  cmpu    #0              only Level 2 puts the data at 0
         bne     stub3
         pshs    d,x
+        ldb     #1
+        fdb     $104F           clrd. On a 6809 it is clra
+        tstb
+        bne     stub4
         leax    stubend,pcr
 stub1   ldw     ,x++
         beq     stub2
@@ -16,4 +20,14 @@ stub2   puls    d,x
 stub3   ldb     #$CF            E$MemFul: it cannot run here
         swi2
         fcb     $06
+stub4   leax    stub5,pcr
+        ldy     #13
+        lda     #2
+        swi2
+        fcb     $8C             I$WritLn
+        ldb     #1
+        swi2
+        fcb     $06
+stub5   fcc     "needs a 6309"
+        fcb     13
 stubend equ     *
