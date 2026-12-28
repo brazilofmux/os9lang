@@ -1,11 +1,13 @@
-out2 item databyte op2 localsave is localend para op1 addtext wordtoken
-page aspicture checkvalue close1 condition88 entry1 indexname keep nameit newitem picture placed usageword valueof whole
-page arith assign comparison condition condname conjunction either endgroup expression fullrelop inputoutput isnumeric isrelop latername negation number once organization powers product relation relop selects sets sum truth when1
-page begindata dataaddress datablock datafunction dataword enddata endscreen field fixed flushblock flushbytes number2 procedures program writefiles
-page aline bound datadivision endfile endofitems entry filedescription filerecords filesknown integer isword newentry placeof plain screens sharing
-page address addto both compare comparetext compute constant copybytes describe digits fill inblocks intable literaldata loadint loadnode move opb opg small step storeint textdata
-page closefiles divide extfunction fetch filenamed filewith hashof isfigure isitem itemnamed laterfind lateritem lookup notphrase openfiles readfile subscripts thefile thing writefile
-page accept1 acceptat accepted acceptscreen body branch caseq cursorat evaluate exits goback goes jump label local op0 origin overlap perform several showscreen uselabel
-page aname bytes cut divisions endproc endsection fills findpara heading initial isname main newpara one put4 resolve some source special startproc stopproc tryopen zeros
-page add1 finditem getline1 have ifs itemopnd leaf literal maybe modeword moreline moves named newlabel newline next node numeric operand phrases picword position primary receiver receivers scan skipto temp want
-page addsub beginproc call clause codeline display displayat doop external extvar finish flushtext giving iscolumn isoperand isplace load loadopnd multiply number1 outs places room show1 sizephrase statement statements store
+item out2 databyte op2 localsave localend is
+page accept1 acceptscreen aname caseq checkkey copy divisions exits getline1 goback goes isfigure main moreline newline number position pseudo put4 screens source special tryopen upto
+page add1 addsub aline bound compute deletefile divide doop endfile filedescription giving integer keywith loadopnd multiply numeric once overlap sets sizephrase
+page bytes fills indexname initial one some
+page condition88 matches picture placeof replacing sameword textword valueof
+page acceptat arith comparison condition condname conjunction either evaluate expression fullrelop isnumeric isrelop negation origin perform powers product relation relop several showscreen step sum truth when1
+page accepted endgroup endofitems filesknown filewith isword itemnamed keysknown local notphrase program readfile reads startfile startrelation tablecall writefile
+page addtext body branch call clause closefiles codeline display displayat endproc endsection external extvar fill flushtext ifs invalidfollows iscolumn isoperand isplace jump label newlabel number1 op0 op1 openfiles phrases places room show1 statement statements stopproc store uselabel
+page fetch filenamed finditem hashof have isitem itemopnd keep laterfind lateritem leaf literal lookup maybe modeword moves named nameit next node operand primary receiver receivers scan skipto subscripts temp thefile want wordtoken
+page begindata beginproc cut dataaddress datablock datafunction dataword enddata endscreen extfunction field findpara finish fixed flushblock flushbytes heading isname newpara number2 outs para procedures resolve startproc writefiles
+page address addto both compare comparetext constant copybytes cursorat describe digits inblocks intable literaldata load loadint loadnode move opb opg placed plain small storeint textdata thing zeros
+page akey another assign characters inputoutput latername named1 organization selects shared span walk writetable
+page aspicture checkvalue close1 datadivision entry entry1 filerecords newentry newitem picword sharing usageword whole

@@ -932,9 +932,11 @@ static int statement(void)
     case W_READ: readfile(); break;
     case W_WRITE: writefile(0); break;
     case W_REWRITE: writefile(1); break;
+    case W_DELETE: deletefile(); break;
+    case W_START: startfile(); break;
     case W_USE: error("USE must be the first sentence of a section in DECLARATIVES", 0);
-    case W_ALTER: case W_CALL: case W_CANCEL: case W_DELETE: case W_GENERATE: case W_INITIALIZE: case W_INITIATE: case W_INSPECT: case W_MERGE:
-    case W_RELEASE: case W_RETURN: case W_SEARCH: case W_SORT: case W_START: case W_STRING: case W_TERMINATE:
+    case W_ALTER: case W_CALL: case W_CANCEL: case W_GENERATE: case W_INITIALIZE: case W_INITIATE: case W_INSPECT: case W_MERGE:
+    case W_RELEASE: case W_RETURN: case W_SEARCH: case W_SORT: case W_STRING: case W_TERMINATE:
     case W_UNSTRING: case W_REPLACE:
         error("this statement is not known yet", tbuf);
     default: return 0;

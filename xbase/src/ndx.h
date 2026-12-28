@@ -35,7 +35,10 @@ void indexsettle(struct ndx *x), indexclose(struct area *a);
 void indexagain(struct area *a);         /* all indexes from the records */
 void indexfresh(struct ndx *x);          /* another process changed it */
 void indexlost(struct area *a);          /* the last one is not open any more */
-void number8(struct value *v, char *to);
+void number8(struct value *v, char *to), double8(double d, char *to);
+#ifdef TREE
+void treekey(struct ndx *x, char *to), treenew(struct ndx *x), free1(struct ndx *x);
+#endif
 extern int length1(byte *c);
 
 /* sort.c */

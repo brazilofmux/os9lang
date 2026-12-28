@@ -1,0 +1,12 @@
+wrongtab.cob:8: RECORD KEY is missing
+wrongtab.cob:9: ACCESS RANDOM and DYNAMIC need an indexed or a relative file
+wrongtab.cob:7: RELATIVE KEY must not be in the file's record
+wrongtab.cob:10: RELATIVE KEY is missing
+wrongtab.cob:31: READ NEXT needs ACCESS SEQUENTIAL or DYNAMIC
+wrongtab.cob:32: this is no key of the file
+wrongtab.cob:33: AT END needs READ ... NEXT
+wrongtab.cob:34: START needs ACCESS SEQUENTIAL or DYNAMIC
+wrongtab.cob:35: a file must have ACCESS SEQUENTIAL to EXTEND it
+wrongtab.cob:36: DELETE needs an indexed or a relative file
+wrongtab.cob:37: this file cannot be printed
+wrongtab.cob:38: NOT EQUAL cannot be here

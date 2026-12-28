@@ -9,7 +9,7 @@ static uchar ends = 0;
 
 static void say(char *s) { fputs(s, stderr); }
 
-static char *filename(struct file *f)
+char *cb_filename(struct file *f)
 {
     static char s[82];
     word n = f->nname;
@@ -38,7 +38,7 @@ int cb_result(struct file *f, int st, int how)
     if (k) cb_perform(k, k);
     else if (!f->status) {
         fflush(stdout);
-        say("file status "); say(s); say(": "); say(filename(f)); say("\n");
+        say("file status "); say(s); say(": "); say(cb_filename(f)); say("\n");
         exit(1);
     }
     return 2;
@@ -157,7 +157,7 @@ void cb_open(struct file *f, int mode)
     errno = 0;
     if (f->flags & STANDARD) f->f = mode == INPUT ? stdin : stdout;
     else {
-        s = filename(f);
+        s = cb_filename(f);
         if (!*s) { cb_result(f, 31, 0); return; }
         if (mode == EXTEND && !exists(s)) f->f = 0;     /* (fopen would make one) */
         else f->f = fopen(s, modes[mode - 1]);

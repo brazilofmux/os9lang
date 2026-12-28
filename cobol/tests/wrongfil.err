@@ -1,5 +1,5 @@
 wrongfil.cob:7: there is a file of this name already: A
-wrongfil.cob:8: indexed and relative files are not known yet
+wrongfil.cob:8: RECORD KEY is missing
 wrongfil.cob:10: ASSIGN is missing
 wrongfil.cob:17: a record is longer than RECORD says
 wrongfil.cob:17: there is no SELECT for this file: UNKNOWN

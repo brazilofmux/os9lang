@@ -82,6 +82,9 @@ void cb_shows(char *s, word n) { (*cb_out)(s, n); }
 void cb_line(void) { putchar('\n'); }
 void cb_flush(void) { fflush(stdout); }
 
+static void nothing(void) { }
+void (*cb_idle)(void) = nothing;        /* see file.h */
+
 /* the next line of the input as text. 0: there is none */
 static char *line(int *n)
 {
@@ -89,6 +92,7 @@ static char *line(int *n)
     int c, k = 0;
 
     fflush(stdout);
+    (*cb_idle)();
     while ((c = getchar()) != '\n' && c != EOF) if (k < 255) s[k++] = c;
     *n = k;
     return c == EOF && !k ? 0 : s;

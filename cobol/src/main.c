@@ -1,4 +1,5 @@
-/* cob1 [-free | -fixed] [-Ifolder] prog.cob prog.p */
+/* cob1 [-free | -fixed] [-Ifolder] prog.cob prog.p
+ * cob1 -fd table.dbf */
 #include "cob.h"
 
 static void put4(long v) { putc((int)(v >> 24), out); putc((int)(v >> 16), out); putc((int)(v >> 8), out); putc((int)v, out); }
@@ -57,6 +58,7 @@ int main(int argc, char *argv[])
         else if (argv[k][1] == 'I') dir = argv[k] + 2;
         else break;
     }
+    if (argc == 3 && strcmp(argv[1], "-fd") == 0) return describetable(argv[2]);
     if (argc - k != 2) { fprintf(stderr, "Usage: cob1 [-free | -fixed] [-Ifolder] prog.cob prog.p\n"); return 1; }
     source(argv[k], form, dir);
     out = fopen(argv[k + 1], "wb");

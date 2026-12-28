@@ -254,6 +254,9 @@ void diskforget(int f)                  /* what we have of it is not true any mo
 }
 
 i32 disksize(int f) { return files[f].size; }
+#ifdef TREE
+i32 diskthere(int f) { return files[f].disk; }          /* so much of it is on the disk */
+#endif
 int readonly(int f) { return files[f].readonly; }
 
 /* which piece at is in, without long arithmetic: at / PIECE */

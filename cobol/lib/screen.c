@@ -133,12 +133,14 @@ static uchar keys[] = { 0, K_UNDO, 0, 0, 0, K_ESC, 0, K_DEL, K_LEFT, K_RIGHT, K_
     K_HOME, K_END, K_PGDN, K_PGUP, 0, K_CLEAR, K_INS, 0, K_BACK, K_CLEAREND, K_PGDN, K_ESC, K_PGUP, 0, K_END, 0 };
 
 /* the next key: K_CHAR, with the character in *c, or another of them */
+extern void (*cb_idle)(void);             /* see file.h */
 static int key(int *c)
 {
     struct registers r;
     uchar b;
 
     fflush(stdout);
+    (*cb_idle)();
     r.rg_a = 0; r.rg_x = (unsigned)&b; r.rg_y = 1;
     if (_os9(I_READ, &r) < 0) return K_ESC;
     *c = b;

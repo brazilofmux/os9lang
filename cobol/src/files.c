@@ -1,7 +1,6 @@
 /* Files: SELECT, FD, and the statements for them. The numbers of status, how and mode are those of ../lib/file.h */
 #include "cob.h"
 
-enum { SEQ, LINES, VARYING };
 #define OPTIONAL 1
 #define STANDARD 2
 #define FIXED 16                        /* RECORD CONTAINS n: with one length. (Only here) */
@@ -81,11 +80,43 @@ static void assign(struct afile *f)
     f->assign = latername();
 }
 
+static void relativekey(struct afile *f)
+{
+    have(W_KEY); have(W_IS);
+    f->relkey = latername();
+}
+
+static void akey(struct afile *f, int alternate)
+{
+    struct akey *q;
+    int k;
+
+    have(W_KEY); have(W_IS);
+    if (nakeys == KEYS) fatal("there are too many keys", 0);
+    if (!alternate && f->prime++) error("there is a RECORD KEY already", 0);
+    if (f->nkeys == 7) error("a file has 7 keys at most", 0);
+    q = akeys + nakeys + 1;
+    q->name = latername();
+    if (!alternate) {                   /* it is the first one of the file */
+        unsigned n = q->name;
+
+        for (k = f->nkeys; k; k--, q--) *q = q[-1];
+        q->name = n;
+    }
+    q->file = f - files; q->dups = 0;
+    nakeys++; f->nkeys++;
+    if (alternate) {
+        if (have(W_WITH)) { if (!maybe("DUPLICATES")) error("DUPLICATES is missing", tbuf); q->dups = 1; }
+        else if (maybe("DUPLICATES")) q->dups = 1;
+    }
+}
+
 static void organization(struct afile *f)
 {
+    if (have(W_INDEXED)) { f->org = INDEXED; return; }
+    if (maybe("RELATIVE")) { f->org = RELATIVE; if (tok == W_KEY) relativekey(f); return; }
     if (have(W_LINE)) f->org = LINES;
     else if (have(W_RECORD)) maybe("BINARY");
-    if (tok == W_INDEXED || is("RELATIVE")) error("indexed and relative files are not known yet", 0);
     if (!maybe("SEQUENTIAL")) error("SEQUENTIAL is missing", tbuf);
 }
 
@@ -108,16 +139,22 @@ static void selects(void)
     while (tok != '.') {
         if (tok == W_ASSIGN) assign(f);
         else if (have(W_ORGANIZATION)) { have(W_IS); organization(f); }
-        else if (tok == W_LINE || tok == W_RECORD || tok == W_INDEXED || is("SEQUENTIAL") || is("RELATIVE")) {
+        else if (is("RELATIVE")) {              /* what the file is, or its key */
+            next();
+            if (tok == W_KEY || tok == W_IS || (tok == T_NAME && f->org == RELATIVE && !f->relkey && !is("RESERVE") && !is("PADDING") && !is("ALTERNATE"))) relativekey(f);
+            else f->org = RELATIVE;
+        } else if (maybe("ALTERNATE")) { have(W_RECORD); akey(f, 1); }
+        else if (tok == W_LINE || tok == W_RECORD || tok == W_INDEXED || is("SEQUENTIAL")) {
             if (tok == W_RECORD) {
                 next();
                 if (tok == W_DELIMITER) { next(); have(W_IS); if (tok == T_NAME) next(); continue; }
-                if (tok == W_KEY) error("indexed files are not known yet", 0);
+                if (tok == W_KEY || tok == W_IS || (tok == T_NAME && !is("BINARY") && !is("SEQUENTIAL"))) { akey(f, 0); continue; }
             }
             organization(f);
         } else if (have(W_ACCESS)) {
             have(W_MODE); have(W_IS);
-            if (!maybe("SEQUENTIAL")) error("only ACCESS SEQUENTIAL is known yet", tbuf);
+            if (maybe("RANDOM")) f->access = 1; else if (maybe("DYNAMIC")) f->access = 2;
+            else if (!maybe("SEQUENTIAL")) error("SEQUENTIAL, RANDOM or DYNAMIC is missing", tbuf);
         } else if (tok == W_FILE || tok == W_STATUS) {
             have(W_FILE); want(W_STATUS, "STATUS is missing"); have(W_IS);
             f->status = latername();
@@ -126,6 +163,14 @@ static void selects(void)
         else error("a period is missing, or this clause is not known", tbuf);
     }
     next();
+    errorline = f->line;
+    if (f->org == INDEXED && !f->prime) warn("RECORD KEY is missing", 0);
+    if (f->org != INDEXED && f->nkeys) warn("RECORD KEY needs ORGANIZATION INDEXED", 0);
+    if (f->org != RELATIVE && f->relkey) warn("RELATIVE KEY needs ORGANIZATION RELATIVE", 0);
+    if (f->org < INDEXED && f->access) warn("ACCESS RANDOM and DYNAMIC need an indexed or a relative file", 0);
+    if (f->org >= INDEXED && f->flags & STANDARD) warn("a table must be on a disk", 0);
+    errorline = 0;
+    if (f->org >= INDEXED) f->table = ++things;
     if (!f->assign && !(f->flags & STANDARD)) { errorline = f->line; warn("ASSIGN is missing", 0); errorline = 0; f->assign = keep("x", 1); }
 }
 
@@ -178,11 +223,11 @@ int filedescription(void)
             have(W_IS);
             if (have(W_VARYING)) {
                 have(W_IN); have(W_SIZE);
-                f->org = f->org == LINES ? LINES : VARYING;
+                if (f->org == SEQ) f->org = VARYING;
                 have(W_FROM); if (tok == T_NUM) f->least = integer();
                 if (have(W_TO)) f->size = integer();
                 have(W_CHARACTERS);
-                if (have(W_DEPENDING)) { have(W_ON); f->depending = latername(); }
+                if (have(W_DEPENDING)) { have(W_ON); if (f->org >= INDEXED) error("the records of a table have only one length", 0); f->depending = latername(); }
             } else {
                 maybe("CONTAINS");
                 f->size = integer();
@@ -206,6 +251,7 @@ int filedescription(void)
             if (maybe("V")) { if (f->org == SEQ) f->org = VARYING; } else if (maybe("F")) f->flags |= FIXED; else error("F or V is missing", tbuf);
         } else if (maybe("LINAGE")) {
             have(W_IS);
+            if (f->org >= INDEXED) error("this file cannot be printed", 0);
             f->org = LINES;
             f->linage = ++things;
             aline(f, 0);
@@ -263,6 +309,7 @@ void filesknown(void)
         warn("this file has no FD", s);
     }
     errorline = 0;
+    keysknown();
 }
 
 /* ---- the statements */
@@ -307,9 +354,10 @@ void openfiles(void)
             k = thefile();
             if (m == IO && files[k].org == LINES) error("lines cannot be opened for I-O", 0);
             if (m == EXTEND && files[k].linage) error("a file with LINAGE cannot be opened to EXTEND it", 0);
+            if (m == EXTEND && files[k].access) error("a file must have ACCESS SEQUENTIAL to EXTEND it", 0);
             if (is("REVERSED")) error("REVERSED is not known", 0);
             if (have(W_WITH) || tok == W_NO) { want(W_NO, "NO REWIND is missing"); if (!maybe("REWIND")) error("REWIND is missing", tbuf); }
-            op1(O_con, m); thing(k); call("cb_open", 2, 0);
+            op1(O_con, m); thing(k); call(files[k].org >= INDEXED ? "cb_topen" : "cb_open", 2, 0);
         } while (filenamed());
         m = modeword();
     } while (m);
@@ -327,7 +375,7 @@ void closefiles(void)
             if (maybe("LOCK")) how = 1;
             else { want(W_NO, "LOCK or NO REWIND is missing"); if (!maybe("REWIND")) error("REWIND is missing", tbuf); if (!how) how = 4; }
         }
-        op1(O_con, how); thing(k); call("cb_close", 2, 0);
+        op1(O_con, how); thing(k); call(files[k].org >= INDEXED ? "cb_tclose" : "cb_close", 2, 0);
     } while (filenamed());
 }
 
@@ -341,51 +389,151 @@ static int several(struct afile *f)
     return 0;
 }
 
+/* AT END or INVALID KEY, word, if it is here, and NOT AT END or NOT INVALID KEY; n: what the call said */
+static void phrases(int word, int n, int phrase)
+{
+    int l;
+
+    if (phrase) {
+        if (word == W_END) { have(W_AT); want(W_END, "END is missing"); } else { next(); have(W_KEY); }
+        l = newlabel();
+        op1(O_ldl, n); op1(O_con, 1); op0(O_eq); jump(O_jf, l);
+        statements();
+        label(l);
+    }
+    if (notphrase(word, 0, 0)) {
+        next(); have(W_AT); next(); have(W_KEY);
+        l = newlabel();
+        op1(O_ldl, n); jump(O_jt, l);
+        statements();
+        label(l);
+    }
+}
+
+/* READ for file k, and what follows: AT END, or word = W_INVALID: INVALID KEY. f: what reads, with so many words, the first one is pushed
+ * here: is there such a phrase? key: another one that must be */
+static void reads(char *f, int words, int k, struct opnd *to, int word, int key)
+{
+    int n, l, phrase = word == W_END ? tok == W_AT || tok == W_END : tok == W_INVALID;
+
+    op1(O_con, phrase);
+    if (words == 3) op1(O_con, key);
+    thing(k);
+    if (!phrase && !to && !notphrase(word, 0, 0)) { call(f, words, 0); return; }
+    n = local(2);
+    call(f, words, 1); op1(O_stl, n);
+    if (to) {
+        l = newlabel();
+        op1(O_ldl, n); jump(O_jt, l);
+        if (several(files + k)) { both(to); thing(k); call("cb_into", 3, 0); }
+        else {
+            struct opnd *from = itemopnd(files[k].first);
+
+            if (to->type == F_ALPHA && NUMBER(from)) error("a number cannot be moved to a field of letters", 0);
+            if (NUMBER(to) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
+            move(to, from);
+        }
+        label(l);
+    }
+    phrases(word, n, phrase);
+}
+
 void readfile(void)
 {
-    int k, n, l, atend;
+    int k, next1, key = 0, j;
     struct opnd *to = 0;
 
     next();
     k = thefile();
-    have(W_NEXT); have(W_RECORD);
+    next1 = have(W_NEXT); have(W_RECORD);
     if (have(W_INTO)) to = receiver();
-    if (tok == W_KEY || tok == W_INVALID) error("indexed files are not known yet", 0);
-    atend = tok == W_AT || tok == W_END;
-    op1(O_con, atend); thing(k);
-    if (!atend && !to && !notphrase(W_END, 0, 0)) call("cb_read", 2, 0);
-    else {
-        n = local(2);
-        call("cb_read", 2, 1); op1(O_stl, n);
-        if (to) {
-            l = newlabel();
-            op1(O_ldl, n); jump(O_jt, l);
-            if (several(files + k)) { both(to); thing(k); call("cb_into", 3, 0); }
-            else {
-                struct opnd *from = itemopnd(files[k].first);
-
-                if (to->type == F_ALPHA && NUMBER(from)) error("a number cannot be moved to a field of letters", 0);
-                if (NUMBER(to) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
-                move(to, from);
-            }
-            label(l);
+    if (files[k].org < INDEXED || !files[k].access || next1) {
+        if (next1 && files[k].access == 1) error("READ NEXT needs ACCESS SEQUENTIAL or DYNAMIC", 0);
+        if (tok == W_KEY || tok == W_INVALID) error(files[k].org < INDEXED ? "this file has no keys" : "a READ in order has no KEY and no INVALID KEY", 0);
+        reads(files[k].org < INDEXED ? "cb_read" : "cb_tnext", 2, k, to, W_END, 0);
+    } else {
+        if (have(W_KEY)) {
+            have(W_IS);
+            if (files[k].org == RELATIVE) error("only an indexed file has KEY here", 0);
+            j = finditem();
+            key = keywith(k, j, 0);
+            if (key < 0) error("this is no key of the file", 0);
         }
-        if (atend) {
-            have(W_AT); want(W_END, "END is missing");
-            l = newlabel();
-            op1(O_ldl, n); op1(O_con, 1); op0(O_eq); jump(O_jf, l);
-            statements();
-            label(l);
-        }
-        if (notphrase(W_END, 0, 0)) {
-            next(); have(W_AT); next();
-            l = newlabel();
-            op1(O_ldl, n); jump(O_jt, l);
-            statements();
-            label(l);
-        }
+        if (tok == W_AT || tok == W_END) error("AT END needs READ ... NEXT", 0);
+        reads("cb_tread", 3, k, to, W_INVALID, key);
     }
     have(W_END_READ);
+}
+
+/* a statement for a table, whose last argument says if INVALID KEY follows. That one was pushed by invalidfollows */
+static void invalidfollows(void) { op1(O_con, tok == W_INVALID); }
+static void tablecall(char *f, int words)
+{
+    int n, phrase = tok == W_INVALID;
+
+    if (!phrase && !notphrase(W_INVALID, 0, 0)) { call(f, words, 0); return; }
+    n = local(2);
+    call(f, words, 1); op1(O_stl, n);
+    phrases(W_INVALID, n, phrase);
+}
+
+void deletefile(void)
+{
+    int k;
+
+    next();
+    k = thefile(); have(W_RECORD);
+    if (files[k].org < INDEXED) error("DELETE needs an indexed or a relative file", 0);
+    if (!files[k].access && (tok == W_INVALID || notphrase(W_INVALID, 0, 0))) error("DELETE has no INVALID KEY with ACCESS SEQUENTIAL", 0);
+    invalidfollows(); thing(k); tablecall("cb_tdelete", 2);
+    have(W_END_DELETE);
+}
+
+/* =, >, NOT <, >=: 0, 1, 2; and <, <=: 3, 4 */
+static int startrelation(void)
+{
+    int not, r;
+
+    have(W_IS);
+    not = have(W_NOT);
+    if (have(W_EQUAL) || have('=')) { have(W_TO); r = 0; }
+    else if (have(T_GE)) r = 2;
+    else if (have(T_LE)) r = 4;
+    else {
+        r = 0;
+        if (have(W_GREATER) || have('>')) r = 1; else if (have(W_LESS) || have('<')) r = 3; else error("the relation is missing", tbuf);
+        have(W_THAN);
+        if (tok == W_OR) { next(); if (!have(W_EQUAL)) want('=', "EQUAL is missing"); have(W_TO); r++; }
+    }
+    if (!not) return r;
+    if (!r) error("NOT EQUAL cannot be here", 0);
+    return 5 - r;
+}
+
+void startfile(void)
+{
+    int k, rel = 0, key = 0, j;
+    struct afile *f;
+    unsigned size = 0;
+
+    next();
+    k = thefile(); f = files + k;
+    if (f->org < INDEXED) error("START needs an indexed or a relative file", 0);
+    if (f->access == 1) error("START needs ACCESS SEQUENTIAL or DYNAMIC", 0);
+    if (f->org == RELATIVE && !f->relkey) error("START needs the file's RELATIVE KEY", 0);
+    if (f->org == INDEXED) for (j = nakeys; j; j--) if (akeys[j].file == k) size = akeys[j].size;      /* (at last RECORD KEY) */
+    if (have(W_KEY)) {
+        rel = startrelation();
+        j = finditem();
+        if (f->org == RELATIVE) { if (j != laterfind(f->relkey)) error("this is not the file's RELATIVE KEY", 0); }
+        else {
+            key = keywith(k, j, 1);
+            if (key < 0) error("this is no key of the file, and no beginning of one", 0);
+            size = item(j)->size;
+        }
+    }
+    invalidfollows(); op1(O_con, size); op1(O_con, rel); op1(O_con, key); thing(k); tablecall("cb_tstart", 5);
+    have(W_END_START);
 }
 
 /* WRITE, or again: REWRITE */
@@ -404,7 +552,8 @@ void writefile(int again)
     if (again && files[f].org == LINES) error("a line cannot be written again: REWRITE needs records", 0);
     rec = itemopnd(k);
     if (have(W_FROM)) from = operand();
-    if (tok == W_INVALID) error("indexed files are not known yet", 0);
+    if (tok == W_INVALID && files[f].org < INDEXED) error("this file has no keys", 0);
+    if (files[f].org >= INDEXED && (tok == W_BEFORE || tok == W_AFTER)) error("this file cannot be printed", 0);
     if (!again && (tok == W_BEFORE || tok == W_AFTER)) {
         how = tok == W_AFTER ? 1 : 2;
         next(); have(W_ADVANCING);
@@ -424,6 +573,12 @@ void writefile(int again)
         if (rec->type == F_ALPHA && NUMBER(from) && from->kind != K_FIG) error("a number cannot be moved to a field of letters", 0);
         if (NUMBER(rec) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
         move(rec, from);
+    }
+    if (files[f].org >= INDEXED) {
+        invalidfollows(); op1(O_con, rec->size); thing(f);
+        tablecall(again ? "cb_trewrite" : "cb_twrite", 3);
+        have(again ? W_END_REWRITE : W_END_WRITE);
+        return;
     }
     op1(O_con, rec->size);
     if (again) { thing(f); call("cb_rewrite", 2, 0); have(W_END_REWRITE); return; }
@@ -484,6 +639,12 @@ void writefiles(void)
         else if (!f->isname) { j = fetch(f->assign, s); text = textdata(s, j); }
         else { name = lateritem(f->assign, 0); if (name->type > F_ANED) error("ASSIGN needs a text", 0); }
         for (j = 0; j < 4; j++) { v[j] = f->lines[j] >= 32768u ? lateritem(later[f->lines[j] - 32768u], 1) : 0; if (v[j]) describe(v[j]); }
+        if (f->org >= INDEXED) {
+            struct opnd *rel = 0;
+
+            if (f->relkey) describe(rel = lateritem(f->relkey, 1));
+            writetable(k, rel);
+        }
         open1 = write1 = 0;
         if (f->linage) { open1 = extfunction("cb_lopen"); write1 = extfunction("cb_lwrite"); }
         begindata(f->thing);
@@ -496,7 +657,7 @@ void writefiles(void)
         if (status) dataaddress(storage, status->at); else dataword(0);
         for (j = 0; j < 4; j++) dataword(f->use[j] ? f->use[j] : uses[j]);
         field(dep);
-        if (f->linage) dataaddress(f->linage, 0); else dataword(0);
+        if (f->linage) dataaddress(f->linage, 0); else if (f->table) dataaddress(f->table, 0); else dataword(0);
         for (j = 0; j < 7; j++) dataword(0);    /* f, next, and what else is at the end of struct file: 13 bytes */
         enddata();
         if (!f->linage) continue;

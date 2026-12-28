@@ -329,6 +329,8 @@ static int wordtoken(void)
     return T_NAME;
 }
 
+int reserved(char *w) { strcpy(tbuf, w); return wordtoken() != T_NAME; }
+
 #define ISNAME(c) (isalnum(c) || (c) == '-' || (c) == '_')
 
 static int scan(void)

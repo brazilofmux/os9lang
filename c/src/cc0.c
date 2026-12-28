@@ -104,7 +104,8 @@ static void find(void)
 
 static void usage(void)
 {
-    if (cobol) fputs("Usage: cobol [-free] [-fixed] [-Ifolder] [-p list] prog [-o name]     compiles prog.cob into prog, for crun\n", stderr);
+    if (cobol) fputs("Usage: cobol [-free] [-fixed] [-Ifolder] [-p list] prog [-o name]     compiles prog.cob into prog, for crun\n"
+        "       cobol -fd table.dbf [>file.cpy]     writes the FD and the record of a table\n", stderr);
     else if (*me == 'p') fputs("Usage: pc [-c] [-f list] [-p list] prog [-o name]     compiles prog.pas into prog, for crun\n", stderr);
     else fputs("Usage: c89 [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n"
           "       c89 [-c] [-n] [-f list] [-p list] prog.pas [-o prog]\n", stderr);
@@ -127,7 +128,7 @@ static char *source(char *name)
 int main(int argc, char *argv[])
 {
     int k, j, bad = 0;
-    char *a, *o, *p;
+    char *a, *o, *p, *table = 0;
 
     if (argc > 1 && strcmp(argv[1], "-pc") == 0) { me = "pc"; pascal = native = 1; library = "/p7lib"; first = "@p7n"; }
     if (argc > 1 && strcmp(argv[1], "-cobol") == 0) { me = "cobol"; pascal = native = cobol = 1; library = "/coblib"; first = "@cob1"; }
@@ -141,10 +142,16 @@ int main(int argc, char *argv[])
         else if (strcmp(a, "-p") == 0 && k + 1 < argc) list = argv[++k];
         else if (a[0] == '-' && (a[1] == 'I' || a[1] == 'D') && noptions < FILES) options[noptions++] = a;
         else if (cobol && (strcmp(a, "-free") == 0 || strcmp(a, "-fixed") == 0) && noptions < FILES) options[noptions++] = a;
+        else if (cobol && strcmp(a, "-fd") == 0 && k + 1 < argc) table = argv[++k];
         else if (*me != 'c' || cobol) { if (*a == '-' || nfiles) usage(); files[nfiles++] = source(a); }
         else if ((ends(a, ".c") || ends(a, ".o")) && nfiles < FILES) files[nfiles++] = a;
         else if (ends(a, ".pas") && !nfiles) { files[nfiles++] = a; pascal = 1; library = "/p7lib"; first = "@p7n"; }
         else usage();
+    }
+    if (table) {                                /* cobol -fd: cob1 does all of it */
+        find();
+        add(first, " -fd"); add(table, "");
+        return run(MEMORY);
     }
     if (!nfiles || (pascal && (nfiles > 1 || (noptions && !cobol)))) usage();       /* a Pascal program is one file */
     if (!prog) {

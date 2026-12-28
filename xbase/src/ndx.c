@@ -2,6 +2,7 @@
  * Page 0: the root's number, how many pages there are, then how long a key is, how many fit, if it is a number, how long an entry is, if
  * keys are unique, and the expression. A page: how many keys, 4 bytes; then entries: the page below, or 0; the record, or 0; the key. In a page
  * that is not a leaf the key is the last one below, or one behind it, and there is one more page below without a key. Numbers have the low byte first */
+/* (TREE: only what COBOL's tables need, see ../../cobol/lib/table.c: the tree, not what works a key out) */
 #include "xb.h"
 #include "codes.h"
 #include "table.h"
@@ -65,9 +66,8 @@ static void freepage(struct ndx *x, i32 no)
 
 /* ---------------------------------------------------------------- keys */
 /* A number: a double, the high byte first, turned so that memcmp says which one is less. The file has them the other way round */
-void number8(struct value *v, char *to)
+void double8(double d, char *to)
 {
-    double d = v->t == 'D' ? (double)v->u.l : real(v);
     char *s = (char *)&d;
     int k;
 
@@ -79,6 +79,10 @@ void number8(struct value *v, char *to)
 #endif
     if (*to & 0x80) for (k = 0; k < 8; k++) to[k] = ~to[k]; else *to |= 0x80;
 }
+
+#ifndef TREE
+void number8(struct value *v, char *to) { double8(v->t == 'D' ? (double)v->u.l : real(v), to); }
+#endif
 
 /* as it is in the file */
 static void turned(struct ndx *x, char *key, char *to)
@@ -103,6 +107,7 @@ static int against(struct ndx *x, char *key, char *e, int n)
     return d;
 }
 
+#ifndef TREE
 /* the key for that value */
 void keyvalue(struct ndx *x, struct value *v, char *to)
 {
@@ -123,6 +128,7 @@ void keyof(struct area *a, struct ndx *x, char *to)
     if (x->from) { load(a); memcpy(to, a->buf + x->from, x->len); }
     else keyvalue(x, runkept(a, x->key), to);
 }
+#endif
 
 /* ---------------------------------------------------------------- going through the tree */
 /* from the page at depth d - 1 down on its left side, or on its right one. d 0: from the root */
@@ -347,6 +353,7 @@ void treeremove(struct ndx *x, char *key, i32 rec)
     drop(x, d - 1);
 }
 
+#ifndef TREE
 /* ---------------------------------------------------------------- making it */
 static struct { i32 no; int n; } level[LEVELS];         /* where each one ends, while it is made */
 static int levels;
@@ -458,6 +465,8 @@ static void typeof1(struct area *a, struct ndx *x)
     }
 }
 
+#endif
+
 void indexsettle(struct ndx *x)
 {
     char h[512];
@@ -473,7 +482,10 @@ void indexsettle(struct ndx *x)
     disksettle(x->file);
 }
 
-static void free1(struct ndx *x)
+#ifndef TREE
+static
+#endif
+void free1(struct ndx *x)
 {
     if (px == x) px = 0;
     if (x->file >= 0) diskclose(x->file);
@@ -481,6 +493,7 @@ static void free1(struct ndx *x)
     free(x);
 }
 
+#ifndef TREE
 void indexclose(struct area *a)
 {
     jmp_buf now, *old = home;
@@ -590,3 +603,29 @@ void indexnew(struct area *a, char *name, int unique)
     a->ix[a->nix++] = x;
     a->order = 1;
 }
+#else
+
+/* the key at the place that treestep and the others found */
+void treekey(struct ndx *x, char *to)
+{
+    char *e;
+    int k, m;
+
+    page(x, x->page[x->depth - 1]);
+    e = ENTRY(x->slot[x->depth - 1]) + 8;
+    if (x->type == 'C') { memcpy(to, e, x->len); return; }
+    m = e[7] & 0x80 ? 255 : 0;
+    for (k = 0; k < 8; k++) to[k] = e[7 - k] ^ m;
+    if (!m) *to ^= 0x80;
+}
+
+/* one without keys */
+void treenew(struct ndx *x)
+{
+    x->pages = 1; x->unused = 0; x->at = 0;
+    px = 0; memset(pg, 0, 512);
+    diskwrite(x->file, 0L, pg, 512);
+    x->root = newpage(x);
+    diskwrite(x->file, x->root << 9, pg, 512);
+}
+#endif

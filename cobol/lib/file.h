@@ -21,7 +21,7 @@ struct file {
     char *status;                       /* 0: there is none */
     int use[4];                         /* the sections of DECLARATIVES: for INPUT, OUTPUT, I-O, EXTEND */
     char *dep; struct field *depf;      /* RECORD VARYING DEPENDING ON */
-    struct linage *lin;
+    struct linage *lin;                 /* or its struct table */
     /* from here on it is 0 at the beginning */
     FILE *f;
     struct file *next;                  /* those that are open */
@@ -31,7 +31,7 @@ struct file {
     word last;                          /* how long the record was that READ found; 0: none */
     word col;                           /* how much is printed on this line */
 };
-enum { SEQ, LINES, VARYING };           /* org */
+enum { SEQ, LINES, VARYING, INDEXED, RELATIVE };        /* org; the last two: see table.h */
 #define OPTIONAL 1
 #define STANDARD 2                      /* the standard input or output */
 enum { INPUT = 1, OUTPUT, IO, EXTEND };
@@ -39,5 +39,7 @@ enum { ABOVE, FRESH, BEGUN, INK };        /* at: above the first line, at the be
 
 int cb_result(struct file *f, int st, int how);
 int cb_error(int st);
+char *cb_filename(struct file *f);
+extern void (*cb_idle)(void);             /* somebody is asked for something: what is changed goes to the disk */
 void cb_ink(struct file *f, char *s, word n);
 word cb_trim(char *s, word n);

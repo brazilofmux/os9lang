@@ -1,0 +1,45 @@
+--- by name
+00 0004MARSH EVE D200003
+00 0001SMITH ANN D100000
+00 0005YOUNG ZED D200004
+--- by dept, from D2
+02 0002JONES JIM D200001
+02 0004MARSH EVE D200003
+00 0005YOUNG ZED D200004
+00 0006ADAMS AMY D300005
+--- random by alternates
+02 0001SMITH ANN D100000
+00 0003BROWN BOB D100002
+00 0002JONES JIM D200001
+absent 23
+--- writes
+dup name 22
+write dup dept: 02
+write new dept: 00
+--- rewrite moves a key, delete drops one
+rewrite: 02
+02 0001SMITH ANN D100000
+00 0007NEW   ONE D100100
+02 0004MARSH EVE D200003
+00 0005YOUNG ZED D200004
+00 0006ADAMS AMY D300005
+02 0008OTHER TWO D900100
+00 0003BROWN BOB D900002
+
+ EMP_ID EMP_LAST EMP_FIRST EMP_DEPT EMP_PAY
+      1 SMITH    ANN       D1             0
+      3 BROWN    BOB       D9             2
+      4 MARSH    EVE       D2             3
+      5 YOUNG    ZED       D2             4
+      6 ADAMS    AMY       D3             5
+      7 NEW      ONE       D1           100
+      8 OTHER    TWO       D9           100
+
+ emp_dept emp_last emp_id
+ D1       SMITH         1
+ D1       NEW           7
+ D2       MARSH         4
+ D2       YOUNG         5
+ D3       ADAMS         6
+ D9       OTHER         8
+ D9       BROWN         3

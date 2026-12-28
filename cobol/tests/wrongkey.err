@@ -1,0 +1,9 @@
+wrongkey.cob:30: START needs the file's RELATIVE KEY
+wrongkey.cob:31: this is no key of the file, and no beginning of one
+wrongkey.cob:6: this key is too long: 100 characters at most
+wrongkey.cob:7: a number in a key of several fields must not have a sign
+wrongkey.cob:8: this record has more than 128 fields
+wrongkey.cob:32: this part of a key ends inside of a number
+wrongkey.cob:10: this record is too long for a table: 4000 characters at most
+wrongkey.cob:11: this number is too long for a table: it has 19 characters at most: K-REC
+8 errors

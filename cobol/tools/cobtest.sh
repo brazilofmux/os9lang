@@ -1,12 +1,13 @@
 #!/bin/bash
 # The command cobol on the (emulated) CoCo: compiles, links, leaves nothing behind, and stops at an error; and what it writes must be
 # what cob1 writes here. After build.sh. PROGS=folder: also all *.cob of it.
+# ONLY="names": other programs of tests and examples than these; TABLES=1: those with tables, which are too large for the same disk
 # CPU=9: all that on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/p" "$W/x"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 N=; [ "$CPU" = 9 ] && N=9; C=../c/build; cp $C/$N/{crun,crunlib} build/cobol "$W/"; cp build/coblib$N "$W/coblib"; for p in cc0 c2n c3; do cp $C/$N/$p.pc "$W/$p"; done; cp build/$N/cob1.pc "$W/cob1"
-T="flow evaluate tables copy arith cond edit display screens screens2 files decl print"; for n in $T; do cp tests/$n.cob "$W/p/"; done; cp tests/*.cpy "$W/p/"; cp tests/wrong.cob "$W/p/"
+T="flow evaluate tables copy arith cond edit display screens screens2 files decl print"; [ -n "$TABLES" ] && T="flow altkey fromxb roster"; T=${ONLY:-$T}; for n in $T; do cp $(ls tests/$n.cob examples/$n.cob 2>/dev/null) "$W/p/"; done; cp tests/*.cpy "$W/p/"; cp tests/wrong.cob "$W/p/"
 [ -n "$PROGS" ] && for f in "$PROGS"/*.cob; do n=$(basename "$f" .cob); build/cob1 "-I$PROGS" "$f" "$W/x/t" > /dev/null 2>&1 && cp "$f" "$W/p/" && T="$T $n"; done; [ -n "$PROGS" ] && cp "$PROGS"/*.cpy "$W/p/" 2>/dev/null
 { echo "cobol wrong"; for n in $T; do echo "cobol $n"; done; echo "crun flow >flow.x"; echo "cobol nothere"; echo cobol; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC; os9 copy coblib d.dsk,CC/coblib
@@ -25,7 +26,7 @@ $(p 4)shell <go >out >>out.e
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; os9 copy -r -l d.dsk,out out; os9 copy -r -l d.dsk,out.e out.e; os9 copy -r -l d.dsk,flow.x flow.x; for f in $0; do os9 copy -r d.dsk,$f x/$f; done' "$T"
 tr '\r' '\n' < "$W/out.e" > "$W/oe"; bad=0
 for n in $T; do
-    d=tests; [ -f tests/$n.cob ] || d=$PROGS
+    d=tests; [ -f tests/$n.cob ] || d=examples; [ -f $d/$n.cob ] || d=$PROGS
     (cd $d; "$OLDPWD/build/cob1" $n.cob "$W/t.p") && $C/c2n ${N:+-9} "$W/t.p" "$W/t.o" && $C/c3 "$W/t.o" build/coblib$N "$W/t" >/dev/null
     cmp "$W/t" "$W/x/$n" && echo "PASS  $n" || { echo "FAIL  $n"; bad=1; }
 done

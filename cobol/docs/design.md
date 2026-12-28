@@ -113,7 +113,7 @@ the other way round, and nobody has to write a second index.
 - `DELETE` marks a record, as xBase does, and COBOL does not see marked ones. A `WRITE` with the key of a marked record takes its place.
 - **A relative file is a table without an index:** the relative key is the number of the record. Gaps are marked records.
 - **`cobol -fd club.dbf`** writes the `FD` and record of a table that exists already, for `COPY`.
-- `OPEN` compares the record with the table: file status 39 if they do not agree.
+- `OPEN` compares the record with the table: file status 39 if they do not agree. Names may be different.
 - Two programs at a time: locks as in xBase, in the same places in the file, so that COBOL and xBase respect each other.
 - For this, `disk.c`, `share.c`, `ndx.c` and a part of `table.c` become a library for both. xBase's tests show whether it is still what it was. They are some 50K of object files, so a program
   with indexed files will have 50K to 70K (guess), and take a second longer to start.
@@ -232,3 +232,40 @@ How it was checked: `tools/nist.sh SQ` runs NIST's tests for sequential files on
 the reports, with the 89 tests that somebody has to look at, are line for line those of slow32-public's compiler, and the same on a 6809 as on a 6309. 224 random programs of 30 to 70 statements with four files printed the same as with that compiler and
 left the same in the files; 14 of them ran on a 6809 as well. A full disk was tried.
 Two things are different there on purpose: `WRITE` of a short record to a file of lines writes no more than that record, and `READ INTO` takes a record of several lengths as long as it was read. Nothing was printed on real paper, and nothing was tried on a real CoCo.
+
+## Step 4, as it is (2026-12-27)
+
+`ORGANIZATION INDEXED` and `RELATIVE`, `ACCESS SEQUENTIAL`, `RANDOM` and `DYNAMIC`, `RECORD KEY`, `ALTERNATE RECORD KEY ... WITH DUPLICATES`, `RELATIVE KEY`; `READ` with `NEXT` and with `KEY`, `START` with `=`, `>`, `>=`, `NOT <` and also `<`, `<=`,
+`DELETE`, `WRITE`, `REWRITE`, each with `INVALID KEY` and `NOT INVALID KEY`. Not yet: `READ PREVIOUS`, `START FIRST` and `LAST`, records of several lengths (`DEPENDING ON`), and locks: a table that is open to be changed is this program's alone, and others get status 61.
+
+- **The files:** `ASSIGN TO "club"` is `club.dbf`, `RECORD KEY` is `club.ndx`, and the alternate keys are `club1.ndx`, `club2.ndx` ... in the order in which `SELECT` has them. In xBase: `use club index club, club1, club2`. An index that is not there is made by `OPEN`. One that
+  xBase did not have open while it changed the table is wrong, as in xBase; `REINDEX` helps, or deleting it.
+- **`cobol -fd club.dbf >club.cpy`** writes `FD` and record of a table for `COPY`.
+- **A record** has the fields of its longest 01. Numbers are written as numbers, but not where the same place is described as something else, too (`REDEFINES`, another 01): then the field is of type `C` and has the characters as they are in memory, so that nothing gets lost.
+  What is no number in a numeric item, such as blanks, is a number when it comes back. An item of more than 254 characters gets several fields. Too much for a table, and refused: 129 fields, 4,000 characters, a number of 20 characters (`S9(16)V99`), a key of 101, an eighth key.
+- **A key** is an expression of xBase's: the field itself, `CODE+NAME`, `STR(NO,4)+NAME`, `SUBSTR(NAME,1,3)`, `DTOS(BORN)`. A key that is one number is in the order of numbers, also below 0. In a key of several fields a number must not have a sign.
+- **`DELETE`** marks the record, and its place is used again by a `WRITE` with the same `RECORD KEY`. `PACK` in xBase takes the others away.
+- What was changed goes to the disk when the program waits for somebody's `ACCEPT`, and at `CLOSE`. Break in between can leave a wrong index behind: delete it.
+- **The disk is full:** status 34. `CLOSE` then keeps the records for which there was room, and the next `OPEN` makes the indexes again.
+
+A program with indexed files is about 35K larger than one without: 36K to 42K, and that of the example, with its screens, 52K. Most of it is xBase's: `disk.c` and `ndx.c` are used by both. In a table of 500 records of 85 characters with two keys (6309, with the loop):
+
+| Statement | ms |
+|---|---|
+| `READ NEXT` | 5 |
+| `READ` by key | 26 |
+| `READ` by key and `REWRITE` | 64 |
+| `WRITE`, one key | 53 |
+
+(xBase needs 63 for `APPEND BLANK` and `REPLACE`.) The compiler takes as long as before.
+
+The example is `examples/roster.cob`: the members of a club are entered, looked for and changed on a screen; `xbase roster` lists them.
+
+How it was checked:
+
+- **NIST:** `tools/nist.sh IX` and `RL`. Of 42 and 35 programs 36 and 30 compile; the others want an `ALPHABET`, `OCCURS ... DEPENDING`, records of several lengths, or 11 keys. IX says that 345 tests of 346 are good, RL 792 of 797; none failed, and the other 6 delete themselves. A few programs are only there to be refused
+  or go on with files of one that does not compile, and write no report or an empty one. The same on a 6809.
+- **Random programs** with up to 400 keys, all statements, all ways of access: 263 of 264 printed what they print with slow32-public's compiler; 60 ran on a 6809. One did not, on purpose: if the record that was read last is deleted and one with the same `RECORD KEY` is written, `READ NEXT` goes on with the next key, as the standard has it.
+  (Two more differences were kept out of the programs: `READ NEXT` after a `READ` or `START` that found nothing is status 46 here, and `DELETE` after a `REWRITE` that failed is 43.)
+- **xBase** found 84 of the indexes to be what `REINDEX` makes. **dBASE III PLUS** listed 48 of the tables in the order of each index, found keys, appended a record and made the indexes again, all as xBase does.
+- Not tried: a real CoCo, tables too large for a disk of 720K, Break while something is written.

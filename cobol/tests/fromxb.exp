@@ -1,0 +1,28 @@
+other fields 39
+no table 35
+open 00
+00 -0012 Minus        19990131 +0000.00 +0.00             
+00 +0000              00000000 +0000.00 +0.00             
+00 +0003 Grace        00000000 +9999.99 -0.50 F           
+00 +0007 Ada          19851210 -0999.99 +1.71 T one       
+end
+again 00
+00 +0003 Grace        00000000 +9999.99 -0.50 F           
+rewrite 00
+write 00
+too large 44
+delete 00
+other key 39
+00 -0012 Minus        19990131 +0000.00 +0.00             
+00 +0003 Grace        19061209 +9999.99 -0.25 T           
+00 +0007 Ada          19851210 -0999.99 +1.71 T one       
+00 +9999 Grace        19061209 +2345.00 -0.25 T           
+end
+
+Record#  CODE NAME         DATE          DUES TALL PAID MORE_NOTES
+      4   -12 Minus        01/31/1999              .F.            
+      5 *                    /  /                  .F.            
+      2     3 Grace        12/09/1906 9999.99 -.25 .T.            
+      3 *   3 Gone           /  /                  .F.            
+      1     7 Ada          12/10/1985 -999.99 1.71 .T.  one       
+      6  9999 Grace        12/09/1906 2345.00 -.25 .T.            

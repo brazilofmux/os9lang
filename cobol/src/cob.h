@@ -195,7 +195,11 @@ struct afile {
     int linage, counter;                /* the number of its struct linage, and the item LINAGE-COUNTER */
     unsigned lines[4];                  /* a number, or 32768 + the place of the name in later */
     int use[4];
+    uchar access, nkeys, prime;         /* of a table: SEQUENTIAL, RANDOM, DYNAMIC; keys; is there a RECORD KEY */
+    unsigned relkey;                    /* RELATIVE KEY, a name */
+    int table;                          /* the number of its struct table for ../lib/table.h */
 };
+enum { SEQ, LINES, VARYING, INDEXED, RELATIVE };        /* org */
 #define FILES 15
 extern struct afile files[FILES + 1];    /* from 1 on */
 extern int nfiles;
@@ -212,6 +216,20 @@ void closefiles(void);
 void readfile(void);
 void writefile(int again);
 void writefiles(void);                  /* what the runtime must know of them */
+void deletefile(void);
+void startfile(void);
+
+/* ---- tables.c */
+struct akey { uchar file, dups; unsigned name, at, size; };     /* where it is in the record */
+#define KEYS 40
+extern struct akey akeys[KEYS + 1];     /* from 1 on; of a file, RECORD KEY is the first one */
+extern int nakeys;
+void keysknown(void);
+int keywith(int f, int k, int part);
+void writetable(int k, struct opnd *rel);
+
+int reserved(char *w);                  /* a word of COBOL? (text.c) */
+int describetable(char *name);          /* fd.c: what main returns */
 
 /* ---- verbs.c */
 void procedures(void);
