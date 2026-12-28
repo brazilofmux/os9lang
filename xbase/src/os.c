@@ -6,13 +6,15 @@
 
 byte terminal1;
 static byte stop;
+#define STACKROOM 1800                  /* what a command needs of the stack: 1,574 was the most in all tests, from the beginning of main on */
+extern unsigned _stackroom;             /* malloc leaves so much, or a command would find none, and that ends xBase */
 
-void initos(void) { terminal1 = _terminal(0) && _terminal(1); _catch((char *)&stop); }
+void initos(void) { _stackroom = STACKROOM; terminal1 = _terminal(0) && _terminal(1); _catch((char *)&stop); }
 void rest(int ticks) { _sleep(ticks); }
 int pressed(void) { byte s = stop; stop = 0; return s; }
 void checkbreak(void) { if (stop) { stop = 0; if (set.escape) { swallow(); error(E_BREAK); } } }
 char *_sbrk(int n);
-int deep(void) { char c; return &c - _sbrk(0) < 2600; }
+int deep(void) { char c; return &c - _sbrk(0) < STACKROOM; }
 
 /* a line from the terminal, or the file that is there instead. -2: Break */
 int getline1(char *to, int n)

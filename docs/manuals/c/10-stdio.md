@@ -63,8 +63,8 @@ A `b` in the mode changes nothing: OS-9 has only one kind of file. 14 files can 
 :   The same with `_IOFBF` and `BUFSIZ` bytes.
 
 `remove(`*name*`)`, `rename(`*old*`,` *new*`)`
-:   Delete a file, and give it another name. 0 if that was done. `rename` runs NitrOS-9's command
-    of that name, so *new* is a name without folders.
+:   Delete a file, and give it another name. 0 if that was done. The file stays
+    in its folder: *new* is a name without folders, or has the same ones. If there is a file that is called so, it is an error.
 
 `tmpfile()`, `tmpnam(`*s*`)`
 :   A new file, `"w+"`, that is deleted when the program ends, 8 at most; and a name that no file has, in *s* or in memory of its own if *s* is

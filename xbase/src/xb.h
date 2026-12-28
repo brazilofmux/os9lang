@@ -125,6 +125,7 @@ int same(struct value *a, struct value *b, int exactly);        /* characters: -
 void assign(struct sym *s, struct value *v);
 void variables(void), clearmemory(void);
 void display(int stop), release(void), save(void), restore(void);
+int privateall(void);
 
 /* ---- out.c, os */
 extern int column;                      /* -1: at the beginning of a line that is there already, as after Enter */

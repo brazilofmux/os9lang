@@ -221,19 +221,6 @@ int remove(const char *name)
     return _os9(I_DELETE, &r);
 }
 
-/* OS-9 has no call for this: its command does it */
-int rename(const char *old, const char *new)
-{
-    char line[2 * FILENAME_MAX + 10];
-
-    if (strlen(old) + strlen(new) > 2 * FILENAME_MAX) return -1;
-    strcpy(line, "rename ");
-    strcat(line, old);
-    strcat(line, " ");
-    strcat(line, new);
-    return system(line) ? -1 : 0;
-}
-
 char *tmpnam(char *s)
 {
     static char name[L_tmpnam];

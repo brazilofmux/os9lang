@@ -33,7 +33,9 @@ static void left1(struct area *a) { if (ours) { ours = 0; keep(a); unlock1(a); }
 
 #ifdef OS9
 #define OPENMEMO "Memo         CTRL-O "
+#define TOLEFT "N"                      /* (CTRL-Z is what SHIFT and the arrow down give) */
 #else
+#define TOLEFT "Z"
 #define OPENMEMO "Memo       CTRL-Home"
 #endif
 /* the keys, as they are on this computer: six lines from the second one on */
@@ -58,7 +60,7 @@ void help(int browse)                   /* 0: a record, 1: BROWSE, 2: a text */
     put1(1, 0, s, 78, 0); put1(6, 0, s, 78, 0);
     for (k = 0; k < 4; k++) put1(k + 2, 0, lines[k], 78, 0);
     if (browse == 2) {
-        put1(2, 20, "Line  up   down      ", 21, 0); put1(4, 1, "Line   CTRL-Z, B  ", 18, 0); put1(4, 20, "                     ", 21, 0);
+        put1(2, 20, "Line  up   down      ", 21, 0); put1(4, 1, "Line   CTRL-" TOLEFT ", B  ", 18, 0); put1(4, 20, "                     ", 21, 0);
         put1(5, 42, "              ", 14, 0);
 #ifdef OS9
         put1(4, 42, "Line   SHIFT> ", 14, 0);
@@ -66,7 +68,7 @@ void help(int browse)                   /* 0: a record, 1: BROWSE, 2: a text */
         put1(4, 42, "Line    CTRL-Y", 14, 0);
 #endif
     } else if (here && here->memo) put1(5, 57, OPENMEMO, 20, 0);
-    if (browse == 1) { put1(2, 20, "Record up   down     ", 21, 0); put1(3, 1, "Field ", 6, 0); put1(4, 1, "Columns  CTRL-B, Z", 18, 0); }
+    if (browse == 1) { put1(2, 20, "Record up   down     ", 21, 0); put1(3, 1, "Field ", 6, 0); put1(4, 1, "Columns  CTRL-B, " TOLEFT, 18, 0); }
 }
 
 static void bar(void)                   /* the line of SET STATUS ON; BROWSE always has it */

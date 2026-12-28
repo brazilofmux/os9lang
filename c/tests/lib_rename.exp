@@ -1,0 +1,12 @@
+0
+one.tmp: none
+two.tmp: was one.tmp
+-1 1
+-1 1
+x.tmp: was x.tmp
+-1 -1
+0
+a.long_name_with_29_letters1: was one.tmp
+0
+q: was one.tmp
+0 0

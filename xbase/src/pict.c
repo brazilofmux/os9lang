@@ -68,7 +68,8 @@ static int numeral(struct pict *q, struct value *v, char *to)
     bad = *buf == '*';
     for (k = 0; buf[k] == ' '; k++) ;
     minus = !bad && buf[k] == '-';
-    if (minus && (q->paren || q->close || q->debit)) { a = *v; negate(&a); if (q->n) inplaces(&a, w, dec, buf); else writenumber(&a, w, dec, buf); }
+    if (bad && q->debit && real(v) < 0.0) minus = 1;     /* its sign needs no place */
+    if (minus && (q->paren || q->close || q->debit)) { a = *v; negate(&a); if (q->n) inplaces(&a, w, dec, buf); else writenumber(&a, w, dec, buf); bad = *buf == '*'; }
     if (q->n) for (j = k = 0, point = 0; k < q->n; k++) {
         c = q->t[k];
         if (DIGIT(c)) {

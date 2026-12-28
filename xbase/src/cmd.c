@@ -377,7 +377,7 @@ int command1(char *line)
     case V_INPUT: ask(1); break;
     case V_WAIT: await(); break;
     case V_PUBLIC: declare('G'); end(); break;
-    case V_PRIVATE: declare('P'); end(); break;
+    case V_PRIVATE: if (!privateall()) declare('P'); end(); break;
     case V_LOCAL: declare('L'); end(); break;
     case V_DECLARE: declare('D'); end(); break;
     case V_STATIC: staticvars(); break;
@@ -419,7 +419,10 @@ int command1(char *line)
         if (word("FORMAT")) { end(); setformat((char *)0); break; }
         if (word("ALTERNATE")) { end(); closealternate(); break; }
         if (word("INDEXES")) { end(); indexclose(needed()); break; }
-        if (!word("ALL")) word("DATABASES"); end(); closeall(); break;
+        k = word("ALL"); if (!k) word("DATABASES");
+        end(); closeall();
+        if (k) { setprocedure((char *)0); setformat((char *)0); closealternate(); }
+        break;
     case V_CREATE: if (!designs()) create(); break;
     case V_GO: case V_GOTO: gorecord(); break;
     case V_SKIP: skipping(); break;

@@ -1,0 +1,27 @@
+title: "The os9lang xBase"
+subtitle: "Reference manual: a database language as dBASE III PLUS had it, for NitrOS-9 on the CoCo 3"
+status: "For os9lang 0.12"
+chapters:
+  - 00-preface.md
+  - 01-introduction.md
+  - 02-text.md
+  - 03-values.md
+  - 04-variables.md
+  - 05-tables.md
+  - 06-records.md
+  - 07-changing.md
+  - 08-order.md
+  - 09-programs.md
+  - 10-functions.md
+  - 11-screens.md
+  - 12-editing.md
+  - 13-memos.md
+  - 14-paper.md
+  - 15-reports.md
+  - 16-set.md
+  - 17-sharing.md
+  - 18-differences.md
+  - 19-speed.md
+  - 20-limits.md
+  - 21-messages.md
+  - 22-index.md

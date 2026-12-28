@@ -7,6 +7,7 @@ struct block { unsigned size; struct block *next; };    /* the size with these t
 
 char *_sbrk(int n);
 static struct block *list;
+unsigned _stackroom = 0;    /* so much is left for the stack, beside what _sbrk leaves (not in any header: xBase wants it) */
 
 void *malloc(size_t n)
 {
@@ -24,6 +25,7 @@ void *malloc(size_t n)
             } else *p = b->next;
             return (char *)b + 2;
         }
+    if (_stackroom && (unsigned)((char *)&b - _sbrk(0)) < n + _stackroom) return 0;
     b = (struct block *)_sbrk(n);
     if (b == (struct block *)-1) return 0;
     b->size = n;

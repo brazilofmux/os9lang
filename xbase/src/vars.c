@@ -4,6 +4,7 @@
 #include "table.h"
 #include "prog.h"
 #define VARS 256
+#define GONE(v) ((v)->v.t == 'U' && (v)->v.pad == 77)      /* it was released */
 
 /* a name's variable is the one that counts now, so nobody has to look for it. Each has the one that it covers; that is back when
  * the call that made it is over */
@@ -43,19 +44,40 @@ void setvalue(struct value *to, struct value *from)
     if (t) to->u.s = t;
 }
 
+/* there are too many: one that was released makes room, if it is no call's parameter */
+static void reclaim(void)
+{
+    struct var **q, *v, *w, *last;
+    int k, m;
+
+    for (k = level; k >= 0; k--) for (q = &chains[k].first, last = 0; (v = *q) != 0; last = v, q = &v->next) if (GONE(v)) {
+        struct var *over = 0;
+        for (m = k; m <= level; m++) for (w = chains[m].first; w; w = w->next) {
+            if (w->v.t == 'R' && w->v.u.v == v) goto used;
+            if (w->saved == v) over = w;
+        }
+        if (v->name->v == v) v->name->v = v->saved; else if (over) over->saved = v->saved; else goto used;
+        *q = v->next;
+        if (chains[k].last == v) chains[k].last = last;
+        free(v); nvars--;
+        return;
+used:   ;
+    }
+    error(E_SLOTS);
+}
 struct var *bind(struct sym *s, int local)
 {
     struct var *v;
 
     for (v = chains[level].first; v; v = v->next) if (v->name == s) {
         if (v->v.t == 'R') { v->v.t = 'U'; s->v = v; }
-        v->local = local;
+        v->local = local; v->v.pad = 0;
         return v;
     }
-    if (nvars == VARS) error(E_SLOTS);
+    if (nvars == VARS) reclaim();
     v = malloc(sizeof *v);
     if (!v) error(E_MEMORY);
-    v->next = 0; v->name = s; v->saved = s->v; v->level = level; v->local = local; v->v.t = 'U'; v->v.len = v->v.dec = 0;
+    v->next = 0; v->name = s; v->saved = s->v; v->level = level; v->local = local; v->v.t = 'U'; v->v.pad = 0; v->v.len = v->v.dec = 0;
     if (chains[level].last) chains[level].last->next = v; else chains[level].first = v;
     chains[level].last = v; s->v = v; nvars++;
     return v;
@@ -137,8 +159,8 @@ void hide(int back)
     }
 }
 
-/* it has no value any more; it goes away when no program runs, as a parameter of one might be it */
-static void drop(struct var *v) { freevalue(&v->v); }
+/* it has no value any more; it goes away when no program runs, or when there is no room, as a parameter of one might be it */
+static void drop(struct var *v) { freevalue(&v->v); v->v.pad = 77; }
 void sweep(void)
 {
     struct var **q = &chains[0].first, *v;
@@ -246,6 +268,23 @@ static void which(void)
     if (!n) error(E_SYNTAX);
 }
 static int meant(struct var *v) { return how == 0 || fits(form, v->name->name) == (how == 1); }
+
+/* PRIVATE ALL [LIKE x | EXCEPT x]: what the callers have is hidden. 0: it is not that */
+int privateall(void)
+{
+    char *was = p;
+    struct var *v, *w;
+    int k;
+
+    if (!word("ALL")) return 0;
+    which();
+    if (*p && !how) { p = was; return 0; }      /* (a variable that is called so) */
+    for (k = 0; k < level; k++) for (v = chains[k].first; v; v = v->next) if (!v->local && !GONE(v) && meant(v)) {
+        for (w = chains[level].first; w && w->name != v->name; w = w->next) ;
+        if (!w) bind(v->name, 0);
+    }
+    return 1;
+}
 
 void release(void)
 {

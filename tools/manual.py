@@ -53,10 +53,20 @@ PROCEDURE DIVISION. and the statements, or only these; in free form. More for it
                            names a container with it, else cobc is taken; S32COB
                            names slow32-public's s32-cobol, to ask that one instead
 
+For xBase an example is a program. More for it:
+  .prompt                  what is typed at the prompt; the output is without its dots
+  .screen  keys="Ada<down> <enter>"  the output is the screen at the end
+  input="a; b"             lines for ACCEPT and the like; table="name" (preface): makes
+                           a table, that each example has which names it
+  as="dbase"               only dBASE III PLUS does the same (or clipper, none; else both must).
+                           DBASE3 is a folder with it, DOSMON as above, ORACLE a container with Harbour
+  .noqb                    not for these two; .wide: 80 characters in a line
+
 Forth's " ok" at the end of a line is left out. Needs what tools/run.sh
 needs; for the 6809 NOS9 names a NitrOS-9 disk for it."""
 import os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAN = os.path.join(ROOT, "docs", "manuals")
@@ -92,7 +102,7 @@ def examples(name, chapter):
     for i, m in enumerate(blocks):
         line = text.count("\n", 0, m.start()) + 1
         for k, l in enumerate(m[2].split("\n")):
-            if len(l) > WIDTH: bad.append(f"{chapter}:{line + k + 1}: longer than {WIDTH} characters")
+            if len(l) > (WIDTH if ".wide" not in (m[1] or "") else 80): bad.append(f"{chapter}:{line + k + 1}: longer than {WIDTH} characters")
         classes = [c for c, _, _ in ATTR.findall(m[1] or "") if c]
         attrs = {k: v for _, k, v in ATTR.findall(m[1] or "") if k}
         if "file" in attrs: files[attrs["file"]] = m[2]
@@ -548,12 +558,175 @@ class Cobol:
     def agree(ours, msg): return bool(ours) and msg.startswith("refused") and re.match(r"\w+\.\w+:\d+: ", ours[0]) is not None
 
 
-for lang in (Forth, C, Basic, Cobol): lang.same = lambda ours, theirs: False
+class Xbase:
+    """An example is a program, in a folder of its own with the tables that it names. With .prompt it is what is typed at the prompt. With .screen
+    and keys="..." the output is the screen before the last key; that is asked here and, if the CoCo's keys can be typed in VCC, there"""
+    command = ""
+    extra = ()
+    first = "-x\n"
+    batch = 12
+    DIR = ROOT + "/xbase"
+    other = "Harbour or dBASE"
+    HERE = {"up": 5, "down": 24, "left": 19, "right": 4, "enter": 13, "break": 27, "pgup": 18, "pgdn": 3, "back": 8, "rest": 25, "home": 1, "end": 6,
+            "save": 23, "delrec": 21, "ins": 22, "memo": 29, "f1": 28, "del": 7}           # the keys as xBase has them, and as VCC's script has them
+    THERE = {"up": "\x0c", "down": "\x0b", "left": "\x08", "right": "\x09", "enter": "\n", "break": "\x1b", "pgup": "\x1c", "pgdn": "\x1a", "back": "\x18", "rest": "\x19", "home": "\x10", "end": "\x11"}
+
+    def disk(cpu):
+        d = f"{OUT}/xbase{cpu}.dsk"; os.makedirs(OUT, exist_ok=True); c = C.DIR + "/build"; b = Xbase.DIR + "/build"; nine = "/9" if cpu == "9" else ""
+        files = {f"{c}{nine}/crun": "CMDS/crun", f"{c}{nine}/crunlib": "CMDS/crunlib", f"{b}/command": "CMDS/xbase", f"{b}{nine}/xbase.pc": "CMDS/xbase0"}
+        for f in files:
+            if not os.path.exists(f): sys.exit(f"manual: {f} is not there: c/tools/build.sh and xbase/tools/build.sh make it")
+        if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
+            w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS")
+            for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
+            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done")
+            if r.returncode: sys.exit("manual: no disk with xBase: " + r.stderr)
+            shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
+        return d
+
+    made = None; making = Lock()
+    def tables():
+        "The tables that the preface makes, in its blocks with table=\"name\": {name: [files]}"
+        with Xbase.making: return Xbase.maketables()
+
+    def maketables():
+        if Xbase.made is None:
+            Xbase.made = {}; d = tempfile.mkdtemp(); text = open(os.path.join(MAN, "xbase", config("xbase")[1][0]), encoding="utf-8").read()
+            for m in FENCE.finditer(text):
+                at = {k: v for _, k, v in ATTR.findall(m[1] or "") if k}
+                if "table" not in at: continue
+                t = f"{d}/{at['table']}"; os.mkdir(t); write(t + "/make.prg", m[2])
+                r = subprocess.run([Xbase.DIR + "/build/xbase", "make"], cwd=t, capture_output=True, text=True, encoding="latin-1"); os.remove(t + "/make.prg")
+                if r.returncode: sys.exit("manual: a table is not made: " + r.stdout)
+                Xbase.made[at["table"]] = [f"{t}/{f}" for f in sorted(os.listdir(t))]
+        return Xbase.made
+
+    def folder(e, d):
+        os.makedirs(d, exist_ok=True)
+        for t, fs in Xbase.tables().items():
+            if re.search(rf"\b{t}\b", e.text + "".join(e.files.get(f, "") for f in e.attrs.get("also", "").split()), re.I):
+                for f in fs: shutil.copy(f, d)
+        for f, t in e.files.items():
+            if f in e.attrs.get("also", "").split() or f in e.text or os.path.splitext(f)[0] in re.findall(r"\w+", e.text.lower()): write(f"{d}/{f}", t)
+        if "prompt" in e.classes: write(f"{d}/lines", e.text + ("" if re.search(r"^quit", e.text, re.M | re.I) else "quit\n"))
+        else: write(f"{d}/prog.prg", Xbase.text(e))
+
+    def text(e):
+        "A program with .screen waits for a key at its end, so that the screen can be seen"
+        if "screen" not in e.classes: return e.text
+        m = re.search(r"^(procedure|function)\b", e.text, re.M | re.I); at = m.start() if m else len(e.text)
+        return e.text[:at] + 'wait ""\n' + e.text[at:]
+
+    def put(e, n, w):
+        Xbase.folder(e, f"{w}/folders/e{n}")
+        c = f"xbase <lines" if "prompt" in e.classes else f"xbase prog {e.attrs.get('args', '')}" + (" <typed" if "input" in e.attrs else "")
+        if "input" in e.attrs: write(f"{w}/folders/e{n}/typed", Basic.typed(e))
+        return [f"chd /d1/e{n}", f"{c} >/d1/o{n}a >>/d1/o{n}b"] + [f"{s.strip()} >/d1/o{n}{'cdefgh'[k]}" for k, s in enumerate(filter(None, e.attrs.get("then", "").split(";")))] + ["chd /d1"]
+
+    def clean(text):
+        "Without the empty line that the first ? begins with; and what xBase says at the prompt without its dots"
+        if text.startswith("xBase 0."):
+            ls = [re.sub(r"^(\. )+", "", l) for l in text.split("\n")[1:]]
+            text = "\n".join(l for l in ls if l not in (".", ". "))
+        return text[1:] if text.startswith("\n") else text
+
+    # ---- screens
+    def keys(e): return re.findall(r"<\w+>|.", e.attrs.get("keys", ""))
+
+    def picture(e):
+        "The screen before the last key, here"
+        d = tempfile.mkdtemp()
+        try:
+            Xbase.folder(e, d); k = bytes(Xbase.HERE[x[1:-1]] if len(x) > 1 else ord(x) for x in Xbase.keys(e))
+            r = subprocess.run([Xbase.DIR + "/build/xbase", "prog"], cwd=d, input=k, capture_output=True, env=dict(os.environ, XBASE_KEYS=d + "/seen", XBASE_ROWS="24"), timeout=30)
+            s = re.split(r"^== \d+ cursor (\d+) (\d+)\n", open(d + "/seen", encoding="latin-1").read(), flags=re.M)
+            if len(s) < 4 or "-- end" not in s[-1]: return "it did not wait for a key at the end: " + r.stdout.decode("latin-1")
+            return "\n".join(lines(s[-1].split("\n-- bright")[0]))
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def there(cpu, e):
+        "The same in VCC, on a machine of its own. None: its keys cannot be typed there"
+        ks = Xbase.keys(e)
+        if any(len(x) > 1 and x[1:-1] not in Xbase.THERE or len(x) == 1 and (x.isupper() or x in "~@[]{}|^\\") for x in ks): return None
+        w = tempfile.mkdtemp(prefix="cpu" + cpu)
+        try:
+            shutil.copy(Xbase.disk(cpu), w + "/d.dsk"); ini(cpu, w); Xbase.put(e, 0, w); Xbase.copy(w); p = lambda n: "~" * n
+            keys = f"DOS\n{p(60)}" + (f"\n{p(20)}" if cpu == "9" else "") + f"chx /d1/cmds\n{p(4)}chd /d1/e0\n{p(4)}xbase prog\n{p(25)}" + "".join(Xbase.THERE[x[1:-1]] + "~" if len(x) > 1 else x for x in ks) + p(12)
+            frames = sum(60 if c == "~" else 8 for c in keys) + 200
+            env = dict(os.environ, VCC_INI=w + "/run.ini", VCC_DISK1=w + "/d.dsk", VCC_FRAMESKIP="100", VCC_SHOT_TEXT=w + "/screen")
+            with open(w + "/log", "w") as log: subprocess.run([os.environ.get("VCC", HOME + "/vcc") + "/build/vcc-headless", HOME + "/roms/coco3.rom", str(frames), keys], env=env, stdout=log, stderr=log, timeout=300)
+            if os.environ.get("KEEP"): shutil.copytree(w, os.environ["KEEP"] + f"/{cpu}-{os.getpid()}-{id(e)}")
+            return "\n".join(lines(open(w + "/screen", encoding="utf-8").read()))
+        finally: shutil.rmtree(w, ignore_errors=True)
+
+    def copy(w):
+        "The folders of the examples go onto the disk"
+        r = podman(w, "cd folders; for d in *; do os9 makdir ../d.dsk,$d || exit 1; for f in $d/*; do case $f in *.dbf|*.dbt|*.ndx|*.frm|*.lbl|*.mem) os9 copy $f ../d.dsk,$f;; *) os9 copy -l $f ../d.dsk,$f;; esac || exit 1; done; done")
+        if r.returncode: sys.exit("manual: files not copied: " + r.stdout + r.stderr)
+
+    def words():
+        s = lambda f: open(f"{Xbase.DIR}/src/{f}").read(); w = {m[1]: "a command" for m in re.finditer(r"V\((\w+)\)", s("verbs.h"))}
+        for m in re.finditer(r"\bF\(([A-Z]\w+),", s("funcs.h")): w.setdefault(m[1] + "()", "a function")
+        for m in re.finditer(r'"([A-Z]+)"', re.search(r"static char \*statements\[\] = \{(.*?)\}", s("prog.c"), re.S)[1]): w.setdefault(m[1], "a statement")
+        for f in sorted(os.listdir(Xbase.DIR + "/src")):
+            if f.endswith(".c"):
+                for m in re.finditer(r'\bword\("([A-Z]+)"\)', s(f)): w.setdefault(m[1], "a word of a command, " + f)
+        t = s("cmd.c")
+        for m in re.finditer(r'\{ *"([A-Z]+)"', t): w.setdefault(m[1], "SET")
+        for m in re.finditer(r"static char \*\w+\[\] = \{(.*?)\};", t, re.S):
+            for x in re.findall(r'"([A-Z]{3,})"', m[1]): w.setdefault(x, "SET")
+        return w
+
+    def entry(w):
+        w = w.strip(); m = re.fullmatch(r"([A-Z]+)\(.*", w)
+        if m: return m[1] + "()"
+        return w if re.fullmatch(r"[A-Z]+( [A-Z]+){0,3}|\?\??|@|!|&&?|\*", w) else ""
+
+    # ---- the referees: dBASE III PLUS itself in dos-monster (DBASE3 is a folder with it, DOSMON the folder of github.com/brazilofmux/x86), and Harbour, a free
+    # Clipper, in the container ORACLE. An example must do what both do; as="dbase", "clipper" or "none" says that only one of them does the same, or neither
+    def dbase(e):
+        d = tempfile.mkdtemp(); f = d + "/f"
+        try:
+            Xbase.folder(e, f)
+            for x in os.listdir(f):
+                b = open(f"{f}/{x}", "rb").read(); os.remove(f"{f}/{x}")
+                if os.path.splitext(x)[1] not in (".dbf", ".dbt", ".ndx", ".frm", ".lbl", ".mem"): b = b.replace(b"\n", b"\r\n")
+                open(f"{f}/{x.upper()}", "wb").write(b)
+            for x in ("DBASE.EXE", "DBASE.OVL", "DBASEINL.OVL", "DBASE.MSG"): shutil.copy(f"{os.environ['DBASE3']}/{x}", f)
+            write(f + "/CONFIG.DB", "STATUS=OFF\r\n"); on = "set talk off\r\nset safety off\r\nset alternate to out\r\nset alternate on\r\n"; off = "\r\nclose alternate\r\nquit\r\n"
+            t = open(f + "/PROG.PRG", encoding="cp437", newline="").read(); m = re.search(r"^(procedure|function)\b", t, re.M | re.I)        # (it looks for these only in SET PROCEDURE's file)
+            write(f + "/ZQ.PRG", t[:m.start()] if m else t); proc = "set procedure to zp\r\n" if m else ""; args = e.attrs.get("args", "").split()
+            if m: write(f + "/ZP.PRG", t[m.start():])
+            write(f + "/ZZ.PRG", on + proc + "do zq" + (" with " + ", ".join(f'"{x}"' for x in args) if args else "") + "\r\n? '--END--'" + off)
+            try: subprocess.run([os.environ["DOSMON"] + "/dos-monster", "-W", "-T", "15", "-D", "../screen", "DBASE.EXE", "ZZ"], cwd=f, input=("\r" + Basic.typed(e).replace("\n", "\r")).encode(), capture_output=True, timeout=60)
+            except subprocess.TimeoutExpired: pass
+            t = open(f + "/OUT.TXT", encoding="cp437", newline="").read().replace("\r", "").replace("\x1a", "") if os.path.exists(f + "/OUT.TXT") else ""
+            return t.split("\n--END--")[0] if "--END--" in t else t .split("Called from")[0].rstrip() + "\n<it stops there: " + " ".join(open(d + "/screen", encoding="utf-8").read().split())[-60:] + ">"
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def harbour(e):
+        d = tempfile.mkdtemp()
+        try:
+            Xbase.folder(e, d); ndx = [f[:-4] for f in os.listdir(d) if f.endswith(".ndx")]
+            if ndx: write(d + "/prog.prg", "use members ; index on name to members ; index on city to cities ; use\n".replace(" ; ", "\n") + "SET TALK OFF\n" + e.text)      # (its indexes are .ntx files)
+            r = subprocess.run(["podman", "run", "--rm", "--timeout", "20", "--network", "none", "-i", "-v", d + ":/work", os.environ["ORACLE"], "prog.prg", *e.attrs.get("args", "").split()], input=Basic.typed(e), capture_output=True, text=True, encoding="latin-1", cwd=d)
+            return r.stdout + r.stderr
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def judged(e, want):
+        "Who agrees, and what the others write"
+        r = {}; ours = lines(want)
+        for n, f in (("dbase", Xbase.dbase), ("clipper", Xbase.harbour)): r[n] = lines(Xbase.clean(f(e)))
+        yes = [n for n in r if r[n] == ours or n == "dbase" and [l.split() for l in r[n]] == [l.split() for l in ours]]      # (it shows numbers in other widths)
+        return {2: "both", 0: "none"}.get(len(yes), yes and yes[0]), r
+
+
+for lang in (Forth, C, Basic, Cobol, Xbase): lang.same = lambda ours, theirs: False
 Basic.other, Basic.first = "QBasic", ""
 Forth.first = ""
 Basic.referee = Basic.qbasic
 Basic.agree = lambda ours, msg: bool(ours) and (msg.lower() in ours[-1].lower() or ours[0].startswith("bc: ") and msg != "it did not end")
-LANGS = {"forth": Forth, "basic": Basic, "c": C, "pascal": Pascal, "cobol": Cobol}
+LANGS = {"forth": Forth, "basic": Basic, "c": C, "pascal": Pascal, "cobol": Cobol, "xbase": Xbase}
 
 
 def machine(lang, cpu, batch):
@@ -565,12 +738,14 @@ def machine(lang, cpu, batch):
             cmds = lang.put(e, n, w)
             if isinstance(cmds, str): said[n] = cmds; continue
             go += cmds + [f"echo x >z{n}"]
+            if hasattr(lang, "copy"): continue             # (each has a folder of its own)
             for f, t in e.files.items(): write(f"{w}/in/{f}", t)
             for f in e.attrs.get("needs", "").split(): shutil.copy(f"{ROOT}/{f}", w + "/in/")
         if not go: return [said[n] for n in range(len(batch))]
         write(w + "/in/go", lang.first + "\n".join(go) + "\necho x >zz\n")
         r = podman(w, "for f in in/*; do os9 copy -l $f d.dsk,$(basename $f) || exit 1; done; for f in bin/*; do [ ! -f $f ] || os9 copy $f d.dsk,$(basename $f) || exit 1; done")
         if r.returncode: sys.exit("manual: files not copied: " + r.stderr)
+        if os.path.isdir(w + "/folders"): lang.copy(w)
         p = lambda n: "~" * n
         keys = f"DOS\n{p(60)}" + (f"\n{p(20)}" if cpu == "9" else "") + f"chd /d1\n{p(4)}chx /d1/cmds\n{p(4)}shell <go >>errs\n"
         env = dict(os.environ, VCC_INI=w + "/run.ini", VCC_DISK1=w + "/d.dsk", VCC_FRAMESKIP="100", VCC_SHOT_TEXT=w + "/screen")
@@ -599,10 +774,17 @@ def machine(lang, cpu, batch):
 def run(lang, cpus, found):
     "{(cpu, index): text}"
     size = getattr(lang, "batch", BATCH); of = getattr(lang, "shell", lambda e: False); got = {}
-    kinds = [[k for k, e in enumerate(found) if of(e) == x] for x in (False, True)]
+    seen = [k for k, e in enumerate(found) if hasattr(lang, "picture") and "screen" in e.classes]
+    kinds = [[k for k, e in enumerate(found) if of(e) == x and k not in seen] for x in (False, True)]
     for c in cpus:
         lang.disk(c)
         if kinds[1]: lang.disk(c, True)
+    here = {k: lang.picture(found[k]) for k in seen}; there = [(c, k) for k in seen for c in cpus]; shy = set()
+    with ThreadPoolExecutor(8) as pool:
+        for (c, k), t in zip(there, pool.map(lambda j: lang.there(j[0], found[j[1]]), there)):
+            got[c, k] = here[k] if t is None or t == here[k] else f"{here[k]}\n-- and in VCC:\n{t}"
+            if t is None: shy.add(k)
+    if shy: print(f"{len(shy)} of {len(seen)} screens have keys that VCC cannot be given: only seen here")
     jobs = [(c, ks[i:i + n]) for c in cpus for ks, n in zip(kinds, (size, 4)) for i in range(0, len(ks), n)]
     with ThreadPoolExecutor(8) as pool:
         while jobs:
@@ -739,7 +921,7 @@ def build(name, what):
 
 def trial(f):
     e = Example(); e.text = open(f).read(); e.files = {}; e.attrs = {}; e.where = f; e.classes = []
-    m = re.match(r"(?:[\\']|/\*|\{|\*>) manual: (.*)\n", e.text)
+    m = re.match(r"(?:[\\'*]|/\*|\{|\*>) manual: (.*)\n", e.text)
     if m: e.attrs = {k: v for _, k, v in ATTR.findall(m[1]) if k}; e.classes = [c for c, _, _ in ATTR.findall(m[1]) if c]; e.text = e.text[m.end():]
     return e
 
@@ -750,6 +932,7 @@ def referee(name, only):
     if files: ex = [trial(f) for f in files]; got = run(lang, ["6"], ex)
     else: ex = [e for c in config(name)[1] if not only or any(c.startswith(o) for o in only) for e in examples(name, c)[0]]
     ex = [e for e in ex if not {"noqb", "prompt", "shell"} & set(e.classes)]
+    if hasattr(lang, "judged"): return judges(lang, name, ex, files)
     with ThreadPoolExecutor(12) as pool: other = list(pool.map(lang.referee, ex))
     for i, (e, (text, msg)) in enumerate(zip(ex, other)):
         want = got["6", i] or "" if files else e.want; ours = lines(want)
@@ -763,6 +946,20 @@ def referee(name, only):
         else: same += ok
     if not files: print(f"{name}: {len(ex)} examples in {lang.other}: {same} the same, {len(ex) - same - bad} differ as the book says, {bad} wrong")
     return not bad
+
+
+def judges(lang, name, ex, files):
+    "The same with two referees"
+    ex = [e for e in ex if "screen" not in e.classes]; bad = 0; count = {}; got = run(lang, ["6"], ex) if files else {}
+    with ThreadPoolExecutor(12) as pool: other = list(pool.map(lambda j: lang.judged(j[1], got["6", j[0]] or "" if files else j[1].want), enumerate(ex)))
+    for i, (e, (who, said)) in enumerate(zip(ex, other)):
+        want = e.attrs.get("as", "both"); count[who] = count.get(who, 0) + 1
+        if files: print(f"== {e.where}: {who}\n" + (got["6", i] or ""))
+        elif who == want: continue
+        else: bad += 1; print(f"FAIL {e.where}: agrees with {who}, and not {want}. The book:\n" + "\n".join("    " + l for l in lines(e.want)))
+        for n in said:
+            if who not in ("both", n): print(f"  {n} writes\n" + "\n".join("    " + l for l in said[n]))
+    print(f"{name}: {len(ex)} examples: " + ", ".join(f"{v} as {k}" for k, v in sorted(count.items())) + f"; {bad} wrong"); return not bad
 
 
 def main():

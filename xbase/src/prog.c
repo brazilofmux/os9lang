@@ -120,7 +120,7 @@ static int rawline(FILE *f, char *to, int room1)
     if (*to == '\r') memmove(to, to + 1, strlen(to));       /* (CR and LF, from another computer) */
     k = strlen(to);
     if (k && (to[k - 1] == '\n' || to[k - 1] == '\r')) k--;
-    else if (k == room1 - 1) { theline = 0; error(E_LINE); }
+    else if (k == room1 - 1) { theline = 0; codeline = lineno; error(E_LINE); }
     while (k && (to[k - 1] == '\r' || to[k - 1] == 0x1a)) k--;
     to[k] = 0;
     return k;
@@ -427,7 +427,8 @@ static void statement(char *line)
         return;
     case T_END: if (!nest->kind) error(E_NEST); end1(); return;
     case T_PARAMETERS: case T_PRIVATE: case T_LOCAL:
-        k = names(0);
+        if (k == T_PRIVATE && word("ALL") && !*p) break;
+        p = was; k = names(0);
         if (k < 0) break;               /* with values or arrays: command1 */
         p = line;
         emit(word("PARAMETERS") ? S_PARAM : S_DECLARE, k << 1 | (toupper(*line & 255) == 'L'), 0, code + at, k * 2);
@@ -575,7 +576,7 @@ static struct var *newarg(struct var **list)
     struct var *v = malloc(sizeof *v), **q;
 
     if (!v) error(E_MEMORY);
-    v->next = 0; v->v.t = 'U'; v->v.len = v->v.dec = 0;
+    v->next = 0; v->v.t = 'U'; v->v.len = v->v.dec = v->v.pad = 0;
     for (q = list; *q; q = &(*q)->next) ;
     *q = v;
     return v;
@@ -750,7 +751,8 @@ void callf(struct sym *s, int n)
         call(k, n);
         return;
     }
-    if (deep() || (!n && sp == stack + STACK - 1)) error(E_NESTED);
+    if (deep()) error(E_MEMORY);
+    if (!n && sp == stack + STACK - 1) error(E_NESTED);
     safe();
     making = 0;
     for (k = 0, v = sp - n + 1; k < n; k++, v++) {
@@ -817,7 +819,7 @@ static int suspend(int floor1)
     int k;
     byte was = prompting;
 
-    if (deep()) error(E_NESTED);
+    if (deep()) error(E_MEMORY);
     if (!(line = malloc(LINE))) error(E_MEMORY);
     if (column > 0) newline();
     outs("Do suspended"); newline();
