@@ -32,13 +32,23 @@ MREST   equ     MPIA+3          the loops for silence, as MH
         endc
 LOUD    equ     $BC             (bit 1 is the serial port's: it stays 1)
 D.Tick  equ     $2E             in block 0: down from 60, or 50
+        ifdef   M6809
+LOOP    equ     8               (leay -1,y and bne)
+OVER    equ     1216            38 cycles / 8 * 256
+        else
+LOOP    equ     5
 OVER    equ     1690            what a half takes beside its loops: 33 cycles / 5 * 256
+        endc
 SETUP   equ     160             and a note, before it sounds
 CALC    equ     40              the loops in a turn of tk1
+        ifdef   M6809
+TURN    equ     CALC*5+38
+        else
 TURN    equ     CALC*5+37       its cycles: mostly the same loops as a wave's, so that they need not be known
 *                               better than the wave's
-K60     equ     TURN*2397/100   * 64: turns in 8 ticks, 59.92 a second, to MEK
-K50     equ     TURN*1997/100
+        endc
+K60     equ     TURN*(11985/LOOP)/100   * 64: turns in 8 ticks, 59.92 a second, to MEK
+K50     equ     TURN*(9985/LOOP)/100
         pragma  autobranchlength
         org     0
         include links.asm
@@ -72,7 +82,7 @@ funcs   fdb     r_sound-funcs
         fdb     r_date-funcs
         fdb     r_time-funcs
 fresh   equ     sayby           (a jump that this part does not use)
-MEK     fdb     0,0             cycles a second * 1024 / 5; 0: not known yet
+MEK     fdb     0,0             cycles a second * 1024 / LOOP; 0: not known yet
 MST     fcb     120,4,4,7       tempo, length, octave, eighths that sound
 MSAV    rmb     4
 MSTR    rmb     2               the string: its start, its end, where we are
@@ -451,6 +461,64 @@ qu1     lsrd
         stq     <MH
         clra
 * MN halves of a wave, each MH loops; A: the bits that change
+        ifdef   M6809
+* (on a 6809 a loop has 8 cycles, and each half 38 more; count again after a change)
+tone    sta     <MAM
+        pshs    y
+        ldx     #256
+        ldd     <MH+1
+        cmpd    #256
+        blo     to0
+        ldx     #16
+to0     stx     <MCK
+        clr     <MFR
+        lda     #2
+to1     sta     <MNV
+        ldd     TAB             Break?
+        cmpd    TAB+2
+        beq     to8
+        ldd     <MN+2
+        subd    <MCK
+        tfr     d,x
+        ldd     <MN
+        sbcb    #0
+        sbca    #0
+        bcs     to2
+        std     <MN
+        stx     <MN+2
+        ldx     <MCK
+        bra     to3
+to2     ldx     <MN+2           the last
+        beq     to8
+        clra
+        clrb
+        std     <MN
+        std     <MN+2
+to3     ldy     <MH+1           the first is less by what this took
+        cmpy    #11
+        blo     to4
+        leay    -10,y
+to4     lda     <MNV
+        sta     >$FF20
+        eora    <MAM
+        bra     to6
+to5     sta     >$FF20
+        eora    <MAM
+        ldb     <MFR
+        addb    <MH+3
+        stb     <MFR
+        ldy     <MH+1
+        bcc     to6
+        leax    ,x              one loop more
+        leax    ,x
+to6     leay    -1,y
+        bne     to6
+        leax    -1,x
+        bne     to5
+        bra     to1
+to8     puls    y
+to9     rts
+        else
 tone    sta     <MAM
         ldd     #256
         ldw     <MH+1
@@ -497,6 +565,7 @@ to6     decw
         bne     to5
         bra     to1
 to9     rts
+        endc
 * is Q 0?
 zero    tstd
         bne     ze9
@@ -601,9 +670,15 @@ tk1     orcc    #$50
         lda     <MOWN
         sta     ,u
         andcc   #$AF
+        ifdef   M6809
+        lda     #CALC
+tk2     deca
+        bne     tk2
+        else
         ldw     #CALC
 tk2     decw
         bne     tk2
+        endc
         cmpb    <MTK
         beq     tk0
         stb     <MTK
@@ -620,7 +695,7 @@ be5     puls    u
         muld    #K50
         bra     be7
 be6     muld    #K60
-be7     ldx     #6              * 1024 / 5
+be7     ldx     #6              * 1024 / LOOP
 be8     addr    w,w
         rold
         leax    -1,x

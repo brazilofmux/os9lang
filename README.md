@@ -1,7 +1,7 @@
 # os9lang
 
 Languages for NitrOS-9 Level 2 on the Tandy Color Computer 3, written for small
-memory, for a 6309; C, Pascal, ISLISP, xBase and COBOL also for a [6809](docs/6809.md). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, xBase, and COBOL.
+memory, for a 6309; all but Forth also for a [6809](docs/6809.md) (BASIC there is not on the released disks yet). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, xBase, and COBOL.
 
 - `forth/kernel.asm`: the Forth's kernel, direct threaded, with 16-bit cells.
   It runs at `$0100` in the process's data area.

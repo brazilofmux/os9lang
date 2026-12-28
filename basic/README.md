@@ -1,7 +1,7 @@
 # BASIC for NitrOS-9
 
-QuickBASIC's language, compiled to P-code, for a CoCo 3 with a 6309 and NitrOS-9
-Level 2. It compiles, assembles and runs on the CoCo itself. It has all four kinds of
+QuickBASIC's language, compiled to P-code, for a CoCo 3 with a 6309 (or a 6809:
+`tools/build9.sh`, [what it costs](../docs/6809.md)) and NitrOS-9 Level 2. It compiles, assembles and runs on the CoCo itself. It has all four kinds of
 numbers, strings and arrays, with their functions, `PRINT`, `INPUT`, `DATA`, `IF`,
 `SELECT CASE`, `FOR`, `DO`, `WHILE`, `GOTO`, `GOSUB`, `ON`, `CONST`, `DIM`, `SUB`,
 `FUNCTION`, `DEF FN`, `TYPE`, `STRING * n`, `ON ERROR`, files, `PRINT USING`. `basic` is for typing programs in and running them.

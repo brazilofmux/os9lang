@@ -17,7 +17,7 @@ one() { # NAME
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
     [ "$CPU" = 9 ] && { cp "$NOS9" "$d/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$d/run.ini"; }
     VCC_INI="$d/run.ini" VCC_DISK1="$d/d.dsk" VCC_FRAMESKIP=1 VCC_SHOT_FILE="$d/shot.bmp" VCC_SHOT_TEXT="$d/screen" timeout 110 \
-        "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-9000}" "DOS
+        "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-${CPU:+4}9000}" "DOS
 $(p 60)${CPU:+
 $(p 20)}chd /d1
 $(p 4)chx /d1/cmds
