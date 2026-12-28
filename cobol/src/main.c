@@ -9,9 +9,17 @@ static void put4(long v) { putc((int)(v >> 24), out); putc((int)(v >> 16), out);
 /* what is before DATA DIVISION */
 void divisions(void)
 {
-    skipto(W_ENVIRONMENT, W_DATA, W_PROCEDURE, W_SPECIAL_NAMES);
-    if (tok == W_ENVIRONMENT) {
-        next(); want(W_DIVISION, "DIVISION is missing"); want('.', "a period is missing");
+    int t;
+
+    do {                                /* (what somebody writes behind AUTHOR and so on can have these words, too) */
+        skipto(W_ENVIRONMENT, W_DATA, W_PROCEDURE, W_SPECIAL_NAMES);
+        t = tok;
+        if (t == W_ENVIRONMENT || t == W_DATA) next();
+    } while (tok != t && tok != W_DIVISION && tok != T_END);
+    if (tok != t) next();
+    if (t == W_DATA) { want('.', "a period is missing"); return; }
+    if (t == W_ENVIRONMENT || t == W_SPECIAL_NAMES) {
+        if (t == W_ENVIRONMENT) want('.', "a period is missing");
         for (;;) {
             if (tok == W_CONFIGURATION) { next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing"); }
             else if (tok == W_SOURCE_COMPUTER || tok == W_OBJECT_COMPUTER) {

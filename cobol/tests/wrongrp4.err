@@ -1,0 +1,12 @@
+wrongrp4.cob:17: SUM needs the picture of a number
+wrongrp4.cob:18: this is no control of the report
+wrongrp4.cob:19: GROUP INDICATE belongs to a DETAIL
+wrongrp4.cob:20: SIGN needs SEPARATE here: .
+wrongrp4.cob:21: TYPE is missing
+wrongrp4.cob:23: this needs PAGE LIMIT: PAGE HEADING
+wrongrp4.cob:24: the number of a line needs PAGE LIMIT
+wrongrp4.cob:26: this line cannot be there on the page: REPORT HEADING
+wrongrp4.cob:6: this report has no RD: R1
+wrongrp4.cob:6: this report has no RD: R2
+wrongrp4.cob:6: this report has no RD: R5
+wrongrp4.cob:6: this report has no RD: R7

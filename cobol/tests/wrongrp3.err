@@ -1,0 +1,4 @@
+wrongrp3.cob:21: GENERATE of a report needs CONTROL, and no more than one DETAIL
+wrongrp3.cob:21: a report cannot be here
+wrongrp3.cob:21: this is no report
+3 errors

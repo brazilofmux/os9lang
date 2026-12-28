@@ -138,6 +138,7 @@ void programs(char *file, int called, char **with, int nwith)
         initial();
         begin = procedures(&table);
         if (setjmp(again)) return;
+        writereports();
         list = writefiles();
         if (setjmp(again)) return;
         block(begin, table, list);

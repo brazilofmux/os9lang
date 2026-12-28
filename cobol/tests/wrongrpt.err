@@ -1,0 +1,12 @@
+wrongrpt.cob:15: no FD has a REPORT of this name: NOBODY
+wrongrpt.cob:17: this is less than what must be before it: LAST DETAIL
+wrongrpt.cob:18: this is a control already
+wrongrpt.cob:20: this line cannot be there on the page: PAGE HEADING
+wrongrpt.cob:21: there is such a group already: PAGE HEADING
+wrongrpt.cob:22: PAGE FOOTING needs the number of its first line
+wrongrpt.cob:23: this is no control of the report
+wrongrpt.cob:25: a line cannot be in another one
+wrongrpt.cob:28: this COLUMN is not behind the field before it
+wrongrpt.cob:29: SUM belongs to a CONTROL FOOTING
+wrongrpt.cob:30: SOURCE, SUM or VALUE is missing
+wrongrpt.cob:31: this VALUE is longer than its item

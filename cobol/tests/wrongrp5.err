@@ -1,0 +1,11 @@
+wrongrp5.cob:6: this report has no RD: R1
+wrongrp5.cob:6: this report has no RD: R6
+wrongrp5.cob:27: this cannot be in a section with USE BEFORE REPORTING
+wrongrp5.cob:28: there is a section for this already
+wrongrp5.cob:32: SUPPRESS belongs into a section with USE BEFORE REPORTING
+wrongrp5.cob:33: a file with a REPORT is for OUTPUT or EXTEND
+wrongrp5.cob:34: this name is not known: S
+wrongrp5.cob:35: GENERATE needs a DETAIL, or a report
+wrongrp5.cob:36: this is no report
+wrongrp5.cob:37: a report cannot be here
+10 errors

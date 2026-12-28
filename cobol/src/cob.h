@@ -45,7 +45,7 @@ extern unsigned used;                   /* of temp's */
 
 /* ---- data.c */
 /* as in ../lib/cb.h */
-enum { F_GROUP, F_ALPHA, F_ALNUM, F_ANED, F_NED, F_DISP, F_COMP, F_COMP5, F_PACK, F_COND, F_SCREEN };        /* SCREEN: at: its first line in the table desc, size: how many; value: what is to be called before it is used */
+enum { F_GROUP, F_ALPHA, F_ALNUM, F_ANED, F_NED, F_DISP, F_COMP, F_COMP5, F_PACK, F_COND, F_SCREEN, F_REPORT };        /* SCREEN: at: its first line in the table desc, size: how many; value: what is to be called before it is used. REPORT: see report.c */
 #define SIGNED 1
 #define SEPARATE 2
 #define LEADING 4
@@ -87,6 +87,9 @@ struct tkey { int table; unsigned name; uchar down; };
 extern struct tkey tkeys[TKEYS];         /* ASCENDING KEY, DESCENDING KEY */
 extern int ntkeys;
 void nameit(int k);
+unsigned valueof(void);                 /* a literal, kept */
+unsigned newplace(unsigned n);          /* so many bytes at the end of the storage */
+int additem(unsigned name, int parent); /* one that no level number declares */
 void picture(struct item *i, int screen);
 void aspicture(struct item *i);         /* when all of its clauses are known */
 void endofitems(void);
@@ -195,6 +198,7 @@ struct node *condition(void);
 struct node *node(int op, struct node *l, struct node *r);
 struct node *leaf(struct opnd *o);
 struct node *relation(struct node *l, int rel, struct node *r);
+struct opnd *kept(unsigned h);           /* what valueof kept */
 struct node *condname(int k, struct opnd *o);   /* item k has level 88 */
 void branch(struct node *n, int l, int sense);  /* goes to l if n is sense */
 extern int waiting;                     /* numbers that are there already */
@@ -255,11 +259,14 @@ struct afile {
     unsigned relkey;                    /* RELATIVE KEY, a name */
     int table;                          /* the number of its struct table for ../lib/table.h */
 };
+#define FIXED 16                        /* in flags, and not for the runtime: RECORD CONTAINS n */
 enum { SEQ, LINES, VARYING, INDEXED, RELATIVE };        /* org */
 #define FILES 15
 extern struct afile files[FILES + 1];    /* from 1 on */
 extern int nfiles;
 extern int uses[4];                     /* USE for all files of a kind */
+int maybe(char *w);                     /* a word that is not reserved, and past it */
+unsigned integer(void);
 int filewith(int k);                    /* the file that item k belongs to, or 0 */
 void inputoutput(void);                 /* INPUT-OUTPUT SECTION */
 int filedescription(void);              /* FD: which one */
@@ -275,6 +282,20 @@ int writefiles(void);                   /* what the runtime must know of them; t
 void newfiles(void);
 void deletefile(void);
 void startfile(void);
+
+/* ---- report.c */
+void reportof(int k);                   /* FD: REPORT IS */
+int hasreport(int k);
+void rd(void);
+void reportentry(void);
+void endreports(void);
+void newreports(void);
+void writereports(void);
+void usebegins(void);
+int beforereport(int k);                /* USE BEFORE REPORTING */
+void initiates(int end);                /* INITIATE, TERMINATE */
+void generate(void);
+void suppress(void);
 
 /* ---- tables.c */
 struct akey { uchar file, dups; unsigned name, at, size; };     /* where it is in the record */

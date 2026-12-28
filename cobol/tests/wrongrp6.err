@@ -1,0 +1,7 @@
+wrongrp6.cob:6: this report has no RD: R1
+wrongrp6.cob:6: this report has no RD: R6
+wrongrp6.cob:6: this report has no RD: R8
+wrongrp6.cob:17: this name is not known: NOWHERE
+wrongrp6.cob:19: SUM needs a number
+wrongrp6.cob:20: UPON needs a DETAIL of this report
+6 errors

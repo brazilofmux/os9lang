@@ -284,7 +284,7 @@ toolong:
 }
 
 /* ---- VALUE. A character, then: S text, N number, F the character of a figurative constant, A text again and again */
-static unsigned valueof(void)
+unsigned valueof(void)
 {
     char s[LONGEST + 4];
     int neg = 0, k = 0;
@@ -675,6 +675,26 @@ void endofitems(void)
     resolveodo();
 }
 
+unsigned newplace(unsigned n)
+{
+    unsigned at = total;
+
+    if (at + n < at) fatal("there is no room for so much data", 0);
+    total += n;
+    return at;
+}
+
+int additem(unsigned name, int parent)
+{
+    char s[256];
+    int k = newitem();
+    struct item *i = item(k);
+
+    i->parent = parent; i->at = total;
+    if (name) { i->name = name; fetch(name, s); i->hash = hashof(s); relink(k); }
+    return k;
+}
+
 /* an item that is in no group and that the program does not declare */
 int plain(char *name, int type, int size, int digits)
 {
@@ -705,10 +725,12 @@ static void filerecords(int k)
     if (k) files[k].at = sharing(k) ? files[sharing(k)].at : total;
 }
 
+static int inreports = 0;
+
 void datadivision(void)
 {
     if (setjmp(again)) {
-        used = 0;
+        if (!inreports) used = 0;               /* (what is known of them is in temp's memory) */
         if (nopen && item(nitems)->type == F_GROUP && !item(nitems)->size) {     /* so that there is no other error for it */
             item(nitems)->type = F_ALNUM; item(nitems)->size = 1; item(nitems)->flags |= WRONG;
         }
@@ -723,27 +745,35 @@ void datadivision(void)
             continue;
         case W_FD: filerecords(0); filerecords(filedescription()); want('.', "a period is missing"); continue;
         case W_WORKING_STORAGE:
-            if (ended) fatal("SCREEN SECTION must be the last one", 0);
+            if (ended) fatal("SCREEN SECTION and REPORT SECTION must be the last ones", 0);
             filerecords(0);
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             while (nopen) close1();
             inlinkage = 0;
             continue;
-        case T_NUM: if (ended) screens(); else entry(); continue;
+        case T_NUM: if (inreports) reportentry(); else if (ended) screens(); else entry(); continue;
+        case T_NAME: if (!inreports || !is("RD")) break; rd(); continue;
         case W_SCREEN:
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             filerecords(0); endofitems();
+            if (inreports) { endreports(); inreports = 0; }
             datadivision();                     /* (as endofitems used the way back from errors) */
             return;
-        case W_PROCEDURE: case T_END: filerecords(0); endofitems(); filesknown(); return;
+        case W_REPORT:
+            next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
+            filerecords(0); endofitems();
+            inreports = 1; used = 0;
+            datadivision();
+            return;
+        case W_PROCEDURE: case T_END: filerecords(0); endofitems(); endreports(); inreports = 0; filesknown(); return;
         case W_LINKAGE:
-            if (ended) fatal("SCREEN SECTION must be the last one", 0);
+            if (ended) fatal("SCREEN SECTION and REPORT SECTION must be the last ones", 0);
             filerecords(0);
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             while (nopen) close1();
             inlinkage = 1;
             continue;
-        case W_REPORT: case W_LOCAL_STORAGE:
+        case W_LOCAL_STORAGE:
             fatal("this section is not known yet", tbuf);
         }
         error("this cannot be here", tbuf);
@@ -893,6 +923,7 @@ void newdata(int level)
     else nitems = firsts[level] - 1;
     if (!level) { firsts[0] = 1; nitems = 0; }
     deep = level; firstitem = firsts[level];
+    newreports(); inreports = 0;
     total = 0; infile = inlinkage = firstone = nlinks = ntkeys = nodos = nopen = ended = 0; nexterns = 0;
     while (nglobals && globals[nglobals - 1].deep >= level) nglobals--;
     for (j = 0; j < nglobals; j++) {

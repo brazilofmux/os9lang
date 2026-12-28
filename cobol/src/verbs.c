@@ -979,8 +979,11 @@ static int statement(void)
     case W_INSPECT: inspect(); break;
     case W_INITIALIZE: initialize(); break;
     case W_SEARCH: search(); break;
-    case W_ALTER: case W_GENERATE: case W_INITIATE: case W_MERGE:
-    case W_RELEASE: case W_RETURN: case W_SORT: case W_TERMINATE: case W_REPLACE:
+    case W_INITIATE: initiates(0); break;
+    case W_GENERATE: generate(); break;
+    case W_TERMINATE: initiates(1); break;
+    case W_SUPPRESS: suppress(); break;
+    case W_ALTER: case W_MERGE: case W_RELEASE: case W_RETURN: case W_SORT: case W_REPLACE:
         error("this statement is not known yet", tbuf);
     default: return 0;
     }
@@ -1028,7 +1031,7 @@ int procedures(int *table)
         localend(0);
         if (tok == W_END) {
             next();
-            if (declaring && tok == W_DECLARATIVES) { next(); want('.', "a period is missing"); endsection(); declaring = 0; continue; }
+            if (declaring && tok == W_DECLARATIVES) { next(); want('.', "a period is missing"); endsection(); usebegins(); declaring = 0; continue; }
             if (tok != W_PROGRAM) error("this cannot be here", "END");
             break;
         }

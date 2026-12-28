@@ -1,0 +1,104 @@
+      * Where groups go: the odd cases of the tables in the standard. Each report is one of them
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. REPORTS2.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT PRT ASSIGN TO "odd.prn".
+           SELECT CHK ASSIGN TO "odd.prn"
+              ORGANIZATION LINE SEQUENTIAL.
+           SELECT TWO ASSIGN TO "two.prn".
+           SELECT CH2 ASSIGN TO "two.prn"
+              ORGANIZATION LINE SEQUENTIAL.
+       DATA DIVISION.
+       FILE SECTION.
+       FD  PRT REPORTS ARE R1 R2 R3 R4.
+       FD  CHK.
+       01  CHK-LINE PIC X(30).
+       FD  TWO REPORTS ARE C1 C2.
+       FD  CH2.
+       01  CH2-LINE PIC X(30).
+       WORKING-STORAGE SECTION.
+       77  DEPT PIC 9 VALUE 1.
+       77  E PIC 9 VALUE 0.
+       77  N PIC 999 VALUE 0.
+       77  A PIC 99 VALUE 5.
+       REPORT SECTION.
+      * NEXT GROUP n that is behind us: on the next page, and the group is on the line after it. TERMINATE is a break at FINAL
+       RD  R1 CONTROLS ARE FINAL DEPT
+           PAGE LIMIT 10 HEADING 1 FIRST DETAIL 3 LAST DETAIL 7
+           FOOTING 8.
+       01  TYPE RH LINE 2 NEXT GROUP NEXT PAGE COLUMN 1 VALUE "R1 HEAD".
+       01  TYPE PH LINE 1.
+           05 COLUMN 1 VALUE "PAGE".
+           05 COLUMN 6 PIC 9 SOURCE PAGE-COUNTER.
+       01  D1 TYPE DE LINE PLUS 1 NEXT GROUP 5 COLUMN 1 VALUE "TO 5".
+       01  D3 TYPE DE LINE PLUS 1.
+           05 COLUMN 1 VALUE "ONE AT".
+           05 COLUMN 8 PIC Z9 SOURCE LINE-COUNTER.
+       01  TYPE CF DEPT LINE PLUS 1 NEXT GROUP NEXT PAGE
+             COLUMN 1 VALUE "DEPT".
+       01  TYPE CF FINAL LINE PLUS 1 COLUMN 1 VALUE "FINAL".
+      * a footing can go down to FOOTING, a detail to LAST DETAIL; a group is on one page; LINE n that is behind us
+       RD  R2 CONTROL DEPT
+           PAGE 12 LINES FIRST DETAIL 2 LAST DETAIL 6 FOOTING 9.
+       01  TYPE CH DEPT LINE PLUS 1 COLUMN 1 VALUE "DEPT HEAD".
+       01  F1 TYPE DE LINE 2 COLUMN 1 VALUE "LINE 2".
+       01  F2 TYPE DE.
+           05 LINE PLUS 1 COLUMN 1 VALUE "FIRST".
+           05 LINE PLUS 2 COLUMN 1 VALUE "SECOND".
+       01  F3 TYPE DE LINE NEXT PAGE COLUMN 1 VALUE "NEXT PAGE".
+       01  TYPE CF DEPT.
+           05 LINE PLUS 1 COLUMN 1 VALUE "FOOT".
+           05 LINE PLUS 2 COLUMN 1 PIC 9(5) SUM A UPON F2.
+       01  TYPE PF LINE 11 COLUMN 1 VALUE "PF".
+       01  TYPE RF LINE PLUS 1 COLUMN 1 VALUE "RF".
+      * without PAGE
+       RD  R3 CONTROL FINAL.
+       01  G1 TYPE DE LINE PLUS 2 NEXT GROUP PLUS 1
+             COLUMN 1 VALUE "TWO DOWN".
+       01  TYPE CF FINAL LINE PLUS 1 COLUMN 1 PIC ZZ9 SUM A.
+       01  TYPE RF LINE PLUS 1 COLUMN 1 VALUE "R3 END".
+      * nothing is generated: nothing is printed
+       RD  R4 CONTROL FINAL PAGE 5.
+       01  H1 TYPE DE LINE PLUS 1 COLUMN 1 VALUE "NEVER".
+       01  TYPE CF FINAL LINE PLUS 1 COLUMN 1 VALUE "NEVER".
+      * two at the same time in a file
+       RD  C1 CODE "A:".
+       01  K1 TYPE DE LINE PLUS 2 COLUMN 1 PIC 99 SOURCE A.
+       RD  C2 CODE "B:".
+       01  K2 TYPE DE LINE PLUS 1 COLUMN 3 PIC ZZZ9.9 SOURCE A.
+       PROCEDURE DIVISION.
+       BEGIN.
+           OPEN OUTPUT PRT TWO.
+           INITIATE R1.
+           GENERATE D3. GENERATE D3. GENERATE D3. GENERATE D1.
+           GENERATE D3. GENERATE D1. GENERATE D3.
+           TERMINATE R1.
+           INITIATE R2.
+           GENERATE F1. GENERATE F2. GENERATE F3. GENERATE F1.
+           GENERATE F2. GENERATE F2.
+           MOVE 2 TO DEPT.
+           GENERATE F2. GENERATE F1.
+           MOVE 3 TO DEPT. GENERATE F2. MOVE 4 TO DEPT. GENERATE F3.
+           TERMINATE R2.
+           INITIATE R3 R4.
+           GENERATE G1. GENERATE G1. GENERATE R3.
+           TERMINATE R3 R4.
+           INITIATE C1 C2.
+           GENERATE K1. GENERATE K2. ADD 1 TO A.
+           GENERATE K2. GENERATE K1.
+           TERMINATE C1 C2.
+           CLOSE PRT TWO.
+           OPEN INPUT CHK CH2.
+           PERFORM UNTIL E = 1
+              READ CHK AT END MOVE 1 TO E
+              NOT AT END ADD 1 TO N
+                 DISPLAY N " " CHK-LINE "|"
+           END-PERFORM.
+           MOVE 0 TO E.
+           PERFORM UNTIL E = 1
+              READ CH2 AT END MOVE 1 TO E
+              NOT AT END DISPLAY CH2-LINE "|"
+           END-PERFORM.
+           STOP RUN.

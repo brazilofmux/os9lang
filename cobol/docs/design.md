@@ -318,3 +318,33 @@ How it was checked:
 - **Random programs:** 240 with the new statements but `CALL` printed the same as with slow32-public's compiler, 120 of them on a 6809. Kept out of them: text that is no number moved to a number (`2-` is -2 here, and `1,234` is 1234), and two places where that compiler is wrong.
 - Not tried: a real CoCo; `CALL` in random programs; large programs of many files.
 - Later the same day three rules were put right, found by comparing with slow32-public's compiler and the standard: `REWRITE` and `DELETE` after a `WRITE` that was refused are 43; `OPEN EXTEND` of a relative file goes on behind the last record that is still there; what `INSPECT` looks for can be a number with a sign, and only its digits count.
+
+## Step 6, as it is (2026-12-28)
+
+The whole report module of COBOL-85: `src/report.c` makes the tables and functions, `lib/report.c` counts lines and pages.
+
+- **`RD`:** `CONTROL` with `FINAL`, `PAGE LIMIT`, `HEADING`, `FIRST DETAIL`, `LAST DETAIL`, `FOOTING`, `CODE`. A file can have several reports, also at the same time.
+- **Groups:** all seven types; `LINE n`, `PLUS n`, `NEXT PAGE`; `NEXT GROUP`; `COLUMN`, also `PLUS n`; `SOURCE`, `VALUE`, `SUM` with `UPON` and `RESET`, sums of sums; `GROUP INDICATE`. The clauses can be in any order. `VALUE` needs no picture.
+- **Statements:** `INITIATE`, `GENERATE` of a `DETAIL` or a report, `TERMINATE`; `USE BEFORE REPORTING` with `SUPPRESS PRINTING`; `LINE-COUNTER` and `PAGE-COUNTER`, with `OF` when there are several.
+- **The compiler looks at the page, too:** a line that is outside its part of the page, fields on top of each other, a second footing for the same control and so on are errors.
+
+Where a group goes is as the tables of the standard say it:
+
+- A group is never on two pages. A `DETAIL` or a `CONTROL HEADING` can go down to `LAST DETAIL`, a `CONTROL FOOTING` to `FOOTING`.
+- `NEXT GROUP 5` when line 5 is behind us: the next page, and what comes there begins behind line 5.
+- `TERMINATE` is a break of the most major control. With `FINAL`, the `NEXT GROUP` of a lower footing does not count then.
+- `LINE NEXT PAGE` does nothing on a page that has no body group yet.
+- There is no form feed: a page is `PAGE LIMIT` lines, the last one, too. Without `PAGE` it has no end.
+
+Not there: what COBOL 2002 added (`PRESENT WHEN`, `OCCURS` and `VARYING` in a report), `GLOBAL` reports. A line has 256 characters at most.
+
+300 lines with four fields each take 4 seconds on a 6309, loading the program included. `cob1` has 179K now; it takes 2 % longer for programs without a report.
+
+How it was checked:
+
+- **NIST:** RW, 40 of 40 tests are good. The numbers of the other modules did not change.
+- `tests/reports1` is a usual report, `tests/reports2` has the odd cases, looked at line by line; `tests/wrongrp*` are the errors. All tests pass on a 6309 and a 6809, and the compiler on the CoCo writes the same as here, also for NIST's four programs.
+- **Random reports:** 114 against slow32-public's compiler. 107 were the same. It refuses 3 because `GENERATE` of a report needs `CONTROL`, which ours now says as well. In 4 it puts one group on two pages.
+  Kept out of them, because the two differ there and we follow the tables: control footings of several lines or between `LAST DETAIL` and `FOOTING`, `LINE n` and `LINE NEXT PAGE` of a `DETAIL`, `NEXT GROUP n`, `NEXT GROUP NEXT PAGE` of a `REPORT HEADING`, a `SUM` of a sum that has `RESET`.
+- Still open: a sum with `RESET ON` a higher control, added up in a higher footing. We add it each time its own footing comes, that compiler only when it becomes 0.
+- Not tried: a real CoCo, a real printer; random reports on a 6809.

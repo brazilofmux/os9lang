@@ -14,8 +14,10 @@ def place(m):
 for f in sorted(glob.glob("src/*.c")):
     s = call.sub(place, open(f).read())
     open(f"{to}/{os.path.basename(f)}", "w").write(s.replace('#include "cob.h"', '#include "cob.h"\nextern char messages[];', 1))
-text = "".join(re.sub(r"\\(.)", r"\1", s) + "\0" for s in all).encode()      # (as numbers: a string of our C cannot be so long)
+text = "".join(re.sub(r"\\(.)", r"\1", s) + "\0" for s in all).encode()
 assert len(text) == size
+N = 64                                                                        # (a string of our C cannot be so long: many short ones)
+def quoted(b): return '"' + "".join(chr(c) if 32 <= c < 127 and c not in b'"\\?' else "\\%03o" % c for c in b) + '"'
 with open(f"{to}/messages.c", "w") as o:
-    o.write("char messages[] = {\n" + "".join(",".join(map(str, text[i:i + 30])) + ",\n" for i in range(0, size, 30)) + "0 };\nunsigned messagesize = %d;\n" % size)
+    o.write(f"char messages[][{N}] = {{\n" + "".join(quoted(text[i:i + N].ljust(N, b"\0")) + ",\n" for i in range(0, size, N)) + "};\nunsigned messagesize = %d;\n" % size)
 print(len(all), "messages,", size, "bytes")

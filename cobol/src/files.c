@@ -3,7 +3,6 @@
 
 #define OPTIONAL 1
 #define STANDARD 2
-#define FIXED 16                        /* RECORD CONTAINS n: with one length. (Only here) */
 enum { INPUT = 1, OUTPUT, IO, EXTEND };
 
 struct afile files[FILES + 1];
@@ -42,14 +41,14 @@ int filewith(int k)
     return 0;
 }
 
-static int maybe(char *w)
+int maybe(char *w)
 {
     if (!is(w)) return 0;
     next();
     return 1;
 }
 
-static unsigned integer(void)
+unsigned integer(void)
 {
     long v;
 
@@ -266,7 +265,11 @@ int filedescription(void)
                 if (!top) break;
                 aline(f, top);
             }
-        } else if (tok == W_REPORT || is("REPORTS")) error("REPORT is not known yet", 0);
+        } else if (tok == W_REPORT || is("REPORTS")) {
+            if (f->org >= INDEXED) error("this file cannot be printed", 0);
+            f->org = LINES;
+            next(); reportof(k);
+        }
         else if (tok == W_GLOBAL || tok == W_EXTERNAL) error("a file cannot be GLOBAL or EXTERNAL here", 0);
         else error("a period is missing, or this clause is not known", tbuf);
     }
@@ -280,6 +283,13 @@ void endfile(int k)
     unsigned most = 0, least = 65535u;
     int j;
 
+    if (hasreport(k)) {                 /* its record is a line, and endreports finds a place for it */
+        if (f->first) error("a file with a REPORT has no other records", 0);
+        if (f->linage) error("a file with a REPORT has no LINAGE", 0);
+        f->first = f->last = additem(0, 0);
+        item(f->first)->type = F_ALNUM; item(f->first)->flags = REDEF; item(f->first)->level = 1;
+        return;
+    }
     if (!f->first) error("this file has no record", 0);
     for (j = f->first; j <= f->last; j++) if (!item(j)->parent && item(j)->type < F_COND && !(item(j)->flags & INDEX)) {
         if (item(j)->size > most) most = item(j)->size;
@@ -330,7 +340,9 @@ void use(int k)
 {
     int m, j;
 
+    usebegins();
     next();
+    if (have(W_BEFORE)) { if (!maybe("REPORTING")) error("REPORTING is missing", tbuf); item(beforereport(finditem()))->value = k; return; }
     if (have(W_FOR)) error("this USE is not known", 0);
     have(W_AFTER); have(W_STANDARD);
     if (!maybe("EXCEPTION")) want(W_ERROR, "ERROR is missing");
@@ -355,6 +367,7 @@ void openfiles(void)
         do {
             k = thefile();
             if (m == IO && files[k].org == LINES) error("lines cannot be opened for I-O", 0);
+            if ((m == INPUT || m == IO) && hasreport(k)) error("a file with a REPORT is for OUTPUT or EXTEND", 0);
             if (m == EXTEND && files[k].linage) error("a file with LINAGE cannot be opened to EXTEND it", 0);
             if (m == EXTEND && files[k].access) error("a file must have ACCESS SEQUENTIAL to EXTEND it", 0);
             if (is("REVERSED")) error("REVERSED is not known", 0);

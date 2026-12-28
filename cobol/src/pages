@@ -1,15 +1,17 @@
 item out2 databyte
-page aspicture checkvalue condition88 entry1 isglobal latername newitem origin sets several source tryopen usageword valueof
-page aline datadivision entry filerecords filesknown function picture screens sharing
-page acceptat begindata begins block body dataaddress datablock datafunction divisions enddata firstof flushblock flushbytes goback isword newdata newfiles newtables nextof perform placed placeof programs public relink skipto step usesrc
-page address addto begin both branch call codeline compare constant copybytes describe external extvar fill flushtext inblocks intable isnumeric jump label literaldata load loadint loadnode loadopnd local number1 op0 op1 op2 opb opg room setint sized sizephrase small store storeint textdata thing uselabel
-page addtext arith arithmetic caseq comparison condname fetch filenamed finish fullrelop hashof indexname isitem isrelop itemnamed keep laterfind lookup nameit negation outs part partof powers primary product relop show1 subscript sum whole1
-page another characters equals filedescription integer keywith named1 plain startfile startrelation walk writetable zeros
-page add1 aname condition conjunction counter dataword either endsection expression finditem have itemopnd kindword leaf literal moves named newentry newlink next node numeric operand picword position procedures receiver receivers relation scan subscripts temp thefile truth want wordtoken
-page accept1 capitals copy endfile endscreen fixed newspecial number number2 organization overlap programid pseudo search shared shortest span upto1
-page addsub compute doop exits filewith giving goes ifs invalidfollows localend localsave multiply newlabel notphrase onphrase phrases statement statements tablecall writefile
-page accepted bytes cursorat extfunction field fills initial lateritem main needslinks one program put4 setlinks some writefiles
-page beginproc checkkey comparetext cut divide endproc evaluate findpara findpara1 heading isname newpara odoin once order para readfile reads resolve returncode startproc stopproc upto when1
-page astext callprogram chars close1 display displayat endofitems figure inspect isoperand isplace keysknown regions resolveodo showscreen strings whole
-page acceptscreen bound callit cancel deletefile digits element find funcresult funcvalue intof isdevice matches move replacing sameword textword unstring work
-page akey assign clause closefiles endgroup getline1 inputoutput is iscolumn maybe modeword moreline newline openfiles places selects special using
+page acceptat aspicture checkvalue close1 condition88 entry1 indexname keep latername nameit newitem several sharing subscript term usageword valueof whole whole1
+page acceptscreen another body characters endgroup main named1 origin perform put4 shared showscreen source span step suppress terms tryopen walk writereports
+page accepted bound control datadivision deletefile endofitems endreports entry equals filerecords newentry plain reportof resolveodo screens
+page accept1 additem addline akey caseq condname entryword fill firstof initiates isglobal kept newplace odoin relink reportentry startfile startrelation
+page arith astext beforereport begins branch chars compare constant intable intof isnumeric newdata newreports nextof number order search strings upto1 use usebegins
+page assign begindata block cancel dataaddress datablock datafunction enddata flushblock flushbytes generate inputoutput isword needslinks organization selects tables usesrc when1 writetable
+page add aname copy filedescription functions integer overlap rd rdword special
+page callprogram checkgroup due filesknown findall fullrelop keysknown keywith matches onphrase placed readfile reads relop replacing sameword textword unstring
+page address addtext addto begin both call codeline comparetext copybytes describe display doop endproc endsection external extvar find flushtext inblocks isoperand literaldata load loadint loadnode loadopnd local number1 op0 op1 op2 opb opg room setint show1 sized sizephrase small stopproc store storeint textdata thing which
+page capitals comparison condition conjunction counter either evaluate expression finditem have ifs isrelop jump kindword label negation newlabel newtables next notphrase number3 part phrases picword programid receivers scan skipto tablecall thefile truth uselabel want wordtoken
+page bytes callit element endscreen exits fills fixed funcresult funcvalue initial number2 one placeof pseudo some work
+page clause closefiles cursorat displayat endfile fetch filenamed filewith hashof hasreport invalidfollows is iscolumn isdevice isitem isplace itemnamed laterfind lookup maybe modeword openfiles places position report1 shortest typeof1 writefile
+page add1 addsub checkkey compute divide giving inspect length multiply numeric once plainly public regions sets upto using
+page arithmetic digits end function itemopnd leaf linefunction literal move moves named node operand partof place powers primary product receiver relation subscripts sum temp
+page dataword divisions extfunction field getline1 lateritem localend localsave moreline newfiles newline newspecial procedures programs statement statements writefiles zeros
+page aline beginproc cut figure findpara findpara1 finish goback goes heading isname newlink newpara outs para picture program resolve returncode setlinks startproc width

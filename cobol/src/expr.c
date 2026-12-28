@@ -170,7 +170,7 @@ struct opnd *named(int k)
 {
     struct opnd *o;
 
-    if (item(k)->type >= F_COND) error(item(k)->type == F_COND ? "a condition cannot be here" : "a screen cannot be here", 0);
+    if (item(k)->type >= F_COND) error(item(k)->type == F_COND ? "a condition cannot be here" : item(k)->type == F_REPORT ? "a report cannot be here" : "a screen cannot be here", 0);
     o = itemopnd(k);
     subscripts(o, k);
     return o;
@@ -262,39 +262,41 @@ int isnumeric(struct node *n)
     return n->op != N_OPND || NUMBER(n->o) || (n->o->kind == K_FIG && n->o->fig == '0');
 }
 
+/* what valueof kept */
+struct opnd *kept(unsigned h)
+{
+    char s[256], *p, *q;
+    int len = fetch(h, s);
+    struct opnd *c = (struct opnd *)temp(sizeof(struct opnd));
+
+    p = q = c->text = (char *)temp(len + 1);
+    c->size = len - 1;
+    c->type = F_ALNUM;
+    memcpy(p, s + 1, len);
+    if (*s == 'S') c->kind = K_STR;
+    else if (*s == 'A') c->kind = K_ALL;
+    else if (*s == 'F') { c->kind = K_FIG; c->fig = s[1] ? s[1] : 0; c->size = 1; if (s[1] == '0') { c->type = F_DISP; c->digits = 1; } }
+    else {
+        c->kind = K_NUM; c->type = F_DISP;
+        if (*p == '-') { c->neg = 1; c->flags = SIGNED; p++; }
+        for (; *p; p++) if (*p == '.') c->scale = strlen(p + 1); else *q++ = *p;
+        *q = 0;
+        c->size = c->digits = q - c->text;
+    }
+    return c;
+}
+
 struct node *condname(int k, struct opnd *o)
 {
     uchar v[256];
-    char s[256];
     int n = fetch(item(k)->value, (char *)v), j, m;
     struct node *all = 0, *a, *x[2];
-    struct opnd *c;
 
     for (j = 0; j < n; j += 4) {
         for (m = 0; m < 2; m++) {
             unsigned h = v[j + 2 * m] << 8 | v[j + 2 * m + 1];
-            int len;
 
-            if (!h) { x[m] = 0; continue; }
-            len = fetch(h, s);
-            c = (struct opnd *)temp(sizeof(struct opnd));
-            c->text = (char *)temp(len + 1);
-            c->size = len - 1;
-            c->type = F_ALNUM;
-            memcpy(c->text, s + 1, len);
-            if (*s == 'S') c->kind = K_STR;
-            else if (*s == 'A') c->kind = K_ALL;
-            else if (*s == 'F') { c->kind = K_FIG; c->fig = s[1] ? s[1] : 0; c->size = 1; if (s[1] == '0') { c->type = F_DISP; c->digits = 1; } }
-            else {
-                char *p = c->text, *q = c->text;
-
-                c->kind = K_NUM; c->type = F_DISP;
-                if (*p == '-') { c->neg = 1; c->flags = SIGNED; p++; }
-                for (; *p; p++) if (*p == '.') c->scale = strlen(p + 1); else *q++ = *p;
-                *q = 0;
-                c->size = c->digits = q - c->text;
-            }
-            x[m] = leaf(c);
+            x[m] = h ? leaf(kept(h)) : 0;
         }
         if (x[1]) a = node(N_AND, relation(leaf(o), R_GE, x[0]), relation(leaf(o), R_LE, x[1]));
         else a = relation(leaf(o), R_EQ, x[0]);
