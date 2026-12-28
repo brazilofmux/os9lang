@@ -1,4 +1,4 @@
-* A Forth for the 6309 under NitrOS-9 Level 2: the kernel image.
+* A Forth for the 6309 and the 6809 under NitrOS-9 Level 2: the kernel image.
 *
 * The image runs at a fixed address in the process's data area (which starts
 * at 0 in Level 2); boot.asm is the OS-9 module that copies it there.
@@ -10,6 +10,49 @@
         setdp   0
 IMAGE   equ     $0100
 
+* For a 6809 (M6809 defined): these are macros, the rest has an ifdef
+        ifdef M6809
+clrd    macro
+        clra
+        clrb
+        endm
+comd    macro
+        coma
+        comb
+        endm
+negd    macro
+        nega
+        negb
+        sbca    #0
+        endm
+asld    macro
+        aslb
+        rola
+        endm
+asrd    macro
+        asra
+        rorb
+        endm
+lsrd    macro
+        lsra
+        rorb
+        endm
+tstd    macro
+        cmpd    #0
+        endm
+andd    macro                   only with ,s++
+        anda    ,s+
+        andb    ,s+
+        endm
+ord     macro                   only with ,s++
+        ora     ,s+
+        orb     ,s+
+        endm
+eord    macro                   only with ,s++
+        eora    ,s+
+        eorb    ,s+
+        endm
+        endc
 NEXT    macro
         jmp     [,y++]
         endm
@@ -53,6 +96,12 @@ vATX    equ     $2C             a word for BYE to run first, or 0
 SYSGO   equ     $30             swi2, the call's number, rts
 vRLIM   equ     $34             the return stack is nearly full here
 NBUF    equ     $40             a counted, upper case name
+        ifdef M6809
+M0      equ     $38             more temporaries
+M1      equ     $3A
+M2      equ     $3C
+W9      equ     $3E             what W is for the 6309, mostly
+        endc
 
 * A window is 8K of the address space that overlays take turns in:
 *   the block that running code needs there (0 none), the block that is there,
@@ -156,7 +205,7 @@ loop1   leau    4,u
 XPLOOP  std     T0
         ldd     ,u
         subd    2,u
-        eora    #$80
+        eora     #$80
         addd    T0
         bvs     ploop1
         ldd     ,u
@@ -225,10 +274,18 @@ OVER    pshs    d
         HDR     3
         fcc     "ROT"
 ROT     ldx     ,s
+        ifdef M6809
+        std     T0
+        ldd     2,s
+        stx     2,s
+        ldx     T0
+        stx     ,s
+        else
         ldw     2,s
         stx     2,s
         std     ,s
         tfr     w,d
+        endc
         NEXT
         HDR     3
         fcc     "NIP"
@@ -259,12 +316,22 @@ DDROP   leas    2,s
         HDR     5
         fcc     "2SWAP"
 DSWAP   ldx     ,s
+        ifdef M6809
+        std     T0
+        ldd     4,s
+        stx     4,s
+        std     ,s
+        ldd     2,s
+        ldx     T0
+        stx     2,s
+        else
         ldw     4,s
         stx     4,s
         stw     ,s
         ldx     2,s
         std     2,s
         tfr     x,d
+        endc
         NEXT
         HDR     5
         fcc     "2OVER"
@@ -277,8 +344,14 @@ DOVER   pshs    d
         fcc     "DEPTH"
 DEPTH   tfr     s,x
         pshs    d
+        ifdef M6809
+        stx     T0
+        ldd     vS0
+        subd    T0
+        else
         ldd     vS0
         subr    x,d
+        endc
         asrd
         NEXT
         HDR     3
@@ -334,6 +407,168 @@ MINUS   subd    ,s++
         NEXT
         HDR     1
         fcc     "*"
+        ifdef M6809
+STAR    std     T0
+        lda     1,s
+        mul
+        std     T1
+        lda     ,s
+        ldb     T0+1
+        mul
+        addb    T1
+        stb     T1
+        lda     1,s
+        ldb     T0
+        mul
+        addb    T1
+        stb     T1
+        ldd     T1
+        leas    2,s
+        NEXT
+        HDR     3
+        fcc     "UM*"
+UMSTAR  ldx     ,s
+        jsr     umul
+        stx     ,s
+        NEXT
+        HDR     2
+        fcc     "M*"
+MSTAR   ldx     ,s
+        jsr     umul
+        tst     M0
+        bpl     mst1
+        subd    ,s
+mst1    tst     ,s
+        bpl     mst2
+        subd    M0
+mst2    stx     ,s
+        NEXT
+* D * X, unsigned: D the high half, X the low one
+umul    pshs    x
+        std     M0
+        lda     1,s
+        mul
+        std     M1
+        lda     ,s
+        ldb     M0
+        mul
+        std     M2
+        lda     ,s
+        ldb     M0+1
+        mul
+        addb    M1
+        adca    #0
+        stb     M1
+        tfr     a,b
+        clra
+        addd    M2
+        std     M2
+        lda     1,s
+        ldb     M0
+        mul
+        addb    M1
+        adca    #0
+        stb     M1
+        tfr     a,b
+        clra
+        addd    M2
+        ldx     M1
+        leas    2,s
+        rts
+* D:W9 / T0, unsigned: quotient in W9, remainder in D
+UDIV    ldx     #16
+udiv1   asl     W9+1
+        rol     W9
+        rolb
+        rola
+        bcs     udiv2
+        cmpd    T0
+        blo     udiv3
+udiv2   subd    T0
+        inc     W9+1
+udiv3   leax    -1,x
+        bne     udiv1
+        rts
+* D / T0, signed, towards 0: quotient in X, remainder in D
+sdiv    std     W9
+        eora    T0
+        sta     M0              the quotient's sign
+        lda     W9
+        sta     M1              the remainder's
+        bpl     sd1
+        negd
+        std     W9
+sd1     ldd     T0
+        bpl     sd2
+        negd
+        std     T0
+sd2     tsta
+        bne     sd5
+        lda     W9              a divisor below 256: a byte at a time
+        cmpa    T0+1
+        blo     sd3
+        tfr     a,b
+        clra
+        jsr     div8
+        stb     W9
+        bra     sd4
+sd3     clr     W9
+sd4     ldb     W9+1
+        jsr     div8
+        stb     W9+1
+        tfr     a,b
+        clra
+        bra     sd8
+sd5     ldb     W9+1            above: the quotient is below 256
+        lda     W9
+        stb     W9
+        clr     W9+1
+        tfr     a,b
+        clra
+        ldx     #8
+        bsr     udiv1
+sd8     tst     M1
+        bpl     sd9
+        negd
+sd9     ldx     W9
+        tst     M0
+        bpl     sd10
+        std     T0
+        ldd     #0
+        subd    W9
+        tfr     d,x
+        ldd     T0
+sd10    rts
+* D / the byte T0+1, A below that: quotient in B, remainder in A
+DV      macro
+        aslb
+        rola
+        bcs     *+6
+        cmpa    T0+1
+        blo     *+5
+        suba    T0+1
+        incb
+        endm
+div8    DV
+        DV
+        DV
+        DV
+        DV
+        DV
+        DV
+        DV
+        rts
+        HDR     6
+        fcc     "UM/MOD"
+UMMOD   std     T0
+        beq     DIVZ
+        ldx     2,s
+        stx     W9
+        ldd     ,s++
+        jsr     UDIV
+        std     ,s
+        ldd     W9
+        else
 STAR    muld    ,s++
         tfr     w,d
         NEXT
@@ -379,6 +614,7 @@ UMMOD   std     T0
         jsr     UDIV
         std     ,s
         tfr     w,d
+        endc
         NEXT
 DIVZ    ldd     #-10
         lbra    THROW
@@ -386,6 +622,27 @@ DIVZ    ldd     #-10
         fcc     "/MOD"
 SLMOD   std     T0
         beq     DIVZ
+        ifdef M6809
+        ldd     ,s
+        jsr     sdiv
+        std     ,s
+        tfr     x,d
+        NEXT
+        HDR     1
+        fcc     "/"
+SLASH   std     T0
+        beq     DIVZ
+        puls    d
+        jsr     sdiv
+        tfr     x,d
+        NEXT
+        HDR     3
+        fcc     "MOD"
+MOD     std     T0
+        beq     DIVZ
+        puls    d
+        jsr     sdiv
+        else
         ldw     ,s
         sexw
         divq    T0
@@ -408,6 +665,7 @@ MOD     std     T0
         ldw     ,s++
         sexw
         divq    T0
+        endc
         NEXT
         HDR     2
         fcc     "1+"
@@ -448,11 +706,21 @@ DNEG    comd
 dneg1   NEXT
         HDR     2
         fcc     "D+"
+        ifdef M6809
+DPLUS   std     T0
+        ldd     ,s
+        addd    4,s
+        std     4,s
+        ldd     T0
+        adcb    3,s
+        adca    2,s
+        else
 DPLUS   ldx     ,s              low half of the top number
         ldw     4,s
         addr    x,w
         stw     4,s
         adcd    2,s
+        endc
         leas    4,s
         NEXT
         HDR     6
@@ -589,6 +857,119 @@ DSTOR   tfr     d,x
         NEXT
         HDR     5
         fcc     "CMOVE"
+        ifdef M6809
+CMOVE   ldx     2,s
+        pshu    y
+        ldy     ,s
+        std     W9
+        leax    1,x
+        cmpx    ,s
+        beq     cmby            each byte is copied on
+        leax    -1,x
+cmov1   stu     T2              up, by words
+        ldd     W9
+        lsra
+        rorb
+        bcc     cmu1
+        tfr     d,u
+        lda     ,x+
+        sta     ,y+
+        cmpu    #0
+        bra     cmu2
+cmu1    tfr     d,u
+        cmpu    #0
+cmu2    beq     cmov2
+cmu3    ldd     ,x++
+        std     ,y++
+        leau    -1,u
+        cmpu    #0
+        bne     cmu3
+cmov2   ldu     T2
+        pulu    y
+        leas    4,s
+        puls    d
+        NEXT
+cmby    leax    -1,x
+        stu     T2
+        ldu     W9
+        beq     cmov2
+cmb1    lda     ,x+
+        sta     ,y+
+        leau    -1,u
+        cmpu    #0
+        bne     cmb1
+        bra     cmov2
+        HDR     4
+        fcc     "MOVE"
+MOVE    std     W9
+        ldx     2,s
+        pshu    y
+        ldy     ,s
+        cmpx    ,s
+        bhs     cmov1
+cmov3   leax    d,x             from the top down
+        leay    d,y
+        stu     T2
+        lsra
+        rorb
+        tfr     d,u
+        bcc     cmd1
+        lda     ,-x
+        sta     ,-y
+cmd1    cmpu    #0
+        beq     cmov2
+cmd2    ldd     ,--x
+        std     ,--y
+        leau    -1,u
+        cmpu    #0
+        bne     cmd2
+        bra     cmov2
+        HDR     6
+        fcc     "CMOVE>"
+CMOVUP  std     W9
+        ldx     2,s
+        pshu    y
+        ldy     ,s
+        leay    1,y
+        cmpy    2,s
+        beq     cmdb
+        leay    -1,y
+        bra     cmov3
+cmdb    leay    -1,y
+        leax    d,x
+        leay    d,y
+        stu     T2
+        ldu     W9
+        lbeq    cmov2
+cmdb1   lda     ,-x
+        sta     ,-y
+        leau    -1,u
+        cmpu    #0
+        bne     cmdb1
+        lbra    cmov2
+        HDR     4
+        fcc     "FILL"
+FILL    stb     T0
+        stb     T0+1
+        ldx     2,s
+        pshu    y
+        stu     T2
+        ldd     ,s
+        lsra
+        rorb
+        tfr     d,u
+        bcc     fil1
+        lda     T0
+        sta     ,x+
+fil1    cmpu    #0
+        lbeq    cmov2
+        ldd     T0
+fil2    std     ,x++
+        leau    -1,u
+        cmpu    #0
+        bne     fil2
+        lbra    cmov2
+        else
 CMOVE   tfr     d,w
         ldx     2,s
         pshu    y
@@ -629,6 +1010,7 @@ FILL    stb     T0
         tfm     y,x+
         bra     cmov2
 
+        endc
 * ---- system variables and constants ----
 CON     macro
         jsr     DOCON
@@ -822,7 +1204,11 @@ hdr1    cmpd    #31
         bls     hdr2
         ldd     #-19
         lbra    THROW
+        ifdef M6809
+hdr2    std     W9
+        else
 hdr2    tfr     d,w
+        endc
         ldd     vDP
         addd    #64
         cmpd    vTOP
@@ -836,12 +1222,22 @@ hdr2a
         sty     ,x
         stx     vLATST
         ldy     ,s++
+        ifdef M6809
+        lda     W9+1
+        sta     2,x
+        leax    3,x
+hdr3    lda     ,y+
+        jsr     FOLD
+        sta     ,x+
+        dec     W9+1
+        else
         stf     2,x
         leax    3,x
 hdr3    lda     ,y+
         jsr     FOLD
         sta     ,x+
         decf
+        endc
         bne     hdr3
         stx     vDP
         stx     vLASTX
@@ -849,6 +1245,29 @@ hdr3    lda     ,y+
         puls    d
         NEXT
 HIDE    ldx     vLATST
+        ifdef M6809
+        pshs    a
+        lda     2,x
+        ora     #HID
+        sta     2,x
+        puls    a
+        NEXT
+REVEAL  ldx     vLATST
+        pshs    a
+        lda     2,x
+        anda    #$BF
+        sta     2,x
+        puls    a
+        NEXT
+        HDR     9
+        fcc     "IMMEDIATE"
+IMMED   ldx     vLATST
+        pshs    a
+        lda     2,x
+        ora     #IMM
+        sta     2,x
+        puls    a
+        else
         oim     #HID;2,x
         NEXT
 REVEAL  ldx     vLATST
@@ -858,6 +1277,7 @@ REVEAL  ldx     vLATST
         fcc     "IMMEDIATE"
 IMMED   ldx     vLATST
         oim     #IMM;2,x
+        endc
         NEXT
 
 * ---- parsing ----
@@ -957,6 +1377,16 @@ tonu2   cmpb    vBASE+1
         bhs     tonu8
         stb     T1
         ldd     4,s
+        ifdef M6809
+        ldx     vBASE
+        jsr     umul
+        stx     4,s
+        std     T2
+        ldd     2,s
+        ldx     vBASE
+        jsr     umul
+        tfr     x,d
+        else
         muld    vBASE
         tst     4,s
         bpl     tonu3
@@ -966,6 +1396,7 @@ tonu3   stw     4,s
         ldd     2,s
         muld    vBASE
         tfr     w,d
+        endc
         addd    T2
         std     2,s
         ldd     4,s
@@ -989,6 +1420,23 @@ tonu9   NEXT
         fcc     "#"
 SHARP   ldx     vBASE
         stx     T0
+        ifdef M6809
+        std     W9
+        clra
+        ldb     W9
+        jsr     div8
+        stb     T1
+        ldb     W9+1
+        jsr     div8
+        stb     T1+1
+        ldb     ,s
+        jsr     div8
+        stb     ,s
+        ldb     1,s
+        jsr     div8
+        stb     1,s
+        tfr     a,b
+        else
         tfr     d,w
         clrd
         jsr     UDIV
@@ -996,6 +1444,7 @@ SHARP   ldx     vBASE
         ldw     ,s
         jsr     UDIV
         stw     ,s
+        endc
         cmpb    #10
         blo     shrp1
         addb    #7
@@ -1070,6 +1519,15 @@ RDLN    stb     T0
         lda     T0
         SYS     $8B             I$ReadLn
         bcs     sysbad
+        ifdef M6809
+        tfr     y,d
+        leax    d,x
+        lda     ,-x
+        cmpa    #$0D
+        bne     rdln1
+        leay    -1,y
+rdln1   sty     ,s
+        else
         tfr     y,w
         addr    y,x
         lda     ,-x
@@ -1077,6 +1535,7 @@ RDLN    stb     T0
         bne     rdln1
         decw
 rdln1   stw     ,s
+        endc
         pulu    y
         clrd
         NEXT
@@ -1109,10 +1568,16 @@ XCLOSE  tfr     b,a
 * four cells at registers and put back there afterwards
         HDR     7
         fcc     "SYSCALL"
+        ifdef M6809
+SYSCAL  stb     SYSGO+2
+        ldd     #$103F
+        std     SYSGO
+        else
 SYSCAL  tfr     d,w
         ldd     #$103F
         std     SYSGO
         stf     SYSGO+2
+        endc
         lda     #$39
         sta     SYSGO+3
         pshu    y
@@ -1174,12 +1639,22 @@ xwri1   clra
 * ( c-addr u accumulator -- ) add to a module's CRC
         HDR     5
         fcc     "(CRC)"
+        ifdef M6809
+XCRC    ldx     ,s
+        stx     W9
+        ldx     2,s
+        leas    4,s
+        pshu    y
+        stu     T2
+        ldy     W9
+        else
 XCRC    ldw     ,s
         ldx     2,s
         leas    4,s
         pshu    y
         stu     T2
         tfr     w,y
+        endc
         tfr     d,u
         SYS     $17             F$CRC
         ldu     T2
@@ -1218,11 +1693,23 @@ DOBYE   clrb
 * back to needs the old block, that is mapped again on the return.
 * A frame, from U up: the older frame, window, block needed before, IP
 DOOVL   puls    x
+        ifdef M6809
+        std     T0
+        ldd     ,x
+        cmpd    [2,x]
+        bne     ovl1
+        ldd     T0
+        jmp     [4,x]           from inside the same overlay
+ovl1    std     W9
+        ldd     T0
+        cmpu    vRLIM
+        else
         ldw     ,x
         cmpw    [2,x]
         bne     ovl1
         jmp     [4,x]           from inside the same overlay
 ovl1    cmpu    vRLIM
+        endc
         blo     ovl3
         pshu    y
         pshs    d
@@ -1233,8 +1720,14 @@ ovl1    cmpu    vRLIM
         ldd     vOVF
         pshu    d
         stu     vOVF
+        ifdef M6809
+        ldd     W9
+        std     ,y
+        cmpd    2,y
+        else
         stw     ,y
         cmpw    2,y
+        endc
         beq     ovl2
         pshs    x
         jsr     OVMAP
@@ -1257,7 +1750,11 @@ OVRET   pulu    x
         beq     ovr1
         pshs    y
         tfr     x,y
+        ifdef M6809
+        std     W9
+        else
         tfr     d,w
+        endc
         jsr     OVMAP
         puls    y
 ovr1    puls    d
@@ -1265,16 +1762,25 @@ ovr1    puls    d
 * Put block W in window Y. OS-9 maps a block at the highest free address: all
 * windows above this one are taken, so that is the one just cleared.
 OVMAP   stu     T2
+        ifdef M6809
+
+        else
         pshsw
+        endc
         ldd     2,y
         beq     ovm1
         ldu     4,y
         ldb     #1
         SYS     $50             F$ClrBlk
         bcs     ovmbad
+        ifdef M6809
+ovm1    ldx     W9
+        stx     2,y
+        else
 ovm1    pulsw
         stw     2,y
         tfr     w,x
+        endc
         ldb     #1
         SYS     $4F             F$MapBlk
         bcs     ovmbad
@@ -1297,7 +1803,11 @@ XWIN    pshu    y
         beq     xwin1
         cmpd    2,y
         beq     xwin1
+        ifdef M6809
+        std     W9
+        else
         tfr     d,w
+        endc
         jsr     OVMAP
 xwin1   pulu    y
         puls    d
@@ -1317,9 +1827,15 @@ ATBYE   CON     vATX
 * After a THROW: each window needs what it did at the CATCH (whose value of
 * vOVF is in X)
 OVFIX   pshs    d,y
+        ifdef M6809
+        stx     W9
+ovf1    ldx     vOVF
+        cmpx    W9
+        else
         tfr     x,w
 ovf1    ldx     vOVF
         cmpr    w,x
+        endc
         beq     ovf2
         ldy     2,x
         ldd     4,x
@@ -1332,7 +1848,11 @@ ovf3    ldd     ,y
         beq     ovf4
         cmpd    2,y
         beq     ovf4
+        ifdef M6809
+        std     W9
+        else
         tfr     d,w
+        endc
         jsr     OVMAP
 ovf4    leay    6,y
         cmpy    #WINS+6*WINCNT
@@ -1419,8 +1939,13 @@ thro1   ldx     vHND
         lds     ,u
         cmpx    ,u
         bls     thro2           something is still in that place
+        ifdef M6809
+        ldx     16,u
+        stx     ,s
+        else
         ldw     16,u
         stw     ,s
+        endc
 thro2
         ldx     2,u
         stx     vHND

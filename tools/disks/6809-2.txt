@@ -37,6 +37,6 @@ files that are on both disks are the same.
 crun runs all of these programs, and those that you compile. It has the same
 name as on the disks for the 6309, but each runs only its own programs, and
 says so if one is for the other. Your source is the same for both: compile it
-again. BASIC is on disk 4. Forth still needs a 6309.
+again. BASIC and Forth are on disk 4.
 
 All this was tested in an emulator (VCC), not yet on a real CoCo.

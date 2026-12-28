@@ -1,7 +1,7 @@
 #!/bin/sh
 # Make the four disks with all languages from a fresh build: tools/release-all.sh FOLDER
 # os9lang-1.dsk: C and ISLISP; os9lang-2.dsk: BASIC, xBase and Forth; os9lang-3.dsk: Pascal; os9lang-4.dsk: COBOL and dsort (720K: 80 tracks, two sides)
-# The same for a CoCo with a 6809, but for Forth: os9lang-6809-1.dsk: C and ISLISP; os9lang-6809-2.dsk: Pascal and xBase; os9lang-6809-3.dsk: COBOL and dsort; os9lang-6809-4.dsk: BASIC
+# The same for a CoCo with a 6809: os9lang-6809-1.dsk: C and ISLISP; os9lang-6809-2.dsk: Pascal and xBase; os9lang-6809-3.dsk: COBOL and dsort; os9lang-6809-4.dsk: BASIC and Forth
 # prun, for Pascal's older P-code, is only for tests here and on no disk
 [ -n "$1" ] || { echo "release-all: into which folder?"; exit 1; }
 mkdir -p "$1" && OUT=$(cd "$1" && pwd) && cd "$(dirname "$0")/.." || exit 1
@@ -9,7 +9,7 @@ W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 ok() { n=$1; shift; "$@" > "$W/log.$n" 2>&1 || { cat "$W/log.$n"; echo "release-all: $n failed"; touch "$W/bad"; }; }
 crunside() { ok c c/tools/build.sh; ok islisp islisp/tools/build.sh & ok xbase xbase/tools/build.sh & wait; }
 pascalside() { ok pascal pascal/tools/build.sh; }
-forthside() { ok forth tools/build.sh; ok fdisk tools/disk.sh "$W/forth.dsk"; }
+forthside() { ok forth tools/build.sh; ok fdisk tools/disk.sh "$W/forth.dsk" & ok fdisk9 env ENG=9 tools/disk.sh "$W/forth9.dsk" & wait; }
 crunside & pascalside & forthside & wait
 ok rt pascal/tools/rt.sh        # (needs both)
 ok basic basic/tools/build.sh & ok cobol cobol/tools/build.sh & ok sort sort/tools/build.sh & wait     # (need that, C or xBase)
@@ -40,17 +40,19 @@ g=$W/6; h=$W/7; for d in $g $h; do n=; [ $d = $h ] && n=9; mkdir -p "$d/CMDS" "$
     cp cobol/build/$n/cob1.pc "$d/CMDS/cob1"; cp cobol/build/coblib$n "$d/CC/coblib"; cp sort/build/command "$d/CMDS/dsort"; cp sort/build/$n/dsort.pc "$d/CMDS/dsort0"
     cp cobol/examples/*.cob cobol/examples/*.prg cobol/examples/sales.txt cobol/examples/best.srt "$d/"; cp LICENSE "$d/license"; cp sort/disk.txt "$d/dsort.txt"; done
 cp cobol/disk.txt "$g/cobol.txt"; cp tools/disks/4.txt "$g/readme"; cp tools/disks/6809-3.txt "$h/readme"
-# BASIC for a 6809
+# BASIC and Forth for a 6809
 i=$W/8; mkdir -p "$i/CMDS"; cp $N/crun $N/crunlib $B/9/brun $B/9/brunlib "$i/CMDS/"; cp $B/bccmd "$i/CMDS/bc"; cp $B/9/bc.pc "$i/CMDS/bc1"; cp $B/9/bcasm.pc "$i/CMDS/bcasm"
 cp $B/basiccmd "$i/CMDS/basic"; cp $B/9/basic.pc "$i/CMDS/basic1"; cp basic/examples/*.bas "$i/"; cp LICENSE "$i/license"; cp tools/disks/6809-4.txt "$i/readme"
+for f in block core double edit file overlay ovsave save sieve string system; do cp forth/$f.f "$i/"; done
 text() { sed -e 's/on the 6309$/on the 6809/' -e 's/CoCo 3 with a 6309 and 512K/CoCo 3 with 512K/' -e 's/native 6309 code/native 6809 code/' -e 's/native code for the 6309/native code for the 6809/' \
     -e 's/it takes some 5 seconds/it takes some 10 seconds/' $1/disk.txt > "$2/$1.txt"; ! grep -n 6309 "$2/$1.txt" || { echo "release-all: $1.txt speaks of the 6309"; exit 1; }; }
 # (what is slower or smaller there: measured)
 basic9() { text basic "$i"; for r in "40 seconds for 200 lines/a minute for 200 lines" "more than 50K may/more than 30K may" "small program, not$/small program, some" "^quite three minutes for/four minutes for" "60K; about a minute/60K; about two minutes"; do
     grep -q "${r%%/*}" "$1" || { echo "release-all: basic.txt has no ${r%%/*}"; exit 1; }; sed "s/$r/" "$1" > "$W/t" && mv "$W/t" "$1"; done; }
-text c "$e"; text islisp "$e"; text pascal "$f"; text xbase "$f"; text cobol "$h"; basic9 "$i/basic.txt"; cp tools/disks/6809-1.txt "$e/readme"; cp tools/disks/6809-2.txt "$f/readme"
+text c "$e"; text islisp "$e"; text pascal "$f"; text xbase "$f"; text cobol "$h"; basic9 "$i/basic.txt"; text forth "$i"; cp tools/disks/6809-1.txt "$e/readme"; cp tools/disks/6809-2.txt "$f/readme"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c '
     cd /w; for f in forth forth.ovl forth63; do os9 copy forth.dsk,CMDS/$f 2/CMDS/$f || exit 1; done; os9 copy forth.dsk,blocks 2/blocks || exit 1
+    for f in forth forth.ovl forth63; do os9 copy forth9.dsk,CMDS/$f 8/CMDS/$f || exit 1; done; os9 copy forth9.dsk,blocks 8/blocks || exit 1
     make() { d=/w/$1; cd /w/$2 || exit 1; os9 format -e -t80 -ds -dd -q $d -n"$3" > /dev/null || exit 1
         for f in *; do [ -d $f ] && { os9 makdir $d,$f || exit 1; }; done
         for f in CMDS/*; do os9 copy $f $d,$f && os9 attr -q -e -r -w -pe -pr $d,$f || exit 1; done
@@ -60,5 +62,5 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c '
         os9 dcheck $d | tail -3; os9 free $d | tail -2; }
     make os9lang-1.dsk 1 "os9lang 1 C ISLISP"; make os9lang-2.dsk 2 "os9lang 2 BASIC xBase Forth"; make os9lang-3.dsk 3 "os9lang 3 Pascal"
     make os9lang-6809-1.dsk 4 "os9lang 6809 1 C ISLISP"; make os9lang-6809-2.dsk 5 "os9lang 6809 2 Pascal xBase"
-    make os9lang-4.dsk 6 "os9lang 4 COBOL dsort"; make os9lang-6809-3.dsk 7 "os9lang 6809 3 COBOL dsort"; make os9lang-6809-4.dsk 8 "os9lang 6809 4 BASIC"' || exit 1
+    make os9lang-4.dsk 6 "os9lang 4 COBOL dsort"; make os9lang-6809-3.dsk 7 "os9lang 6809 3 COBOL dsort"; make os9lang-6809-4.dsk 8 "os9lang 6809 4 BASIC Forth"' || exit 1
 cp "$W"/os9lang-[1-4].dsk "$W"/os9lang-6809-[1-4].dsk "$OUT/"; ls -l "$OUT"

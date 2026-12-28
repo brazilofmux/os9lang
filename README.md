@@ -1,7 +1,7 @@
 # os9lang
 
 Languages for NitrOS-9 Level 2 on the Tandy Color Computer 3, written for small
-memory, for a 6309; all but Forth also for a [6809](docs/6809.md). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, xBase, and COBOL.
+memory, for a 6309 and for a [6809](docs/6809.md). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, xBase, and COBOL.
 
 - `forth/kernel.asm`: the Forth's kernel, direct threaded, with 16-bit cells.
   It runs at `$0100` in the process's data area.
@@ -18,9 +18,10 @@ memory, for a 6309; all but Forth also for a [6809](docs/6809.md). In order: a F
   double numbers, strings and OS-9 files; INCLUDE what a program needs.
 - `forth/system.f`: loads all of it and saves the command `forth`.
 - `forth/stub.asm`: what starts a saved module.
-- `tools/build.sh`: assembles `build/forth63` (lwasm, in the cmoc container).
+- `tools/build.sh`: assembles `build/forth63`, and `build/9/forth63` for a 6809
+  (lwasm, in the cmoc container).
 - `tools/run.sh FRAMES FILE...`: runs Forth source under NitrOS-9 in VCC.
-- `tools/test.sh`: runs all the tests.
+- `tools/test.sh`: runs all the tests; with `CPU=9` on a 6809.
 - `tools/disk.sh [DISK]`: makes an OS-9 disk with the command `forth` on it.
 - `tools/release.sh FOLDER`: makes the disks for a release, 160K and 720K.
 - `tools/blocks.py`: turns text into blocks and back.
@@ -37,7 +38,7 @@ functions, streams, files, `format`, a garbage collector with 128K of cells; `co
 `cobol/` is a COBOL-85 with screens, reports and sorting, whose indexed files are xBase's tables. See its [README](cobol/README.md) and [design](cobol/docs/design.md). `sort/` is [`dsort`](sort/README.md), a command that sorts, merges, selects, sums, joins and splits files.
 
 `tools/release-all.sh FOLDER` makes four 720K disks with all the languages (the third is Pascal, the fourth COBOL and `dsort`), which can be installed together on a larger disk: one `CMDS`, one `crun`
-for C, ISLISP, Pascal, xBase and COBOL; and four for a CoCo with a 6809 (the last is BASIC). `tools/disks/` has their texts.
+for C, ISLISP, Pascal, xBase and COBOL; and four for a CoCo with a 6809 (the last is BASIC and Forth). `tools/disks/` has their texts.
 
 It needs Level 2, where a process's data starts at address 0.
 
@@ -45,7 +46,7 @@ It needs Level 2, where a process's data starts at address 0.
 
 Of the Forth 2012 test suite, these sets run without an error: preliminary,
 core, core plus, core extensions, exception, block,
-double, string, file. Not there yet:
+double, string, file; on a 6809, too. Not there yet:
 search order, floating point.
 
 ## Overlays

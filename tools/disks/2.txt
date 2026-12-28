@@ -3,7 +3,7 @@ https://github.com/brazilofmux/os9lang    MIT licence, see "license"
 
 This is disk 2 of 4. They need a CoCo 3 with a 6309 and 512K. If it has
 the processor that it came with, a 6809, take the disks os9lang-6809-1
-to -4: BASIC is on the last, xBase on 2. Forth is not on those yet. With this
+to -4: BASIC and Forth are on the last, xBase is on 2. With this
 disk in drive 1, on an 80 column screen:
 
   chd /d1

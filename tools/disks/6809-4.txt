@@ -1,4 +1,4 @@
-BASIC for NitrOS-9 Level 2 on the 6809
+BASIC and Forth for NitrOS-9 Level 2 on the 6809
 https://github.com/brazilofmux/os9lang    MIT licence, see "license"
 
 This is disk 4 of 4 for a CoCo 3 with the processor that it came with, a 6809,
@@ -12,9 +12,11 @@ it runs faster. With this disk in drive 1, on an 80 column screen:
   bc hello            compile hello.bas
   brun hello          and run it
 
+  forth               Forth: the prompt. BYE leaves it
+
 Afterwards, "chx /dd/cmds" gives you the usual commands back.
 
-basic.txt says more.
+basic.txt and forth.txt say more.
 
 To install it on a larger disk, /dd here, with this disk in the drive:
 
@@ -27,5 +29,8 @@ crun and crunlib are on the other disks, too, and the same there.
 brun runs the programs that you compile. They are the same on a 6309: a
 compiled program can be copied to one and back. brun and brunlib are not: each
 processor needs its own, and they must be together.
+
+What Forth's SAVE and TURNKEY write here runs on a 6309, too. What they write
+there does not run here: it says that it needs a 6309.
 
 All this was tested in an emulator (VCC), not yet on a real CoCo.

@@ -6,7 +6,7 @@ name    fcs     /forth63/
         fcb     1               edition
         include stub.asm
         fdb     IMGLEN,IMAGE
-image   includebin ../build/image.bin
+image   includebin image.bin
 IMGLEN  equ     *-image
         fdb     0
         emod

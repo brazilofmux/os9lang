@@ -14,6 +14,8 @@ DEFER SAVE-OVERLAYS ( a u -- )  \ ovsave.f does these
 :NONAME 2DROP OVERLAYS @ ABORT" INCLUDE ovsave.f to save overlays" ;
 IS SAVE-OVERLAYS
 : NOTHING ; DEFER SCAN-OVERLAYS ' NOTHING IS SCAN-OVERLAYS
+65535 VALUE ROOM                \ the largest module that can run; ovsave.f sets it
+DEFER UNSAVE ' NOTHING IS UNSAVE        \ takes the .ovl file away again
 
 \ What to keep. Each word's part of the dictionary is a piece. It is reached if
 \ a cell of a reached word points into it, or if any two bytes there are the
@@ -67,6 +69,8 @@ CREATE CODES DOCOL , DODOES , DOVAR , DOCON , DODEFER , DOOVL ,
 
 : MODULE ( a u main all -- ) >R IMAGE 7 + ! 2DUP SAVE-OVERLAYS
   HERE IMAGE 3 + ! R> PLAN
+  DUP STUB NIP + SEG-SIZES + 17 + ROOM U> IF UNSAVE
+    TRUE ABORT" too big: no room for its overlays when it runs" THEN
   DUP 1 31 WITHIN 0= IF -19 THROW THEN
   2DUP >CR $062F (CREATE) THROW MFD !
   -1 MCRC ! -1 MCRC 2 + !

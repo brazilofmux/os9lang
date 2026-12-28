@@ -1,10 +1,11 @@
 #!/bin/sh
 # All tests, side by side: the Forth 2012 suite's sets that we should pass
 # (FORTH2012_DIR has its src folder; it is not kept here) and our own.
+# CPU=9 or ENG=9: as for run.sh.
 cd "$(dirname "$0")/.." || exit 1
 D="${FORTH2012_DIR:-$HOME/refs/forth/forth2012-test-suite/src}"
 W="${KEEP:-$(mktemp -d)}"; [ -n "$KEEP" ] || trap 'rm -rf "$W"' EXIT
-[ -f build/forth63 ] || tools/build.sh >/dev/null || exit 1
+[ -f build/9/forth63 ] || tools/build.sh >/dev/null || exit 1
 # set NAME LASTLINE FILES...: each file is included; no error and the last line
 set_() {
     n=$1; last=$2; shift 2; list=
@@ -48,6 +49,14 @@ saved_overlays() {
         grep -aqF "$want" "$W/ovsaving.out" || bad="$bad [$want]"; done
     [ "$(grep -c '(Good)' "$W/ovsaving.out")" = 2 ] || bad="$bad [module CRCs]"
     [ -z "$bad" ] && echo "PASS  saved overlays" || echo "FAIL  saved overlays, missing:$bad"
+}
+# A program that leaves no room for its overlays' window: not saved, twice
+toobig() {
+    printf 'INCLUDE core.f\nINCLUDE save.f\nINCLUDE overlay.f\nINCLUDE ovsave.f\nOVERLAY O\n: W 7 . ;\nPUBLIC W\nEND-OVERLAY\nSAVE small\nCREATE BIG 8000 ALLOT\nSAVE big\nSAVE big\nBYE\n' > "$W/t_big.f"
+    FORTH_ARGS="#32k" AFTER='~~~~~~~~~~~~~~~~~~~~small <w.f >out2
+~~~~~~' tools/run.sh 14000 "$W/t_big.f" forth/core.f forth/save.f forth/overlay.f forth/ovsave.f forth/tests/w.f > "$W/toobig.out" 2>&1
+    [ "$(grep -ac 'too big: no room' "$W/toobig.out")" = 2 ] && grep -aq '^7  ok' "$W/toobig.out" && ! grep -aq '? error' "$W/toobig.out" &&
+        echo "PASS  too big to save" || { echo "FAIL  too big to save"; grep -a 'error\|big' "$W/toobig.out" | head -5; }
 }
 # Typed at the terminal, with the Break key; it needs a vcc-headless that has one
 breakkey() {
@@ -97,6 +106,14 @@ SECOND LINE
     tools/blocks.py pack "$W/edited.txt" "$W/again" && cmp -s "$W/edited" "$W/again" || bad="$bad [blocks.py]"
     [ -z "$bad" ] && echo "PASS  editor" || echo "FAIL  editor, missing:$bad"
 }
+# Arithmetic and copying, half of it at random: what the Mac works out
+arith() {
+    python3 tools/arith.py "$W/arith.f" "$W/arith.exp"
+    printf 'INCLUDE core.f\nINCLUDE arith.f\nBYE\n' > "$W/t_arith.f"
+    tools/run.sh 30000 "$W/t_arith.f" forth/core.f "$W/arith.f" > "$W/arith.out" 2>&1
+    grep -a '^= ' "$W/arith.out" | sed 's/ *$//' > "$W/arith.got"
+    cmp -s "$W/arith.exp" "$W/arith.got" && echo "PASS  arithmetic" || { echo "FAIL  arithmetic"; diff "$W/arith.exp" "$W/arith.got" | head -5; }
+}
 files() {
     tools/run.sh 12000 forth/tests/files.f forth/core.f forth/file.f > "$W/files.out" 2>&1
     bad=
@@ -110,8 +127,10 @@ files() {
     blocks &
     editor &
     saved_overlays &
+    toobig &
     breakkey &
     saved &
+    arith &
     if [ -d "$D" ]; then
         overlays &
         set_ prelim "0 tests failed" prelimtest.fth &
