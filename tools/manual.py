@@ -430,6 +430,7 @@ class Pascal:
 
 class Cobol:
     command = ""
+    everywhere = True
     extra = ()
     first = "-x\n"
     DIR = ROOT + "/cobol"
@@ -517,22 +518,25 @@ class Cobol:
             s = open(f"{Cobol.DIR}/src/{f}").read()
             for m in re.finditer(r'\b(?:maybe|is|isa)\("([A-Z][A-Z0-9-]+)"', s): w.setdefault(m[1], "a word in its place")
         s = open(Cobol.DIR + "/src/func.c").read()
-        for m in re.finditer(r'\{ *"([A-Z][A-Z0-9-]*)"', s): w["FUNCTION " + m[1]] = "a function"
+        for m in re.finditer(r'\{ *"([A-Z][A-Z0-9-]*)"', s): w.setdefault(m[1], "a function")
         return w
 
     def entry(w):
-        w = re.sub(r"\s*[.(]$", "", w.strip())
+        w = re.sub(r"\s*[.(]$", "", w.strip()); w = re.sub(r"^FUNCTION ", "", w)
         return w if re.fullmatch(r"[A-Z][A-Z0-9-]*( [A-Z][A-Z0-9-]*){0,2}|-\w+", w) else ""
 
     def referee(e):
         d = tempfile.mkdtemp()
         try:
-            fs = Cobol.folder(e, d); free = Cobol.wrapped(e) or not re.match(r" {6}|\d{6}", e.text); write(d + "/i", Basic.typed(e))
+            fs = Cobol.folder(e, d)
+            if "whole" in e.classes and not re.search("PROGRAM-ID", e.text): write(d + "/prog.cob", "IDENTIFICATION DIVISION. PROGRAM-ID. PROG. " + e.text)
+            free = Cobol.wrapped(e) or not re.match(r" {6}|\d{6}", e.text); write(d + "/i", Basic.typed(e))
             if "S32COB" in os.environ:
                 for k, f in enumerate(fs): os.rename(f"{d}/{f}", f"{d}/{f[:-4]}.cbl"); fs[k] = f[:-4] + ".cbl"
                 r = subprocess.run([os.environ["S32COB"], "-free" if free else "-fixed", *fs, "-o", "x.s32x"], capture_output=True, text=True, cwd=d)
                 if r.returncode: return None, "refused: " + (r.stdout + r.stderr).strip()[:300]
-                r = subprocess.run([os.environ["DBT"], "x.s32x"], capture_output=True, text=True, cwd=d, encoding="latin-1", stdin=open(d + "/i"), timeout=20)
+                try: r = subprocess.run([os.environ["DBT"], "x.s32x"], capture_output=True, text=True, cwd=d, encoding="latin-1", stdin=open(d + "/i"), timeout=20)
+                except subprocess.TimeoutExpired: return "<it does not end>", ""
                 return r.stdout[:20000], ""
             do = f"cobc -x {'-free' if free else '-fixed'} -o x {' '.join(fs)} 2>e || exit 99; timeout 5 ./x {e.attrs.get('args', '')} <i | head -c 20000"
             image = os.environ.get("GNUCOBOL")
@@ -570,7 +574,7 @@ def machine(lang, cpu, batch):
         p = lambda n: "~" * n
         keys = f"DOS\n{p(60)}" + (f"\n{p(20)}" if cpu == "9" else "") + f"chd /d1\n{p(4)}chx /d1/cmds\n{p(4)}shell <go >>errs\n"
         env = dict(os.environ, VCC_INI=w + "/run.ini", VCC_DISK1=w + "/d.dsk", VCC_FRAMESKIP="100", VCC_SHOT_TEXT=w + "/screen")
-        frames = 9000 + len(batch) * int(os.environ.get("EACH", "1100"))
+        frames = 9000 + len(batch) * int(os.environ.get("EACH", "1100")) * (4 if getattr(lang, "shell", None) and lang.shell(batch[0]) else 1)      # (compiling takes longer)
         vcc = os.environ.get("VCC", HOME + "/vcc")
         with open(w + "/log", "w") as log:
             subprocess.run([vcc + "/build/vcc-headless", HOME + "/roms/coco3.rom", str(frames), keys], env=env, stdout=log, stderr=log, timeout=300)
@@ -663,9 +667,29 @@ def entries(name):
     return r
 
 
+def mentions(name):
+    """Of a language with so many words as COBOL some are only in a table or a sentence: each word in backquotes that has no entry,
+    with the first section that has it"""
+    if not hasattr(LANGS[name], "everywhere"): return []
+    have = {w for e, _, _ in entries(name) for w in e.split()}; known = LANGS[name].words(); found = {}; chapter = section = 0; ident = ""
+    for c in config(name)[1]:
+        text = FENCE.sub("", open(os.path.join(MAN, name, c), encoding="utf-8").read())
+        for line in text.split("\n"):
+            m = re.match(r"(##?) .*\{(?:#([\w-]+)|-)\}", line)
+            if m:
+                if not m[2]: ident = ""; continue
+                if m[1] == "#": chapter += 1; section = 0
+                else: section += 1
+                ident = m[2]
+            for w in " ".join(re.findall(r"`([^`]+)`", line)).split():
+                w = w.strip(".,;()")
+                if ident and w in known and w not in have: found.setdefault(w, (w, f"{chapter}.{section}" if section else str(chapter), ident))
+    return list(found.values())
+
+
 def words(name):
     "Each word needs an entry, or a place in the chapter of internal ones"
-    named = {w.upper() for e, _, _ in entries(name) for w in [e] + e.split() + re.findall(r"\w+", e)}
+    named = {w.upper() for e, _, _ in entries(name) + mentions(name) for w in [e] + e.split() + re.findall(r"\w+", e)}
     for c in config(name)[1]:
         if "internal" in c: named |= {w.upper() for w in re.findall(r"`([^`]+)`", open(os.path.join(MAN, name, c), encoding="utf-8").read()) for w in w.split()}
     miss = {w: f for w, f in LANGS[name].words().items() if w.upper() not in named}
@@ -694,7 +718,7 @@ def build(name, what):
         return re.sub(r"^```\{([^}\n]*)\}[ \t]*\n", fence, text, flags=re.M)
     def index():
         have = {}
-        for w, sec, ident in entries(name): have.setdefault(w, []).append(f"[{sec}](#{ident})")
+        for w, sec, ident in entries(name) + mentions(name): have.setdefault(w, []).append(f"[{sec}](#{ident})")
         files = LANGS[name].words()
         cell = [f"`{w}` | {', '.join(dict.fromkeys(have[w]))}" + (f" {files[w]}" if files.get(w) in LANGS[name].extra else "") for w in sorted(have, key=str.upper)]
         n = -(-len(cell) // 3); cell += [" | "] * (3 * n - len(cell))

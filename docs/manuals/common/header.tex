@@ -15,3 +15,9 @@
 \definecolor{shadecolor}{gray}{0.945}
 \newenvironment{typed}{\setlength{\topsep}{2pt}\begin{shaded*}\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}\setlength{\parskip}{0pt}}{\end{shaded*}}
 \newenvironment{written}{\def\FrameCommand{{\color{gray}\vrule width 1.2pt}\hspace{8pt}}\MakeFramed{\advance\hsize-\width\FrameRestore}\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}\setlength{\parskip}{0pt}}{\endMakeFramed}
+% a word's forms can be longer than a line
+\makeatletter
+\newsavebox{\formsbox}
+\renewcommand*{\descriptionlabel}[1]{\hspace\labelsep\normalfont\bfseries\sbox{\formsbox}{#1}%
+  \ifdim\wd\formsbox>\linewidth\parbox[t]{\linewidth}{\raggedright\hangindent=1.5em #1\strut}\else\usebox{\formsbox}\fi}
+\makeatother

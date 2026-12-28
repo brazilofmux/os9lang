@@ -1,0 +1,7 @@
+badsize.cob:7: this number is too large: 40000
+badsize.cob:8: this picture is too long: X(70000)
+badsize.cob:9: a number can have 18 digits: 9P(18)
+badsize.cob:10: this picture is too long: 9(300)
+badsize.cob:19: a table can have seven dimensions
+badsize.cob:21: a number with decimals has no place in STRING
+6 errors

@@ -169,19 +169,22 @@ void error(char *s, char *w)
 static int getline1(char *to)
 {
     char raw[LINE];
-    int c, n, k, cont;
+    int c, n, k, cont, long1;
 
     for (;;) {
-        n = 0;
+        n = k = 0;
         while ((c = getc(file->f)) != EOF && c != '\n' && c != '\r') {
-            if (c == '\t') { do if (n < LINE - 1) raw[n++] = ' '; while (n & 7); continue; }
-            if (n < LINE - 1 && c != 26) raw[n++] = c;
+            if (c == '\t') { do if (n < LINE - 1) raw[n++] = ' '; while (n & 7 && n < LINE - 1); continue; }
+            if (c == 26) continue;
+            if (n < LINE - 1) raw[n++] = c; else if (c != ' ') k = 1;
         }
         if (c == EOF && !n) return 0;
         file->line++;
         while (n && raw[n - 1] == ' ') n--;
         raw[n] = 0;
+        long1 = k;
         for (k = 0; raw[k] == ' '; k++) ;
+        if (long1 && form != 1 && raw[k] != '*') { textline = file->line; fatal("this line is too long", 0); }
         if (!raw[k]) continue;
         if (raw[k] == '$' || (raw[k] == '>' && raw[k + 1] == '>')) {    /* only the form is of interest */
             char *p;
@@ -392,7 +395,7 @@ static int scan(void)
     line = file->below ? 0 : textline;
     c = *at & 255;
     if (picnext) {
-        while (*at && *at != ' ' && !((*at == '.' || *at == ',' || *at == ';') && (at[1] == ' ' || !at[1]))) if (n < LONGEST) tbuf[n++] = toupper(*at++ & 255);
+        while (*at && *at != ' ' && !((*at == '.' || *at == ',' || *at == ';') && (at[1] == ' ' || !at[1]))) { if (n == LONGEST) fatal("this picture is too long", 0); tbuf[n++] = toupper(*at++ & 255); }
         tbuf[tlen = n] = 0;
         if (n == 2 && tbuf[0] == 'I' && tbuf[1] == 'S') return scan();
         picnext = 0;
@@ -420,7 +423,7 @@ static int scan(void)
         }
     }
     if (ISNAME(c) && c != '-') {
-        for (; ISNAME(*at & 255); at++) if (n < 60) tbuf[n++] = toupper(*at & 255);
+        for (; ISNAME(*at & 255); at++) if (n < 60) tbuf[n++] = toupper(*at & 255); else if (!skipping) fatal("this name is too long", 0);
         while (n > 1 && tbuf[n - 1] == '-') { n--; at--; }
         tbuf[tlen = n] = 0;
         if (n == 1 && *tbuf == 'X' && (*at == '"' || *at == '\'')) {    /* X"0D" */

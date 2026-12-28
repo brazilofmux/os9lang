@@ -56,3 +56,6 @@ crun runs what they make, and needs crunlib beside it. The library is
 CC/coblib. A finished program needs only crun and crunlib.
 
 dsort, also on this disk, sorts files: see dsort.txt.
+
+The reference manual of this COBOL is a PDF, with the releases at
+github.com/brazilofmux/os9lang

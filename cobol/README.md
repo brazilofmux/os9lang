@@ -1,7 +1,7 @@
 # COBOL
 
 COBOL-85 for a CoCo 3 with NitrOS-9 Level 2, a 6309 or a 6809: programs with screens to fill in, that work on the same tables as [our xBase](../xbase/README.md), sort, and print reports. The compiler runs on the CoCo and makes native code for `crun`.
-The [design](docs/design.md) says how it is made, what each part does exactly, and how it was checked.
+The [design](docs/design.md) says how it is made, what each part does exactly, and how it was checked. The [reference manual](../docs/manuals/cobol/) describes every word, with examples, and names what is not as in the standard.
 
     cobol hello         compiles hello.cob
     crun hello          runs it

@@ -182,7 +182,7 @@ void cbf_factorial(void)
 {
     long n = poplong();
 
-    cb_whole(1L);
+    cb_whole(n < 0 || n > 30 ? 0L : 1L);
     if (n > 30) n = 0;
     for (; n > 1; n--) { cb_whole(n); cb_n(32 + 4); }
 }

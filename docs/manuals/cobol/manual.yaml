@@ -1,0 +1,29 @@
+title: "The os9lang COBOL"
+subtitle: "Reference manual: COBOL-85 with screens and tables for NitrOS-9 on the CoCo 3"
+status: "For os9lang 0.12"
+chapters:
+  - 00-preface.md
+  - 01-introduction.md
+  - 02-using.md
+  - 03-text.md
+  - 04-divisions.md
+  - 05-data.md
+  - 06-moving.md
+  - 07-arithmetic.md
+  - 08-conditions.md
+  - 09-flow.md
+  - 10-terminal.md
+  - 11-strings.md
+  - 12-tables.md
+  - 13-functions.md
+  - 14-programs.md
+  - 15-files.md
+  - 16-tables.md
+  - 17-sort.md
+  - 18-screens.md
+  - 19-reports.md
+  - 20-differences.md
+  - 21-speed.md
+  - 22-limits.md
+  - 23-messages.md
+  - 24-index.md

@@ -842,7 +842,7 @@ static void goback(int k) { op1(O_con, k); op0(O_retf); }
 
 static void goes(void)
 {
-    int to[60], l[60], n = 0, k;
+    int to[61], l[61], n = 0, k;
     struct opnd *o;
 
     next(); have(W_TO);

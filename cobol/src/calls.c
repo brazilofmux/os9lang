@@ -40,7 +40,7 @@ static void programid(void)
     done[k].name = keep(s, strlen(s));
     next();
     have(W_IS);
-    for (;; next()) if (tok == W_INITIAL) flags |= 1; else if (!is("COMMON") && !is("RECURSIVE") && tok != W_PROGRAM) break;
+    for (;; next()) if (tok == W_INITIAL) flags |= 1; else if (is("RECURSIVE")) error("a program cannot call itself", 0); else if (!is("COMMON") && tok != W_PROGRAM) break;
 }
 
 /* USING ... RETURNING ... behind PROCEDURE DIVISION */

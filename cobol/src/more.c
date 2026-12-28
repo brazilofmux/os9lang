@@ -46,7 +46,8 @@ void strings(void)
     next();
     while (isoperand()) {
         if (n == MANY) error("there are too many fields", 0);
-        from[n++] = chars(operand());
+        from[n] = operand(); if (NUMBER(from[n]) && from[n]->scale > 0) error("a number with decimals has no place in STRING", 0);
+        from[n] = chars(from[n]); n++;
         if (tok == W_DELIMITED) {
             next(); have(W_BY);
             if (have(W_SIZE)) d = 0; else d = chars(operand());

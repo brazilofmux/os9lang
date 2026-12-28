@@ -202,6 +202,10 @@ int laterfind(unsigned name)
     return lookup(s, names, n);
 }
 
+/* Sizes have 16 bits on the CoCo, and a program has less room than this anyway */
+#define MOST 60000u
+static unsigned sum(unsigned a, unsigned b) { if (a > MOST || b > MOST - a) fatal("there is no room for so much data", 0); return a + b; }
+
 /* ---- PICTURE */
 /* screen: AA99 is not only text then, but says what can be typed */
 void picture(struct item *i, int screen)
@@ -228,8 +232,9 @@ void picture(struct item *i, int screen)
             continue;
         }
         if (*p == '(') {
-            for (n = 0, p++; isdigit(*p & 255); p++) n = n * 10 + (*p - '0');
+            for (n = 0, p++; isdigit(*p & 255); p++) { if (n >= MOST / 10) goto toolong; n = n * 10 + (*p - '0'); }
             if (*p != ')' || !n) goto bad;
+            if (n > LONGEST && c != 'X' && c != 'A') goto toolong;
             p++;
         }
         switch (c) {
@@ -254,7 +259,7 @@ void picture(struct item *i, int screen)
         case 'B': case '0': case '/': case ',': insertion = 1; break;
         default: goto bad;
         }
-        size += n;
+        size = sum(size, n);
         if (c == 'X' || c == 'A' || c == '9') { if (n > (unsigned)(LONGEST - len)) { len = LONGEST + 1; continue; } }
         else if (n > (unsigned)(LONGEST - len)) goto toolong;
         if (len <= LONGEST) while (n--) e[len++] = c;
@@ -268,7 +273,7 @@ void picture(struct item *i, int screen)
         i->type = F_NED;
         if (!digits) goto bad;
     } else i->type = F_DISP;
-    if (!x && !a && digits > 18) error("a number can have 18 digits", tbuf);
+    if (!x && !a && digits + ps > 18) error("a number can have 18 digits", tbuf);
     if (i->type == F_NED || i->type == F_ANED) {
         if (len > LONGEST) goto toolong;
         i->pic = keep(e, len);
@@ -336,7 +341,7 @@ static int open1[LEVELS], nopen = 0;    /* the groups that we are in */
 static uchar signs[LEVELS];             /* the SIGN clause of each: 128 and the flags */
 static uchar usages[LEVELS];            /* and the usage that each gives to what is in it */
 
-static unsigned whole(struct item *i) { return i->occurs ? i->size * i->occurs : i->size; }
+static unsigned whole(struct item *i) { if (!i->occurs) return i->size; if (i->size > MOST / i->occurs) fatal("there is no room for so much data", 0); return i->size * i->occurs; }
 
 /* the group (or item) on top has ended */
 static void close1(void)
@@ -346,13 +351,14 @@ static void close1(void)
     unsigned end;
 
     if (i->type == F_GROUP && !i->size) error("this group has nothing in it, or a picture is missing", 0);
-    end = i->at + whole(i);
-    if (end < i->at) error("there is no room for so much data", 0);
+    end = sum(i->at, whole(i));
     if (nopen) {
         g = item(open1[nopen - 1]);
         if (end - g->at > g->size) g->size = end - g->at;
     } else if (!i->base && end > total) total = end;
 }
+
+static unsigned many(void) { if (tlen > 5 || atol(tbuf) > 32767L) error("this number is too large", tbuf); return atoi(tbuf); }
 
 static int usageword(void)
 {
@@ -457,7 +463,7 @@ static void resolveodo(void)
 
 static void entry1(void)
 {
-    int level, k, up = 0, usage = 0, before = nopen, haspic = 0, index;
+    int level, k, up = 0, usage = 0, before = nopen, haspic = 0, index, deep;
     struct item *i;
     unsigned at, n;
 
@@ -569,13 +575,14 @@ static void entry1(void)
         case W_OCCURS:
             next();
             if (tok != T_NUM || strchr(tbuf, '.')) error("a number is missing", tbuf);
-            n = atoi(tbuf);
+            n = many();
             if (level == 1 || level == 77) error("OCCURS cannot be here", 0);
+            for (index = up, deep = 1; index; index = item(index)->parent) if (item(index)->occurs && ++deep > DIMS) error("a table can have seven dimensions", 0);
             next();
             {
                 unsigned least = n;
 
-                if (have(W_TO)) { if (tok != T_NUM || strchr(tbuf, '.')) error("a number is missing", tbuf); n = atoi(tbuf); if (n < least) error("this must be more than the number before it", tbuf); next(); }
+                if (have(W_TO)) { if (tok != T_NUM || strchr(tbuf, '.')) error("a number is missing", tbuf); n = many(); if (n < least) error("this must be more than the number before it", tbuf); next(); }
                 if (!n) error("OCCURS needs a number above 0", 0);
                 i->occurs = n;
                 have(W_TIMES);
@@ -635,6 +642,7 @@ void aspicture(struct item *i)
 {
     unsigned n;
 
+    if (i->flags & JUST && i->type != F_ALPHA && i->type != F_ALNUM) error("JUSTIFIED is only for texts", 0);
     if (i->flags & BLANKZERO && i->type == F_DISP) {    /* then it is an edited one */
         char s[20];
 
@@ -671,7 +679,7 @@ void endofitems(void)
     if (ended) return;
     ended = 1;
     while (nopen) close1();
-    for (k = firstitem; k <= nitems; k++) if (item(k)->flags & INDEX) { item(k)->at = total; total += 2; }
+    for (k = firstitem; k <= nitems; k++) if (item(k)->flags & INDEX) { item(k)->at = newplace(2); }
     resolveodo();
 }
 
@@ -679,8 +687,7 @@ unsigned newplace(unsigned n)
 {
     unsigned at = total;
 
-    if (at + n < at) fatal("there is no room for so much data", 0);
-    total += n;
+    total = sum(at, n);
     return at;
 }
 
@@ -707,8 +714,7 @@ int plain(char *name, int type, int size, int digits)
     tlen = strlen(name);
     nameit(k);
     strcpy(tbuf, s); tlen = strlen(s);
-    i->level = 77; i->type = type; i->size = size; i->digits = digits; i->at = total;
-    total += size;
+    i->level = 77; i->type = type; i->size = size; i->digits = digits; i->at = newplace(size);
     return k;
 }
 
@@ -718,7 +724,7 @@ static void filerecords(int k)
     while (nopen) close1();
     if (infile) {
         endfile(infile);
-        if (files[infile].at + files[infile].size > total) total = files[infile].at + files[infile].size;
+        { unsigned end = sum(files[infile].at, files[infile].size); if (end > total) total = end; }
         if (files[infile].linage) files[infile].counter = plain("LINAGE-COUNTER", F_COMP, 2, 4);
     }
     infile = k;
