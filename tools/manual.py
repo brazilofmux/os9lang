@@ -5,6 +5,8 @@
   tools/manual.py words NAME                             what the language has and the manual does not name
   tools/manual.py build NAME [html|pdf|all]              build/manuals/NAME.html and .pdf
   tools/manual.py try NAME FILE ... [--cpu 6|9]          run files like an example, print what they write
+  tools/manual.py referee basic [CHAPTER ... | FILE.bas ...]   run the examples in QBasic 1.1 itself, too: DOSMON is the
+                                                         folder of github.com/brazilofmux/x86, QBASIC a QBASIC.EXE
 
 A manual is a folder with manual.yaml (title, subtitle, status, chapters:)
 and its chapters. An example is a block whose first class is the language:
@@ -20,6 +22,13 @@ and with attributes, for .run:
   then="hi 1 2"            commands for the shell afterwards (; between two),
                            what they write follows in the same output
   file="name"              the block is a file that the next example needs
+
+For BASIC an example is a program, compiled here with bc and run with brun; if
+bc refuses it, what it says is the output. More for it:
+  ```{.basic .run .prompt} lines typed at basic, not a program
+  input="Ada; 42"          what is typed at its INPUTs (; between two lines)
+  .differs                 QBasic writes something else, and the text says so
+  .noqb                    not for QBasic: files of OS-9, pictures, the clock
 
 Forth's " ok" at the end of a line is left out. Needs what tools/run.sh
 needs; for the 6809 NOS9 names a NitrOS-9 disk for it."""
@@ -65,7 +74,7 @@ def examples(name, chapter):
         attrs = {k: v for _, k, v in ATTR.findall(m[1] or "") if k}
         if "file" in attrs: files[attrs["file"]] = m[2]
         if "run" not in classes: continue
-        e = Example(); e.where = f"{chapter}:{line}"; e.text = m[2]; e.attrs = attrs; e.files = dict(files)
+        e = Example(); e.where = f"{chapter}:{line}"; e.text = m[2]; e.attrs = attrs; e.classes = classes; e.files = dict(files)
         after = blocks[i + 1] if i + 1 < len(blocks) else None
         if not after or ".output" not in (after[1] or ""): bad.append(f"{e.where}: no output after it"); continue
         e.want = after[2]; found.append(e)
@@ -97,6 +106,10 @@ def ini(cpu, w):
     open(w + "/run.ini", "w", encoding="latin-1").write(text)
 
 
+def write(path, text):
+    with open(path, "w", encoding="latin-1") as f: f.write(text)
+
+
 class Forth:
     "Each example is the input of a forth of its own"
     unused = re.compile(r" ok$", re.M)
@@ -113,6 +126,9 @@ class Forth:
             r = subprocess.run([ROOT + "/tools/disk.sh", d], capture_output=True, text=True, env=env)
             if r.returncode or "? error" in r.stdout: sys.exit("manual: no disk with the Forth: " + r.stdout + r.stderr)
         return d
+
+    def put(e, n, w):
+        text, cmds = Forth.commands(e, n); write(f"{w}/in/e{n}", text); return cmds
 
     def commands(e, n):
         t = "".join(f"INCLUDE {f}\n" for f in e.attrs.get("with", "").split()) + e.text
@@ -141,20 +157,98 @@ class Forth:
         return w
 
 
-LANGS = {"forth": Forth}
+class Basic:
+    command = ""
+    extra = ()
+    DIR = ROOT + "/basic"
+
+    def disk(cpu):
+        d = f"{OUT}/basic{cpu}.dsk"; os.makedirs(OUT, exist_ok=True); b = Basic.DIR + "/build"; n = "/9" if cpu == "9" else ""; c = ROOT + "/c/build" + n
+        files = {f"{c}/crun": "crun", f"{c}/crunlib": "crunlib", f"{b}{n}/brun": "brun", f"{b}{n}/brunlib": "brunlib", f"{b}/basiccmd": "basic", f"{b}{n}/basic.pc": "basic1"}
+        for f in files:
+            if not os.path.exists(f): sys.exit(f"manual: {f} is not there: basic/tools/build.sh and build9.sh make it")
+        if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
+            w = tempfile.mkdtemp()
+            for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
+            t = " ".join(files.values())
+            r = podman(w, f"os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in {t}; do os9 copy $f d.dsk,CMDS/$f && os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f || exit 1; done")
+            if r.returncode: sys.exit("manual: no disk with BASIC: " + r.stderr)
+            shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
+        return d
+
+    def typed(e): return "".join(l.strip() + "\n" for l in e.attrs["input"].split(";")) if "input" in e.attrs else ""
+
+    def put(e, n, w):
+        "The commands that run it, or what the compiler says"
+        if "prompt" in e.classes:
+            write(f"{w}/in/i{n}", e.text + "SYSTEM\nY\n"); return [f"basic <i{n} >o{n}a >>o{n}b"]
+        b = Basic.DIR + "/build"; t = f"{w}/c{n}"; write(t + ".bas", e.text)
+        r = subprocess.run([b + "/bc", t + ".bas", t + ".p", t + ".q"], capture_output=True, text=True)
+        if r.stdout.strip(): return r.stdout
+        r = subprocess.run([sys.executable, ROOT + "/pascal/tools/pasm.py", "-B", t + ".p", t + ".q", f"{w}/bin/p{n}"], capture_output=True, text=True)
+        if r.returncode: return r.stdout + r.stderr
+        write(f"{w}/in/i{n}", Basic.typed(e)); return [f"brun p{n} <i{n} >o{n}a >>o{n}b"]
+
+    def clean(text):
+        if text.startswith("BASIC for NitrOS-9"):
+            text = text.split("\n", 1)[1]
+            text = re.sub(r"(OK\n)?(The program is not saved\. Go on \(y/n\)\? ?\n?)?(OK\n)*\Z", "", text)
+        return text
+
+    def words():
+        s = open(Basic.DIR + "/src/bc.pas").read()
+        return {w: "bc" for w in "".join(re.findall(r"^   words\('(.*?)'\);", s, re.M)).split()}
+
+    # ---- the referee
+    def qbasic(e):
+        "What QBasic writes, or its message"
+        qb = os.environ.get("QBASIC"); dm = os.environ.get("DOSMON")
+        if not qb or not dm: sys.exit("manual: QBASIC and DOSMON must say where they are")
+        prog = re.sub(r"(?im)(^|:|\bTHEN|\bELSE)([ \t]*(?:\d+ )?[ \t]*)END(?=[ \t]*($|:|'|ELSE\b))", r"\1\2SYSTEM", e.text)
+        m = re.search(r"(?im)^[ \t]*(\d+ )?[ \t]*(SUB|FUNCTION)\b", prog)
+        at = m.start() if m else len(prog)
+        prog = prog[:at] + "SYSTEM\n" + prog[at:]
+        d = tempfile.mkdtemp()
+        try:
+            shutil.copy(qb, d + "/QBASIC.EXE")
+            with open(d + "/PROG.BAS", "w", encoding="cp437", newline="") as f: f.write(prog.replace("\n", "\r\n"))
+            for f, t in e.files.items():
+                with open(f"{d}/{f}", "w", encoding="cp437", newline="") as h: h.write(t.replace("\n", "\r\n"))
+            try: subprocess.run([dm + "/dos-monster", "-m", "386", "-W", "-C", d, "-transcript", d + "/t", "-D", d + "/s", "-T", os.environ.get("QBTIME", "12"), "QBASIC.EXE", "/RUN", "PROG.BAS"],
+                input=Basic.typed(e).replace("\n", "\r").encode(), capture_output=True, timeout=60, cwd=d)
+            except subprocess.TimeoutExpired: pass
+            get = lambda f: open(d + f, encoding="utf-8").read() if os.path.exists(d + f) else ""
+            text, screen = get("/t"), get("/s")
+            if "<  OK  >" in screen:
+                box = []
+                for r in screen.split("\n"):
+                    if "<  OK  >" in r: break
+                    m = re.search("\u2502([^\u2502]*)\u2502[^\u2502]*$", r) if r.count("\u2502") < 4 else re.search("\u2502[^\u2502]*\u2502([^\u2502]*)\u2502", r)
+                    if "\u250c" in r: box = []
+                    elif m and m[1].strip(): box.append(m[1].strip())
+                return None, " ".join(box)
+            if not text or "File  Edit  View" in screen: return None, "it did not end"
+            return text, ""
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+
+LANGS = {"forth": Forth, "basic": Basic}
 
 
 def machine(lang, cpu, batch):
     "Run the examples on one machine; the list of what they wrote, None for one that did not end"
     w = tempfile.mkdtemp(); disk = lang.disk(cpu)
     try:
-        shutil.copy(disk, w + "/d.dsk"); os.mkdir(w + "/in"); go = []; ini(cpu, w)
+        shutil.copy(disk, w + "/d.dsk"); os.mkdir(w + "/in"); os.mkdir(w + "/bin"); go = []; ini(cpu, w); said = {}
         for n, e in enumerate(batch):
-            text, cmds = lang.commands(e, n); open(f"{w}/in/e{n}", "w").write(text); go += cmds + [f"echo x >z{n}"]
-            for f, t in e.files.items(): open(f"{w}/in/{f}", "w").write(t)
+            cmds = lang.put(e, n, w)
+            if isinstance(cmds, str): said[n] = cmds; continue
+            go += cmds + [f"echo x >z{n}"]
+            for f, t in e.files.items(): write(f"{w}/in/{f}", t)
             for f in e.attrs.get("needs", "").split(): shutil.copy(f"{ROOT}/{f}", w + "/in/")
-        open(w + "/in/go", "w").write("\n".join(go) + "\necho x >zz\n")
-        r = podman(w, "for f in in/*; do os9 copy -l $f d.dsk,$(basename $f) || exit 1; done")
+        if not go: return [said[n] for n in range(len(batch))]
+        write(w + "/in/go", "\n".join(go) + "\necho x >zz\n")
+        r = podman(w, "for f in in/*; do os9 copy -l $f d.dsk,$(basename $f) || exit 1; done; for f in bin/*; do [ ! -f $f ] || os9 copy $f d.dsk,$(basename $f) || exit 1; done")
         if r.returncode: sys.exit("manual: files not copied: " + r.stderr)
         p = lambda n: "~" * n
         keys = f"DOS\n{p(60)}" + (f"\n{p(20)}" if cpu == "9" else "") + f"chd /d1\n{p(4)}chx /d1/cmds\n{p(4)}shell <go >>errs\n"
@@ -166,6 +260,7 @@ def machine(lang, cpu, batch):
         podman(w, "mkdir o; for f in $(os9 dir d.dsk | tail -n +3); do case $f in o[0-9]*|z*|errs) os9 copy -l d.dsk,$f o/$f;; esac; done")
         res = []
         for n in range(len(batch)):
+            if n in said: res.append(said[n]); continue
             if not os.path.exists(f"{w}/o/z{n}"): res.append(None); continue
             t = ""
             for k in "abcdefgh":
@@ -197,6 +292,7 @@ def check(name, cpus, only):
     for c in config(name)[1]:
         if only and not any(c.startswith(o) for o in only): continue
         f, b = examples(name, c); found += f; bad += b
+    bad += references(name)
     got = run(lang, cpus, found)
     for i, e in enumerate(found):
         for c in cpus:
@@ -210,12 +306,30 @@ def check(name, cpus, only):
     return not bad
 
 
+def references(name):
+    "What is wrong with the text itself: a section that is not there, and `[x](y)`, which Markdown would take for a link"
+    texts = {c: FENCE.sub(lambda m: "\n" * m[0].count("\n"), open(os.path.join(MAN, name, c), encoding="utf-8").read()) for c in config(name)[1]}
+    have = set(); ch = 0; bad = []
+    for t in texts.values():
+        for m in re.finditer(r"^(#{1,2}) (.*)", t, re.M):
+            if "{-}" in m[2]: continue
+            if m[1] == "#": ch += 1; s = 0; have.add(str(ch))
+            else: s += 1; have.add(f"{ch}.{s}")
+    for c, t in texts.items():
+        at = lambda m: f"{c}:{t.count(chr(10), 0, m.start()) + 1}"
+        for m in re.finditer(r"\b(?:[Ss]ections?|[Cc]hapters?)\s+(\d+(?:\.\d+)?)((?:(?:,|\s+and|\s+to)\s+\d+(?:\.\d+)?)*)", t):
+            for n in re.findall(r"\d+(?:\.\d+)?", m[0]):
+                if n not in have: bad.append(f"{at(m)}: there is no section {n}")
+        for m in re.finditer(r"\]\((?!#|http)", re.sub(r"`[^`\n]*`", lambda m: "x" * len(m[0]), t)): bad.append(f"{at(m)}: Markdown takes this for a link")
+    return bad
+
+
 def entries(name):
     "[(word, section, link)] of all entries: lines with the words in backquotes and an explanation, `:   `, under them"
     r = []; ch = 0; sec = ident = ""
     for c in config(name)[1]:
         text = FENCE.sub("", open(os.path.join(MAN, name, c), encoding="utf-8").read())
-        for m in re.finditer(r"^(#{1,2}) (.*)|^(`.*)\n(?=:   )", text, re.M):
+        for m in re.finditer(r"^(#{1,2}) (.*)|^(\[?`.*)\n(?=:   )", text, re.M):
             if m[1]:
                 if "{-}" in m[2]: sec = ""; continue
                 if m[1] == "#": ch += 1; sec = str(ch); s = 0
@@ -228,7 +342,7 @@ def entries(name):
 
 def words(name):
     "Each word needs an entry, or a place in the chapter of internal ones"
-    named = {w.upper() for w, _, _ in entries(name)}
+    named = {w.upper() for e, _, _ in entries(name) for w in [e] + e.split()}
     for c in config(name)[1]:
         if "internal" in c: named |= {w.upper() for w in re.findall(r"`([^`]+)`", open(os.path.join(MAN, name, c), encoding="utf-8").read()) for w in w.split()}
     miss = {w: f for w, f in LANGS[name].words().items() if w.upper() not in named}
@@ -245,7 +359,7 @@ def build(name, what):
     def book(text):
         """For the reader: no hidden examples, a word's stack comment as code, the command line above an example that needs one."""
         text = hide.sub("", text)
-        text = re.sub(r"^`[^\n]*(?=\n:   )", lambda m: re.sub(r"(?<=` )\( .*?\)(?=$|, `| \()|(?<=\) )\( R: .*?\)", r"`\g<0>`", m[0]), text, flags=re.M)
+        text = re.sub(r"^\[?`[^\n]*(?=\n:   )", lambda m: re.sub(r"(?<=` )\( .*?\)(?=$|, `| \()|(?<=\) )\( R: .*?\)", r"`\g<0>`", m[0]), text, flags=re.M)
         def fence(m):
             at = {k: v for _, k, v in ATTR.findall(m[1]) if k}
             shell = " ".join(x for x in (at.get("cmd", LANGS[name].command), at.get("args")) if x) + "\n" if "args" in at or "cmd" in at else ""
@@ -276,19 +390,46 @@ def build(name, what):
         print(f"build/manuals/{name}.pdf")
 
 
+def trial(f):
+    e = Example(); e.text = open(f).read(); e.files = {}; e.attrs = {}; e.where = f; e.classes = []
+    m = re.match(r"[\\'] manual: (.*)\n", e.text)
+    if m: e.attrs = {k: v for _, k, v in ATTR.findall(m[1]) if k}; e.classes = [c for c, _, _ in ATTR.findall(m[1]) if c]; e.text = e.text[m.end():]
+    return e
+
+
+def referee(name, only):
+    "Hold the outputs in the book to the other system; files are shown side by side"
+    lang = LANGS[name]; files = [f for f in only if os.path.exists(f)]; bad = same = 0
+    if files: ex = [trial(f) for f in files]; got = run(lang, ["6"], ex)
+    else: ex = [e for c in config(name)[1] if not only or any(c.startswith(o) for o in only) for e in examples(name, c)[0]]
+    ex = [e for e in ex if not {"noqb", "prompt"} & set(e.classes)]
+    with ThreadPoolExecutor(12) as pool: other = list(pool.map(lang.qbasic, ex))
+    for i, (e, (text, msg)) in enumerate(zip(ex, other)):
+        want = got["6", i] or "" if files else e.want; ours = lines(want)
+        if text is not None:
+            theirs = [l for l in lines(text) if l != "Press any key to continue"]
+            ok = ours == theirs
+        else: theirs = ["<" + msg + ">"]; ok = bool(ours) and (msg.lower() in ours[-1].lower() or ours[0].startswith("bc: ") and msg != "it did not end")
+        if files: print(f"== {e.where}" + (": the same" if ok else "\n" + "\n".join(ours) + "\n-- QBasic\n" + "\n".join(theirs))); continue
+        if ok == ("differs" in e.classes):
+            bad += 1; print(f"FAIL {e.where}: " + ("QBasic writes the same" if ok else "QBasic writes\n" + "\n".join("    " + l for l in theirs) + "\n  and not\n" + "\n".join("    " + l for l in ours)))
+        else: same += ok
+    if not files: print(f"{name}: {len(ex)} examples in QBasic: {same} the same, {len(ex) - same - bad} differ as the book says, {bad} wrong")
+    return not bad
+
+
 def main():
     a = sys.argv[1:]; cpus = ["6", "9"]
     if "--cpu" in a: i = a.index("--cpu"); cpus = [a[i + 1]]; del a[i:i + 2]
     if len(a) < 2 or a[1] not in LANGS: sys.exit(__doc__)
     if a[0] == "check": sys.exit(not check(a[1], cpus, a[2:]))
+    if a[0] == "referee": sys.exit(not referee(a[1], a[2:]))
     if a[0] == "words": sys.exit(not words(a[1]))
     if a[0] == "build": build(a[1], a[2] if len(a) > 2 else "all"); return
     if a[0] == "try":
         ex = []
         for f in a[2:]:
-            e = Example(); e.text = open(f).read(); e.files = {}; e.attrs = {}; e.where = f
-            m = re.match(r"\\ manual: (.*)\n", e.text)
-            if m: e.attrs = {k: v for _, k, v in ATTR.findall(m[1]) if k}; e.text = e.text[m.end():]
+            e = trial(f)
             ex.append(e)
         got = run(LANGS[a[1]], cpus, ex)
         for i, e in enumerate(ex):

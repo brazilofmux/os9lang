@@ -1,0 +1,23 @@
+title: "The os9lang BASIC"
+subtitle: "Reference manual: QuickBASIC's language for NitrOS-9 on the Tandy Color Computer 3"
+status: "Draft"
+chapters:
+  - 00-preface.md
+  - 01-introduction.md
+  - 02-using.md
+  - 03-programs.md
+  - 04-numbers.md
+  - 05-data.md
+  - 06-control.md
+  - 07-procedures.md
+  - 08-text.md
+  - 09-functions.md
+  - 10-terminal.md
+  - 11-files.md
+  - 12-errors.md
+  - 13-graphics.md
+  - 14-sound.md
+  - 15-system.md
+  - 16-limits.md
+  - 17-messages.md
+  - 18-index.md
