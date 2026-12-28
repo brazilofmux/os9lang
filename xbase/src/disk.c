@@ -21,7 +21,7 @@ static struct piece { byte file, dirty, used, next; unsigned short no; } pieces[
 static byte blocks[PIECES / PER];
 static byte heads[64];
 static int npieces = 0, hand = 0, full = 0, nfree = 0;
-static struct { byte open, path, readonly, last; i32 size, disk; } files[FILES];
+static struct { byte open, path, readonly, last, shared, whole; i32 size, disk; } files[FILES];   /* shared: 1: a .lck, 2: others; whole: locked */
 static char io[PIECE];
 
 /* ---------------------------------------------------------------- what the system does */
@@ -42,21 +42,28 @@ void bigpieces(int path)
     _os9(I_SETSTT, &r);
 }
 /* 0: to read, 1: and write, 2: a new one, 4: as 1 and alone, 5: as 0 and alone. -1: another process has it */
-static int rawopen(char *name, int how, int *path)
+static int rawopen1(char *name, int how, int *path)
 {
     static char modes[] = { 1, 3, 3, 3, 0x43, 0x41 };
     struct registers r;
     char s[82];
+    int k;
 
     strcpy(s, name); strcat(s, "\n");
     r.rg_x = (unsigned)s; r.rg_a = modes[how]; r.rg_b = 3;
     if (how == 2) _os9(I_DELETE, &r), r.rg_x = (unsigned)s, r.rg_a = 3, r.rg_b = 0x1b;
-    if (_os9(how == 2 ? I_CREATE : I_OPEN, &r) < 0) return errno == 253 ? -1 : 0;
+    for (k = 0; _os9(how == 2 ? I_CREATE : I_OPEN, &r) < 0; k++) {
+        if (errno != 253) return 0;
+        if (k == 2) return -1;
+        _sleep(5);                      /* perhaps it is only somebody in inuse */
+        r.rg_x = (unsigned)s; r.rg_a = modes[how]; r.rg_b = 3;
+    }
     *path = r.rg_a;
     if (how && how != 5) bigpieces(*path);
     return 1;
 }
-static void rawclose(int path) { struct registers r; r.rg_a = path; _os9(I_CLOSE, &r); }
+static byte waits[16], naps = 0;        /* for each path: 1: the system was told not to wait. (Naps are not all of the same length) */
+static void rawclose(int path) { struct registers r; waits[path & 15] = 0; r.rg_a = path; _os9(I_CLOSE, &r); }
 static i32 rawsize(int path)
 {
     struct registers r;
@@ -71,28 +78,105 @@ static int rawresize(int path, i32 n)
     r.rg_a = path; r.rg_b = SS_SIZE; r.rg_x = (unsigned)(n >> 16); r.rg_u = (unsigned)n;
     return _os9(I_SETSTT, &r) >= 0;
 }
+/* A path that is just being opened has the size of the directory where the system found the name; and who opens the file at that moment gets
+ * his size from there. So a size that is the directory's: once more */
+static int early(char *name, int path)
+{
+    struct registers r;
+    i32 n = rawsize(path);
+    char s[82], *q;
+    int k;
+
+    if (!n || (unsigned)n & 31) return 0;
+    strcpy(s, name);
+    if ((q = strrchr(s, '/')) != 0 && q != s) strcpy(q, "\n"); else strcpy(s, ".\n");
+    r.rg_x = (unsigned)s; r.rg_a = 0x81;
+    if (_os9(I_OPEN, &r) < 0) return 0;
+    k = r.rg_a;
+    n -= rawsize(k);
+    rawclose(k);
+    return !n;
+}
+static int rawopen(char *name, int how, int *path)
+{
+    int k, n;
+
+    for (n = 0; (k = rawopen1(name, how, path)) > 0 && !how && n < 6 && early(name, *path); n++) { rawclose(*path); _sleep(3 + (++naps & 3)); }
+    return k;
+}
 /* n characters at at, from or to io */
 static int rawio(int path, i32 at, int n, int write)
 {
     struct registers r;
+    int k;
 
-    r.rg_a = path; r.rg_x = (unsigned)(at >> 16); r.rg_u = (unsigned)at;
-    if (_os9(I_SEEK, &r) < 0) return 0;
-    r.rg_a = path; r.rg_x = (unsigned)io; r.rg_y = n;
-    return _os9(write ? I_WRITE : I_READ, &r) >= 0 && r.rg_y == n;
+    for (k = 0; ; k++) {
+        r.rg_a = path; r.rg_x = (unsigned)(at >> 16); r.rg_u = (unsigned)at;
+        if (_os9(I_SEEK, &r) < 0) return 0;
+        r.rg_a = path; r.rg_x = (unsigned)io; r.rg_y = n;
+        if (_os9(write ? I_WRITE : I_READ, &r) >= 0) return r.rg_y == n;
+        if (errno != 252 || k == 600) return 0;
+        _sleep(2 + (++naps & 3));               /* another process closes the file: see diskclose */
+    }
 }
 /* n characters from at on are ours now, 0: none any more. The path has one such place at a time; but reading and writing leaves all of the file,
  * -1, locked. Another process has them: we wait so long, 1: not at all */
 static int rawlock(int path, i32 at, i32 n, int ticks)
 {
     struct registers r;
+    int k;
 
-    r.rg_a = path; r.rg_b = SS_TICKS; r.rg_x = ticks; _os9(I_SETSTT, &r);
+    if (n && !waits[path & 15]) { r.rg_a = path; r.rg_b = SS_TICKS; r.rg_x = 1; _os9(I_SETSTT, &r); waits[path & 15] = 1; }
+    /* The path keeps the last sector in memory; if another path writes all of that one, it does not know in some versions. A seek to another
+     * sector writes it, if that is to be done, and forgets it. So before others may write: to one, and to another one */
+    if (!n) { r.rg_a = path; r.rg_x = 0; r.rg_u = 256; _os9(I_SEEK, &r); }
     r.rg_a = path; r.rg_x = (unsigned)(at >> 16); r.rg_u = (unsigned)at; _os9(I_SEEK, &r);
-    r.rg_a = path; r.rg_b = SS_LOCK; r.rg_x = (unsigned)(n >> 16); r.rg_u = (unsigned)n;
-    return _os9(I_SETSTT, &r) >= 0;
+    /* The system could wait for us, but in some versions of NitrOS-9 whoever had to wait goes on without the lock */
+    for (;;) {
+        r.rg_a = path; r.rg_b = SS_LOCK; r.rg_x = (unsigned)(n >> 16); r.rg_u = (unsigned)n;
+        if (_os9(I_SETSTT, &r) >= 0) return 1;
+        if (ticks <= 1) return 0;
+        k = 1 + (++naps & 3);
+        _sleep(k + 1); ticks -= k;
+    }
+}
+static int rawall(int path)
+{
+    int k;
+
+    for (k = 0; k < 60; k++) if (rawlock(path, 0L, -1L, 60)) return 1;
+    return 0;
+}
+/* the path forgets what it knows of the file's pieces on the disk: another sector is in its memory now */
+static void rawforget(int path)
+{
+    struct registers r;
+    char c;
+
+    r.rg_a = path; r.rg_x = r.rg_u = 0; _os9(I_SEEK, &r);
+    r.rg_a = path; r.rg_x = (unsigned)&c; r.rg_y = 1; _os9(I_READ, &r);
+    r.rg_a = path; r.rg_x = r.rg_u = 0; _os9(I_SEEK, &r);
+}
+/* A file that others change, too. The system writes the file's descriptor when it is opened to be changed, when it is closed and when it gets
+ * longer, each time what it read before: if two do that at once, a piece of the file is lost. So all of that only with all of the file locked;
+ * here by a path that only reads, for which nothing is written. It also knows the true size */
+static int rawshare(char *name, int *path)
+{
+    int k, first;
+    i32 n;
+
+    if ((k = rawopen(name, 0, &first)) <= 0) return k;
+    if (!rawall(first)) { rawclose(first); return -1; }
+    n = rawsize(first);
+    k = rawopen1(name, 1, path);
+    if (k > 0 && rawsize(*path) != n) { rawresize(*path, n); rawforget(*path); }
+    rawclose(first);
+    return k;
 }
 #else
+#define rawshare(name, path) rawopen(name, 1, path)
+#define rawall(path) 1
+#define rawforget(path)
 static char *memory[PIECES + 16];
 static int nmemory = 0;
 int faralloc(void)
@@ -151,6 +235,14 @@ static void unlink1(int k)
     pieces[k].file = NONE; nfree++; moved++;
 }
 
+/* before a file gets longer. (It stays locked until diskunlock) */
+static void longer(int f)
+{
+    if (files[f].shared < 2 || files[f].whole) return;
+    if (!rawall(files[f].path)) error(E_WRITE);
+    files[f].whole = 1;
+}
+
 static void writepiece(int k)
 {
     struct piece *q = &pieces[k];
@@ -159,6 +251,7 @@ static void writepiece(int k)
     if (n > PIECE) n = PIECE;
     if (n > 0) {
         farget(WHERE(k), io, (int)n);
+        if (at + n > files[q->file].disk) longer(q->file);
         if (!rawio(files[q->file].path, at, (int)n, 1)) error(E_WRITE);
         if (at + n > files[q->file].disk) files[q->file].disk = at + n;
     }
@@ -227,9 +320,9 @@ int diskopen(char *name, int how)
 
     for (f = 0; f < FILES && files[f].open; f++) ;
     if (f == FILES) error(E_FILES);
-    files[f].readonly = 0;
-    k = how == 5 ? 1 : how;
-    if (!(k = rawopen(name, k, &path)) && how != 2) {
+    files[f].readonly = files[f].whole = 0; files[f].shared = how == 3 ? 2 : how >= 5;
+    k = how >= 5 ? 1 : how;
+    if (!(k = how == 3 ? rawshare(name, &path) : rawopen(name, k, &path)) && how != 2) {
         if (how == 5) {                 /* two may make it at the same time */
             if ((k = rawopen(name, 2, &path)) <= 0 && (k = rawopen(name, 1, &path)) <= 0) error(E_CREATE);
         } else {
@@ -245,19 +338,38 @@ int diskopen(char *name, int how)
 }
 
 /* ---------------------------------------------------------------- others have it open, too */
-int disklock(int f, i32 at, int ticks) { return rawlock(files[f].path, at < 0 ? 0L : at, at < 0 ? -1L : 1L, ticks); }
-void diskunlock(int f) { rawlock(files[f].path, 0L, 0L, 1); }
+int disklock(int f, i32 at, int ticks)
+{
+    int k = rawlock(files[f].path, at < 0 ? 0L : at, at < 0 ? -1L : 1L, ticks);
+
+    if (k) files[f].whole = at < 0;
+    return k;
+}
+void diskunlock(int f) { files[f].whole = 0; rawlock(files[f].path, 0L, 0L, 1); }
 void diskgrow(int f, i32 n)             /* so long at least. (It never gets shorter) */
 {
     if (files[f].size >= n) return;
+    longer(f);
     files[f].size = rawsize(files[f].path);
-    if (files[f].size < n) { if (!rawresize(files[f].path, n)) error(E_WRITE); files[f].size = n; }
+    if (files[f].size < n) { if (!rawresize(files[f].path, n)) error(E_WRITE); files[f].size = n; if (files[f].shared) rawforget(files[f].path); }
 }
 void diskraw(int f, i32 at, char *to, int n)    /* what the disk has now */
 {
     if (!rawio(files[f].path, at, n, 0)) error(E_READ);
     memcpy(to, io, n);
 }
+#ifdef TREE
+/* disklock for all of it, and what is at the beginning */
+int diskgate(int f, char *to, int n, int ticks)
+{
+    struct registers r;
+
+    if (!disklock(f, -1L, ticks)) return 0;
+    r.rg_a = files[f].path; r.rg_x = (unsigned)to; r.rg_y = n;          /* (it is there already) */
+    if (_os9(I_READ, &r) < 0 || r.rg_y != n) error(E_READ);
+    return 1;
+}
+#endif
 void diskforget(int f)                  /* what we have of it is not true any more */
 {
     int k;
@@ -266,6 +378,45 @@ void diskforget(int f)                  /* what we have of it is not true any mo
     files[f].last = NONE;
     files[f].size = files[f].disk = rawsize(files[f].path);
 }
+
+/* Those who share a table and change it, and those who only read it, without the gate, must not come together. OS-9 says only if somebody
+ * has a file open at all. So those who share have NAME.lck open. Whoever shares opens that first, and then looks if others have the table,
+ * when nobody has the .lck; whoever only reads opens the table first, and then looks for the .lck. One of the two sees the other */
+#ifdef OS9
+void diskclose(int f);
+int inuse(char *name)                   /* does somebody have it open, this program, too? */
+{
+    struct registers r;
+    char s[92];
+
+    strcpy(s, name); strcat(s, "\n");
+    r.rg_x = (unsigned)s; r.rg_a = 0x41;
+    if (_os9(I_OPEN, &r) < 0) return errno == 253;
+    _os9(I_CLOSE, &r);
+    return 0;
+}
+/* the .lck of table name, before that is opened. -1: somebody reads it who does not share it, -2: there cannot be one: nobody can change it */
+int diskshare(char *lck, char *name)
+{
+    static int f;                       /* (static: errors) */
+    int k, path, others;
+
+    for (k = 0; k < 4; k++) {
+        if (k) _sleep(20 + 7 * (++naps & 3));
+        for (others = 0; others < 4 && inuse(lck); others++) _sleep(3 + 2 * (++naps & 3));      /* (not one who just looks) */
+        if (others < 4 && inuse(name)) continue;        /* (and so the .lck is not touched, or others would take us for one who has it) */
+        if (rawopen(lck, 0, &path) > 0 || rawopen(lck, 2, &path) > 0 || rawopen(lck, 0, &path) > 0) rawclose(path);     /* (it is there now) */
+        else return -2;
+        f = diskopen(lck, 6);
+        if (files[f].readonly) { diskclose(f); return -2; }
+        if (others == 4 || !inuse(name)) return f;
+        diskclose(f);
+    }
+    return -1;
+}
+#else
+int diskshare(char *lck, char *name) { return *name ? diskopen(lck, 5) : -2; }
+#endif
 
 i32 disksize(int f) { return files[f].size; }
 #ifdef TREE
@@ -331,7 +482,7 @@ void disktrim(int f, i32 size)
 
     for (k = 0; k < npieces; k++) if (pieces[k].file == f && (i32)pieces[k].no * PIECE >= size) unlink1(k);
     files[f].size = size; files[f].last = NONE;
-    if (files[f].disk > size) { if (!rawresize(files[f].path, size)) error(E_WRITE); files[f].disk = size; }
+    if (files[f].disk > size && !files[f].shared) { if (!rawresize(files[f].path, size)) error(E_WRITE); files[f].disk = size; }
 }
 
 void disksettle(int f)
@@ -347,6 +498,14 @@ void diskclose(int f)
     int k;
 
     for (k = 0; k < npieces; k++) if (pieces[k].file == f) unlink1(k);
+#ifdef OS9
+    /* Closing a file, or making it shorter, gives sectors behind its end back, if the path is at the end, also when others have the file open;
+     * and they go on writing there, into what may be another file by then. So: not at the end. And see rawshare */
+    if (files[f].shared) {
+        if (files[f].shared == 2 && !files[f].readonly && !files[f].whole) rawall(files[f].path);
+        rawforget(files[f].path);
+    }
+#endif
     rawclose(files[f].path);
     files[f].open = 0;
 }

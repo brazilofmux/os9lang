@@ -294,6 +294,20 @@ So:
 - **Alone** means open for oneself and locked. During `RUN` the lock is given back, so that another program can read or copy the table; a bit in the header keeps other xBases out. If the owner is gone, the bit is ignored.
 - **`EDIT` and `BROWSE`** lock a record when it is changed for the first time, and only if it is still what the screen shows. If not, the change is refused and the new values are shown.
 
+### What NitrOS-9 does when several open one file
+
+Found on 2026-12-28 with COBOL's `tools/sharetest.sh`, which has five programs open and close one table all the time. xBase 0.1 and 0.2 did not know this: tables that several change at once could be damaged there, now and then, when one of them opened or closed the table
+at the wrong moment. All of it is in `disk.c`, in `rawshare`, `early`, `longer` and `diskclose`. Seen with the RBF of NitrOS-9 3.3.0, and explained with its source, which may be newer than what runs here.
+
+- **Opening for change, closing and growing** each read the file's descriptor sector, change it and write it. If two do that at once, a piece that was just added to the file is lost. So: only while all of the file is locked. To open it, it is locked by way of a second path that only reads.
+- **A path that is being opened** has the size of the directory, and whoever opens the file at that moment takes over that size. So the size from the second path counts, and that one is opened again if its size is the directory's.
+- **Closing** a path that stands at the end of the file gives sectors behind it back, also when others have the file open. So: go to the beginning first.
+- **The descriptor stays in the path's buffer** after the file got longer, and is used again although another process has changed it. So: read something.
+- **The last sector** stays in the path's buffer, too, and a seek within it does not forget it. So: seek to two different sectors when a lock is given back.
+- **Who had to wait for a lock** may go on without having it. So: `SS.Ticks` 1, and try again.
+- **A path that only reads** does not see that the file got longer.
+- Those who share a table have `name.lck` open. That way somebody who reads without locks, and somebody who shares, notice each other.
+
 The rules are Clipper's, tried with Harbour: any attempt to lock gives up the lock before it, unless one has the whole file; a refused `USE` or `APPEND BLANK` sets `NETERR()` and the program goes on. With `ON ERROR` that is called, as in dBASE.
 From dBASE is that commands for many records lock the file by themselves; Clipper wants an `FLOCK()` first.
 

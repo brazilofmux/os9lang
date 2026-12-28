@@ -27,7 +27,7 @@ int main(int argc, char **argv)
         return k == 2;
     }
     prompting = 1;
-    outs("xBase 0.2 for NitrOS-9. QUIT ends it."); newline();
+    outs("xBase 0.3 for NitrOS-9. QUIT ends it."); newline();
     do {
         k = prompt1(line);
     } while (k > 0);

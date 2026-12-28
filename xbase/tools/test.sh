@@ -7,7 +7,7 @@
 # ENG=9: what a 6809 gets; CPU=9: on a 6809, too, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1; export HERE=$PWD
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; export W MallocNanoZone=0
-VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; [ "$CPU" = 9 ] && ENG=9; export VCC INI CPU NOS9 FRAMES=${FRAMES:-12000}
+VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; [ "$CPU" = 9 ] && ENG=9; export VCC INI CPU NOS9 FRAMES=${FRAMES:-$([ "$CPU" = 9 ] && echo 30000 || echo 12000)}
 [ -f build/xbase ] && [ -f build/xbase.pc ] || { echo "build it first"; exit 1; }
 if [ $# = 0 ]; then set -- $(cd tests; ls *.prg *.inp | sed 's/\..*//' | grep -v share); [ -z "$MAC" ] && grep -q "^RamSize=1" "$INI" || set -- "$@" share; fi       # (share: two at once need more than 512K)
 for n in "$@"; do mkdir "$W/$n"; for f in tests/$n.*; do [ -d "$f" ] && cp "$f"/* "$W/$n/" || cp "$f" "$W/$n/"; done; done

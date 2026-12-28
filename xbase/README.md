@@ -36,6 +36,7 @@ there: the prompt with expressions, variables and dates, tables in `.dbf` files 
 - **Several users:** `SET EXCLUSIVE OFF`, or `USE name SHARED`: a table that more than one xBase has open at once. `RLOCK()` (or `LOCK()`) for a record, `FLOCK()` for the file, `UNLOCK`, `UNLOCK ALL`, `NETERR()`.
   What is not locked cannot be changed (error 130); `APPEND BLANK` locks the new record; `REPLACE ALL`, `DELETE FOR ...`, `APPEND FROM`, `UPDATE` lock the file while they run; `EDIT` and `BROWSE` lock a record when it is
   changed for the first time. `PACK`, `ZAP`, `REINDEX` and `INSERT` need the table alone. Two at once need more than 512K.
+  Everybody who shares a table needs xBase 0.3 or later: older ones could damage it when one opened or closed it while another wrote.
 - **Functions:** see `src/funcs.h`. Four letters of a command or a function are enough.
 - **Examples** are in `examples/`; `disk.txt` is the text on the disk that `../tools/release-xbase.sh FOLDER` makes. `examples/members.frm` is a report made with `tools/forms.py`.
 - `&name` puts what the variable has into the line, before it is read.

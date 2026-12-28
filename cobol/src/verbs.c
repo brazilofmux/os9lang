@@ -973,6 +973,7 @@ static int statement(void)
     case W_REWRITE: writefile(1); break;
     case W_DELETE: deletefile(); break;
     case W_START: startfile(); break;
+    case W_UNLOCK: unlockfile(); break;
     case W_USE: error("USE must be the first sentence of a section in DECLARATIVES", 0);
     case W_STRING: strings(); break;
     case W_UNSTRING: unstring(); break;

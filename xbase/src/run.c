@@ -485,6 +485,6 @@ void call(int f, int n)
     default:
         if (!sharefunction(f, a, n) && !arrayfunction(f, a, n) && !progfunction(f, a, n)) screenfunction(f, a, n);
         break;
-    case F_VERSION: result("xBase 0.2", 9); break;
+    case F_VERSION: result("xBase 0.3", 9); break;
     }
 }

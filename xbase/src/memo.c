@@ -214,7 +214,7 @@ static char *nameof(char *to, char *table)
     strcpy(q ? q : to + strlen(to), ".dbt");
     return to;
 }
-void openmemo(struct area *a, int new1)
+void openmemo(struct area *a, int new1)         /* -1: others may change it, too */
 {
     char n[84], h[4];
     i32 size;
@@ -223,10 +223,10 @@ void openmemo(struct area *a, int new1)
     nameof(n, a->name);
     home = &now;
     if (setjmp(now)) { home = old; error(failed == E_NOFILE ? E_DBT : failed); }
-    a->memofile = diskopen(n, new1 ? 2 : 1);
+    a->memofile = diskopen(n, new1 < 0 ? 3 : new1 ? 2 : 1);
     home = old;
     a->memo = 2;
-    if (new1) { zapmemo(a); return; }
+    if (new1 > 0) { zapmemo(a); return; }
     size = disksize(a->memofile);
     a->memonext = 1;
     if (size >= 4) {

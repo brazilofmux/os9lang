@@ -1,0 +1,36 @@
+beside OUTPUT 61
+A 00
+D wants it alone 61
+B, too 61
+B and C 00
+A locks 1 00
+B reads 1 51
+twice more 51
+a second more 51
+ignoring 00 old   
+B rewrites 1 51
+B deletes 1 51
+A reads 1 00 old   
+1 is still A's 51
+START 00
+next that is free 00 03
+next 51
+after UNLOCK 00 01
+B gave 1 back 00
+and has 5 51
+after REWRITE 00 new   
+B's new one 51
+B is closed 00 new   
+C reads 3, A 51
+C reads 4 00
+C deletes 4 00
+A reads 4 23
+too many 5
+UNLOCK of a closed one 42
+optional 05
+07 00
+Q reads 3 51
+and rewrites it 51
+writes 9 00
+R reads 9 00 NINE
+Q reads 3 00 THRE

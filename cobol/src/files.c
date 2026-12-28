@@ -4,6 +4,9 @@
 #define OPTIONAL 1
 #define STANDARD 2
 enum { INPUT = 1, OUTPUT, IO, EXTEND };
+/* as in ../lib/table.h */
+enum { S_ALL = 1, S_NONE = 2, M_MANUAL = 4, M_AUTO = 8, M_MANY = 16 };
+enum { L_WITH = 1, L_NO = 2, L_IGNORE = 4, L_SKIP = 8, L_TIMES = 16, L_SECONDS = 32, L_FOREVER = 64 };
 
 struct afile files[FILES + 1];
 int nfiles = 0;
@@ -128,6 +131,33 @@ static void organization(struct afile *f)
     if (!maybe("SEQUENTIAL")) error("SEQUENTIAL is missing", tbuf);
 }
 
+/* behind SHARING */
+static int others(void)
+{
+    have(W_WITH);
+    if (have(W_ALL)) { have(W_OTHER); return S_ALL; }
+    if (have(W_NO)) { have(W_OTHER); return S_NONE; }
+    error("ALL OTHER or NO OTHER is missing", tbuf);
+    return 0;
+}
+
+/* LOCK MODE IS ... WITH LOCK ON [MULTIPLE] RECORDS */
+static void lockmode(struct afile *f)
+{
+    have(W_MODE); have(W_IS);
+    f->sharing &= ~(M_MANUAL | M_AUTO | M_MANY);
+    if (maybe("EXCLUSIVE")) { f->sharing = S_NONE; return; }
+    if (maybe("MANUAL")) f->sharing |= M_MANUAL;
+    else if (maybe("AUTOMATIC")) f->sharing |= M_AUTO;
+    else error("MANUAL, AUTOMATIC or EXCLUSIVE is missing", tbuf);
+    if (tok != W_WITH && !is("LOCK")) return;
+    have(W_WITH);
+    if (!maybe("LOCK")) error("LOCK is missing", tbuf);
+    have(W_ON);
+    if (maybe("MULTIPLE")) f->sharing |= M_MANY;
+    if (!have(W_RECORD)) maybe("RECORDS");
+}
+
 static void selects(void)
 {
     struct afile *f;
@@ -168,15 +198,20 @@ static void selects(void)
             f->status = latername();
         } else if (maybe("RESERVE")) { integer(); if (!maybe("AREA")) maybe("AREAS"); }
         else if (maybe("PADDING")) { maybe("CHARACTER"); have(W_IS); if (tok != T_STR && tok != T_NAME) error("a character is missing", tbuf); next(); }
+        else if (maybe("SHARING")) f->sharing = (f->sharing & ~(S_ALL | S_NONE)) | others();
+        else if (maybe("LOCK")) lockmode(f);
         else if (tok == W_GLOBAL || tok == W_EXTERNAL) error("a file cannot be GLOBAL or EXTERNAL here", 0);
         else error("a period is missing, or this clause is not known", tbuf);
     }
     next();
+    if (!(f->sharing & (S_ALL | S_NONE)) && f->sharing) f->sharing |= S_ALL;
     errorline = f->line;
     if (f->org == INDEXED && !f->prime) warn("RECORD KEY is missing", 0);
     if (f->org != INDEXED && f->nkeys) warn("RECORD KEY needs ORGANIZATION INDEXED", 0);
     if (f->org != RELATIVE && f->relkey) warn("RELATIVE KEY needs ORGANIZATION RELATIVE", 0);
     if (f->org < INDEXED && f->access) warn("ACCESS RANDOM and DYNAMIC need an indexed or a relative file", 0);
+    if (f->org < INDEXED && f->sharing) warn("LOCK MODE and SHARING need an indexed or a relative file", 0);
+    if (f->sharing & M_MANY && !f->access) warn("LOCK ON MULTIPLE RECORDS needs ACCESS RANDOM or DYNAMIC", 0);
     if (f->org >= INDEXED && f->flags & STANDARD) warn("a table must be on a disk", 0);
     errorline = 0;
     if (f->org >= INDEXED) f->table = ++things;
@@ -366,22 +401,80 @@ void use(int k)
     } while (tok == T_NAME);
 }
 
+/* what statements say of locks: ADVANCING ON LOCK, IGNORING LOCK, RETRY ..., WITH [NO] LOCK, of those in may. They can be in several
+ * places; what was there is added to was. */
+static int lockflags;
+static struct opnd *lockcount;
+static void lockphrases(int k, int may)
+{
+    int was;
+
+    for (;;) {
+        was = lockflags;
+        if (may & L_SKIP && have(W_ADVANCING)) { have(W_ON); if (!maybe("LOCK")) error("LOCK is missing", tbuf); lockflags |= L_SKIP; }
+        else if (may & L_IGNORE && maybe("IGNORING")) { if (!maybe("LOCK")) error("LOCK is missing", tbuf); lockflags |= L_IGNORE; }
+        else if (may & L_TIMES && maybe("RETRY")) {
+            if (maybe("FOREVER")) lockflags |= L_FOREVER;
+            else {
+                have(W_FOR);
+                lockcount = operand();
+                if (!NUMBER(lockcount) || lockcount->scale > 0) error("RETRY needs a whole number", 0);
+                if (maybe("SECONDS")) lockflags |= L_SECONDS; else if (have(W_TIMES)) lockflags |= L_TIMES; else error("TIMES or SECONDS is missing", tbuf);
+            }
+        } else if (may & L_WITH && (tok == W_WITH || tok == W_NO || is("LOCK"))) {
+            int no;
+
+            have(W_WITH); no = have(W_NO);
+            if (!maybe("LOCK")) error("LOCK is missing", tbuf);
+            lockflags |= no ? L_NO : L_WITH;
+        } else break;
+        if (k && files[k].org < INDEXED) error("only indexed and relative files have locks", 0);
+        if (lockflags & (L_WITH | L_NO) && files[k].sharing & M_AUTO) error("WITH LOCK and WITH NO LOCK are not for LOCK MODE IS AUTOMATIC", 0);
+        if (lockflags & (L_WITH | L_NO) && !(files[k].sharing & M_MANUAL)) error("this needs LOCK MODE IS MANUAL in the file's SELECT", 0);
+        if ((lockflags & 7) & ((lockflags & 7) - 1)) error("only one of WITH LOCK, WITH NO LOCK and IGNORING LOCK can be here", 0);
+        if (lockflags == was) error("this phrase is here twice", 0);
+    }
+}
+static void nolocks(void) { lockflags = 0; lockcount = 0; }
+static void telllocks(void)             /* the runtime is told, before the statement */
+{
+    if (!lockflags) return;
+    if (lockcount) loadint(lockcount); else op1(O_con, 0);
+    op1(O_con, lockflags); call("cb_locking", 2, 0);
+}
+
+void unlockfile(void)
+{
+    int k;
+
+    next();
+    k = realfile();
+    if (files[k].org < INDEXED) error("only indexed and relative files have locks", 0);
+    if (!have(W_RECORD)) maybe("RECORDS");
+    filething(k); call("cb_tunlock", 1, 0);
+}
+
 void openfiles(void)
 {
-    int m, k;
+    int m, k, share;
 
     next();
     m = modeword();
     if (!m) error("INPUT, OUTPUT, I-O or EXTEND is missing", tbuf);
     do {
+        nolocks();
+        share = maybe("SHARING") ? others() : 0;
+        lockphrases(0, L_TIMES);
         do {
             k = realfile();
+            if ((share || lockflags) && files[k].org < INDEXED) error("only indexed and relative files have locks", 0);
             if (m == IO && files[k].org == LINES) error("lines cannot be opened for I-O", 0);
             if ((m == INPUT || m == IO) && hasreport(k)) error("a file with a REPORT is for OUTPUT or EXTEND", 0);
             if (m == EXTEND && files[k].linage) error("a file with LINAGE cannot be opened to EXTEND it", 0);
             if (m == EXTEND && files[k].access) error("a file must have ACCESS SEQUENTIAL to EXTEND it", 0);
             if (is("REVERSED")) error("REVERSED is not known", 0);
             if (have(W_WITH) || tok == W_NO) { want(W_NO, "NO REWIND is missing"); if (!maybe("REWIND")) error("REWIND is missing", tbuf); }
+            lockflags |= share; telllocks(); lockflags &= ~share;
             op1(O_con, m); filething(k); call(files[k].org >= INDEXED ? "cb_topen" : "cb_open", 2, 0);
         } while (filenamed());
         m = modeword();
@@ -463,6 +556,7 @@ void reads(char *f, int words, int k, struct opnd *to, int word, int key)
     phrases(word, n, phrase);
 }
 
+#define LOCKING (L_SKIP | L_IGNORE | L_TIMES | L_WITH)
 void readfile(void)
 {
     int k, next1, key = 0, j;
@@ -471,10 +565,12 @@ void readfile(void)
     next();
     k = realfile();
     next1 = have(W_NEXT); have(W_RECORD);
-    if (have(W_INTO)) to = receiver();
+    nolocks(); lockphrases(k, LOCKING);
+    if (have(W_INTO)) { to = receiver(); lockphrases(k, LOCKING); }
     if (files[k].org < INDEXED || !files[k].access || next1) {
         if (next1 && files[k].access == 1) error("READ NEXT needs ACCESS SEQUENTIAL or DYNAMIC", 0);
         if (tok == W_KEY || tok == W_INVALID) error(files[k].org < INDEXED ? "this file has no keys" : "a READ in order has no KEY and no INVALID KEY", 0);
+        telllocks();
         reads(files[k].org < INDEXED ? "cb_read" : "cb_tnext", 2, k, to, W_END, 0);
     } else {
         if (have(W_KEY)) {
@@ -483,8 +579,11 @@ void readfile(void)
             j = finditem();
             key = keywith(k, j, 0);
             if (key < 0) error("this is no key of the file", 0);
+            lockphrases(k, LOCKING);
         }
+        if (lockflags & L_SKIP) error("ADVANCING ON LOCK needs READ ... NEXT", 0);
         if (tok == W_AT || tok == W_END) error("AT END needs READ ... NEXT", 0);
+        telllocks();
         reads("cb_tread", 3, k, to, W_INVALID, key);
     }
     have(W_END_READ);
@@ -510,6 +609,7 @@ void deletefile(void)
     k = realfile(); have(W_RECORD);
     if (files[k].org < INDEXED) error("DELETE needs an indexed or a relative file", 0);
     if (!files[k].access && (tok == W_INVALID || notphrase(W_INVALID, 0, 0))) error("DELETE has no INVALID KEY with ACCESS SEQUENTIAL", 0);
+    nolocks(); lockphrases(k, L_TIMES); telllocks();
     invalidfollows(); filething(k); tablecall("cb_tdelete", 2);
     have(W_END_DELETE);
 }
@@ -586,6 +686,8 @@ void writefile(int again)
     if (again && files[f].org == LINES) error("a line cannot be written again: REWRITE needs records", 0);
     rec = itemopnd(k);
     if (have(W_FROM)) from = operand();
+    nolocks();
+    if (files[f].org >= INDEXED) lockphrases(f, L_TIMES | L_WITH);
     if (tok == W_INVALID && files[f].org < INDEXED) error("this file has no keys", 0);
     if (files[f].org >= INDEXED && (tok == W_BEFORE || tok == W_AFTER)) error("this file cannot be printed", 0);
     if (!again && (tok == W_BEFORE || tok == W_AFTER)) {
@@ -606,6 +708,7 @@ void writefile(int again)
     if (from) movefrom(rec, from);
     if (files[f].org >= INDEXED) {
         if (rec->dyn) error("the records of a table have only one length", 0);
+        telllocks();
         invalidfollows(); op1(O_con, rec->size); filething(f);
         tablecall(again ? "cb_trewrite" : "cb_twrite", 3);
         have(again ? W_END_REWRITE : W_END_WRITE);

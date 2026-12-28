@@ -575,21 +575,29 @@ void opentable(char *name, int k, struct sym *alias)
 {
     static struct area *a;              /* (static: an error must not lose it) */
     char h[32], *q;
-    static int f;
+    static int f, lock;
+    char l[84];
     int i, fields, bad = 0;
     jmp_buf now, *old = home;
     i32 size;
     int shared = openas ? openas == 1 : !set.exclusive;
 
-    openas = 0;
+    openas = 0; lock = -1;
     closearea(k);
     theopen(name, k);
     if (gates) settle();                /* nobody waits for us while we wait */
-    f = diskopen(name, shared ? 3 : 4);
+    if (shared) {
+        strcpy(l, name); if ((q = strrchr(l, '.')) == 0 || strchr(q, '/')) q = l + strlen(l);
+        strcpy(q, ".lck");
+        lock = diskshare(l, name);
+        if (lock == -1) error(E_INUSE);
+    }
+    f = -1;
     a = 0;
     home = &now;
     if (setjmp(now)) bad = failed;
     else {
+        f = diskopen(name, shared ? 3 : 4);
 again:
         for (i = 0; !disklock(f, -1L, 60); checkbreak()) if (++i == 5) error(E_INUSE);
         if (shared) diskforget(f);      /* (it may have grown since) */
@@ -623,17 +631,15 @@ again:
         if (a->count < 0 || a->head + a->count * a->length > size) a->count = (size - a->head) / a->length;     /* what is there */
         setalias(a, alias, k);
         a->no = k;
-        if (a->memo) openmemo(a, 0);
+        if (a->memo) openmemo(a, shared ? -1 : 0);
         if (shared) {
-            char l[84];
-            strcpy(l, name); if ((q = strrchr(l, '.')) == 0 || strchr(q, '/')) q = l + strlen(l);
-            strcpy(q, ".lck");
-            if (!readonly(f)) a->lock = diskopen(l, 5);
+            if (!readonly(f)) { a->lock = lock; lock = -1; }
             letothers(a);
         }
     }
     home = old;
     if (a) a->place = a->head - a->length;      /* of record 0 */
+    if (bad || (shared && a->lock < 0)) if (lock >= 0) diskclose(lock);
     if (bad) { if (f >= 0) diskclose(f); if (a) freearea(a); error(bad); }
     if (shared) { a->shared = 1; nshared++; gates = 0; }
     areas[k] = a; a->no = k;

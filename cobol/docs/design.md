@@ -236,7 +236,7 @@ Two things are different there on purpose: `WRITE` of a short record to a file o
 ## Step 4, as it is (2026-12-27)
 
 `ORGANIZATION INDEXED` and `RELATIVE`, `ACCESS SEQUENTIAL`, `RANDOM` and `DYNAMIC`, `RECORD KEY`, `ALTERNATE RECORD KEY ... WITH DUPLICATES`, `RELATIVE KEY`; `READ` with `NEXT` and with `KEY`, `START` with `=`, `>`, `>=`, `NOT <` and also `<`, `<=`,
-`DELETE`, `WRITE`, `REWRITE`, each with `INVALID KEY` and `NOT INVALID KEY`. Not yet: `READ PREVIOUS`, `START FIRST` and `LAST`, records of several lengths (`DEPENDING ON`), and locks: a table that is open to be changed is this program's alone, and others get status 61.
+`DELETE`, `WRITE`, `REWRITE`, each with `INVALID KEY` and `NOT INVALID KEY`. Not yet: `READ PREVIOUS`, `START FIRST` and `LAST`, and records of several lengths (`DEPENDING ON`). A table that is open to be changed is this program's alone, and others get status 61, if `SELECT` or `OPEN` do not say otherwise: see step 7.
 
 - **The files:** `ASSIGN TO "club"` is `club.dbf`, `RECORD KEY` is `club.ndx`, and the alternate keys are `club1.ndx`, `club2.ndx` ... in the order in which `SELECT` has them. In xBase: `use club index club, club1, club2`. An index that is not there is made by `OPEN`. One that
   xBase did not have open while it changed the table is wrong, as in xBase; `REINDEX` helps, or deleting it.
@@ -348,3 +348,27 @@ How it was checked:
   Kept out of them, because the two differ there and we follow the tables: control footings of several lines or between `LAST DETAIL` and `FOOTING`, `LINE n` and `LINE NEXT PAGE` of a `DETAIL`, `NEXT GROUP n`, `NEXT GROUP NEXT PAGE` of a `REPORT HEADING`, a `SUM` of a sum that has `RESET`.
 - Still open: a sum with `RESET ON` a higher control, added up in a higher footing. We add it each time its own footing comes, that compiler only when it becomes 0.
 - Not tried: a real CoCo, a real printer; random reports on a 6809.
+
+## Step 7, as it is (2026-12-28)
+
+### `SORT` and `MERGE`
+
+`SORT` and `MERGE` of files, with `USING`, `GIVING`, `INPUT PROCEDURE`, `OUTPUT PROCEDURE`, `RELEASE`, `RETURN`, `DUPLICATES IN ORDER`, `COLLATING SEQUENCE`, and `SORT` of a table. `lib/sorter.c` does it with xBase's sort (`../xbase/src/sort.c`), and the command `dsort`
+(`../sort`), which works by control statements as DFSORT does, uses the same. NIST's ST: 277 of 277 tests are good.
+
+### Tables that several programs change at once
+
+- **`SELECT`:** `SHARING WITH ALL OTHER` or `NO OTHER`; `LOCK MODE IS MANUAL`, `AUTOMATIC` or `EXCLUSIVE`, `WITH LOCK ON [MULTIPLE] RECORDS`. `LOCK MODE` without `SHARING` means `ALL OTHER`. `OPEN I-O SHARING WITH ... file` counts more than `SELECT`.
+- **Statements:** `READ`, `WRITE`, `REWRITE`, `DELETE` with `[NO] LOCK`, `IGNORING LOCK`, `ADVANCING ON LOCK`, `RETRY n TIMES`, `FOR n SECONDS` or `FOREVER`, where the standard of 2023 has them; `RETRY` also in `OPEN`; `UNLOCK file`.
+- **Status:** 51: somebody else has locked the record. 61: the table is open in a way that does not go together with this. 53: the program has no path left for one more lock. 54: more than 8 locks of one file.
+- Only indexed and relative files have locks. `SHARING WITH READ ONLY` is not there. `OPEN OUTPUT` is always alone.
+- `OPEN INPUT` without `SHARING` reads without locks, as fast as before, and is refused while somebody has the table open to share it; and the other way round.
+- **With xBase:** the same locks, in the same file `name.lck`, so both can work with a table at the same time. xBase must be the one of this version: older ones do not open the `.lck` first, and see below.
+
+How it works is as in xBase (`../xbase/docs/design.md`, "How step 7 is made"), but the table is ours only for one statement. A record that is locked costs a path, because NitrOS-9 keeps one lock for each path.
+
+How it was checked: `tools/sharetest.sh` lets three COBOL programs, xBase and one that only reads work with the same table at the same time, under NitrOS-9, with random steps. What they say they did must be in the table at the end, the indexes must be in order and complete,
+and nobody may see half a change. It found what "What NitrOS-9 does when several open one file" in xBase's document is about; since then 280 runs on a 6309 and 30 on a 6809 were all good. Without the lock of the table, all of them fail.
+Two programs of slow32-public's tests for locks say the same with its compiler, but for the number of locks. NIST's numbers are those of step 5; ST is new.
+Not tried: a real CoCo, more than five programs at once, a table on a floppy that gets full while several write to it, and a hard disk of a real driver.
+`IX215A` stops with status 30, as it did before: with its variables there is no room in the 64K for the window to the cache.

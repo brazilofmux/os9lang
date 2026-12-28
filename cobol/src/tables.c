@@ -253,12 +253,12 @@ void writetable(int k, struct opnd *rel)
     for (j = 0; j < ncuts; j++) if (cuts[j].file == k && upto(cuts[j].end)) { errorline = cuts[j].line; error("this part of a key ends inside of a number", 0); }
     /* */
     begindata(f->table);
-    databyte(f->access); databyte(ncols); databyte(n);
-    m = 45 + 2 * ncols;                         /* struct table, with tlen for all */
+    databyte(f->access); databyte(ncols); databyte(n); databyte(f->sharing);
+    m = 58 + 2 * ncols;                         /* struct table, with tlen for all */
     dataaddress(f->table, m + 10 * n);
     dataaddress(f->table, m);
     if (rel) { dataaddress(storage, rel->at); datablock(rel->desc); } else { dataword(0); dataword(0); }
-    for (j = 11; j < m; j++) databyte(0);
+    for (j = 12; j < m; j++) databyte(0);
     for (j = 1; j <= nakeys; j++) if (akeys[j].file == k) {
         dataword(akeys[j].at); dataword(akeys[j].size); databyte(akeys[j].dups);
         for (n = 0; n < 5; n++) databyte(0);

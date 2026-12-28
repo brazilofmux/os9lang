@@ -32,6 +32,9 @@ int cb_statusof(int e);
 void cb_disk(void);
 static struct file *opened = 0;
 static uchar ends = 0;
+static uchar lopt = 0, inlock = 0;      /* the statement's phrases for locks; one is being made */
+static int lcount;
+static long kept;                       /* the record whose lock stays, if there is one at a time; -1: any */
 
 static unsigned low(char *s) { return (s[0] & 255) | (s[1] & 255) << 8; }
 static void setlow(char *s, unsigned v) { s[0] = v; s[1] = v >> 8; }
@@ -259,7 +262,7 @@ static void removekey(struct table *t, int k, char *key, long rec)
     struct ndx *x = t->key[k].x;
 
     if (k == t->ref && rec == t->rec && t->state >= ON) {
-        if (t->state == ON) memcpy(t->low, key, x->len);
+        if (t->state == ON) { memcpy(t->low, key, x->len); t->lowrec = rec; }
         treefind(x, key, rec);
         t->rec = treestep(x, 1);
         if (t->rec) treekey(x, t->poskey);
@@ -288,6 +291,11 @@ static void settle(struct file *f)
         h[1] = m->tm_year % 100; h[2] = m->tm_mon + 1; h[3] = m->tm_mday;
         setlow(h + 4, (unsigned)t->count); setlow(h + 6, (unsigned)(t->count >> 16));
         diskwrite(t->file, 0L, h, 8);
+        if (t->shared) {
+            t->version = (t->version + 1) & 0x7fffffffL;
+            setlow(h, (unsigned)t->version); setlow(h + 2, (unsigned)(t->version >> 16));
+            diskwrite(t->file, 16L, h, 4);
+        }
         diskwrite(t->file, place(t, t->count + 1), &end, 1);
         disksettle(t->file);
         t->changed = 0;
@@ -300,7 +308,7 @@ static void idle(void)
     static struct file *f;
 
     if (setjmp(home)) { T(f)->changed = 2; return; }    /* (it is told when the file is closed) */
-    for (f = opened; f; f = T(f)->next) settle(f);
+    for (f = opened; f; f = T(f)->next) if (!T(f)->shared) settle(f);
 }
 
 /* no more files and memory for it */
@@ -313,6 +321,128 @@ static void release(struct table *t)
     t->file = -1;
     if (t->buf) free(t->buf);
     t->buf = 0;
+    if (t->lk) {
+        for (k = 0; k <= LOCKS; k++) if (t->lk->file[k]) diskclose(t->lk->file[k] - 1);
+        free(t->lk); t->lk = 0;
+    }
+    t->shared = t->gated = 0;
+}
+
+/* ---------------------------------------------------------------- others use the table, too */
+/* As xBase does it (../../xbase/src/share.c), so that both can have the same table open. A statement first locks all of the .dbf, for as long
+ * as it takes; a number in the header says if what is in the cache is still true, and all that was changed is on the disk before the others
+ * get it. The lock of record n is byte n of NAME.lck. What this program itself has in another file for the same table NitrOS-9 does not see */
+static long versionof(char *h) { return low(h) | (long)(low(h + 2) & 0x7fff) << 16; }
+
+static void takeit(struct table *t, char *h)     /* and the beginning of its header */
+{
+    int k;
+
+    for (k = 0; !diskgate(t->file, h, 20, 60); ) if (++k == 60) error(E_INUSE);
+    t->gated = 1;
+}
+
+static void gate(struct table *t)
+{
+    char h[20];
+    int k;
+    long v;
+    struct ndx *x;
+
+    takeit(t, h);
+    v = versionof(h + 16);
+    if (v == t->version) return;
+    t->version = -1;                    /* (if there is an error now) */
+    t->count = low(h + 4) | (long)low(h + 6) << 16;
+    diskforget(t->file);
+    for (k = 0; k < t->nkeys; k++) { diskforget(t->key[k].x->file); indexfresh(t->key[k].x); }
+    if (t->nkeys && t->state == AHEAD) {        /* another one may be there now */
+        x = t->key[t->ref].x;
+        treefind(x, t->low, t->lowrec);
+        t->rec = x->between ? treestep(x, 1) : x->at;
+        if (t->rec) treekey(x, t->poskey);
+    }
+    t->version = v;
+}
+
+static int holds(struct table *t, long r)       /* where: + 1 */
+{
+    int k;
+
+    if (t->lk) for (k = 0; k <= LOCKS; k++) if (t->lk->rec[k] == r) return k + 1;
+    return 0;
+}
+
+static void unlock(struct table *t, long r, int others) /* r, or others: all but r */
+{
+    int k;
+
+    if (t->lk) for (k = 0; k <= LOCKS; k++) if (t->lk->rec[k] && (t->lk->rec[k] == r) != others) { t->lk->rec[k] = 0; diskunlock(t->lk->file[k] - 1); }
+}
+
+/* may record r be ours? keep: it stays so. 0, or a file status */
+static int locked(struct file *f, long r, int keep)
+{
+    struct table *t = T(f);
+    struct file *g;
+    struct locks *l = t->lk;
+    char name[90];
+    int k;
+
+    if (!l || holds(t, r)) return 0;
+    for (g = opened; g; g = T(g)->next) if (g != f && T(g)->file >= 0 && strcmp(NAMEOF(T(g)), NAMEOF(t)) == 0 && holds(T(g), r)) return 51;
+    k = 0;
+    if (!(t->sharing & M_MANY)) l->rec[0] = 0;  /* (the path's old lock goes when it gets another) */
+    else while (l->rec[k]) if (++k == LOCKS + !keep) return 54;
+    inlock = 1;
+    if (!l->file[k]) {
+        strcpy(name, NAMEOF(t)); strcpy(strrchr(name, '.'), ".lck");
+        l->file[k] = diskopen(name, 5) + 1;
+    }
+    diskgrow(l->file[k] - 1, (r | 255) + 1);
+    inlock = 0;
+    if (!disklock(l->file[k] - 1, r, 1)) { diskunlock(l->file[k] - 1); return 51; }
+    if (keep) l->rec[k] = r; else diskunlock(l->file[k] - 1);
+    return 0;
+}
+
+/* READ found record r */
+static int readlock(struct file *f, long r)
+{
+    struct table *t = T(f);
+    int st, want = t->sharing & M_AUTO || lopt & L_WITH;
+
+    if (!t->lk || lopt & L_IGNORE || !(t->sharing & (M_MANUAL | M_AUTO))) return 0;
+    st = locked(f, r, want);
+    if (st) return st;
+    if (want) kept = r; else if (lopt & L_NO) unlock(t, r, 0);
+    return 0;
+}
+/* a record was written */
+static void writelock(struct table *t, long r) { if (lopt & L_WITH) kept = r; else if (lopt & L_NO) unlock(t, r, 0); }
+
+/* before a shared table is changed: is there room on the disk for all of it? Then others never see half of a change. r: the last record */
+static void roomfor(struct table *t, long r)
+{
+    int k;
+    struct ndx *x;
+
+    if (!t->shared) return;
+    if (r > t->count) diskgrow(t->file, place(t, r + 1) + 1);
+    for (k = 0; k < t->nkeys; k++) {
+        x = t->key[k].x;
+        if (disksize(x->file) >> 9 < x->pages + LEVELS) diskgrow(x->file, (x->pages + LEVELS + 20) << 9);
+    }
+}
+
+void cb_locking(int flags, int n) { lopt = flags; lcount = flags & L_SECONDS ? 2 * n : n; }
+
+/* RETRY: once more? */
+static int again(void)
+{
+    if (!(lopt & (L_TIMES | L_SECONDS | L_FOREVER)) || (!(lopt & L_FOREVER) && --lcount < 0)) return 0;
+    _sleep(30);
+    return 1;
 }
 
 /* the disk is full, or so. What there is of the table stays, and the indexes go: the next OPEN makes them again */
@@ -351,6 +481,7 @@ static int tidy(void)
 
     f = opened; st = 0;
     opened = T(f)->next;
+    if (T(f)->shared) { release(T(f)); f->mode = 0; return 0; }        /* all is on the disk */
     if (T(f)->changed == 2) st = 34;
     else if (setjmp(home)) st = statusof(failed);
     else settle(f);
@@ -402,20 +533,42 @@ static void newtable(struct file *f)
 }
 
 /* one that is there: is it what the program says? */
-static void oldtable(struct file *f)
+static void join(struct table *t, char *lck, int first)
+{
+    int k;
+
+    t->shared = 1;
+    t->lk = calloc(1, sizeof(struct locks));
+    if (!t->lk) error(E_MEMORY);
+    k = first ? diskshare(lck, tname) : diskopen(lck, 6);
+    if (k == -1) error(E_INUSE);
+    if (k < 0) { free(t->lk); t->lk = 0; }      /* nobody can change it */
+    else t->lk->file[0] = k + 1;
+}
+
+/* share: 1: with those who change it, 2: only if there are any: see disk.c */
+static void oldtable(struct file *f, int share)
 {
     struct table *t = T(f);
+    char lck[90];
     struct column *c = t->col;
     char h[32];
     int k, n, l;
     long size;
 
-    t->file = diskopen(tname, f->mode == INPUT ? 0 : 4);
+    strcpy(lck, tname); strcpy(strrchr(lck, '.'), ".lck");
+    if (share == 1) join(t, lck, 1);
+    t->file = diskopen(tname, !share ? 4 : share == 2 ? 0 : 3);
+    if (share == 2 && inuse(lck)) {
+        join(t, lck, 0);
+        k = diskopen(tname, 3); diskclose(t->file); t->file = k;        /* a path that only reads does not see that the file got longer */
+    }
     if (f->mode != INPUT && readonly(t->file)) error(E_READONLY);
+    if (t->shared) { takeit(t, h); diskforget(t->file); }          /* (it may have grown since) */
     size = disksize(t->file);
     if (size < 33) error(E_NOTDBF);
     diskread(t->file, 0L, h, 32);
-    t->head = low(h + 8); l = low(h + 10); t->count = low(h + 4) | (long)low(h + 6) << 16;
+    t->head = low(h + 8); l = low(h + 10); t->count = low(h + 4) | (long)low(h + 6) << 16; t->version = versionof(h + 16);
     if ((h[0] & 0x7f) != 3 || t->head < 32 * t->n + 33 || t->head > size) error(E_NOTDBF);
     t->length = 1;
     for (k = 0; k < t->n; k++, c++) {
@@ -480,7 +633,7 @@ static void oldindex(struct file *f, struct tkey *k, char *name)
     struct ndx *x = k->x;
     char h[256], h2[8];
 
-    x->file = diskopen(name, f->mode == INPUT ? 0 : 4);
+    x->file = diskopen(name, t->shared ? 3 : f->mode == INPUT ? 0 : 4);
     if (f->mode != INPUT && readonly(x->file)) error(E_READONLY);
     if (disksize(x->file) < 1024) error(E_NDX);
     diskread(x->file, 0L, h, 255); h[255] = 0;
@@ -513,37 +666,54 @@ static void columns(struct table *t)    /* which ones each key has */
     }
 }
 
-void cb_topen(struct file *f, int mode)
+/* the statement did its work: others may do theirs */
+static void leave(struct file *f)
+{
+    struct table *t = T(f);
+    int k;
+
+    if (!t->gated) return;
+    settle(f);
+    if (t->lk && !(t->sharing & M_MANY) && kept >= 0) unlock(t, kept, 1);
+    for (k = 0; k < t->nkeys; k++) diskunlock(t->key[k].x->file);       /* (reading locks, too) */
+    diskunlock(t->file);
+    t->gated = 0;
+}
+
+static int opening(struct file *f, int mode)
 {
     static struct file *g;              /* (static: errors come back here) */
-    static int st, k, new;
+    static int st, k, new, share;
     static char name[90];
     struct table *t = T(f);
     char *s;
+    struct ndx *x;
+    long r;
 
-    f->tried = mode;
-    if (f->mode) { cb_result(f, 41, 0); return; }
-    if (f->locked) { cb_result(f, 38, 0); return; }
+    if (f->mode) return 41;
+    if (f->locked) return 38;
     f->eof = 0; errno = 0; st = 0; g = f;
     t->ref = t->written = t->changed = 0; t->got = t->rec = t->count = 0; t->state = FIRST;
     t->file = -1;
     s = cb_filename(f);
-    if (!*s) { cb_result(f, 31, 0); return; }
+    if (!*s) return 31;
+    k = lopt & (S_ALL | S_NONE) ? lopt : t->sharing;
+    share = k & S_NONE || mode == OUTPUT ? 0 : k & S_ALL ? 1 : mode == INPUT ? 2 : 0;
     naming(tname, s, -1);
     if (!ends) { ends = 1; cb_disk(); atexit(finish); cb_idle = idle; }
     /* OS-9 keeps others away from a file that is changed, but not this program */
-    for (g = opened; g; g = T(g)->next) if ((mode != INPUT || g->mode != INPUT) && strcmp(NAMEOF(T(g)), tname) == 0) { cb_result(f, 61, 0); return; }
+    for (g = opened; g; g = T(g)->next) if ((!share || (!T(g)->shared && (share == 1 || g->mode != INPUT))) && strcmp(NAMEOF(T(g)), tname) == 0) return 61;
     g = f;
     new = mode == OUTPUT;
     if (!new && !exists(tname)) {
-        if (!(f->flags & OPTIONAL)) { cb_result(f, 35, 0); return; }
+        if (!(f->flags & OPTIONAL)) return 35;
         st = 5;
-        if (mode == INPUT) { f->eof = 1; f->mode = mode; cb_result(f, 5, 0); return; }
+        if (mode == INPUT) { f->eof = 1; f->mode = mode; return 5; }
         new = 1;
     }
-    f->mode = mode;
+    f->mode = mode; t->shared = share == 1 && !new;
     if (setjmp(home)) { st = statusof(failed); goto bad; }
-    if (new) newtable(g); else oldtable(g);
+    if (new) newtable(g); else oldtable(g, share);
     t = T(g);
     t->buf = malloc(2 * t->length + 3 * KEY + strlen(tname) + 1);
     if (!t->buf) error(E_MEMORY);
@@ -553,25 +723,42 @@ void cb_topen(struct file *f, int mode)
     for (k = 0; k < T(g)->nkeys; k++) {
         naming(name, tname, k);
         anindex(T(g), T(g)->key + k);
-        if (new || !exists(name)) anewindex(T(g), T(g)->key + k, name);
-        else oldindex(g, T(g)->key + k, name);
+        if (new || !exists(name)) {
+            anewindex(T(g), T(g)->key + k, name);
+            if (!T(g)->shared) continue;
+            x = T(g)->key[k].x; indexsettle(x); r = x->file; x->file = -1; diskclose((int)r);
+        }
+        oldindex(g, T(g)->key + k, name);
     }
     t = T(g);
-    if (mode == INPUT) for (k = 0; k < t->nkeys; k++) indexsettle(t->key[k].x);         /* one that was not there */
-    if (mode == EXTEND && !t->nkeys) while (t->count && !live(t, t->count)) t->count--;      /* it goes on behind the last one that is there */
+    if (mode == INPUT && !t->shared) for (k = 0; k < t->nkeys; k++) indexsettle(t->key[k].x);         /* one that was not there */
+    if (mode == EXTEND && !t->nkeys && !t->shared) while (t->count && !live(t, t->count)) t->count--;      /* it goes on behind the last one that is there */
     if (mode == EXTEND && t->nkeys) {
-        long r = treeend(t->key->x, 1);
-
+        r = treeend(t->key->x, 1);
         while (r && !live(t, r)) r = treestep(t->key->x, -1);
         if (r) { treekey(t->key->x, t->last); t->written = 1; }
     }
-    t->next = opened; opened = g;
-    cb_result(g, st, 0);
-    return;
+    leave(g);
+    T(g)->next = opened; opened = g;
+    if (share == 1 && new) {                 /* it was ours alone until now */
+        if ((st = tidy()) != 0) return st;
+        return (st = opening(g, mode)) != 0 ? st : 5;
+    }
+    return st;
 bad:
     release(T(g));
     g->mode = 0;
-    cb_result(g, st, 0);
+    return st;
+}
+
+void cb_topen(struct file *f, int mode)
+{
+    int st;
+
+    f->tried = mode;
+    while ((st = opening(f, mode)) == 61 && again()) ;
+    lopt = 0;
+    cb_result(f, st, 0);
 }
 
 void cb_tclose(struct file *f, int how)
@@ -596,15 +783,13 @@ void cb_tclose(struct file *f, int how)
 
 /* ---------------------------------------------------------------- the statements */
 static long before;                     /* how many records there were */
-static int broken(struct file *f, int how)
+static void enter(struct file *f)
 {
     struct table *t = T(f);
 
-    if (failed == E_WRITE) { t->changed = 2; if (t->count > before) t->count = before; }
-    return cb_result(f, statusof(failed), how);
+    if (t->shared) gate(t);
+    before = t->count; kept = 0;
 }
-#define BEGIN(f, how) before = T(f)->count; if (setjmp(home)) return broken(f, how)
-
 static int relkey(struct table *t, long n)      /* RELATIVE KEY gets it. 0: it is too small */
 {
     static struct field g = { F_COMP5, 0, 4, 10, 0, 0 };
@@ -619,7 +804,7 @@ static int relkey(struct table *t, long n)      /* RELATIVE KEY gets it. 0: it i
 }
 
 /* record r is read. Is there one with the same key behind it? */
-static int deliver(struct file *f, long r, int how)
+static int deliver(struct file *f, long r)
 {
     struct table *t = T(f);
     int st = 0;
@@ -640,29 +825,34 @@ static int deliver(struct file *f, long r, int how)
             memcpy(x, &was, sizeof was);
         }
     }
-    return cb_result(f, st, how);
+    return st;
 }
 
 /* READ in order */
-int cb_tnext(struct file *f, int how)
+static int tnext(struct file *f)
 {
     struct table *t = T(f);
     struct ndx *x;
     long r;
+    int st;
 
-    if (f->mode != INPUT && f->mode != IO) return cb_result(f, 47, how);
+    if (f->mode != INPUT && f->mode != IO) return 47;
     t->got = 0;
     if (t->file < 0 || t->state == NOWHERE) {   /* one that is not there: the end is said once */
-        if (f->eof != 1) return cb_result(f, 46, how);
+        if (f->eof != 1) return 46;
         goto end;
     }
-    BEGIN(f, how);
+    enter(f);
     if (!t->nkeys) {
         r = t->state == FIRST ? 1 : t->state == ON ? t->rec + 1 : t->rec;
-        while (r <= t->count && !live(t, r)) r++;
-        if (r > t->count) goto end;
-        if (!relkey(t, r)) { t->state = ON; t->rec = r; return cb_result(f, 14, how); }
-        return deliver(f, r, how);
+        for (;; r++) {
+            while (r <= t->count && !live(t, r)) r++;
+            if (r > t->count) goto end;
+            if ((st = readlock(f, r)) != 51 || !(lopt & L_SKIP)) break;
+        }
+        if (st) return st;
+        if (!relkey(t, r)) { t->state = ON; t->rec = r; return 14; }
+        return deliver(f, r);
     }
     x = t->key[t->ref].x;
     if (t->state == FIRST) r = treeend(x, 0);
@@ -671,39 +861,52 @@ int cb_tnext(struct file *f, int how)
         if (r && (x->at != r || x->between)) treefind(x, t->poskey, r);
         if (t->state == ON) r = treestep(x, 1);
     }
-    while (r && !live(t, r)) r = treestep(x, 1);
-    if (r) return deliver(f, r, how);
+    for (;; r = treestep(x, 1)) {
+        while (r && !live(t, r)) r = treestep(x, 1);
+        if (!r) goto end;
+        if ((st = readlock(f, r)) != 51 || !(lopt & L_SKIP)) break;
+    }
+    return st ? st : deliver(f, r);
 end:
     f->eof = 2; t->state = NOWHERE;
-    return cb_result(f, 10, how);
+    return 10;
 }
 
 /* READ the one with key k as it is in the record, or RELATIVE KEY */
-int cb_tread(struct file *f, int k, int how)
+static int tread(struct file *f, int k)
 {
     struct table *t = T(f);
     struct tkey *q = t->key + k;
     long r;
+    int st;
+    uchar state, eof;
 
-    if (f->mode != INPUT && f->mode != IO) return cb_result(f, 47, how);
-    t->got = 0; t->state = NOWHERE; f->eof = 0;
-    if (t->file < 0) return cb_result(f, 23, how);
-    BEGIN(f, how);
+    if (f->mode != INPUT && f->mode != IO) return 47;
+    t->got = 0;
+    if (t->file < 0) { t->state = NOWHERE; f->eof = 0; return 23; }
+    enter(f);
+    state = t->state; eof = f->eof;
+    t->state = NOWHERE; f->eof = 0;
     if (!t->nkeys) {
         r = cb_long(t->rel, t->relf);
-        if (!live(t, r)) return cb_result(f, 23, how);
-        return deliver(f, r, how);
+        if (!live(t, r)) return 23;
+        if ((st = readlock(f, r)) != 0) goto stay;
+        return deliver(f, r);
     }
-    if (!put(f, q->a, q->b, f->size)) return cb_result(f, 23, how);
+    if (!put(f, q->a, q->b, f->size)) return 23;
     KEYOF(t, q, t->buf, t->low);
     r = another(t, q, t->low, 0L, (long *)0);
-    if (!r) return cb_result(f, 23, how);
+    if (!r) return 23;
+    if ((st = readlock(f, r)) != 0) goto stay;
     t->ref = k;
-    return deliver(f, r, how);
+    return deliver(f, r);
+stay:                                   /* READ NEXT goes on where it would have */
+    t->state = state; f->eof = eof;
+    return st;
 }
 
 /* START. rel: 0 =, 1 >, 2 >=, 3 <, 4 <=; so much of the key is compared */
-int cb_tstart(struct file *f, int k, int rel, word size, int how)
+static int tstart(struct file *f, int k, int rel, word size)
 {
     struct table *t = T(f);
     struct tkey *q = t->key + k;
@@ -711,10 +914,11 @@ int cb_tstart(struct file *f, int k, int rel, word size, int how)
     long r;
     int n, by = rel >= 3 ? -1 : 1;
 
-    if (f->mode != INPUT && f->mode != IO) return cb_result(f, 47, how);
+    if (f->mode != INPUT && f->mode != IO) return 47;
     t->got = 0; t->state = NOWHERE; f->eof = 0;
-    if (t->file < 0) return cb_result(f, 23, how);
-    BEGIN(f, how);
+    if (t->file < 0) return 23;
+    enter(f);
+    kept = -1;
     if (!t->nkeys) {
         r = cb_long(t->rel, t->relf);
         if (rel == 1) r++; else if (rel == 3) r--;
@@ -723,20 +927,20 @@ int cb_tstart(struct file *f, int k, int rel, word size, int how)
             if (by < 0 && r > t->count) r = t->count;
             while (r >= 1 && r <= t->count && !live(t, r)) r += by;
         }
-        if (!live(t, r)) return cb_result(f, 23, how);
+        if (!live(t, r)) return 23;
         t->rec = r; t->state = AHEAD;
-        return cb_result(f, 0, how);
+        return 0;
     }
-    if (!put(f, q->a, q->b, f->size)) return cb_result(f, 23, how);
+    if (!put(f, q->a, q->b, f->size)) return 23;
     n = keychars(t, q, t->buf, t->low, size);
     x = q->x;
     r = treeseek(x, t->low, n, rel == 1 || rel == 4);
     if (by < 0) r = r ? treestep(x, -1) : treeend(x, 1);
     while (r && !live(t, r)) r = treestep(x, by);
-    if (!r || (!rel && !treesame(x, t->low, n))) return cb_result(f, 23, how);
-    t->ref = k; t->rec = r; t->state = AHEAD;
+    if (!r || (!rel && !treesame(x, t->low, n))) return 23;
+    t->ref = k; t->rec = t->lowrec = r; t->state = AHEAD;
     treekey(x, t->poskey); memcpy(t->low, t->poskey, x->len);
-    return cb_result(f, 0, how);
+    return 0;
 }
 
 /* are the keys in buf allowed? 0, 2: there is another one, 22. was: the record that has them, or 0. marked: as in another */
@@ -754,24 +958,29 @@ static int allowed(struct table *t, long was, long *marked)
     return st;
 }
 
-int cb_twrite(struct file *f, word size, int how)
+static int twrite(struct file *f, word size)
 {
     struct table *t = T(f);
     char key[KEY], key2[KEY];
     long r, had = 0;
     int k, st = 0;
 
-    if (f->mode == IO ? t->access == SEQUENTIAL : f->mode != OUTPUT && f->mode != EXTEND) { t->got = 0; return cb_result(f, 48, how); }
-    BEGIN(f, how);
+    if (f->mode == IO ? t->access == SEQUENTIAL : f->mode != OUTPUT && f->mode != EXTEND) { t->got = 0; return 48; }
+    enter(f);
     if (!t->nkeys) {
-        if (t->access == SEQUENTIAL) { r = t->count + 1; if (!relkey(t, r)) return cb_result(f, 24, how); }
+        if (t->access == SEQUENTIAL) {
+            r = t->count + 1;
+            if (t->shared) while (r > 1 && !live(t, r - 1)) r--;
+            if (!relkey(t, r)) return 24; }
         else {
             r = cb_long(t->rel, t->relf);
-            if (r < 1 || r > (0x7fffffffL - t->head) / t->length) return cb_result(f, 24, how);
-            if (live(t, r)) return cb_result(f, 22, how);
+            if (r < 1 || r > (0x7fffffffL - t->head) / t->length) return 24;
+            if (live(t, r)) return 22;
         }
-        if (!put(f, 0, t->n - 1, size)) return cb_result(f, 44, how);
+        if (!put(f, 0, t->n - 1, size)) return 44;
         *t->buf = ' ';
+        if ((st = locked(f, r, lopt & L_WITH)) != 0) return st;
+        roomfor(t, r);
         if (!t->changed) t->changed = 1;
         if (r > t->count + 1) {
             memset(t->old, ' ', t->length); *t->old = '*';
@@ -779,16 +988,20 @@ int cb_twrite(struct file *f, word size, int how)
         }
         diskwrite(t->file, place(t, r), t->buf, t->length);
         if (r > t->count) t->count = r;
-        return cb_result(f, 0, how);
+        writelock(t, r);
+        return 0;
     }
-    if (!put(f, 0, t->n - 1, size)) return cb_result(f, 44, how);
+    if (!put(f, 0, t->n - 1, size)) return 44;
     *t->buf = ' ';
     if (t->access == SEQUENTIAL) {
         KEYOF(t, t->key, t->buf, key);
-        if (t->written && memcmp(key, t->last, t->key->x->len) <= 0) return cb_result(f, 21, how);
+        if (t->written && memcmp(key, t->last, t->key->x->len) <= 0) return 21;
     }
     st = allowed(t, 0L, &had);
-    if (st > 2) return cb_result(f, st, how);
+    if (st > 2) return st;
+    if (had && locked(f, had, lopt & L_WITH)) had = 0;
+    if (!had && (k = locked(f, t->count + 1, lopt & L_WITH)) != 0) return k;
+    roomfor(t, had ? had : t->count + 1);
     if (t->access == SEQUENTIAL) { memcpy(t->last, key, t->key->x->len); t->written = 1; }
     if (!t->changed) t->changed = 1;
     if (had) {                                  /* the place of one that was deleted */
@@ -805,7 +1018,8 @@ int cb_twrite(struct file *f, word size, int how)
         }
         insert(t, k, key, r);
     }
-    return cb_result(f, st, how);
+    writelock(t, r);
+    return st;
 }
 
 /* the record that REWRITE and DELETE are for; or 0, and st says why. Its number is as READ found it, or the key in buf says it */
@@ -814,7 +1028,11 @@ static long target(struct table *t, int *st)
     char key[KEY];
     long r;
 
-    if (t->access == SEQUENTIAL) { if (!t->got) *st = 43; return t->got; }
+    if (t->access == SEQUENTIAL) {
+        if (!t->got) *st = 43;
+        else if (t->shared && !live(t, t->got)) { *st = 23; return 0; }         /* another program deleted it */
+        return t->got;
+    }
     if (!t->nkeys) { r = cb_long(t->rel, t->relf); if (!live(t, r)) r = 0; }
     else {
         KEYOF(t, t->key, t->buf, key);
@@ -824,29 +1042,31 @@ static long target(struct table *t, int *st)
     return r;
 }
 
-int cb_trewrite(struct file *f, word size, int how)
+static int trewrite(struct file *f, word size)
 {
     struct table *t = T(f);
     char key[KEY], key2[KEY];
     long r;
     int k, st = 0;
 
-    if (f->mode != IO) return cb_result(f, 49, how);
-    BEGIN(f, how);
+    if (f->mode != IO) return 49;
+    enter(f);
     k = put(f, 0, t->n - 1, size);
     *t->buf = ' ';
     r = target(t, &st);
+    if (r && (st = locked(f, r, lopt & L_WITH)) != 0) return st;
     t->got = 0;
-    if (!r) return cb_result(f, st, how);
-    if (!k) return cb_result(f, 44, how);
+    if (!r) return st;
+    if (!k) return 44;
     if (t->nkeys) {
         diskread(t->file, place(t, r), t->old, t->length);
         if (t->access == SEQUENTIAL) {
             KEYOF(t, t->key, t->buf, key); KEYOF(t, t->key, t->old, key2);
-            if (memcmp(key, key2, t->key->x->len)) return cb_result(f, 21, how);
+            if (memcmp(key, key2, t->key->x->len)) return 21;
         }
         st = allowed(t, r, (long *)0);
-        if (st > 2) return cb_result(f, st, how);
+        if (st > 2) return st;
+        roomfor(t, r);
         for (k = 1; k < t->nkeys; k++) {
             KEYOF(t, t->key + k, t->buf, key); KEYOF(t, t->key + k, t->old, key2);
             if (!memcmp(key, key2, t->key[k].x->len)) continue;
@@ -856,23 +1076,65 @@ int cb_trewrite(struct file *f, word size, int how)
     }
     if (!t->changed) t->changed = 1;
     diskwrite(t->file, place(t, r), t->buf, t->length);
-    return cb_result(f, st, how);
+    writelock(t, r);
+    return st;
 }
 
-int cb_tdelete(struct file *f, int how)
+static int tdelete(struct file *f)
 {
     struct table *t = T(f);
     long r;
     int st = 0;
     char c = '*';
 
-    if (f->mode != IO) return cb_result(f, 49, how);
-    BEGIN(f, how);
-    if (t->nkeys && t->access != SEQUENTIAL && !put(f, t->key->a, t->key->b, f->size)) return cb_result(f, 23, how);
+    if (f->mode != IO) return 49;
+    enter(f);
+    if (t->nkeys && t->access != SEQUENTIAL && !put(f, t->key->a, t->key->b, f->size)) return 23;
     r = target(t, &st);
-    if (!r) return cb_result(f, st, how);
+    if (!r || (st = locked(f, r, 0)) != 0) return st;
     if (!t->changed) t->changed = 1;
     t->got = 0;
     diskwrite(t->file, place(t, r), &c, 1);
-    return cb_result(f, 0, how);
+    unlock(t, r, 0);
+    return 0;
+}
+
+/* ---------------------------------------------------------------- from outside */
+/* an error came back to here: a file status */
+static int broken(struct file *f)
+{
+    struct table *t = T(f);
+    int k, st = inlock && (failed == E_FILES || errno == 200) ? 53 : statusof(failed);          /* 200: OS-9 has no more paths for this program */
+
+    inlock = 0;
+    if (!t->shared) {
+        if (failed == E_WRITE) { t->changed = 2; if (t->count > before) t->count = before; }
+        return st;
+    }
+    t->changed = 0; t->version = -1;            /* what is in memory is forgotten */
+    if (t->gated) {
+        for (k = 0; k < t->nkeys; k++) { t->key[k].x->changed = 0; t->key[k].x->unused = 0; diskforget(t->key[k].x->file); diskunlock(t->key[k].x->file); }
+        diskforget(t->file); diskunlock(t->file);
+        t->gated = 0;
+    }
+    return st;
+}
+
+#define STATEMENT(what) int st; \
+    do { if (setjmp(home)) st = broken(f); else { st = what; leave(f); } } while (st == 51 && again()); \
+    lopt = 0; \
+    if (st == 51) T(f)->got = 0; \
+    return cb_result(f, st, how)
+
+int cb_tnext(struct file *f, int how) { STATEMENT(tnext(f)); }
+int cb_tread(struct file *f, int k, int how) { STATEMENT(tread(f, k)); }
+int cb_tstart(struct file *f, int k, int rel, word size, int how) { STATEMENT(tstart(f, k, rel, size)); }
+int cb_twrite(struct file *f, word size, int how) { STATEMENT(twrite(f, size)); }
+int cb_trewrite(struct file *f, word size, int how) { STATEMENT(trewrite(f, size)); }
+int cb_tdelete(struct file *f, int how) { STATEMENT(tdelete(f)); }
+
+void cb_tunlock(struct file *f)
+{
+    if (f->mode && T(f)->file >= 0) unlock(T(f), 0L, 1);
+    cb_result(f, f->mode ? 0 : 42, 0);
 }

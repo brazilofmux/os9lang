@@ -353,6 +353,17 @@ void treeremove(struct ndx *x, char *key, i32 rec)
     drop(x, d - 1);
 }
 
+/* another process changed it */
+void indexfresh(struct ndx *x)
+{
+    char b[8];
+
+    if (px == x) px = 0;
+    x->at = 0; x->changed = 0;
+    diskread(x->file, 0L, b, 8);
+    x->root = get4(b); x->pages = get4(b + 4);
+}
+
 #ifndef TREE
 /* ---------------------------------------------------------------- making it */
 static struct { i32 no; int n; } level[LEVELS];         /* where each one ends, while it is made */
@@ -527,16 +538,6 @@ void indexagain(struct area *a)
     home = old;
 }
 
-void indexfresh(struct ndx *x)
-{
-    char b[8];
-
-    if (px == x) px = 0;
-    x->at = 0; x->changed = 0;
-    diskread(x->file, 0L, b, 8);
-    x->root = get4(b); x->pages = get4(b + 4);
-}
-
 static struct ndx *newindex(char *name)
 {
     struct ndx *x = calloc(1, sizeof *x + strlen(name) + 1);
@@ -561,7 +562,7 @@ void indexopen(struct area *a, char *name)
     home = &now;
     if (setjmp(now)) bad = failed;
     else {
-        x->file = diskopen(name, 1);
+        x->file = diskopen(name, a->shared ? 3 : 1);
         if (disksize(x->file) < 1024) error(E_NDX);
         diskread(x->file, 0L, h, 512);
         x->root = get4(h); x->pages = get4(h + 4); x->unique = h[23] != 0; x->size = h[18] & 255;

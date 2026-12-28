@@ -259,6 +259,7 @@ struct afile {
     int use[4];
     uchar access, nkeys, prime;         /* of a table: SEQUENTIAL, RANDOM, DYNAMIC; keys; is there a RECORD KEY */
     unsigned relkey;                    /* RELATIVE KEY, a name */
+    uchar sharing;                      /* SHARING and LOCK MODE: S_, M_ of ../lib/table.h */
     int table;                          /* the number of its struct table for ../lib/table.h */
 };
 #define FIXED 16                        /* in flags, and not for the runtime: RECORD CONTAINS n */
@@ -290,6 +291,7 @@ int writefiles(void);                   /* what the runtime must know of them; t
 void newfiles(void);
 void deletefile(void);
 void startfile(void);
+void unlockfile(void);
 
 /* ---- report.c */
 void reportof(int k);                   /* FD: REPORT IS */

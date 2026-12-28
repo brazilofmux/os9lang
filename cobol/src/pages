@@ -1,18 +1,17 @@
-item out2 databyte
-page additem aspicture capitals checkvalue close1 condition88 entry1 indexname isdevice keep latername nameit newitem newlink newspecial programid relink sharing usageword valueof whole zeros
-page addline callit control element endgroup entryword funcresult funcvalue newplace picture reportentry term terms work
-page bound caseq clause datadivision endofitems endreports entry filerecords filesknown finish isword newentry outs rdword showscreen suppress typeof1
-page body equals goback goes initiates keywith partof perform readfile reads startfile
-page begindata block closefiles dataaddress datablock datafunction dataword deletefile enddata endsection extfunction fetch field filenamed flushblock flushbytes getline1 hashof isitem itemnamed laterfind lateritem lookup procedures writefiles
-page address addto begin beginproc both call callstatus codeline comparetext copybytes describe displayat end endproc external extvar filething find flushtext inblocks invalidfollows is iscolumn literaldata load loadint loadnode loadopnd local maybe number1 number3 op0 op1 op2 opb openit opg places position room setint sized sizephrase small step stopproc store storeint symbolic tablecall textdata
-page astext branch chars compare constant evaluate intable intof isglobal isnumeric jump label matches number order replacing sameword search textword upto1 uselabel when1
-page acceptat accepted begins bytes endfile filelist fills firstof hasreport initial odoin one openfiles overlap placed program returncode setlinks shortest some
-page accept1 addkey alphabet cancel closeit endscreen fixed ifopen keyitem keyphrases number2 placeof pseudo range returns screens sortfile sorting sorttable startrelation use
-page addtext counter display finditem have ifs isoperand isplace itemopnd kindword leaf literal modeword moreline named newline next node operand picword place realfile receiver relation scan show1 subscripts temp thefile want wordtoken
-page aname arith arithmetic comparison condition conjunction cut either expression findpara findpara1 fullrelop heading isname isrelop negation newfiles newpara newtables para part powers primary product pushkeys relop report1 resolve startproc subscript sum truth whole1 width
-page acceptscreen aline beforereport checkkey cursorat due findall generate keysknown linefunction resolveodo shared span tables unstring upto writetable
-page checkgroup condname exits functions kept origin plain rd release sets table using which
-page akey another assign characters divisions inputoutput named1 once onechar ordernamed organization selects skipto special walk
-page add add1 addsub compute divide doop filewith giving localend localsave movefrom multiply newlabel notphrase numeric phrases receivers statement statements writefile
-page digits figure fill function main move moves needslinks newdata newreports nextof programs public put4 several source tryopen usebegins usesrc writereports
-page callprogram copy filedescription inspect integer length onphrase plainly regions reportof strings
+page aspicture capitals checkvalue condition88 endgroup entry1 indexname keep latername nameit newlink origin programid release term usageword valueof
+page block divisions filedescription filelist isglobal main newdata newreports newtables overlap plain programs public put4 report1 reportof skipto source special usesrc
+page acceptscreen another beforereport bound datadivision entry exits filerecords filesknown newentry newfiles newspecial openit ordernamed position range screens sharing sorting
+page addto aline body branch condition evaluate isword length matches perform replacing sameword shared span step textword tryopen when1
+page address arith begin begindata beginproc both call closeit codeline compare constant copybytes dataaddress datablock datafunction describe enddata endproc external extfunction extvar filething find flushbytes flushtext funcvalue ifopen inblocks intable invalidfollows isnumeric jump label literaldata load loadint loadnode local number1 op0 op1 op2 opb opg out2 room sized sizephrase small stopproc store storeint textdata uselabel which
+page callstatus digits fill inputoutput linefunction lockphrases move movefrom nolocks notphrase openfiles readfile reads telllocks writefile
+page accept1 akey assign control cursorat due endfile endscreen findall fixed hasreport number2 organization placeof selects shortest showscreen unstring
+page begins clause close1 endofitems fetch filenamed filewith finditem hashof initial is iscolumn isitem isplace item itemopnd laterfind leaf literal lookup maybe named newitem node number3 odoin operand place places powers primary product realfile receiver relation subscripts sum symbolic temp thefile whole
+page acceptat callprogram characters comparetext counter end endreports entryword functions generate named1 order pushkeys use walk
+page display displayat figure findpara have ifs integer isoperand kindword localend localsave modeword moves newlabel next phrases picword procedures scan statement statements using want wordtoken
+page arithmetic caseq comparison conjunction either expression firstof fullrelop function goback goes isrelop negation number part picture regions relop subscript truth whole1 writereports
+page alphabet astext callit chars condname element funcresult inspect intof kept keyitem keysknown keywith onphrase placed plainly setint strings work
+page additem aname newplace partof rd relink reportentry suppress
+page add1 addkey addsub cancel compute divide doop equals finish giving keyphrases loadopnd multiply numeric once outs program receivers resolveodo sets sortfile
+page addtext bytes closefiles cut databyte dataword endsection field fills findpara1 flushblock getline1 heading initiates isname moreline newline newpara para resolve show1 startproc table usebegins width writetable
+page accepted add addline copy deletefile itemnamed lateritem needslinks one pseudo rdword some startfile startrelation tablecall terms writefiles
+page checkgroup checkkey isdevice nextof onechar returncode returns search setlinks several sorttable tables typeof1 upto upto1 zeros

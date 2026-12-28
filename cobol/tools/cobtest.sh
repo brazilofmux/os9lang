@@ -1,13 +1,13 @@
 #!/bin/bash
 # The command cobol on the (emulated) CoCo: compiles, links, leaves nothing behind, and stops at an error; and what it writes must be
 # what cob1 writes here. After build.sh. PROGS=folder: also all *.cob of it.
-# ONLY="names": these programs of tests and examples. Without it there are six sessions at once, as a disk has no room for more
+# ONLY="names": these programs of tests and examples. Without it there are seven sessions at once, as a disk has no room for more
 # CPU=9: all that on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
 if [ -z "$ONLY$PROGS" ]; then
     A=$(mktemp -d); trap 'rm -rf "$A"' EXIT; k=0
-    for t in "flow evaluate tables copy arith cond edit decl" "flow display screens screens2 files print rc" "flow altkey fromxb" "flow roster sorts longfile" "flow reports1 reports2" "flow funcs strings parts init searches calls"; do
-        k=$((k+1)); (ONLY="$t" bash tools/cobtest.sh > "$A/$k" 2>&1; echo $? > "$A/$k.s") & done; wait; cat "$A"/?; [ "$(cat "$A"/*.s | tr -d '\n')" = 000000 ]; exit
+    for t in "flow evaluate tables copy arith cond edit decl" "flow display screens screens2 files print rc" "flow altkey fromxb" "flow roster longfile" "flow sorts locks" "flow reports1 reports2" "flow funcs strings parts init searches calls"; do
+        k=$((k+1)); (ONLY="$t" bash tools/cobtest.sh > "$A/$k" 2>&1; echo $? > "$A/$k.s") & done; wait; cat "$A"/?; [ "$(cat "$A"/*.s | tr -d '\n')" = 0000000 ]; exit
 fi
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/p" "$W/x"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
