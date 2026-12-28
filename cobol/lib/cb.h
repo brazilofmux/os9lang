@@ -45,4 +45,6 @@ struct big { uchar neg, bad, scale, n; word w[18]; };   /* four digits in each w
 int cb_text(char *d, int n, int scale, char *s, int len);
 void cb_pad(char *to, word n, char *from, word m);
 void cb_move(char *to, struct field *tf, char *from, struct field *ff);
+extern void (*cb_out)(char *s, int n);     /* where DISPLAY's text goes: to the output, or to a place on the screen */
+void cb_plain(char *s, int n);
 int _fail(int n);

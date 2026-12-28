@@ -1,0 +1,28 @@
+
+    first
+    abZqz
+
+         Sign: -042
+         Full: 123
+             ab
+         firs!
+
+    X
+      Y
+
+
+         tail
+1 0000 003008 firstabZde
+2 1002 EXC firstabZqe
+3 2005 ESC firstabZqe
+4 -042 123 [    ab] firs!
+5 8000
+
+
+end
+  -- line 5, 10 to 14: front3
+  -- line 5, 16 to 19: front3
+  -- line 6, 10 to 14: under front3
+  -- line 6, 16 to 18: under front3
+  -- line 22, 1 to 3: blink
+cursor 24 1, bell 4

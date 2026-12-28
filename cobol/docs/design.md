@@ -89,10 +89,9 @@ What makes COBOL worth having beside xBase. A screen is described once, with its
 
 - **Clauses:** `LINE` and `COLUMN` with `PLUS`; `VALUE`, `FROM`, `TO`, `USING`; `BLANK SCREEN` and `LINE`, `ERASE`; `HIGHLIGHT`, `REVERSE-VIDEO`, `UNDERLINE`, `BLINK`, the two colours;
   `AUTO`, `SECURE`, `REQUIRED`, `FULL`, `BELL`, `BLANK WHEN ZERO`, `JUSTIFIED`, `OCCURS`.
-- **Keys:** Tab and down go to the next field, up goes back, Enter ends from any field, and so do Escape and the function keys. `CRT STATUS` says which it was. The CoCo has F1 and F2; ALT with a digit stands for the
-  others (to be tried).
+- **Keys:** down goes to the next field, up goes back, Enter ends from any field, and so do BREAK and the function keys. `CRT STATUS` says which it was. The CoCo has F1 and F2; ALT with a digit stands for the others.
 - **Numbers are typed as one writes them:** `5` in `ZZ9.99` is 5.00. Microsoft's editor made 500.00 of it, unless one typed the point. Its other rules are known key by key, and followed where they do not surprise.
-- Only what changed is sent to the window. xBase's `screen.c` does that already, and its field editor (`get.c`) is where ours starts. Both windows, 80 and 40 columns.
+- Only what changed is sent to the window. The field editor, `lib/edit.c`, follows that of github.com/brazilofmux/slow32-public. Both windows, 80 and 40 columns.
 
 ## Files, and xBase
 
@@ -175,5 +174,32 @@ Milliseconds for one statement, in the emulator, with the loop around it:
 | `COMPUTE B ROUNDED = A * U / 3` | 4.0 |
 | `PERFORM` of an empty paragraph | 0.6 |
 
-A small program can have a table of 42K; one of 44K does not start. Compiling takes 10 seconds for an empty program, 23 for one of 80 lines and 92 for one of 456:
-which functions of `cob1` share a page has not been looked at yet.
+A small program can have a table of 42K; one of 44K does not start. Compiling takes 21 seconds for a program of 84 lines and 78 for one of 456.
+
+## Step 2, as it is (2026-12-27)
+
+All clauses above are there, groups in groups, `OCCURS`, tables with a subscript, `FROM` together with `TO`, `ACCEPT` and `DISPLAY` with `AT 0510`, `LINE` and `COLUMN` and what goes `WITH` them, a screen `AT` another place, `CRT STATUS`,
+`CURSOR`, `ON EXCEPTION` and `ON ESCAPE`. `LOWLIGHT` and `PROMPT` are read, but nothing comes of them.
+
+| Key | |
+|---|---|
+| down, up | the next field, the one before |
+| left, right | in the field, and at its end on to the other |
+| Enter | done: `CRT STATUS` 0000 |
+| F1, F2; ALT-1 to ALT-9, ALT-0 | done: 1001 to 1010. F1 and F2 are ALT-1 and ALT-2 |
+| shift-up, shift-down | done: 2001, 2002 |
+| BREAK | 2005: the items stay as they were |
+| shift-left | takes the last character back, and puts there what was typed over |
+| shift-right | clears the rest of the field |
+| CTRL-left, CTRL-right | the first field; the end of what is in this one, then the last field |
+
+- `ACCEPT` of a screen that was never shown shows all of it; otherwise only the fields, so that a message of the program's stays. A screen without fields gives 8000 and waits for no key.
+- Microsoft's `ACCEPT` shows a `USING` item as it was at the last `DISPLAY`, and puts that back into it, also when the program has changed it since. Ours shows what the item is now.
+- There is nothing brighter than normal on a window: `HIGHLIGHT` is yellow, or blue where the back is a light colour, unless the program names a colour.
+- A program that ends leaves the cursor on the last line.
+
+One key takes about 21 ms in a text, 14 in a number. A program with a screen is 11K larger than one without `ACCEPT`.
+
+How it was checked: 120,000 random fields with random keys gave the same after each key as slow32-public's editor, and one mistake put in by hand was found; of its 22 programs with screens 19 compile, and the fields hold the same afterwards but
+for `scrkeys` (sequences of an ANSI terminal, which no CoCo sends). Two of the 19 show numbers with a point where that one leaves it out.
+Typed at a window of the emulator, 80 columns and 40: letters, digits, the arrows, those with shift, Enter and BREAK. Not tried there: F1, F2 and ALT with a digit, which the emulator's test program cannot type. Nothing was tried on a real CoCo.

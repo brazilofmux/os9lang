@@ -1,5 +1,6 @@
 #!/bin/bash
 # Compile tests/NAME.cob and run them under NitrOS-9 in VCC, headless, all in one session; the output must be NAME.exp,
+# (of one with NAME.keys what is then on the screen: see scr.py)
 # then "exit" and the status if that is not 0. NAME.inp is the input, NAME.err what the compiler must say instead.
 #   tools/test.sh [NAME ...]     (KEEP=folder keeps everything, V=n shows n lines of a difference, TESTS=folder: other tests)
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
@@ -17,6 +18,7 @@ for f in "$T"/*.cob; do
     if [ $st != 0 ] || ! $C/build/c2n "$W/$n.p" "$W/$n.o" >> "$W/$n.msg" 2>&1 || ! $C/build/c3 "$W/$n.o" build/coblib "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
     run="$run $n"; [ -f "$e.inp" ] && tr '\n' '\r' < "$e.inp" > "$W/i/$n.i"
+    [ -f "$e.keys" ] && python3 tools/scr.py keys "$e.keys" "$W/i/$n.i"
 done
 [ -n "$run" ] && {
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }
@@ -38,7 +40,7 @@ $(p 4)shell <go >>go.e
 $(p 60)/dd/cmds/mfree
 " > "$W/log" 2>&1
 rm -f "$W/hd.vhd"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 copy -l d1.dsk,go.e go.e' "$run"
+podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy d1.dsk,$f.x r/$f.b; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 copy -l d1.dsk,go.e go.e' "$run"
 python3 - "$W" $run <<'EOF'
 import re, sys
 r = re.split(r"\{Term\|\d+\}/D1:", open(sys.argv[1] + "/go.e", errors="replace").read())[2:]
@@ -47,6 +49,7 @@ for n, x in zip(sys.argv[2:], r):
 EOF
 [ -f "$W/r/done.x" ] || { echo "the session did not finish"; sed '/^ *$/d' "$W/screen" | tail -12; bad=1; }
 for n in $run; do
+    [ -f "$T/$n.keys" ] && python3 tools/scr.py show "$W/r/$n.b" > "$W/r/$n.x"
     cat "$W/r/$n.x" "$W/r/$n.s" "$W/r/$n.e" > "$W/r/$n.got" 2>/dev/null
     if cmp -s "$W/r/$n.got" "$T/$n.exp"; then good=$((good+1)); else bad=$((bad+1)); echo "FAIL  $n"; [ -n "$V" ] && diff "$T/$n.exp" "$W/r/$n.got" | head -${V}; fi
 done

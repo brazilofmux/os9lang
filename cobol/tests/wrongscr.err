@@ -1,0 +1,12 @@
+wrongscr.cob:10: FROM, TO, USING or VALUE is missing
+wrongscr.cob:11: a picture is missing
+wrongscr.cob:12: one of FROM, TO, USING and VALUE is enough
+wrongscr.cob:13: a subscript is missing
+wrongscr.cob:14: this is too wide for a screen
+wrongscr.cob:15: this must be a field
+wrongscr.cob:16: the number of a colour is missing, 0 to 7: 9
+wrongscr.cob:17: a period is missing, or this clause is not known: SPARKLE
+wrongscr.cob:20: a screen cannot be here
+wrongscr.cob:21: a screen needs a DISPLAY of its own
+wrongscr.cob:22: this is no statement, or it cannot be here: HIGHLIGHT
+wrongscr.cob:23: this is no statement, or it cannot be here: SPARKLE

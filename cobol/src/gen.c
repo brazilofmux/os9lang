@@ -2,7 +2,7 @@
 #include "cob.h"
 
 FILE *out;
-int things = 0, ninstr = 0, storage;
+int things = 0, ninstr = 0, storage, beginning;
 static int nlabels = 0, maxlabel = 0, inframe = 0, largest = 0, outline = 0;
 
 static void out2(int v) { putc(v >> 8 & 255, out); putc(v & 255, out); }
@@ -72,6 +72,7 @@ void begindata(int g) { putc(O_data, out); out2(g); }
 void databyte(int c) { bytes[nbytes++] = c; if (nbytes == 128) flushbytes(); }
 void dataword(int v) { databyte(v >> 8); databyte(v); }
 void datafunction(int f) { flushbytes(); if (f) { putc(O_wordp, out); out2(f); } else dataword(0); }
+void dataaddress(int g, int off) { flushbytes(); putc(O_word, out); out2(g); out2(off); }
 void enddata(void) { flushbytes(); putc(O_end, out); }
 
 /* Texts and descriptions are put into blocks: each thing that has a number of its own costs c3 memory. Where one is: the number of the
@@ -113,6 +114,8 @@ static unsigned inblocks(char *s, int n)
     inblock += n;
     return (unsigned)nblocks << 10 | (inblock - n);
 }
+
+void datablock(unsigned b) { dataaddress(blocks[b >> 10], b & 1023); }
 
 /* an operation with something in a block */
 void opb(int op, unsigned b) { op2(op, blocks[b >> 10], b & 1023); }

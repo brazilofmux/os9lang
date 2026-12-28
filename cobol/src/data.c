@@ -10,7 +10,7 @@ static unsigned total = 0;              /* bytes in the storage */
 
 struct item *item(int k) { return chunks[(unsigned)k / CHUNK] + (unsigned)k % CHUNK; }
 
-static int newitem(void)
+int newitem(void)
 {
     int k = ++nitems;
 
@@ -27,7 +27,7 @@ int hashof(char *s)
     return (h ^ h >> 7) & 255;
 }
 
-static void nameit(int k)
+void nameit(int k)
 {
     struct item *i = item(k);
 
@@ -35,6 +35,28 @@ static void nameit(int k)
     i->hash = hashof(tbuf);
     i->link = heads[i->hash & 127];
     heads[i->hash & 127] = k;
+}
+
+int isitem(void)
+{
+    char s[256];
+    int k, h = hashof(tbuf);
+
+    for (k = heads[h & 127]; k; k = item(k)->link) if (item(k)->hash == h) { fetch(item(k)->name, s); if (strcmp(s, tbuf) == 0) return k; }
+    return 0;
+}
+
+int itemnamed(unsigned name)
+{
+    char s[256];
+    int k;
+
+    strcpy(s, tbuf);
+    fetch(name, tbuf);
+    k = isitem();
+    if (!k) error("this name of SPECIAL-NAMES is not known", tbuf);
+    strcpy(tbuf, s);
+    return k;
 }
 
 /* the item of that name, which is in groups with the names that follow it */
@@ -73,7 +95,8 @@ int finditem(void)
 }
 
 /* ---- PICTURE */
-static void picture(struct item *i)
+/* screen: AA99 is not only text then, but says what can be typed */
+void picture(struct item *i, int screen)
 {
     char *p, e[LONGEST + 2];
     unsigned n, size = 0;
@@ -125,7 +148,7 @@ static void picture(struct item *i)
     if (!size) goto bad;
     if (x || a) {
         if (edit || point || ps || i->flags & SIGNED) goto bad;
-        i->type = insertion ? F_ANED : x || nine ? F_ALNUM : F_ALPHA;
+        i->type = insertion || (screen && x + a + nine > 1) ? F_ANED : x || nine ? F_ALNUM : F_ALPHA;
     } else if (edit || insertion) {
         if (i->flags & SIGNED) goto bad;
         i->type = F_NED;
@@ -327,7 +350,7 @@ static void entry1(void)
         case W_PIC: case W_PICTURE:
             picword();
             if (tok != T_STR || !tlen) error("a picture is missing", 0);
-            picture(i);
+            picture(i, 0);
             haspic = 1;
             next();
             continue;
@@ -381,6 +404,14 @@ static void entry1(void)
     usages[nopen - 1] = usage;
     checkvalue(i, haspic);
     if (!haspic) return;
+    if (usage && usage != F_DISP) i->type = i->type == F_DISP ? usage : 100;
+    aspicture(i);
+}
+
+void aspicture(struct item *i)
+{
+    unsigned n;
+
     if (i->flags & BLANKZERO && i->type == F_DISP) {    /* then it is an edited one */
         char s[20];
 
@@ -389,13 +420,12 @@ static void entry1(void)
         i->pic = keep(s, i->digits);
         i->type = F_NED;
     }
-    if (usage && usage != F_DISP) {
-        if (i->type != F_DISP) error("this usage is only for numbers", 0);
-        i->type = usage;
+    if (i->type == 100) error("this usage is only for numbers", 0);
+    if (i->type > F_DISP) {
         n = i->digits;
-        if (usage == F_PACK) i->size = n / 2 + 1;
+        if (i->type == F_PACK) i->size = n / 2 + 1;
         else i->size = n <= 4 ? 2 : n <= 9 ? 4 : 8;
-        if (usage == F_COMP5) i->digits = n <= 4 ? 5 : n <= 9 ? 10 : 19;
+        if (i->type == F_COMP5) i->digits = n <= 4 ? 5 : n <= 9 ? 10 : 19;
         i->flags &= ~(SEPARATE | LEADING);
     } else if (i->type == F_DISP) {
         if (!(i->flags & SIGNED)) i->flags &= ~(SEPARATE | LEADING);
@@ -410,10 +440,13 @@ static void entry(void)
 }
 
 /* the indexes are not between the items of a group: they get their places at the end */
-static void endofitems(void)
+static int ended = 0;
+void endofitems(void)
 {
     int k;
 
+    if (ended) return;
+    ended = 1;
     while (nopen) close1();
     for (k = 1; k <= nitems; k++) if (item(k)->flags & INDEX) { item(k)->at = total; total += 2; }
 }
@@ -431,11 +464,16 @@ void datadivision(void)
     for (;;) {
         switch (tok) {
         case W_WORKING_STORAGE:
+            if (ended) fatal("SCREEN SECTION must be the last one", 0);
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             continue;
-        case T_NUM: entry(); continue;
+        case T_NUM: if (ended) screens(); else entry(); continue;
+        case W_SCREEN:
+            next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
+            endofitems();
+            continue;
         case W_PROCEDURE: case T_END: endofitems(); return;
-        case W_FILE: case W_LINKAGE: case W_SCREEN: case W_REPORT: case W_LOCAL_STORAGE:
+        case W_FILE: case W_LINKAGE: case W_REPORT: case W_LOCAL_STORAGE:
             fatal("this section is not known yet", tbuf);
         }
         error("this cannot be here", tbuf);
@@ -551,11 +589,10 @@ void initial(void)
 {
     int k;
 
-    storage = ++things;
-    begindata(++things);
+    begindata(beginning = ++things);
     place = nfill = 0;
     for (k = 1; k <= nitems; k++) {
-        if (item(k)->parent || item(k)->flags & (REDEF | INDEX) || item(k)->type == F_COND) continue;
+        if (item(k)->parent || item(k)->flags & (REDEF | INDEX) || item(k)->type >= F_COND) continue;
         some(' ', item(k)->at - place);
         one(k);
     }

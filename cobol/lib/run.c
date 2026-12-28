@@ -56,23 +56,29 @@ void cb_init(char *p, char *s)
 void cb_stop(int n) { exit(n); }
 
 /* DISPLAY of one thing */
+void cb_plain(char *s, int n) { fwrite(s, 1, n, stdout); }
+void (*cb_out)(char *s, int n) = cb_plain;
+
 void cb_show(char *p, struct field *f)
 {
-    char d[MAXD];
+    char d[MAXD], t[MAXD + 24], *q = t;
     int n = f->digits, s = f->scale, neg, k;
 
-    if (!ISNUM(f)) { fwrite(p, 1, f->size, stdout); return; }
+    if (!ISNUM(f)) { (*cb_out)(p, f->size); return; }
     neg = cb_get(d, p, f);
     if (neg) { for (k = 0; k < n && d[k] == '0'; k++) ; if (k == n) neg = 0; }
-    if (f->flags & SIGNED) putchar(neg ? '-' : '+');
-    if (s > n) { putchar('.'); for (k = s - n; k; k--) putchar('0'); fwrite(d, 1, n, stdout); return; }
-    if (s <= 0) { fwrite(d, 1, n, stdout); for (; s; s++) putchar('0'); return; }
-    fwrite(d, 1, n - s, stdout);
-    putchar('.');
-    fwrite(d + n - s, 1, s, stdout);
+    if (f->flags & SIGNED) *q++ = neg ? '-' : '+';
+    if (s > n) { *q++ = '.'; for (k = s - n; k; k--) *q++ = '0'; s = 0; memcpy(q, d, n); q += n; }
+    else if (s <= 0) { memcpy(q, d, n); q += n; for (; s; s++) *q++ = '0'; }
+    else {
+        memcpy(q, d, n - s); q += n - s;
+        *q++ = '.';
+        memcpy(q, d + n - s, s); q += s;
+    }
+    (*cb_out)(t, q - t);
 }
 
-void cb_shows(char *s, word n) { fwrite(s, 1, n, stdout); }
+void cb_shows(char *s, word n) { (*cb_out)(s, n); }
 void cb_line(void) { putchar('\n'); }
 void cb_flush(void) { fflush(stdout); }
 

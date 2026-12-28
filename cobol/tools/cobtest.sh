@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/p" "$W/x"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 C=../c/build; cp $C/{crun,crunlib} build/cobol build/coblib "$W/"; for p in cc0 c2n c3; do cp $C/$p.pc "$W/$p"; done; cp build/cob1.pc "$W/cob1"
-T="flow evaluate tables copy arith cond edit display"; for n in $T; do cp tests/$n.cob "$W/p/"; done; cp tests/*.cpy "$W/p/"; cp tests/wrong.cob "$W/p/"
+T="flow evaluate tables copy arith cond edit display screens screens2"; for n in $T; do cp tests/$n.cob "$W/p/"; done; cp tests/*.cpy "$W/p/"; cp tests/wrong.cob "$W/p/"
 [ -n "$PROGS" ] && for f in "$PROGS"/*.cob; do n=$(basename "$f" .cob); build/cob1 "-I$PROGS" "$f" "$W/x/t" > /dev/null 2>&1 && cp "$f" "$W/p/" && T="$T $n"; done; [ -n "$PROGS" ] && cp "$PROGS"/*.cpy "$W/p/" 2>/dev/null
 { echo "cobol wrong"; for n in $T; do echo "cobol $n"; done; echo "crun flow >flow.x"; echo "cobol nothere"; echo cobol; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC; os9 copy coblib d.dsk,CC/coblib

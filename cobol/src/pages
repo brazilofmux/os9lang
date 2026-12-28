@@ -1,8 +1,9 @@
-out2 item databyte op2 localsave addtext localend
-page bytes condition88 endofitems fills initial main one put4 some source tryopen zeros
-page address body both branch call codeline compare constant copybytes describe digits endproc external extvar flushtext goback inblocks jump label literaldata load loadint loadopnd move number1 op0 op1 opb opg room sizephrase small stopproc store storeint textdata uselabel
-page display fetch finditem hashof have ifs isoperand itemopnd leaf literal moves newlabel next node operand phrases receiver relation scan skipto statement statements subscripts temp want wordtoken
-page addto comparetext intable loadnode local once overlap perform picture step
-page arith checkvalue close1 comparison condition conjunction datadivision either entry entry1 expression fullrelop indexname isnumeric isrelop keep nameit negation newitem picword powers primary product relop sum truth usageword valueof whole
-page add1 addsub compute condname divide divisions doop fill getline1 giving isfigure moreline multiply newline numeric receivers sets
-page begindata beginproc caseq cut datafunction dataword enddata endsection evaluate exits findpara finish flushblock flushbytes goes heading isname newpara outs para procedures resolve startproc when1
+out2 item databyte
+page accepted body caseq clause evaluate exits goback goes have ifs label local localend localsave newlabel perform phrases statement statements step when1
+page begindata beginproc bytes cut dataaddress datafunction dataword enddata endproc endsection fills findpara finish flushblock flushbytes heading initial isname newpara number2 one outs para procedures resolve some startproc stopproc zeros
+page aname aspicture checkvalue close1 condition88 entry1 fill indexname keep nameit newitem picture usageword valueof whole
+page add1 addsub arith comparison compute condition condname conjunction divide doop either expression fullrelop giving isfigure isnumeric isrelop load multiply negation numeric once overlap powers primary product receivers relop sum truth
+page address addtext both call codeline copybytes describe digits display displayat external extvar flushtext inblocks isoperand jump literaldata loadint loadopnd move number1 op1 op2 opb opg places room show1 sizephrase small store textdata uselabel
+page fetch finditem getline1 hashof is iscolumn isitem isplace itemopnd leaf literal moreline moves named newline next node operand picword position receiver relation scan subscripts temp want wordtoken
+page bound datadivision divisions endgroup endofitems entry isword main newentry number origin put4 screens showscreen skipto source special tryopen
+page accept1 acceptat acceptscreen addto branch compare comparetext constant cursorat datablock endscreen fixed intable itemnamed loadnode op0 placed placeof program sets storeint

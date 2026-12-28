@@ -713,25 +713,66 @@ static void addtext(char *s, int n)
     ntext += n;
 }
 
+static void show1(struct opnd *o)
+{
+    int k;
+
+    if (o->kind == K_ITEM) { flushtext(); both(o); call("cb_show", 2, 0); return; }
+    if (o->neg) addtext("-", 1);
+    if (o->kind == K_NUM) { addtext(o->text, o->size - o->scale); if (o->scale > 0) { addtext(".", 1); addtext(o->text + o->size - o->scale, o->scale); } return; }
+    for (k = 0; k < o->size; k++) addtext(o->text + k, 1);
+}
+
 static void display(void)
 {
-    struct opnd *o;
-    int k;
+    struct opnd *o[24];
+    int k, n = 0, placed = 0;
 
     next();
     ntext = 0;
     if (!isoperand()) error("a field or a literal is missing", tbuf);
     while (isoperand()) {
-        if (tok == T_NUM) { addtext(tbuf, tlen); next(); continue; }
-        if (tok == '-' || tok == '+') { addtext(tbuf, 1); next(); addtext(tbuf, tlen); want(T_NUM, "a number is missing"); continue; }
-        o = operand();
-        if (o->kind == K_ITEM) { flushtext(); both(o); call("cb_show", 2, 0); }
-        else for (k = 0; k < o->size; k++) addtext(o->text + k, 1);
+        n = 0;
+        while (isoperand() && !isplace()) {
+            if (n == 24) { if (placed) error("this statement is too long", 0); for (k = 0; k < n; k++) show1(o[k]); n = 0; }
+            if (tok == T_NUM || tok == '-' || tok == '+') {     /* as it is written */
+                struct opnd *q = (struct opnd *)temp(sizeof(struct opnd));
+
+                q->kind = K_STR; q->type = F_ALNUM;
+                q->text = (char *)temp(LONGEST);
+                if (tok != T_NUM) { q->text[q->size++] = tok; next(); if (tok != T_NUM) error("a number is missing", tbuf); }
+                memcpy(q->text + q->size, tbuf, tlen); q->size += tlen;
+                next();
+                o[n++] = q;
+                continue;
+            }
+            if (tok == T_NAME) {
+                k = finditem();
+                if (item(k)->type == F_SCREEN) {
+                    if (n) error("a screen needs a DISPLAY of its own", 0);
+                    showscreen(k);
+                    placed = 1;
+                    continue;
+                }
+                o[n++] = named(k);
+            } else o[n++] = operand();
+        }
+        if (!n) { if (placed) break; error("a field or a literal is missing", tbuf); }
+        if (displayat(o, n)) {
+            placed = 1;
+            for (k = 0; k < n; k++) show1(o[k]);
+            flushtext();
+        } else {
+            for (k = 0; k < n; k++) show1(o[k]);       /* (behind one with a place: right behind it) */
+            if (placed) flushtext();
+            break;
+        }
     }
+    if (placed) { have(W_WITH); if (have(W_NO)) have(W_ADVANCING); if (n) call("cb_atend", 0, 0); have(W_END_DISPLAY); return; }
     if (tok == W_UPON) { next(); if (tok != T_NAME) error("UPON what?", tbuf); next(); }
-    if (tok == W_AT || tok == W_WITH || tok == W_NO) {
+    if (tok == W_WITH || tok == W_NO) {
         have(W_WITH);
-        want(W_NO, "this is not known yet: NO is missing"); have(W_ADVANCING);
+        want(W_NO, "this is not known: NO is missing"); have(W_ADVANCING);
         flushtext();
         call("cb_flush", 0, 0);
     } else {
@@ -747,13 +788,19 @@ static void accept1(void)
     int k = -1;
 
     next();
-    o = receiver();
+    if (tok != T_NAME) error("the name of a field is missing", tbuf);
+    k = finditem();
+    if (item(k)->type == F_SCREEN) { acceptscreen(k); return; }
+    o = named(k);
+    k = -1;
+    if (isplace()) { acceptat(o); return; }
     if (have(W_FROM)) {
         switch (tok) {
         case W_DATE: next(); k = have(W_YYYYMMDD) ? 4 : 0; break;
         case W_DAY: next(); k = have(W_YYYYDDD) ? 5 : 1; break;
         case W_TIME: next(); k = 2; break;
         case W_DAY_OF_WEEK: next(); k = 3; break;
+        case T_NAME: if (is("CRT")) { next(); acceptat(o); return; }    /* no break */
         default: error("ACCEPT FROM what?", tbuf);
         }
         op1(O_con, k); both(o); call("cb_when", 3, 0);
@@ -950,7 +997,7 @@ void procedures(void)
     enddata();
     main1 = ++things;
     beginproc(main1, "main");
-    opg(O_lag, storage + 1, 0); opg(O_lag, storage, 0); call("cb_init", 2, 0);
+    opg(O_lag, beginning, 0); opg(O_lag, storage, 0); call("cb_init", 2, 0);
     op1(O_con, 0); op1(O_con, 1); call("cb_perform", 2, 0);
     op1(O_con, 0); op0(O_retf);
     endproc();

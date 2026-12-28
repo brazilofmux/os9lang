@@ -41,7 +41,7 @@ extern unsigned used;                   /* of temp's */
 
 /* ---- data.c */
 /* as in ../lib/cb.h */
-enum { F_GROUP, F_ALPHA, F_ALNUM, F_ANED, F_NED, F_DISP, F_COMP, F_COMP5, F_PACK, F_COND };
+enum { F_GROUP, F_ALPHA, F_ALNUM, F_ANED, F_NED, F_DISP, F_COMP, F_COMP5, F_PACK, F_COND, F_SCREEN };        /* SCREEN: at: its first line in the table desc, size: how many; value: what is to be called before it is used */
 #define SIGNED 1
 #define SEPARATE 2
 #define LEADING 4
@@ -68,6 +68,13 @@ struct item *item(int k);
 extern int nitems;
 int hashof(char *s);
 int finditem(void);                     /* name [OF name ...]: its number; and past it */
+int isitem(void);                       /* is there one with the name that is here? */
+int itemnamed(unsigned name);
+int newitem(void);
+void nameit(int k);
+void picture(struct item *i, int screen);
+void aspicture(struct item *i);         /* when all of its clauses are known */
+void endofitems(void);
 void datadivision(void);
 void initial(void);                     /* writes how the storage begins */
 
@@ -80,6 +87,7 @@ enum { O_none,
 extern FILE *out;
 extern int things, ninstr;
 extern int storage;                     /* the number of WORKING-STORAGE */
+extern int beginning;                   /* and of the list of what is in it at first */
 void op0(int op);
 void op1(int op, int v);
 void op2(int op, int a, int b);
@@ -95,6 +103,8 @@ void begindata(int g);
 void databyte(int c);
 void dataword(int v);
 void datafunction(int f);
+void dataaddress(int g, int off);
+void datablock(unsigned b);             /* of what textdata or describe gave */
 void enddata(void);
 int local(int bytes);                   /* place in the frame, until localend */
 int localsave(void);
@@ -141,6 +151,7 @@ struct opnd *operand(void);             /* a field with its subscripts, a litera
 struct opnd *receiver(void);            /* a field that can be changed */
 struct opnd *number(long v);
 struct opnd *itemopnd(int k);
+struct opnd *named(int k);
 void subscripts(struct opnd *o, int k); /* what follows the name of item k */
 struct node *expression(void);          /* also a condition */
 struct node *condition(void);
@@ -152,6 +163,17 @@ void branch(struct node *n, int l, int sense);  /* goes to l if n is sense */
 void load(struct node *n);              /* on the runtime's stack */
 int intable(struct node *n, int *neg);  /* the largest that its value can be, if an int is enough for all of it; else 0. neg: or below 0 */
 void loadnode(struct node *n);          /* as an int */
+
+/* ---- screen.c */
+struct looks { uchar how, look, fore, back, clear, prompt; };
+void screens(void);                     /* SCREEN SECTION */
+int is(char *w);                        /* a word that is not reserved is here */
+int displayat(struct opnd **o, int n);  /* the place and looks behind DISPLAY's operands. 0: there is none */
+int isplace(void);
+void showscreen(int k);
+void acceptscreen(int k);
+void acceptat(struct opnd *o);
+extern unsigned crtname, cursorname;    /* SPECIAL-NAMES */
 
 /* ---- verbs.c */
 void procedures(void);

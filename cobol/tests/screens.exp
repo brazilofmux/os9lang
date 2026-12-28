@@ -1,0 +1,49 @@
+-- cleared
+                             MEMBERS
+
+    Name      Grace Hopper
+    Dues       99.50-
+    Since     12/24/1992
+    Code      042
+
+                  abne Xnon none
+
+    none
+
+--------------------------------------------------------------------------------
+  -- line 1, 30 to 36: reverse
+  -- line 3, 15 to 34: under
+  -- line 4, 15 to 21: reverse
+  -- line 6, 5 to 8: front5
+  -- line 10, 5 to 8: front4
+-- cleared
+                             MEMBERS
+
+    Name      Grace Hopper
+    Dues       99.50-
+    Since
+    Code      042
+
+                  ok   Xnon none
+
+    Xnon
+
+--------------------------------------------------------------------------------
+
+
+
+
+
+
+
+ending 0000 cursor 008025
+since 12/24/19 dues -099.50 code 042
+         Grace Hopper!
+[Grace Hopper!       ]
+  -- line 1, 30 to 36: reverse
+  -- line 3, 15 to 34: under
+  -- line 4, 15 to 21: reverse
+  -- line 6, 5 to 8: front5
+  -- line 10, 5 to 8: front4
+  -- line 21, 1 to 36: front5
+cursor 24 1, bell 0

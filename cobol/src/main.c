@@ -3,7 +3,28 @@
 
 static void put4(long v) { putc((int)(v >> 24), out); putc((int)(v >> 16), out); putc((int)(v >> 8), out); putc((int)v, out); }
 
-/* what is before DATA DIVISION. Nothing of it is of use yet */
+static unsigned aname(void)
+{
+    unsigned n;
+
+    have(W_IS);
+    if (tok != T_NAME) error("a name is missing", tbuf);
+    n = keep(tbuf, tlen);
+    next();
+    return n;
+}
+
+static void special(void)
+{
+    next(); want('.', "a period is missing");
+    while (tok != W_DATA && tok != W_PROCEDURE && tok != W_INPUT_OUTPUT && tok != T_END) {
+        if (is("CRT")) { next(); want(W_STATUS, "STATUS is missing"); crtname = aname(); }
+        else if (is("CURSOR")) { next(); cursorname = aname(); }
+        else if (!have('.')) fatal("this is not known yet in SPECIAL-NAMES", tbuf);
+    }
+}
+
+/* what is before DATA DIVISION */
 static void divisions(void)
 {
     skipto(W_ENVIRONMENT, W_DATA, W_PROCEDURE, W_SPECIAL_NAMES);
@@ -16,7 +37,7 @@ static void divisions(void)
                 if (tok != T_NAME) continue;
                 while (tok != '.' && tok != T_END) { if (strcmp(tbuf, "DEBUGGING") == 0) debugging = 1; next(); }
                 next();
-            } else if (tok == W_SPECIAL_NAMES) { next(); want('.', "a period is missing"); if (tok != W_DATA && tok != W_PROCEDURE && tok != W_INPUT_OUTPUT) fatal("this is not known yet in SPECIAL-NAMES", tbuf); }
+            } else if (tok == W_SPECIAL_NAMES) { special(); }
             else if (tok == W_INPUT_OUTPUT) { next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing"); if (tok != W_DATA && tok != W_PROCEDURE) fatal("files are not known yet", tbuf); }
             else break;
         }
@@ -44,6 +65,7 @@ int main(int argc, char *argv[])
     if (setjmp(again)) return 1;                /* (before the data: no way to go on) */
     next();
     divisions();
+    storage = ++things;
     datadivision();
     if (setjmp(again)) return 1;
     initial();

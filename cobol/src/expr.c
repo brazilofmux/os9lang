@@ -112,6 +112,17 @@ void subscripts(struct opnd *o, int k)
     want(')', "a ) is missing");
 }
 
+/* item k, whose name was just read */
+struct opnd *named(int k)
+{
+    struct opnd *o;
+
+    if (item(k)->type >= F_COND) error(item(k)->type == F_COND ? "a condition cannot be here" : "a screen cannot be here", 0);
+    o = itemopnd(k);
+    subscripts(o, k);
+    return o;
+}
+
 struct opnd *operand(void)
 {
     struct opnd *o;
@@ -119,11 +130,7 @@ struct opnd *operand(void)
 
     switch (tok) {
     case T_NAME:
-        k = finditem();
-        if (item(k)->type == F_COND) error("a condition cannot be here", 0);
-        o = itemopnd(k);
-        subscripts(o, k);
-        return o;
+        return named(finditem());
     case '+': case '-':
         neg = tok == '-';
         next();
