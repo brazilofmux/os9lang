@@ -1,7 +1,7 @@
 # os9lang
 
 Languages for NitrOS-9 Level 2 on the Tandy Color Computer 3, written for small
-memory, for a 6309; all but Forth also for a [6809](docs/6809.md) (BASIC there is not on the released disks yet). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, xBase, and COBOL.
+memory, for a 6309; all but Forth also for a [6809](docs/6809.md). In order: a Forth, Pascal P-code, a BASIC, C, ISLISP, xBase, and COBOL.
 
 - `forth/kernel.asm`: the Forth's kernel, direct threaded, with 16-bit cells.
   It runs at `$0100` in the process's data area.
@@ -37,7 +37,7 @@ functions, streams, files, `format`, a garbage collector with 128K of cells; `co
 `cobol/` is a COBOL-85 with screens, reports and sorting, whose indexed files are xBase's tables. See its [README](cobol/README.md) and [design](cobol/docs/design.md). `sort/` is [`dsort`](sort/README.md), a command that sorts, merges, selects, sums, joins and splits files.
 
 `tools/release-all.sh FOLDER` makes four 720K disks with all the languages (the third is Pascal, the fourth COBOL and `dsort`), which can be installed together on a larger disk: one `CMDS`, one `crun`
-for C, ISLISP, Pascal, xBase and COBOL; and three for a CoCo with a 6809. `tools/disks/` has their texts.
+for C, ISLISP, Pascal, xBase and COBOL; and four for a CoCo with a 6809 (the last is BASIC). `tools/disks/` has their texts.
 
 It needs Level 2, where a process's data starts at address 0.
 

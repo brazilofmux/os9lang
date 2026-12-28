@@ -955,11 +955,12 @@ o_jump  equ     *
         leay    d,y
         tfr     x,d
         NEXT
-        endc
+        else
         ldw     ,y
         leay    w,y
         lde     <GTPG
         NEXT
+        endc
 broken  leay    -1,y
         LEAVE   R_BREAK
 o_jnil  tstd
@@ -1233,7 +1234,7 @@ dv6     tst     <TU             it has the sign of what we divide by
         bpl     dv1
         negd
         bra     dv1
-        endc
+        else
         ldd     2,s
         asrd
         tfr     d,w
@@ -1248,6 +1249,7 @@ dv6     tst     <TU             it has the sign of what we divide by
         decw
         bra     dv1
 dv0     eora    <TU
+        endc
 dv1     andcc   #$FB
         rts
 dv9     orcc    #4

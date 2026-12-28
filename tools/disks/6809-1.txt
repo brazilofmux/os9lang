@@ -1,7 +1,7 @@
 C and ISLISP for NitrOS-9 Level 2 on the 6809
 https://github.com/brazilofmux/os9lang    MIT licence, see "license"
 
-This is disk 1 of 3 for a CoCo 3 with the processor that it came with, a 6809,
+This is disk 1 of 4 for a CoCo 3 with the processor that it came with, a 6809,
 and 512K. If yours has a 6309, take the other disks: what is on them runs
 faster, some twice as fast or more. With this disk in drive 1, on an 80 column
 screen:
@@ -37,6 +37,6 @@ The files that are on both disks are the same.
 crun runs all of these programs, and those that you compile. It has the same
 name as on the disks for the 6309, but each runs only its own programs, and
 says so if one is for the other. Your source is the same for both: compile it
-again. That goes for .o files, too. BASIC and Forth still need a 6309.
+again. That goes for .o files, too. BASIC is on disk 4. Forth still needs a 6309.
 
 All this was tested in an emulator (VCC), not yet on a real CoCo.

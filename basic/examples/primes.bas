@@ -2,7 +2,7 @@
 DEFINT A-Z
 CONST size = 30000
 DIM flags(size)                    ' flags(i) is for the number 2 * i + 1
-PRINT "This takes about a minute."
+PRINT "This takes a minute or two."
 FOR i = 1 TO 122
    IF flags(i) = 0 THEN
       p = i + i + 1
