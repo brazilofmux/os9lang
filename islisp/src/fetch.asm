@@ -11,7 +11,7 @@ CC      equ     1
         ifne    *-5
         error   the second beginning is not where it must be
         endc
-        puls    y               after the call: how much the arguments take, and nat or other P-code
+near    puls    y               after the call: how much the arguments take, and nat or other P-code
         ifdef   CONS
         ldd     <GFREE
         beq     none
@@ -67,9 +67,20 @@ back    leas    4,s
         ldf     1,y
         cmpf    #$F8
         bne     other
-        jmp     2,y
+        jmp     2,y             9: out ABU (native code goes on there)
 other   leay    1,y
         NEXTE
+far     equ     *
+        ifdef   STORE
+        ldx     10,u
+        pshs    x
+        endc
+        ldx     8,u
+        ldd     6,u
+        pshs    d,x
+        bsr     near
+        fcb     0,$F8           (as after a call)
+        jmp     <NVEC+9
         ifdef   CONS
 none    ldx     2,s             C looks for one, or collects
         ldd     ,s
@@ -90,14 +101,3 @@ none    ldx     2,s             C looks for one, or collects
         tfr     w,d
         bra     back
         endc
-far     equ     *
-        ifdef   STORE
-        ldx     10,u
-        pshs    x
-        endc
-        ldx     8,u
-        ldd     6,u
-        pshs    d,x
-        bsr     5
-        fcb     0,$F8           (as after a call)
-        jmp     <NVEC+9

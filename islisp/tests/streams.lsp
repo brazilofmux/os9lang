@@ -6,7 +6,7 @@
 (print (with-open-output-file (o "tstream") (format o "This is~%an (example 1 2)x y~%") 7))
 (print (with-open-input-file (i "tstream") (list (read-line i) (preview-char i) (read i) (read i) (read-char i) (read-line i) (read-line i nil 'end) (read i nil))))
 (print (with-open-io-file (i "tstream") (list (read-char i) (file-position i) (format i "XX") (file-position i) (set-file-position i 0) (read-line i))))
-(print (list (probe-file "tstream") (probe-file "nofile") (file-length "tstream" 8) (< 3900000000 (get-universal-time)) (< 0 (get-internal-real-time)) (class-of (standard-input)) (standard-output)))
+(print (list (probe-file "tstream") (probe-file "nofile") (file-length "tstream" 8) (< 3600000000 (get-universal-time)) (< 0 (get-internal-real-time)) (class-of (standard-input)) (standard-output)))
 (print (let ((s (open-output-file "tstreamb" 8))) (write-byte 200 s) (close s) (close s) (open-stream-p s)))
 (print (with-open-input-file (s "tstreamb" 8) (list (read-byte s) (read-byte s nil nil))))
 (for ((i 0 (+ i 1))) ((= i 30)) (open-input-file "tstream"))

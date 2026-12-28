@@ -802,6 +802,10 @@ ru3     lda     <GBLK
         beq     ru4
         lbsr    mapcode
 ru4     lde     <GTPG
+        ifdef   M6809
+        lda     <GTPG           NEXT goes by way of our table now, until leave
+        sta     <J+2
+        endc
         lds     <GSP
         ldu     <GU
         ldb     <GMODE
@@ -816,6 +820,10 @@ ru5     ldy     <GPC
         ldd     <GACC
         NEXT
 leave   std     <GACC
+        ifdef   M6809
+        lda     #TAB/256
+        sta     <J+2
+        endc
         sts     <GSP
         stu     <GU
         sty     <GPC
@@ -940,7 +948,15 @@ o_loop  tst     <GSTOP
 hop     ldd     ,y              (where the value is not needed any more)
         leay    d,y
         NEXT
-o_jump  ldw     ,y
+o_jump  equ     *
+        ifdef   M6809
+        tfr     d,x
+        ldd     ,y
+        leay    d,y
+        tfr     x,d
+        NEXT
+        endc
+        ldw     ,y
         leay    w,y
         lde     <GTPG
         NEXT
@@ -1047,6 +1063,9 @@ long    ldd     ,s
         ldd     <CB
         sbcd    <MWAIT
         blt     lg1
+        ifdef   M6809
+        std     <T9             (for the flags)
+        endc
         bne     lg4
         tstw
         bne     lg4
@@ -1179,6 +1198,42 @@ divide  ldd     <TT
         asrd
         beq     dv9
         std     <TU
+        ifdef   M6809
+        bpl     dv2             without signs first
+        negd
+dv2     std     <T8
+        ldd     2,s
+        asrd
+        bpl     dv3
+        negd
+dv3     std     <W9
+        clrd
+        lbsr    divq9
+        tst     2,s             is the quotient below 0?
+        bmi     dv4
+        tst     <TU
+        bpl     dv1
+        bra     dv5
+dv4     tst     <TU
+        bmi     dv6
+dv5     cmpd    #0              then one more, and what is left is from the other side
+        beq     dv7
+        std     <T9
+        ldd     <T8
+        subd    <T9
+        ldx     <W9
+        leax    1,x
+        stx     <W9
+dv7     pshs    d
+        ldd     <W9
+        negd
+        std     <W9
+        puls    d
+dv6     tst     <TU             it has the sign of what we divide by
+        bpl     dv1
+        negd
+        bra     dv1
+        endc
         ldd     2,s
         asrd
         tfr     d,w
@@ -1395,12 +1450,20 @@ prim    stx     <GPLACE         one that is written in C: which
         tfr     x,d             a few are done here, if there is nothing unusual about the arguments
         leax    prtab,pcr
         abx
+        ifdef   M6809
+        abx
+        ldd     ,x
+        beq     prim9
+        leax    prims,pcr
+        jmp     d,x
+        else
         ldb     ,x
         beq     prim9
         lde     <GTPG           (o_call had W for something else)
         leax    prims,pcr
         abx
         jmp     ,x
+        endc
 prim9   LEAVE   R_PRIM
 callc1  ldb     -1,y
         stb     <GN
@@ -1960,9 +2023,25 @@ pobj    bitb    #1
         rts
 po9     clra
         rts
+PRIM    macro
+        ifdef   M6809
+        fdb     \1-prims
+        else
+        fcb     \1-prims
+        endc
+        endm
+NOPRIM  macro
+        ifdef   M6809
+        fdb     0
+        else
+        fcb     0
+        endc
+        endm
         include prtab.inc
+        ifndef  M6809
         ifgt    pr_len-prims-255
         error   prtab has bytes
+        endc
         endc
 * the new frame
 enter   ldx     <GMORE

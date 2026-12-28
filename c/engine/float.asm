@@ -326,21 +326,26 @@ dop1    sty     <IPSAV
 * page A of crunlib becomes the current one, and is read if it is not there: X is where. B, Y, U stay
 tolib   ldx     <PGW
         stx     <PGWS
-        sta     <LPART
+        pshs    a
         adda    <LIBP
         lbsr    setpage
-        lda     <LPART
-        ldx     #LDED
-        tst     a,x
+        lda     ,s
+        leax    lbits,pcr
+        lda     a,x
+        bita    <LDED
+        puls    a
         beq     tl2
 tl1     ldx     <WBASE
         rts
-tl2     inc     a,x
-        pshs    b,y,u
+lbits   fcb     1,2,4
+tl2     pshs    a,b,y,u
+        lda     a,x
+        ora     <LDED
+        sta     <LDED
         lbsr    openlib
         lbcs    badlib
         pshs    a
-        lda     <LPART
+        lda     1,s             (what A was)
         ldb     #PGSIZE/256
         mul
         tfr     b,a
@@ -360,7 +365,7 @@ tl2     inc     a,x
         ldx     ,x
         cmpx    #LIBV9
         lbne    badlib
-        puls    b,y,u
+        puls    a,b,y,u
         bra     tl1
         else
 * those in crunlib: F the byte after lop

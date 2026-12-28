@@ -68,7 +68,14 @@ done    ldd     16,u
         puls    u
         jmp     <NVEC+9
 * Q: the digit at Y times d, and c. MULD has signs
-prod    ldd     ,y
+prod    equ     *
+        ifdef   M6809
+        ldd     14,u
+        std     <T8
+        ldd     ,y
+        lbsr    mulu9           (it has none)
+        else
+        ldd     ,y
         muld    14,u
         tst     ,y
         bpl     pr1
@@ -76,6 +83,7 @@ prod    ldd     ,y
 pr1     tst     14,u
         bpl     pr2
         addd    ,y
+        endc
 pr2     addw    16,u
         adcd    #0
         leay    2,y

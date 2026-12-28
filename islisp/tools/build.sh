@@ -33,7 +33,7 @@ for n, s in ("ELT", "elt"), ("AREF", "aref"), ("SETELT", "set-elt"), ("SETAREF",
 here = {"char=": "ceq", "char/=": "cne", "char<": "clt", "char>": "cgt", "char<=": "cle", "char>=": "cge", "characterp": "chr", "listp": "list",
     "integerp": "num", "numberp": "num", "symbolp": "sym", "stringp": "str", "length": "len", "eql": "eql"}      # the machine does these itself
 last = max(p.index(s) for s in here); w.write("PR_LAST\tequ\t%d\n" % last)
-x = open("build/prtab.inc", "w"); x.write("prtab" + "".join("\tfcb\t%s\n" % ("pr_%s-prims" % here[s] if s in here else "0") for s in p[:last + 1])); x.close()
+x = open("build/prtab.inc", "w"); x.write("prtab" + "".join("\t%s\n" % ("PRIM\tpr_%s" % here[s] if s in here else "NOPRIM") for s in p[:last + 1])); x.close()
 w.write("CL_INT\tequ\t%d\nCL_CONS\tequ\t%d\n" % (2 * no["C_INTEGER"] + 1, 2 * no["C_CONS"] + 1))
 w.write("opsend\tequ\t*\n" + "".join("OP_%s\tequ\t%d\n" % (n, k) for k, n in enumerate(o)))
 EOF
@@ -50,3 +50,12 @@ podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
 [ -s build/command ] && [ -s build/machine ] && python3 $C/tools/asmobj.py lm build/machine build/lm.o && python3 $C/tools/asmobj.py text1 build/texts1 build/text1.o && python3 $C/tools/asmobj.py text2 build/texts2 build/text2.o && python3 $C/tools/asmobj.py big build/bigs build/big.o && python3 $C/tools/asmobj.py fetch build/fetch build/fetch.o near && python3 $C/tools/asmobj.py store build/store build/store.o near && python3 $C/tools/asmobj.py cons build/cons build/cons.o near cons1 || exit 1
 o=; for f in $S os9; do $C/build/c1 -DOS9 -DBUILD=$N -I$C/include src/$f.c build/t.p && $C/build/c2n build/t.p build/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/$f.o"; done
 $C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o build/lm.o build/fetch.o build/store.o build/cons.o build/text1.o build/text2.o build/big.o $C/build/clib build/islisp.pc && ls -l build/islisp.pc
+# the same for a 6809, build/9/islisp.pc: ../engine/to9.py writes the assembler without the 6309's instructions
+mkdir -p build/9 && rm -f build/9/*
+nine() { a=$1; b=$2; shift 2; python3 ../engine/to9.py "$@" -I ../c/engine src/$a.asm build/9/$b.asm || exit 1; }
+nine machine machine; nine bigs bigs; nine texts texts1; nine texts texts2 -D SECOND; nine fetch fetch; nine fetch store -D STORE; nine fetch cons -D CONS
+(cd build/9 && tar cf - *.asm) | podman run -i --rm localhost/cmoc:latest sh -c 'mkdir /tmp/9 && cd /tmp/9 && tar xf - && for f in *.asm; do timeout 60 lwasm -9 -f raw --pragma=nodollarlocal -l -o ${f%.asm} $f > ${f%.asm}.lst; done; rm *.asm; tar cf - *' | tar xf - -C build/9
+q=; for x in "lm machine" "text1 texts1" "text2 texts2" "big bigs" "fetch fetch near" "store store near" "cons cons near cons1"; do set -- $x; n=$1; b=$2; shift 2
+    [ -s build/9/$b ] && python3 $C/tools/asmobj.py $n build/9/$b build/9/a_$n.o "$@" || { echo "$b failed for the 6809"; exit 1; }; q="$q build/9/a_$n.o"; done
+o=; for f in $S os9; do $C/build/c1 -DOS9 -DBUILD=$N -I$C/include src/$f.c build/t.p && $C/build/c2n -9 build/t.p build/9/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/9/$f.o"; done
+$C/build/c3 -p src/pages $o $q $C/build/clib9 build/9/islisp.pc && ls -l build/9/islisp.pc

@@ -6,10 +6,10 @@
         fcb     $20,$12         the second beginning, for native code in this page
         fcb     $9E,$3D,$35,$20,$34,$70,$33,$E4,$30,$7E,$9C,$05,$24,$02,$9D,$FC,$1F,$14
         ifdef   M6809
-W9      equ     $CF             as ../../../c/engine/m6809.asm has them
-T9      equ     $D1
-T8      equ     $D3
-P9      equ     $D5
+W9      equ     $26             as ../../../c/engine/m6809.asm has them
+T9      equ     $28
+T8      equ     $09
+P9      equ     $02
         endc
 NVEC    equ     $F0             (NVEC+3 calls; the end: NVEC+6 without a result, NVEC+9 with one, in D)
 

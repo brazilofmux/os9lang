@@ -49,13 +49,14 @@ def feed(text, name, params=None):
     mac = None
     for n, l in enumerate(text, 1):
         if not l.strip() or l[0] == "*": continue
+        if params is not None: l = re.sub(r"^\\([1-9])", lambda m: params[int(m[1]) - 1], l)      # (a label)
+        if mac is not None:
+            if l.split()[0].lower() == "endm": mac = None
+            else: mac.append(l)
+            continue
         t = split(l)
         if not t: sys.exit(f"to9.py: {name}:{n}: {l}")
         lab, op, arg, note = t; o = op.lower()
-        if mac is not None:
-            if o == "endm": mac = None
-            else: mac.append(l)
-            continue
         on = all(c in (None, True) for c in conds)
         if o in ("ifdef", "ifndef"): conds.append(((arg in defs) == (o == "ifdef")) if on else "off"); continue
         if o.startswith("if"): conds.append(None if all(c in (None, True) for c in conds) else "off")
@@ -466,6 +467,7 @@ def translate(i):
         if s == "e" and r in "ab" and o != "orr":
             gives("nzvc" if o == "cmpr" else "nzc"); f = "a" if r == "b" else "b"; m = [("ld" + f, "<W9"), (o[:3] + f, "<T9")] + ([] if o == "cmpr" else [("st" + f, "<W9")])
             return [("st" + r, "<T9")] + (m if dead(f) else [("pshs", f)] + m + [("puls", f)])
+        if (r, s) == ("f", "f") and o == "addr": gives("nzvc"); return [("asl", "<W9+1")]
         if (r, s) == ("w", "w") and o == "addr": gives("nvc"); return [("asl", "<W9+1"), ("rol", "<W9")]
         if s == "d":
             gives("nzvc"); return [(o[:3] + "d", "<W9")] if r == "w" else [("st" + r, "<T8"), (o[:3] + "d", "<T8")]
@@ -557,11 +559,11 @@ mulu9   std     <T9
         mul
         addb    <W9
         adca    #0
-        std     <P9+2
+        pshs    d
         lda     <T9+1
         ldb     <T8
         mul
-        addd    <P9+2
+        addd    ,s++
         stb     <W9
         tfr     a,b
         lda     #0
