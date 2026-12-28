@@ -41,9 +41,9 @@ pc makes native code for the 6309. All it can be told:
              page of memory: faster, for large programs
   -c         only prog.o, not yet a program
 
-"cc prog.pas" is the same without native code: the smallest program.
+"c89 prog.pas" is the same without native code: the smallest program.
 
-In CMDS: pc runs p7n, the compiler, then c2n (for cc: c2) and c3, which are
+In CMDS: pc runs p7n, the compiler, then c2n (for c89: c2) and c3, which are
 C's, too. crun runs what they make. It is all that a finished program needs,
 with crunlib beside it if it uses reals.
 

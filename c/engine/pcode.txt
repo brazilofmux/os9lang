@@ -149,7 +149,7 @@ zxc b w
 zx2 b w
 # what follows is native code, until it comes back by NVEC (see native code in code.asm)
 nat
-# cc -g: is D the address of data? (after nat, which keeps its number)
+# c89 -g: is D the address of data? (after nat, which keeps its number)
 chk
 # D less w, and an error if that is not below the second w, without signs: an index, or with adi w a value's range
 rng w w

@@ -1,4 +1,4 @@
-/* Graphics on a window of NitrOS-9's: cc prog.c. The upper left dot is 0, 0. What is outside the screen is not drawn;
+/* Graphics on a window of NitrOS-9's: c89 prog.c. The upper left dot is 0, 0. What is outside the screen is not drawn;
  * coordinates may be from -8000 to 8000. A colour is a number from 0 to gcolors - 1 */
 #ifndef _GRAPH_H
 #define _GRAPH_H

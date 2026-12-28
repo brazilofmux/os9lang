@@ -6,17 +6,17 @@ It needs a CoCo 3 with a 6309 and 512K. With this disk in drive 1, on an
 
   chd /d1
   chx /d1/cmds
-  cc hello.c       compile hello.c
+  c89 hello.c      compile hello.c
   crun hello       run it
 
 The others: queens.c, sieve.c, orbit.c, which uses math.h, words.c, which
-counts words: after "cc words.c", "crun words readme"; draw.c, a picture that
+counts words: after "c89 words.c", "crun words readme"; draw.c, a picture that
 moves, and tune.c, which plays.
 Your own program goes in a file that ends in .c; any editor will do, such as
 NitrOS-9's own: /dd/cmds/edit myprog.c
 Afterwards, "chx /dd/cmds" gives you the usual commands back.
 
-  cc [-c] [-g] [-n] [-Ifolder] [-Dname=text] file.c file.o ... [-o prog]
+  c89 [-c] [-g] [-n] [-Ifolder] [-Dname=text] file.c file.o ... [-o prog]
 
 Several files make one program. With -c each file.c becomes a file.o, and
 nothing is linked. A finished program needs only crun,
@@ -24,7 +24,7 @@ and crunlib beside it if it uses double, math.h, or prints a float.
 
 With -n the program is native 6309 code instead of P-code: 2 to 4 times as
 fast where it has loops, less where it mostly calls functions, and about 1.3
-times as large. It runs with crun, too. "cc -f list prog.c" does that only for
+times as large. It runs with crun, too. "c89 -f list prog.c" does that only for
 the functions whose names are in the file list.
 
 With -g each pointer is checked before it is used. One that is null, or points
@@ -61,10 +61,10 @@ here. Its source is in SRC, on the 720K disk only. That takes about 7 minutes
 and 160K of room.
 
   chd /d1/src
-  cc -n -p c1.pages c1.c -o new1
+  c89 -n -p c1.pages c1.c -o new1
   /dd/cmds/cmp new1 /d1/cmds/c1
 
-In CMDS: cc runs cc0 with crun, and that runs c1, the compiler, c2, the
+In CMDS: c89 runs cc0 with crun, and that runs c1, the compiler, c2, the
 assembler (c2n with -n), and c3, the linker. The library, clib, and the
 headers are in the folder CC; it is looked for on /dd, /d0 and /d1. To install
 all this on your own disk, copy CC there and CMDS to where your commands are.

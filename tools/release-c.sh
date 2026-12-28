@@ -6,7 +6,7 @@ mkdir -p "$1" && OUT=$(cd "$1" && pwd) && cd "$(dirname "$0")/../c" || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 tools/build.sh > "$W/log" || { cat "$W/log"; exit 1; }
 mkdir "$W/CMDS" "$W/CC" "$W/SRC"
-cp build/crun build/crunlib build/cc "$W/CMDS/"; for p in c1 c2 c2n c3 cc0; do cp build/$p.pc "$W/CMDS/$p"; done
+cp build/crun build/crunlib build/c89 "$W/CMDS/"; for p in c1 c2 c2n c3 cc0; do cp build/$p.pc "$W/CMDS/$p"; done
 cp include/*.h "$W/CC/"; cp build/clib "$W/"
 cp src/*.c src/*.h src/*.pages build/codes.h "$W/SRC/"
 cp disk.txt "$W/readme"; cp ../LICENSE "$W/license"; cp examples/*.c "$W/"

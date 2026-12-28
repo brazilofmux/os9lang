@@ -1,11 +1,11 @@
-/* cc [-c] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]
+/* c89 [-c] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]
  *
  * It runs c1 and c2 for each file.c, then c3 with all, and deletes what was only between them. With -c
  * the file.o stay and nothing is linked. With -n c2n takes c2's place, and makes native code; with -f, only of
  * the functions that the list names. The library and the headers are in the folder CC of /dd, /d0 or /d1.
  *
- * cc [-n] [-p list] prog.pas [-o prog] compiles a Pascal program: p7n (../../pascal) takes c1's place, CC/p7lib clib's.
- * pc prog is the same as cc -n prog.pas; the command pc gives us -pc before the rest.
+ * c89 [-n] [-p list] prog.pas [-o prog] compiles a Pascal program: p7n (../../pascal) takes c1's place, CC/p7lib clib's.
+ * pc prog is the same as c89 -n prog.pas; the command pc gives us -pc before the rest.
  * cobol prog compiles a COBOL program in the same way: cob1 (../../cobol) and CC/coblib. The command gives us -cobol.
  */
 #include <stdio.h>
@@ -25,7 +25,7 @@ static int noptions = 0;
 static int only = 0, native = 0;        /* -c, -n */
 static char folder[16], line[LINE + 2];
 static int pascal = 0, cobol = 0;       /* only one file, and what it is */
-static char *me = "cc";                 /* or pc, or cobol */
+static char *me = "c89";                /* or pc, or cobol */
 static char *first = "@c1";             /* what reads the language */
 static char *library = "/clib";
 
@@ -103,8 +103,8 @@ static void usage(void)
 {
     if (cobol) fputs("Usage: cobol [-free] [-fixed] [-Ifolder] [-p list] prog [-o name]     compiles prog.cob into prog, for crun\n", stderr);
     else if (*me == 'p') fputs("Usage: pc [-c] [-f list] [-p list] prog [-o name]     compiles prog.pas into prog, for crun\n", stderr);
-    else fputs("Usage: cc [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n"
-          "       cc [-c] [-n] [-f list] [-p list] prog.pas [-o prog]\n", stderr);
+    else fputs("Usage: c89 [-c] [-g] [-n] [-f list] [-Ifolder] [-Dname=text] [-p list] file.c file.o ... [-o prog]\n"
+          "       c89 [-c] [-n] [-f list] [-p list] prog.pas [-o prog]\n", stderr);
     exit(1);
 }
 

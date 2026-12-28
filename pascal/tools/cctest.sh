@@ -1,15 +1,15 @@
 #!/bin/bash
-# Pascal with C's command cc on the (emulated) CoCo: compiles, links, leaves nothing
+# Pascal with C's command c89 on the (emulated) CoCo: compiles, links, leaves nothing
 # behind, and stops at an error. After rt.sh; pctest.sh is the same for the command pc.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-C=../c/build; cp $C/{crun,crunlib,cc} build/p7lib "$W/"; for p in cc0 c2 c2n c3; do cp $C/$p.pc "$W/$p"; done; cp build/p7n.pc "$W/p7n"
+C=../c/build; cp $C/{crun,crunlib,c89} build/p7lib "$W/"; for p in cc0 c2 c2n c3; do cp $C/$p.pc "$W/$p"; done; cp build/p7n.pc "$W/p7n"
 cp tests/m1/bools.pas "$W/s.pas"; cp tests/m3/reals.pas "$W/r.pas"
 printf 'program x(output);\nbegin writeln(1 end.\n' > "$W/bad.pas"
-{ for c in "cc -n s.pas" "crun s" "cc bad.pas" "cc r.pas -o rr" "crun rr" "cc nothere.pas" "cc s.pas r.pas"; do echo "echo ==$c"; echo "$c"; done; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
+{ for c in "c89 -n s.pas" "crun s" "c89 bad.pas" "c89 r.pas -o rr" "crun rr" "c89 nothere.pas" "c89 s.pas r.pas"; do echo "echo ==$c"; echo "$c"; done; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC; os9 copy p7lib d.dsk,CC/p7lib
-    for f in crun crunlib cc cc0 c2 c2n c3 p7n; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; for f in go s.pas r.pas bad.pas; do os9 copy -l $f d.dsk,$f; done' || exit 1
+    for f in crun crunlib c89 cc0 c2 c2n c3 p7n; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; for f in go s.pas r.pas bad.pas; do os9 copy -l $f d.dsk,$f; done' || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
 sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|" "$INI" > "$W/run.ini"
@@ -23,11 +23,11 @@ podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; os9 co
 part() { sed -n "/^==$1\$/,/^==/p" "$W/out" | grep -v '^=='; }; bad=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1: $3"; bad=1; fi; }
 err() { tr '\r' '\n' < "$W/out.e" | grep -a -c -- "$1"; }
-check "cc -n s.pas says nothing" "" "$(part 'cc -n s.pas')"
+check "c89 -n s.pas says nothing" "" "$(part 'c89 -n s.pas')"
 check "s runs" "$(grep -v '^exit' tests/m1/bools.exp)" "$(part 'crun s')"
-check "an error is reported" 'p7: line 2: ")" expected' "$(part 'cc bad.pas')"
+check "an error is reported" 'p7: line 2: ")" expected' "$(part 'c89 bad.pas')"
 check "P-code, and -o" "$(grep -v '^exit' tests/m3/reals.exp)" "$(part 'crun rr')"
 check "the files" "CC CMDS bad.pas go out out.e r.pas rr s s.pas" "$(part dir | grep -v Directory | tr -s ' \n' '\n\n' | grep . | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
-check "a missing file, and usage" "1 1" "$(err "cc: cannot open nothere.pas") $(err Usage)"
+check "a missing file, and usage" "1 1" "$(err "c89: cannot open nothere.pas") $(err Usage)"
 [ $bad = 0 ] || tr '\r' '\n' < "$W/out.e" | head -20
 exit $bad

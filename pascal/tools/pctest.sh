@@ -1,10 +1,10 @@
 #!/bin/bash
 # The command pc on the (emulated) CoCo: compiles, links, leaves nothing behind, and
-# stops at an error. After rt.sh; cctest.sh is the same for cc.
+# stops at an error. After rt.sh; cctest.sh is the same for c89.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-C=../c/build; cp $C/{crun,crunlib,cc} build/pc build/p7lib "$W/"; for p in cc0 c2 c2n c3; do cp $C/$p.pc "$W/$p"; done; cp build/p7n.pc "$W/p7n"
+C=../c/build; cp $C/{crun,crunlib,c89} build/pc build/p7lib "$W/"; for p in cc0 c2 c2n c3; do cp $C/$p.pc "$W/$p"; done; cp build/p7n.pc "$W/p7n"
 cp tests/m1/bools.pas "$W/s.pas"; cp tests/m3/reals.pas "$W/r.pas"
 printf 'program x(output);\nbegin writeln(1 end.\n' > "$W/bad.pas"
 printf 'program x(output);\nvar a: array[1..3] of integer; i: integer;\nbegin i := 4;\na[i] := 1 end.\n' > "$W/idx.pas"

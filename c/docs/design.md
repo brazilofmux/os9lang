@@ -25,7 +25,7 @@ Small programs, in C with `cmoc` (native 6809 code), in our Pascal, and with our
 
 ### Native functions
 
-`c2n` is `c2` with another back end, `src/native.c`: it makes 6309 code instead of P-code, of all functions (`cc -n`) or of those that a list names (`-f`).
+`c2n` is `c2` with another back end, `src/native.c`: it makes 6309 code instead of P-code, of all functions (`c89 -n`) or of those that a list names (`-f`).
 
 - **Registers and stack are as P-code has them:** D the top, S the rest, U the frame. So native code can have any P-code instruction done in place, by a `jsr`
   of 2 bytes to `crun`, the instruction, and `nat`, which goes back. That is how calls, `long`, `float` and `double` work, and it is why there is nothing in C
@@ -87,7 +87,7 @@ itself (`setpage` in `../engine/start.asm`): with interrupts masked it writes th
 moment, and into the MMU's register. That made `c1` a quarter faster.
 
 Most calls go to a page that is in a window already. `setpage` looked for it among the windows and saved four registers; now `PMAP` has a byte for each page,
-where it is, and a call or a return that finds it there does not go through `setpage` at all. `cc -n` takes 9 to 10% less time for `c1.c` and `c2.c`, ISLISP 13 to 20%.
+where it is, and a call or a return that finds it there does not go through `setpage` at all. `c89 -n` takes 9 to 10% less time for `c1.c` and `c2.c`, ISLISP 13 to 20%.
 
 **A function in every page.** What `c3 -p`'s list names before its first "page" goes into each page, at its beginning: small native functions, so that native
 code reaches them by the short call. ISLISP has three, 300 bytes (`../../islisp/src/fetch.asm`).
@@ -115,7 +115,7 @@ as the MMU. If not, `crun` goes on asking the system, as Pascal's and BASIC's en
 - A pointer to a function is the address of three bytes in the data: its page and its place. Only functions whose
   address is taken have them.
 - Overflow is silent, as C programs expect. A full stack is always an error. Addresses below the program's data are the
-  engine's own, so a write through a null pointer would ruin it: `cc -g` compiles checks for that, see below.
+  engine's own, so a write through a null pointer would ruin it: `c89 -g` compiles checks for that, see below.
 
 ## Calls
 
@@ -134,7 +134,7 @@ to a place that the caller gives.
 
 ## How it is built
 
-    cc prog.c          c1 compiles, c2 assembles, c3 links: prog
+    c89 prog.c         c1 compiles, c2 assembles, c3 links: prog
     crun prog
 
 - **The engine, `crun`,** has the shared core in `engine/`, and C's own instructions: characters with a sign,
@@ -148,7 +148,7 @@ to a place that the caller gives.
 - **The linker, `c3`,** puts such files and the library together. Only functions that are reached go into the program. Both are in C, too.
 - `../pascal/tools/pasm.py -C` does the work of `c2` and `c3` in Python, from text that `c1 -S` writes. The tests check that both ways give the same
   program, byte for byte.
-- **The command `cc`** starts `cc0`, in C as well, which runs the three and deletes what was between them.
+- **The command `c89`** starts `cc0`, in C as well, which runs the three and deletes what was between them.
 - **The library** is in C, but for what must be fast (`memcpy`, `strlen`, ...) or calls OS-9. `stdio.h`, `stdlib.h`, `string.h`, `ctype.h`, `math.h`, `setjmp.h`,
   `stdarg.h`, `limits.h`, `float.h`, `errno.h`, `time.h`, and `os9.h` for the system's calls. `signal.h` is still missing: a signal can come in the middle of one of `crun`'s instructions,
   where no C function can be called. `_catch` in `os9.h` counts signals in a variable instead; that is what ISLISP and xBase do with Break.
@@ -180,7 +180,7 @@ This is the compiler in native code. As P-code it took 329, 196 and 58 seconds f
 - `c3` goes through a library four times. It keeps copies of the sectors that it read in the memory that `malloc` has not given out yet; if `malloc` wants it, they are gone. For a small
   Pascal program 66 sectors are read instead of 119, which should matter more with a real drive than in the emulator.
 - `c2` has all of a function in memory, 9 bytes for each instruction: the line is kept in 13 bits, 5 of them beside the flags, and the labels in a list by their places. What memory is left
-  is for them: some 2,000 instructions in 40K. If they are too few `c2 -r` ends with 3, and `cc` calls it again with 48K, for some 3,000; only one window for code is left then, so it is slower.
+  is for them: some 2,000 instructions in 40K. If they are too few `c2 -r` ends with 3, and `c89` calls it again with 48K, for some 3,000; only one window for code is left then, so it is slower.
 
 ## Floating point
 
@@ -262,7 +262,7 @@ Each ends with something that runs on the CoCo.
 3. **Done.** The preprocessor, several files, the library with `stdio`.
 4. **Done.** `c1` compiles itself, on the CoCo; so do `c2`, `c3` and `cc0`. The disk: `../tools/release-c.sh`.
 5. **Done.** `float`, `double`, `math.h`; bit fields.
-6. **Done.** Checks of pointers (`cc -g`), and errors with the source's file and line.
+6. **Done.** Checks of pointers (`c89 -g`), and errors with the source's file and line.
 7. Native functions: **done**. Variables in registers were measured and left out (2026-12-27). All cycles of a run were counted, and those of native
    instructions that read or write a variable in the frame are the most that there is to gain: `sieve` 49 %, `queens` 24 %, but `c2` 8 %, `c1` 7 %, `words` 6 %,
    ISLISP 4 %, xBase 3 %. Only a part of it can be had: `tfr` takes time, too, and each call would have to save the registers.

@@ -11,7 +11,7 @@ execution directory, all with the attributes e and pe, and `p7lib` in the folder
     pc prog                            prog.pas compiled into prog
     crun prog                          run it
 
-`pc prog` is C's `cc -n prog.pas`; `cc prog.pas` makes P-code, smaller and slower.
+`pc prog` is C's `c89 -n prog.pas`; `c89 prog.pas` makes P-code, smaller and slower.
 
 Here, after `../c/tools/build.sh`:
 
@@ -20,7 +20,7 @@ Here, after `../c/tools/build.sh`:
     RUN=crun tools/test.sh [NAME ...]  compile here and run the tests in VCC, native;
                                        RUN=crunp in P-code
     RUN=crun tools/selftest.sh         p7n, c2n and c3 on the CoCo against those here
-    tools/pctest.sh, tools/cctest.sh   the commands pc and cc
+    tools/pctest.sh, tools/cctest.sh   the commands pc and c89
 
 `tools/release-pascal.sh FOLDER`, in the folder above, makes a disk with all of this
 and the programs in `examples/`.

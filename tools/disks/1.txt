@@ -7,7 +7,7 @@ drive 1, on an 80 column screen:
   chd /d1
   chx /d1/cmds
 
-  cc hello.c          C: compile hello.c
+  c89 hello.c         C: compile hello.c
   crun hello          and run it
 
   islisp              Lisp: the prompt. Ctrl and Break together leave it
@@ -28,8 +28,9 @@ To install all on a larger disk, /dd here, type this with disk 1 in the drive:
   dsave -r /dd/CC ! shell
 
 and the first three lines with disk 2. Disk 3, Pascal, has a text of its own.
-The -r replaces files that are there: an older crun has to go. But /dd/cmds may have a cc that is not ours, the old C
-compiler; to keep it, type "rename /dd/cmds/cc oldcc" before.
+The -r replaces files that are there: an older crun has to go. The C compiler's
+command was cc until release 0.6; it is c89 now, so that NitrOS-9's own C
+compiler, which is cc, stays as it is.
 
 The runners: crun is for C, ISLISP, Pascal, xBase and the BASIC compiler, brun
 for BASIC's programs. crun runs programs made for an older crun,

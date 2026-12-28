@@ -1,4 +1,4 @@
-* cc: starts the P-code program @cc0, which does the work, with the same command line:
+* c89: starts the P-code program @cc0, which does the work, with the same command line:
 * it becomes crun.  With PASCAL defined it is pc, for Pascal: cc0 is told by -pc;
 * with COBOL, cobol, and -cobol
         ifdef   COBOL
@@ -9,7 +9,7 @@
         nam     pc
         ttl     Pascal: compile and link
         else
-        nam     cc
+        nam     c89
         ttl     C: compile and link
         endc
         endc
@@ -34,7 +34,7 @@ name    fcs     /cobol/
         ifdef   PASCAL
 name    fcs     /pc/
         else
-name    fcs     /cc/
+name    fcs     /c89/
         endc
         endc
         fcb     1

@@ -15,14 +15,14 @@ ok basic basic/tools/build.sh   # (needs that)
 [ -e "$W/bad" ] && exit 1
 mkdir -p "$W/1/CMDS" "$W/1/CC" "$W/2/CMDS" "$W/3/CMDS" "$W/3/CC"; a=$W/1; b=$W/2; c=$W/3; P=pascal/build; B=basic/build
 for d in $a $b; do cp c/build/crun c/build/crunlib "$d/CMDS/"; cp LICENSE "$d/license"; done
-cp c/build/cc "$a/CMDS/"; for p in c1 c2 c2n c3 cc0; do cp c/build/$p.pc "$a/CMDS/$p"; done; cp c/include/*.h c/build/clib "$a/CC/"
+cp c/build/c89 "$a/CMDS/"; for p in c1 c2 c2n c3 cc0; do cp c/build/$p.pc "$a/CMDS/$p"; done; cp c/include/*.h c/build/clib "$a/CC/"
 cp islisp/build/command "$a/CMDS/islisp"; cp islisp/build/islisp.pc "$a/CMDS/islisp0"; cp islisp/build/islisp.img "$a/CMDS/"
 cp $B/brun $B/brunlib "$b/CMDS/"; cp $B/bccmd "$b/CMDS/bc"; cp $B/bc.pc "$b/CMDS/bc1"; cp $B/bcasm.pc "$b/CMDS/bcasm"; cp $B/basiccmd "$b/CMDS/basic"; cp $B/basic.pc "$b/CMDS/basic1"
 cp xbase/build/command "$b/CMDS/xbase"; cp xbase/build/xbase.pc "$b/CMDS/xbase0"
 for f in block core double edit file overlay ovsave save sieve string system; do cp forth/$f.f "$b/"; done
 cp c/examples/*.c islisp/examples/*.lsp "$a/"; cp basic/examples/*.bas xbase/examples/* "$b/"
 for l in c islisp; do cp $l/disk.txt "$a/$l.txt"; done; for l in basic xbase forth; do cp $l/disk.txt "$b/$l.txt"; done
-cp c/build/crun c/build/crunlib c/build/cc $P/pc "$c/CMDS/"; for p in cc0 c2 c2n c3; do cp c/build/$p.pc "$c/CMDS/$p"; done; cp $P/p7n.pc "$c/CMDS/p7n"; cp $P/p7lib "$c/CC/"
+cp c/build/crun c/build/crunlib c/build/c89 $P/pc "$c/CMDS/"; for p in cc0 c2 c2n c3; do cp c/build/$p.pc "$c/CMDS/$p"; done; cp $P/p7n.pc "$c/CMDS/p7n"; cp $P/p7lib "$c/CC/"
 cp pascal/examples/*.pas LICENSE "$c/"; mv "$c/LICENSE" "$c/license"; cp pascal/disk.txt "$c/pascal.txt"; cp tools/disks/3.txt "$c/readme"
 cp tools/disks/1.txt "$a/readme"; cp tools/disks/2.txt "$b/readme"
 podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c '

@@ -53,7 +53,7 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
 ## In which order
 
 1. Room in `crun`: the finding of lines moves out. The versions stay as they are. *Done 2026-12-27: it is behind `crunlib`'s page and read over the program's data; 164 bytes are free.*
-2. The instructions for checks, in `crun` and `c2n`; a new version of programs. *Done 2026-12-27: `rng addv subv mulv negv`, written by `cc -g`, too. Programs are version 5; 60 bytes and one code are free. The
+2. The instructions for checks, in `crun` and `c2n`; a new version of programs. *Done 2026-12-27: `rng addv subv mulv negv`, written by `c89 -g`, too. Programs are version 5; 60 bytes and one code are free. The
    prototype with them, so with overflow checked as well: sieve 65.0 as P-code and 14.2 native, quicksort 63.4 and 22.1, `fib` 14.1 and 6.8, queens 59.0 and 27.6. Still missing are the ranges of `for` and
    ISO's `mod`.*
 3. The runtime, in C and assembler, tested by itself. *Done, 27 December 2026.* It is in `pascal/lib/rt`: files, `read` and
@@ -65,7 +65,7 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
    `sin`, `exp` and the like 9.6 (20.4). **Slower still**: writing reals by 20 %, reading them by up to 17 %, and a small program
    starts 0.1 to 0.3 s later, because its file is larger (3,000 bytes at least; `prun`'s 700). `mathlib`'s functions are not
    needed any more: `crunlib` has them, and where the last digit differs it was the better one in all 7 cases of 520 numbers.
-4. `p7` for `crun`, beside the one for `prun`, until all tests of Pascal pass with both and it is nowhere slower. *Built, 27 December 2026.* The compiler has a second generator, `pascal/src/crun`, which writes what `c2` and `c2n` read. On the CoCo `cc -n prog.pas`
+4. `p7` for `crun`, beside the one for `prun`, until all tests of Pascal pass with both and it is nowhere slower. *Built, 27 December 2026.* The compiler has a second generator, `pascal/src/crun`, which writes what `c2` and `c2n` read. On the CoCo `c89 -n prog.pas`
    compiles a program, with `p7n` in the place of `c1` and `CC/p7lib` in that of C's library. The tests pass in native code and in P-code, and for
    each of the 132 test programs `p7n`, `c2n` and `c3` make the same files on the CoCo as here (`RUN=crun tools/selftest.sh`). Random
    programs (`tools/random.sh`) do the same on both runners, run-time errors included. Seconds, on the emulator:
@@ -88,7 +88,7 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
    541 routines take 98 % of its time, and only these are native code.
    A limit: `c2` and `c2n` on the CoCo took 1,500 instructions for one routine. The largest in the examples and tests has 1,327, but some in random
    programs have 2,000 and more, and so have three of `p7`'s own. Since the evening of 27 December 2026 it is about 3,000: an instruction in the
-   table has 9 bytes, not 14 or 16, which gives 2,000 in 40K; and if that is too few, `cc` calls `c2` once more with 48K, which is slower. `c2` and `c2n`
+   table has 9 bytes, not 14 or 16, which gives 2,000 in 40K; and if that is too few, `c89` calls `c2` once more with 48K, which is slower. `c2` and `c2n`
    make the same of all of `p7` there as here. In P-code a routine must fit in a page of 7.5K
    as with `prun`, whose P-code is denser, so one that just fits there may be refused.
 5. Only then `basic` and the end of `prun`. *`basic`, 27 December 2026*: it, `bc` and `bcasm` are compiled by `p7n` and run on `crun`. `prun`'s twelve
@@ -107,7 +107,7 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
 
    The price is memory: `basic` takes 4 or 5 blocks more, so on 512K the very largest programs (more than 50K of text) do not run from `basic` any more.
    Pascal's files got faster on the way: the usual cases of `f^`, `get` and `put` are short machine code.
-   *`pc`, 27 December 2026*: it is `cc` under another name (`c/engine/cc.asm`): `pc prog` does what `cc -n prog.pas` does. `prun` and the P-code for it
+   *`pc`, 27 December 2026*: it is `c89` under another name (`c/engine/cc.asm`): `pc prog` does what `c89 -n prog.pas` does. `prun` and the P-code for it
    are on no disk any more; they stay in `pascal/` to compare with (`tools/random.sh`).
    *Messages, 27 December 2026*: a run-time error says as exactly as with `prun` what it was (`pascal/tools/errors.sh`: 45 errors, each on both). `crun` has one
    instruction, `rng`, for the index of an array and for a value; `c2` writes among the lines of the program's file which one it was, and only what
@@ -117,4 +117,4 @@ it, but strings, errors and pages of `brunlib` would all have to be known to `c2
    better: fewer routines of `p7n` in native code (`hello` 0.3 s slower with 50 of the 100, the program of 791 lines 6 s). Loading a page only when it is
    needed would save 0.9 s at most, and the disk would have to stay in its drive.
 
-If 4 shows that it is not better, 1 and 2 are useful for C all the same: `cc -g` checks sums and indexes.
+If 4 shows that it is not better, 1 and 2 are useful for C all the same: `c89 -g` checks sums and indexes.
