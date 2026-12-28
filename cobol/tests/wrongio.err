@@ -1,0 +1,12 @@
+wrongio.cob:22: INPUT, OUTPUT, I-O or EXTEND is missing: A
+wrongio.cob:23: lines cannot be opened for I-O
+wrongio.cob:24: END-OF-PAGE cannot be together with PAGE
+wrongio.cob:25: this must be a record, not a file: A
+wrongio.cob:26: this is no record of a file: W
+wrongio.cob:27: END-OF-PAGE needs LINAGE in the file's FD
+wrongio.cob:28: a line cannot be written again: REWRITE needs records
+wrongio.cob:29: there is no SELECT for this file: W
+wrongio.cob:30: there is no SELECT for this file: NOWHERE
+wrongio.cob:31: a number cannot be moved to a field of letters
+wrongio.cob:32: USE must be the first sentence of a section in DECLARATIVES
+11 errors

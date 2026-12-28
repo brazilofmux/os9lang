@@ -41,6 +41,7 @@ static int external(int kind, char *name)
 }
 
 int extvar(char *name) { return external('G', name); }
+int extfunction(char *name) { return external('P', name); }
 
 /* words: of the arguments; result: of what it gives */
 void call(char *f, int words, int result)

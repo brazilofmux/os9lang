@@ -1,0 +1,6 @@
+wrongsta.cob:24: there is a section for this already
+wrongsta.cob:28: there is no paragraph of this name: NOWHERE
+wrongsta.cob:6: FILE STATUS needs a field of two characters
+wrongsta.cob:7: this name is not known: NAME-X
+wrongsta.cob:8: this must be a whole number: LONG-ONE
+5 errors

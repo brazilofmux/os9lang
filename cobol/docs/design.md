@@ -203,3 +203,32 @@ One key takes about 21 ms in a text, 14 in a number. A program with a screen is 
 How it was checked: 120,000 random fields with random keys gave the same after each key as slow32-public's editor, and one mistake put in by hand was found; of its 22 programs with screens 19 compile, and the fields hold the same afterwards but
 for `scrkeys` (sequences of an ANSI terminal, which no CoCo sends). Two of the 19 show numbers with a point where that one leaves it out.
 Typed at a window of the emulator, 80 columns and 40: letters, digits, the arrows, those with shift, Enter and BREAK. Not tried there: F1, F2 and ALT with a digit, which the emulator's test program cannot type. Nothing was tried on a real CoCo.
+
+## Step 3, as it is (2026-12-27)
+
+`SELECT` with `OPTIONAL`, `ASSIGN`, `ORGANIZATION [LINE] SEQUENTIAL`, `FILE STATUS`; `FD` with `RECORD CONTAINS`, `RECORD VARYING ... DEPENDING`, `RECORDING MODE` and `LINAGE`; `SAME RECORD AREA`; `OPEN` in all four ways, `CLOSE` with `LOCK`,
+`READ ... INTO`, `WRITE ... FROM ... ADVANCING` with `END-OF-PAGE`, `REWRITE`, and `DECLARATIVES`. `BLOCK`, `LABEL`, `RESERVE`, `PADDING` are read, but nothing comes of them. `C01 IS name` in `SPECIAL-NAMES` gives a new page a name.
+Not yet: `OPEN ... REVERSED`, `CODE-SET`, `EXTERNAL`, `GLOBAL`. A program can have 15 files, 13 of them open at a time.
+
+- **Names:** `ASSIGN TO "members.dat"`, or a field with the name in it. `PRINTER` is `/p`, `DISPLAY` and `KEYBOARD` are the standard output and input.
+- **Records** of one length are in the file as they are, one after another. If they can have several lengths, there are four bytes before each: the length with these four, and two zeros, as on IBM's machines. `RECORD CONTAINS 80` makes all of them 80 long.
+- **Lines** end as all lines of OS-9 do. Blanks at the end are not written. What does not fit into the record when a line is read is lost: status 04.
+- **Printing:** a file that some `WRITE ... ADVANCING` goes to is one of lines. Each line gets its end when the paper moves, so that something can be printed over it. OS-9 cannot return the carriage without a new line: backspaces do it.
+- **Errors:** status 31 (no name, or one that OS-9 does not take), 34 (the disk is full), 35 (no such file), 37 (not allowed), 61 (in use elsewhere), and the usual ones of 85. If there is no phrase, no section in `DECLARATIVES` and
+  no `FILE STATUS`, the program ends and says `file status 35: members.dat`.
+
+Records and lines of 80 characters, with the loop around them:
+
+| Statement | ms |
+|---|---|
+| `READ` of a record, of a line | 3.1, 4.1 |
+| `WRITE` of a record, of a line, with two `MOVE`s | 8.4, 9.0 |
+| `READ` and `REWRITE` | 25 |
+
+A program with files is about 9K larger. Compiling takes 5 % longer than before.
+
+How it was checked: `tools/nist.sh SQ` runs NIST's tests for sequential files on the emulated CoCo. 80 of the 84 programs compile; the four others want `REVERSED`, an `ALPHABET` or
+`OCCURS ... DEPENDING`. One writes no report, nor does it with slow32-public's compiler, and one writes a file of 2 MB, for which there is no room on its disk. The other 78 say of 505 tests that they are good and of none that it failed;
+the reports, with the 89 tests that somebody has to look at, are line for line those of slow32-public's compiler, and the same on a 6809 as on a 6309. 224 random programs of 30 to 70 statements with four files printed the same as with that compiler and
+left the same in the files; 14 of them ran on a 6809 as well. A full disk was tried.
+Two things are different there on purpose: `WRITE` of a short record to a file of lines writes no more than that record, and `READ INTO` takes a record of several lengths as long as it was read. Nothing was printed on real paper, and nothing was tried on a real CoCo.

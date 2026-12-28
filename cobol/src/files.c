@@ -1,0 +1,511 @@
+/* Files: SELECT, FD, and the statements for them. The numbers of status, how and mode are those of ../lib/file.h */
+#include "cob.h"
+
+enum { SEQ, LINES, VARYING };
+#define OPTIONAL 1
+#define STANDARD 2
+#define FIXED 16                        /* RECORD CONTAINS n: with one length. (Only here) */
+enum { INPUT = 1, OUTPUT, IO, EXTEND };
+
+struct afile files[FILES + 1];
+int nfiles = 0;
+int uses[4];
+unsigned pagename = 0;
+static unsigned later[FILES * 4 + 1];   /* names of items for LINAGE */
+static int nlater = 0;
+
+static int filenamed(void)
+{
+    char s[256];
+    int k;
+
+    if (tok == T_NAME) for (k = 1; k <= nfiles; k++) { fetch(files[k].name, s); if (strcmp(s, tbuf) == 0) return k; }
+    return 0;
+}
+
+static int thefile(void)
+{
+    int k;
+
+    if (tok != T_NAME) error("the name of a file is missing", tbuf);
+    k = filenamed();
+    if (!k) error("there is no SELECT for this file", tbuf);
+    next();
+    return k;
+}
+
+int filewith(int k)
+{
+    int f;
+
+    while (item(k)->parent) k = item(k)->parent;
+    for (f = 1; f <= nfiles; f++) if (files[f].first && ((k >= files[f].first && k <= files[f].last) || k == files[f].counter)) return f;
+    return 0;
+}
+
+static int maybe(char *w)
+{
+    if (!is(w)) return 0;
+    next();
+    return 1;
+}
+
+static unsigned integer(void)
+{
+    long v;
+
+    if (tok != T_NUM || strchr(tbuf, '.')) error("a number is missing", tbuf);
+    v = tlen > 5 ? 99999L : atol(tbuf);
+    if (v > 32767) error("this number is too large", tbuf);
+    next();
+    return (unsigned)v;
+}
+
+/* ---- SELECT */
+static void assign(struct afile *f)
+{
+    next(); have(W_TO);
+    if (!maybe("EXTERNAL")) maybe("DYNAMIC");
+    if (tok == W_DISPLAY) { next(); f->flags |= STANDARD; f->org = LINES; return; }
+    if (maybe("KEYBOARD")) { f->flags |= STANDARD; f->org = LINES; return; }
+    if (tok != T_NAME && tok != T_STR) error("the name of the file is missing behind ASSIGN", tbuf);
+    if (is("PRINTER")) { next(); f->org = LINES; if (tok != T_STR && tok != T_NAME) { f->assign = keep("/p", 2); return; } }
+    else if (is("DISK") || is("DISC")) { next(); if (tok != T_STR && tok != T_NAME) error("the name of the file is missing behind DISK", tbuf); }
+    if (tok == T_STR) {
+        if (tlen > 80) error("this is too long for the name of a file", 0);
+        f->assign = keep(tbuf, tlen);
+        next();
+        return;
+    }
+    f->isname = 1;
+    f->assign = latername();
+}
+
+static void organization(struct afile *f)
+{
+    if (have(W_LINE)) f->org = LINES;
+    else if (have(W_RECORD)) maybe("BINARY");
+    if (tok == W_INDEXED || is("RELATIVE")) error("indexed and relative files are not known yet", 0);
+    if (!maybe("SEQUENTIAL")) error("SEQUENTIAL is missing", tbuf);
+}
+
+static void selects(void)
+{
+    struct afile *f;
+
+    next();
+    if (nfiles == FILES) fatal("there are too many files", 0);
+    f = files + nfiles + 1;
+    memset(f, 0, sizeof *f);
+    if (maybe("OPTIONAL")) f->flags = OPTIONAL;
+    if (tok != T_NAME) error("the name of a file is missing", tbuf);
+    if (filenamed()) error("there is a file of this name already", tbuf);
+    f->name = keep(tbuf, tlen);
+    f->line = line;
+    f->thing = ++things;
+    nfiles++;
+    next();
+    while (tok != '.') {
+        if (tok == W_ASSIGN) assign(f);
+        else if (have(W_ORGANIZATION)) { have(W_IS); organization(f); }
+        else if (tok == W_LINE || tok == W_RECORD || tok == W_INDEXED || is("SEQUENTIAL") || is("RELATIVE")) {
+            if (tok == W_RECORD) {
+                next();
+                if (tok == W_DELIMITER) { next(); have(W_IS); if (tok == T_NAME) next(); continue; }
+                if (tok == W_KEY) error("indexed files are not known yet", 0);
+            }
+            organization(f);
+        } else if (have(W_ACCESS)) {
+            have(W_MODE); have(W_IS);
+            if (!maybe("SEQUENTIAL")) error("only ACCESS SEQUENTIAL is known yet", tbuf);
+        } else if (tok == W_FILE || tok == W_STATUS) {
+            have(W_FILE); want(W_STATUS, "STATUS is missing"); have(W_IS);
+            f->status = latername();
+        } else if (maybe("RESERVE")) { integer(); if (!maybe("AREA")) maybe("AREAS"); }
+        else if (maybe("PADDING")) { maybe("CHARACTER"); have(W_IS); if (tok != T_STR && tok != T_NAME) error("a character is missing", tbuf); next(); }
+        else error("a period is missing, or this clause is not known", tbuf);
+    }
+    next();
+    if (!f->assign && !(f->flags & STANDARD)) { errorline = f->line; warn("ASSIGN is missing", 0); errorline = 0; f->assign = keep("x", 1); }
+}
+
+void inputoutput(void)
+{
+    if (setjmp(again)) { while (tok != '.' && tok != T_END) next(); next(); }
+    else { next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing"); }
+    for (;;) {
+        if (maybe("FILE-CONTROL")) want('.', "a period is missing");
+        else if (tok == W_SELECT) selects();
+        else if (maybe("I-O-CONTROL")) {
+            want('.', "a period is missing");
+            while (tok != W_DATA && tok != W_PROCEDURE && tok != T_END) {
+                if (maybe("SAME")) {
+                    int record = have(W_RECORD), first = 0, k;
+
+                    maybe("AREA"); have(W_FOR);
+                    for (; (k = filenamed()) != 0; next()) if (record) { if (!first) first = k; files[k].same = first; }
+                } else next();
+            }
+        } else break;
+    }
+    if (tok != W_DATA && tok != W_PROCEDURE && tok != T_END) error("this cannot be here", tbuf);
+    if (setjmp(again)) exit(1);
+}
+
+/* ---- FD */
+static void aline(struct afile *f, int k)
+{
+    if (tok == T_NAME) { later[++nlater] = latername(); f->lines[k] = 32768u + nlater; }
+    else f->lines[k] = integer();
+}
+
+int filedescription(void)
+{
+    int k, top;
+    struct afile *f;
+
+    next();
+    k = thefile();
+    f = files + k;
+    if (f->first) error("this file has an FD already", 0);
+    while (tok != '.') {
+        have(W_IS);
+        if (maybe("BLOCK")) {
+            maybe("CONTAINS");
+            integer(); if (have(W_TO)) integer();
+            if (!maybe("RECORDS")) have(W_CHARACTERS);
+        } else if (have(W_RECORD)) {
+            have(W_IS);
+            if (have(W_VARYING)) {
+                have(W_IN); have(W_SIZE);
+                f->org = f->org == LINES ? LINES : VARYING;
+                have(W_FROM); if (tok == T_NUM) f->least = integer();
+                if (have(W_TO)) f->size = integer();
+                have(W_CHARACTERS);
+                if (have(W_DEPENDING)) { have(W_ON); f->depending = latername(); }
+            } else {
+                maybe("CONTAINS");
+                f->size = integer();
+                if (have(W_TO)) { f->least = f->size; f->size = integer(); if (f->org == SEQ) f->org = VARYING; }
+                else f->flags |= FIXED;
+                have(W_CHARACTERS);
+            }
+        } else if (maybe("LABEL")) {
+            if (!maybe("RECORDS")) want(W_RECORD, "RECORD is missing");
+            have(W_IS); have(W_ARE);
+            if (!have(W_STANDARD)) want(W_OMITTED, "STANDARD or OMITTED is missing");
+        } else if (have(W_VALUE)) {
+            want(W_OF, "OF is missing");
+            while (tok == T_NAME) { next(); have(W_IS); if (tok != T_NAME && tok != T_STR) error("a value is missing", tbuf); next(); }
+        } else if (have(W_DATA)) {
+            if (!maybe("RECORDS")) want(W_RECORD, "RECORD is missing");
+            have(W_IS); have(W_ARE);
+            while (tok == T_NAME && !is("LINAGE") && !is("LABEL") && !is("BLOCK") && !is("RECORDING")) next();
+        } else if (maybe("RECORDING")) {
+            have(W_MODE); have(W_IS);
+            if (maybe("V")) { if (f->org == SEQ) f->org = VARYING; } else if (maybe("F")) f->flags |= FIXED; else error("F or V is missing", tbuf);
+        } else if (maybe("LINAGE")) {
+            have(W_IS);
+            f->org = LINES;
+            f->linage = ++things;
+            aline(f, 0);
+            if (tok == T_NAME && is("LINES")) next();
+            for (;;) {
+                have(W_WITH);
+                top = 0;
+                if (maybe("FOOTING")) { have(W_AT); aline(f, 1); continue; }
+                maybe("LINES"); have(W_AT);
+                if (maybe("TOP")) top = 2; else if (maybe("BOTTOM")) top = 3;
+                if (!top) break;
+                aline(f, top);
+            }
+        } else if (tok == W_REPORT || is("REPORTS")) error("REPORT is not known yet", 0);
+        else error("a period is missing, or this clause is not known", tbuf);
+    }
+    return k;
+}
+
+/* the records are there: how long are they, and are all of the same length? */
+void endfile(int k)
+{
+    struct afile *f = files + k;
+    unsigned most = 0, least = 65535u;
+    int j;
+
+    if (!f->first) error("this file has no record", 0);
+    for (j = f->first; j <= f->last; j++) if (!item(j)->parent && item(j)->type < F_COND && !(item(j)->flags & INDEX)) {
+        if (item(j)->size > most) most = item(j)->size;
+        if (item(j)->size < least) least = item(j)->size;
+    }
+    if (f->org == SEQ && least != most && !(f->flags & FIXED)) f->org = VARYING;
+    if (f->size && most > f->size) warn("a record is longer than RECORD says", 0);
+    if (most > f->size) f->size = most;
+    if (!f->least || f->least > least) f->least = least;
+}
+
+/* SAME RECORD AREA: another file of these that has its place already, or 0 */
+int sharing(int k)
+{
+    int j;
+
+    if (files[k].same) for (j = 1; j <= nfiles; j++) if (j != k && files[j].first && files[j].same == files[k].same) return j;
+    return 0;
+}
+
+void filesknown(void)
+{
+    int k;
+
+    for (k = 1; k <= nfiles; k++) if (!files[k].first) {
+        char s[256];
+
+        errorline = files[k].line; fetch(files[k].name, s);
+        warn("this file has no FD", s);
+    }
+    errorline = 0;
+}
+
+/* ---- the statements */
+static void thing(int k) { opg(O_lag, files[k].thing, 0); }
+
+static int modeword(void)
+{
+    if (have(W_INPUT)) return INPUT;
+    if (have(W_OUTPUT)) return OUTPUT;
+    if (maybe("I-O")) return IO;
+    if (maybe("EXTEND")) return EXTEND;
+    return 0;
+}
+
+void use(int k)
+{
+    int m, j;
+
+    next();
+    if (have(W_FOR)) error("this USE is not known", 0);
+    have(W_AFTER); have(W_STANDARD);
+    if (!maybe("EXCEPTION")) want(W_ERROR, "ERROR is missing");
+    want(W_PROCEDURE, "PROCEDURE is missing"); have(W_ON);
+    m = modeword();
+    if (m) { if (uses[m - 1]) error("there is a section for this already", 0); uses[m - 1] = k; return; }
+    do {
+        m = thefile();
+        if (files[m].use[0]) error("there is a section for this already", 0);
+        for (j = 0; j < 4; j++) files[m].use[j] = k;
+    } while (tok == T_NAME);
+}
+
+void openfiles(void)
+{
+    int m, k;
+
+    next();
+    m = modeword();
+    if (!m) error("INPUT, OUTPUT, I-O or EXTEND is missing", tbuf);
+    do {
+        do {
+            k = thefile();
+            if (m == IO && files[k].org == LINES) error("lines cannot be opened for I-O", 0);
+            if (m == EXTEND && files[k].linage) error("a file with LINAGE cannot be opened to EXTEND it", 0);
+            if (is("REVERSED")) error("REVERSED is not known", 0);
+            if (have(W_WITH) || tok == W_NO) { want(W_NO, "NO REWIND is missing"); if (!maybe("REWIND")) error("REWIND is missing", tbuf); }
+            op1(O_con, m); thing(k); call("cb_open", 2, 0);
+        } while (filenamed());
+        m = modeword();
+    } while (m);
+}
+
+void closefiles(void)
+{
+    int k, how;
+
+    next();
+    do {
+        k = thefile(); how = 0;
+        if (maybe("REEL") || maybe("UNIT")) { how = 2; if (have(W_FOR)) maybe("REMOVAL"); }
+        if (have(W_WITH) || tok == W_NO || is("LOCK")) {
+            if (maybe("LOCK")) how = 1;
+            else { want(W_NO, "LOCK or NO REWIND is missing"); if (!maybe("REWIND")) error("REWIND is missing", tbuf); if (!how) how = 4; }
+        }
+        op1(O_con, how); thing(k); call("cb_close", 2, 0);
+    } while (filenamed());
+}
+
+/* does another record have the same place, or do they not always have the same length? */
+static int several(struct afile *f)
+{
+    int j;
+
+    if (f->org == VARYING) return 1;
+    for (j = f->first + 1; j <= f->last; j++) if (!item(j)->parent && item(j)->type < F_COND && !(item(j)->flags & INDEX)) return 1;
+    return 0;
+}
+
+void readfile(void)
+{
+    int k, n, l, atend;
+    struct opnd *to = 0;
+
+    next();
+    k = thefile();
+    have(W_NEXT); have(W_RECORD);
+    if (have(W_INTO)) to = receiver();
+    if (tok == W_KEY || tok == W_INVALID) error("indexed files are not known yet", 0);
+    atend = tok == W_AT || tok == W_END;
+    op1(O_con, atend); thing(k);
+    if (!atend && !to && !notphrase(W_END, 0, 0)) call("cb_read", 2, 0);
+    else {
+        n = local(2);
+        call("cb_read", 2, 1); op1(O_stl, n);
+        if (to) {
+            l = newlabel();
+            op1(O_ldl, n); jump(O_jt, l);
+            if (several(files + k)) { both(to); thing(k); call("cb_into", 3, 0); }
+            else {
+                struct opnd *from = itemopnd(files[k].first);
+
+                if (to->type == F_ALPHA && NUMBER(from)) error("a number cannot be moved to a field of letters", 0);
+                if (NUMBER(to) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
+                move(to, from);
+            }
+            label(l);
+        }
+        if (atend) {
+            have(W_AT); want(W_END, "END is missing");
+            l = newlabel();
+            op1(O_ldl, n); op1(O_con, 1); op0(O_eq); jump(O_jf, l);
+            statements();
+            label(l);
+        }
+        if (notphrase(W_END, 0, 0)) {
+            next(); have(W_AT); next();
+            l = newlabel();
+            op1(O_ldl, n); jump(O_jt, l);
+            statements();
+            label(l);
+        }
+    }
+    have(W_END_READ);
+}
+
+/* WRITE, or again: REWRITE */
+void writefile(int again)
+{
+    int k, f, how = 0, n, no, done;
+    struct opnd *rec, *from = 0, *lines = 0;
+    char s[256];
+
+    next();
+    if (tok != T_NAME) error("the name of a record is missing", tbuf);
+    if (filenamed()) error("this must be a record, not a file", tbuf);
+    k = finditem();
+    f = filewith(k);
+    if (!f || item(k)->parent || item(k)->type >= F_COND || k == files[f].counter) { fetch(item(k)->name, s); error("this is no record of a file", s); }
+    if (again && files[f].org == LINES) error("a line cannot be written again: REWRITE needs records", 0);
+    rec = itemopnd(k);
+    if (have(W_FROM)) from = operand();
+    if (tok == W_INVALID) error("indexed files are not known yet", 0);
+    if (!again && (tok == W_BEFORE || tok == W_AFTER)) {
+        how = tok == W_AFTER ? 1 : 2;
+        next(); have(W_ADVANCING);
+        if (files[f].org != LINES) {
+            if (files[f].org == VARYING && (files[f].least < files[f].size && files[f].depending)) error("this file cannot be printed", 0);
+            files[f].org = LINES;
+        }
+        fetch(pagename, s);
+        if (is("PAGE") || (pagename && is(s))) next();
+        else {
+            lines = operand();
+            if (!NUMBER(lines) || lines->scale > 0) error("the number of lines is missing", 0);
+            if (!have(W_LINE)) maybe("LINES");
+        }
+    }
+    if (from) {
+        if (rec->type == F_ALPHA && NUMBER(from) && from->kind != K_FIG) error("a number cannot be moved to a field of letters", 0);
+        if (NUMBER(rec) && from->type == F_ALPHA) error("letters cannot be moved to a number", 0);
+        move(rec, from);
+    }
+    op1(O_con, rec->size);
+    if (again) { thing(f); call("cb_rewrite", 2, 0); have(W_END_REWRITE); return; }
+    if (lines) loadint(lines); else op1(O_con, -1);
+    op1(O_con, how); thing(f);
+    call("cb_write", 4, 0);
+    n = tok == W_AT || is("END-OF-PAGE") || is("EOP");
+    if (n || notphrase(-1, "END-OF-PAGE", "EOP")) {
+        if (how && !lines) error("END-OF-PAGE cannot be together with PAGE", 0);
+        if (!files[f].linage) error("END-OF-PAGE needs LINAGE in the file's FD", 0);
+        no = newlabel(); done = newlabel();
+        thing(f); call("cb_eop", 1, 1); jump(O_jf, no);
+        if (n) { have(W_AT); if (!maybe("END-OF-PAGE") && !maybe("EOP")) error("END-OF-PAGE is missing", tbuf); statements(); }
+        jump(O_jmp, done);
+        label(no);
+        if (notphrase(-1, "END-OF-PAGE", "EOP")) { next(); have(W_AT); next(); statements(); }
+        label(done);
+    }
+    have(W_END_WRITE);
+}
+
+/* ---- what the runtime gets. What it refers to is written first */
+static struct opnd *lateritem(unsigned name, int number1)
+{
+    struct opnd *o;
+    int k = laterfind(name);
+
+    o = named(k);
+    if (number1 && (!NUMBER(o) || o->scale > 0)) { char s[256]; fetch(name, s); error("this must be a whole number", s); }
+    return o;
+}
+
+static void field(struct opnd *o) { if (o) { dataaddress(storage, o->at); datablock(o->desc); } else { dataword(0); dataword(0); } }
+
+void writefiles(void)
+{
+    static int k;
+    int j, open1, write1;
+    struct afile *f;
+    struct opnd *status, *dep, *name, *v[4];
+    unsigned text;
+    char s[256];
+
+    if (setjmp(again)) k++;
+    else k = 1;
+    for (; k <= nfiles; k++) {
+        used = 0;
+        f = files + k;
+        errorline = f->line;
+        if (!f->first) continue;
+        status = dep = name = 0; text = 0; j = 0;
+        if (f->status) {
+            status = lateritem(f->status, 0);
+            if (status->size != 2 || (status->type > F_ALNUM && status->type != F_DISP)) error("FILE STATUS needs a field of two characters", 0);
+        }
+        if (f->depending) describe(dep = lateritem(f->depending, 1));
+        if (f->flags & STANDARD) ;
+        else if (!f->isname) { j = fetch(f->assign, s); text = textdata(s, j); }
+        else { name = lateritem(f->assign, 0); if (name->type > F_ANED) error("ASSIGN needs a text", 0); }
+        for (j = 0; j < 4; j++) { v[j] = f->lines[j] >= 32768u ? lateritem(later[f->lines[j] - 32768u], 1) : 0; if (v[j]) describe(v[j]); }
+        open1 = write1 = 0;
+        if (f->linage) { open1 = extfunction("cb_lopen"); write1 = extfunction("cb_lwrite"); }
+        begindata(f->thing);
+        databyte(f->org); databyte(f->flags & (OPTIONAL | STANDARD));
+        dataword(f->size); dataword(f->least);
+        dataaddress(storage, f->at);
+        if (name) { dataaddress(storage, name->at); dataword(name->size); }
+        else if (text) { datablock(text); dataword(fetch(f->assign, s)); }
+        else { dataword(0); dataword(0); }
+        if (status) dataaddress(storage, status->at); else dataword(0);
+        for (j = 0; j < 4; j++) dataword(f->use[j] ? f->use[j] : uses[j]);
+        field(dep);
+        if (f->linage) dataaddress(f->linage, 0); else dataword(0);
+        for (j = 0; j < 7; j++) dataword(0);    /* f, next, and what else is at the end of struct file: 13 bytes */
+        enddata();
+        if (!f->linage) continue;
+        begindata(f->linage);
+        datafunction(open1); datafunction(write1);
+        for (j = 0; j < 4; j++) { dataword(v[j] ? 0 : f->lines[j]); field(v[j]); }
+        dataaddress(storage, item(f->counter)->at);
+        for (j = 0; j < 6; j++) dataword(0);
+        enddata();
+    }
+    errorline = 0;
+}

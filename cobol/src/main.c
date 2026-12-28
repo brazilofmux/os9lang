@@ -19,6 +19,7 @@ static void special(void)
     next(); want('.', "a period is missing");
     while (tok != W_DATA && tok != W_PROCEDURE && tok != W_INPUT_OUTPUT && tok != T_END) {
         if (is("CRT")) { next(); want(W_STATUS, "STATUS is missing"); crtname = aname(); }
+        else if (is("C01") || is("FORMFEED")) { next(); pagename = aname(); }
         else if (is("CURSOR")) { next(); cursorname = aname(); }
         else if (!have('.')) fatal("this is not known yet in SPECIAL-NAMES", tbuf);
     }
@@ -38,7 +39,7 @@ static void divisions(void)
                 while (tok != '.' && tok != T_END) { if (strcmp(tbuf, "DEBUGGING") == 0) debugging = 1; next(); }
                 next();
             } else if (tok == W_SPECIAL_NAMES) { special(); }
-            else if (tok == W_INPUT_OUTPUT) { next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing"); if (tok != W_DATA && tok != W_PROCEDURE) fatal("files are not known yet", tbuf); }
+            else if (tok == W_INPUT_OUTPUT) inputoutput();
             else break;
         }
     }

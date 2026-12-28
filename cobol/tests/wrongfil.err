@@ -1,0 +1,12 @@
+wrongfil.cob:7: there is a file of this name already: A
+wrongfil.cob:8: indexed and relative files are not known yet
+wrongfil.cob:10: ASSIGN is missing
+wrongfil.cob:17: a record is longer than RECORD says
+wrongfil.cob:17: there is no SELECT for this file: UNKNOWN
+wrongfil.cob:19: a record of a file can have no VALUE
+wrongfil.cob:8: this file has no FD: I
+wrongfil.cob:9: this file has no FD: NO-FD
+wrongfil.cob:10: this file has no FD: NO-NAME
+wrongfil.cob:6: FILE STATUS needs a field of two characters
+wrongfil.cob:12: FILE STATUS needs a field of two characters
+11 errors

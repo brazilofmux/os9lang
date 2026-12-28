@@ -440,13 +440,13 @@ static void accepted(void)
     op1(O_stl, n);
     if (crtname) { op1(O_con, 0); both(itemopnd(itemnamed(crtname))); call("cb_status", 3, 0); }
     if (cursorname) { op1(O_con, 1); both(itemopnd(itemnamed(cursorname))); call("cb_status", 3, 0); }
-    if (tok == W_ON || tok == W_NOT || is("EXCEPTION") || is("ESCAPE")) {
+    if (tok == W_ON || notphrase(-1, "EXCEPTION", "ESCAPE") || is("EXCEPTION") || is("ESCAPE")) {
         no = newlabel(); done = newlabel();
         op1(O_ldl, n); jump(O_jf, no);
         if (tok != W_NOT) { have(W_ON); if (!is("EXCEPTION") && !is("ESCAPE")) error("EXCEPTION is missing", tbuf); next(); have(W_KEY); statements(); }
         jump(O_jmp, done);
         label(no);
-        if (have(W_NOT)) { have(W_ON); if (!is("EXCEPTION") && !is("ESCAPE")) error("EXCEPTION is missing", tbuf); next(); have(W_KEY); statements(); }
+        if (notphrase(-1, "EXCEPTION", "ESCAPE")) { next(); have(W_ON); if (!is("EXCEPTION") && !is("ESCAPE")) error("EXCEPTION is missing", tbuf); next(); have(W_KEY); statements(); }
         label(done);
     }
     have(W_END_ACCEPT);

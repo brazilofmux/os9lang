@@ -24,12 +24,14 @@ void source(char *name, int form, char *dir);
 void next(void);
 int have(int t);
 void want(int t, char *what);
+int notphrase(int t, char *a, char *b); /* NOT is here, and what follows is word t or one of these */
 void skipto(int a, int b, int c, int d);        /* to one of these words, whatever is before it */
 void picword(void);                     /* after PICTURE: the next one is a picture */
 void error(char *s, char *w);           /* does not come back, but goes on after the next period */
 void warn(char *s, char *w);            /* an error that does */
 void fatal(char *s, char *w);
 extern int errors;
+extern int errorline;                   /* 0, or where the error is if that is not here */
 extern jmp_buf again;
 
 /* memory that is not in the 64K: texts of up to 255 characters. 0 is none */
@@ -70,6 +72,9 @@ int hashof(char *s);
 int finditem(void);                     /* name [OF name ...]: its number; and past it */
 int isitem(void);                       /* is there one with the name that is here? */
 int itemnamed(unsigned name);
+unsigned latername(void);
+int laterfind(unsigned name);
+int plain(char *name, int type, int size, int digits);
 int newitem(void);
 void nameit(int k);
 void picture(struct item *i, int screen);
@@ -114,6 +119,7 @@ void endproc(void);
 void finish(void);
 extern long names1;                     /* where finish began */
 int extvar(char *name);
+int extfunction(char *name);
 
 /* an operand */
 struct sub { int item, add; unsigned stride, max; };    /* item 0: only add */
@@ -173,7 +179,39 @@ int isplace(void);
 void showscreen(int k);
 void acceptscreen(int k);
 void acceptat(struct opnd *o);
-extern unsigned crtname, cursorname;    /* SPECIAL-NAMES */
+extern unsigned crtname, cursorname, pagename;  /* SPECIAL-NAMES; the last is for ADVANCING */
+
+/* ---- files.c */
+struct afile {
+    unsigned name;
+    int line, thing;                    /* where SELECT is; the number of its struct file for ../lib/file.h */
+    uchar org, flags;
+    int same;                           /* SAME RECORD AREA: the first one of them */
+    int first, last;                    /* its records. 0: there was no FD */
+    unsigned at, size, least;           /* of a record; where they are */
+    unsigned assign;                    /* text; or an item's name, that */
+    uchar isname;
+    unsigned status, depending;         /* names */
+    int linage, counter;                /* the number of its struct linage, and the item LINAGE-COUNTER */
+    unsigned lines[4];                  /* a number, or 32768 + the place of the name in later */
+    int use[4];
+};
+#define FILES 15
+extern struct afile files[FILES + 1];    /* from 1 on */
+extern int nfiles;
+extern int uses[4];                     /* USE for all files of a kind */
+int filewith(int k);                    /* the file that item k belongs to, or 0 */
+void inputoutput(void);                 /* INPUT-OUTPUT SECTION */
+int filedescription(void);              /* FD: which one */
+int sharing(int k);
+void endfile(int k);                    /* all of its records are there */
+void filesknown(void);                  /* the names of items can be asked for */
+void use(int k);                        /* USE, in section k */
+void openfiles(void);
+void closefiles(void);
+void readfile(void);
+void writefile(int again);
+void writefiles(void);                  /* what the runtime must know of them */
 
 /* ---- verbs.c */
 void procedures(void);

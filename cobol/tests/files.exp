@@ -1,0 +1,52 @@
+open 00
+write 00
+read of an output file 47
+rewrite of an output file 49
+close 00
+close again 42
+open twice 41
+write to an input file 48
+0001 item          -1.25
+0002 item          -2.50
+0004 more, then 10
+46
+locked 38
+i-o 00
+nothing was read 43
+[ABCDE] 00
+[ABCDEFGHIJKL] 00
+it had another length 44
+rewrite 00
+[xy   ] 00
+[at the end n        ] 00
+end 10
+[123456789012        ]
+[first     ] 00
+[          ] 00
+[0123456789] 00
+[077       ] 00
+reel 07
+no rewind 07
+input 35
+extend 35
+i-o 35
+read 47
+close 42
+input 05
+that is no error
+at end 10
+46
+close 00
+extend 05
+extend 00
+def
+no name 31
+01 44
+06 00
+11 00
+16 00
+21 44
+06 [abcdef              ]
+11 [abcdefghijk         ]
+16 [abcdefghijklmnop    ]
+done

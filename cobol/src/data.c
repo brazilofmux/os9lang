@@ -7,6 +7,7 @@ static struct item *chunks[CHUNKS];
 int nitems = 0;                         /* the last one's number: they begin with 1 */
 static int heads[128];
 static unsigned total = 0;              /* bytes in the storage */
+static int infile = 0;                  /* the file whose records these are */
 
 struct item *item(int k) { return chunks[(unsigned)k / CHUNK] + (unsigned)k % CHUNK; }
 
@@ -59,12 +60,38 @@ int itemnamed(unsigned name)
     return k;
 }
 
+/* the item with the name first, which is in groups with the n names */
+static int lookup(char *first, unsigned *names, int n)
+{
+    char s[256], t[256];
+    int h = hashof(first), k, found = 0, up, j;
+
+    for (k = heads[h & 127]; k; k = item(k)->link) {
+        if (item(k)->hash != h) continue;
+        fetch(item(k)->name, s);
+        if (strcmp(s, first)) continue;
+        for (up = item(k)->parent, j = 0; j < n && up; up = item(up)->parent) {
+            if (!item(up)->name) continue;
+            fetch(item(up)->name, s); fetch(names[j], t);
+            if (strcmp(s, t) == 0) j++;
+        }
+        if (j == n - 1 && (up = filewith(k)) != 0) {    /* a file's name can be the last of them */
+            fetch(files[up].name, s); fetch(names[j], t);
+            if (strcmp(s, t) == 0) j++;
+        }
+        if (j < n) continue;
+        if (found) error("there is more than one of this name; say in which group (OF)", first);
+        found = k;
+    }
+    if (!found) error("this name is not known", first);
+    return found;
+}
+
 /* the item of that name, which is in groups with the names that follow it */
 int finditem(void)
 {
-    char s[256];
     unsigned names[12];
-    int h = hashof(tbuf), k, n = 0, found = 0, up, j;
+    int n = 0;
     char first[62];
 
     strcpy(first, tbuf);
@@ -75,23 +102,39 @@ int finditem(void)
         names[n++] = keep(tbuf, tlen);
         next();
     }
-    for (k = heads[h & 127]; k; k = item(k)->link) {
-        if (item(k)->hash != h) continue;
-        fetch(item(k)->name, s);
-        if (strcmp(s, first)) continue;
-        for (up = item(k)->parent, j = 0; j < n && up; up = item(up)->parent) {
-            char t[256];
+    return lookup(first, names, n);
+}
 
-            if (!item(up)->name) continue;
-            fetch(item(up)->name, s); fetch(names[j], t);
-            if (strcmp(s, t) == 0) j++;
-        }
-        if (j < n) continue;
-        if (found) error("there is more than one of this name; say in which group (OF)", first);
-        found = k;
+/* the same for a name that is needed before it is known: it is kept, with a blank between it and each group */
+unsigned latername(void)
+{
+    char s[256];
+    int n = 0;
+
+    for (;;) {
+        if (tok != T_NAME) error("a name is missing", tbuf);
+        if (n + tlen > 250) error("this is too long", 0);
+        memcpy(s + n, tbuf, tlen); n += tlen;
+        next();
+        if (tok != W_OF && tok != W_IN) return keep(s, n);
+        next();
+        s[n++] = ' ';
     }
-    if (!found) error("this name is not known", first);
-    return found;
+}
+
+int laterfind(unsigned name)
+{
+    char s[256], *p, *q;
+    unsigned names[12];
+    int n = 0;
+
+    fetch(name, s);
+    for (p = strchr(s, ' '); p && n < 12; p = q) {
+        *p++ = 0;
+        q = strchr(p, ' ');
+        names[n++] = keep(p, q ? (int)(q - p) : (int)strlen(p));
+    }
+    return lookup(s, names, n);
 }
 
 /* ---- PICTURE */
@@ -320,11 +363,17 @@ static void entry1(void)
         if (item(up)->type != F_GROUP) error("an item with a picture cannot have others in it", 0);
         usage = usages[nopen - 1];
         at = item(up)->at + item(up)->size;
-    } else at = total;
+    } else at = infile ? files[infile].at : total;
     k = newitem();
     i = item(k);
     i->level = level; i->parent = up; i->at = at;
     if (up) i->flags = item(up)->flags & REDEF;
+    else if (infile) {
+        if (level != 1) error("a file has records of level 01", 0);
+        if (files[infile].first || sharing(infile)) i->flags = REDEF;
+        if (!files[infile].first) files[infile].first = k;        /* all of them are in the same place */
+        files[infile].last = k;
+    }
     if (tok == T_NAME) { nameit(k); next(); } else have(W_FILLER);
     if (nopen == LEVELS) error("too many groups in groups", 0);
     open1[nopen] = k; usages[nopen++] = usage;
@@ -361,6 +410,7 @@ static void entry1(void)
         case W_VALUE: case W_VALUES:
             next(); have(W_IS); have(W_ARE);
             i->value = valueof();
+            if (infile) error("a record of a file can have no VALUE", 0);
             if (i->flags & REDEF) error("what redefines something can have no VALUE", 0);
             continue;
         case W_OCCURS:
@@ -451,6 +501,35 @@ void endofitems(void)
     for (k = 1; k <= nitems; k++) if (item(k)->flags & INDEX) { item(k)->at = total; total += 2; }
 }
 
+/* an item that is in no group and that the program does not declare */
+int plain(char *name, int type, int size, int digits)
+{
+    char s[62];
+    int k = newitem();
+    struct item *i = item(k);
+
+    strcpy(s, tbuf);
+    strcpy(tbuf, name); tlen = strlen(name);
+    nameit(k);
+    strcpy(tbuf, s); tlen = strlen(s);
+    i->level = 77; i->type = type; i->size = size; i->digits = digits; i->at = total;
+    total += size;
+    return k;
+}
+
+/* FD: what comes now are its records. 0: the last one's are there */
+static void filerecords(int k)
+{
+    while (nopen) close1();
+    if (infile) {
+        endfile(infile);
+        if (files[infile].at + files[infile].size > total) total = files[infile].at + files[infile].size;
+        if (files[infile].linage) files[infile].counter = plain("LINAGE-COUNTER", F_COMP, 2, 4);
+    }
+    infile = k;
+    if (k) files[k].at = sharing(k) ? files[sharing(k)].at : total;
+}
+
 void datadivision(void)
 {
     if (setjmp(again)) {
@@ -463,17 +542,23 @@ void datadivision(void)
     }
     for (;;) {
         switch (tok) {
+        case W_FILE:
+            if (ended || nitems) fatal("FILE SECTION must be the first one", 0);
+            next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
+            continue;
+        case W_FD: filerecords(0); filerecords(filedescription()); want('.', "a period is missing"); continue;
         case W_WORKING_STORAGE:
             if (ended) fatal("SCREEN SECTION must be the last one", 0);
+            filerecords(0);
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
             continue;
         case T_NUM: if (ended) screens(); else entry(); continue;
         case W_SCREEN:
             next(); want(W_SECTION, "SECTION is missing"); want('.', "a period is missing");
-            endofitems();
+            filerecords(0); endofitems();
             continue;
-        case W_PROCEDURE: case T_END: endofitems(); return;
-        case W_FILE: case W_LINKAGE: case W_REPORT: case W_LOCAL_STORAGE:
+        case W_PROCEDURE: case T_END: filerecords(0); endofitems(); filesknown(); return;
+        case W_LINKAGE: case W_REPORT: case W_LOCAL_STORAGE:
             fatal("this section is not known yet", tbuf);
         }
         error("this cannot be here", tbuf);

@@ -99,9 +99,10 @@ static int form;                        /* 0: not known yet, 1: columns, 2: free
 static char *copydir;
 static int textline;
 
+int errorline = 0;
 static void where(void)
 {
-    fprintf(stderr, "%s:%d: ", file ? file->name : "?", textline);
+    fprintf(stderr, "%s:%d: ", file ? file->name : "?", errorline ? errorline : textline);
 }
 
 void warn(char *s, char *w)
@@ -463,9 +464,44 @@ static void copy(void)
     *(at = text) = 0;
 }
 
+/* Words that were looked at before their time. Only behind NOT: the text of a long literal is cut off there */
+static struct { int tok, len, line; char s[62]; } ahead[2];
+static int nahead = 0;
+
 void next(void)
 {
+    if (nahead) {
+        tok = ahead[0].tok; tlen = ahead[0].len; line = ahead[0].line;
+        strcpy(tbuf, ahead[0].s);
+        ahead[0] = ahead[1];
+        nahead--;
+        return;
+    }
     while ((tok = scan()) == W_COPY && !skipping) copy();
+}
+
+/* NOT is here: does it begin the phrase of this statement, or that of one around it? The word behind it, and behind ON or AT, says it. */
+int notphrase(int t, char *a, char *b)
+{
+    char s[LONGEST + 2];
+    int l = tlen, at1 = line, k;
+
+    if (tok != W_NOT) return 0;
+    strcpy(s, tbuf);
+    for (k = 0; k < 2; k++) {
+        if (k == nahead) {
+            while ((tok = scan()) == W_COPY && !skipping) copy();
+            ahead[k].tok = tok; ahead[k].line = line;
+            ahead[k].len = tlen > 60 ? 60 : tlen;
+            memcpy(ahead[k].s, tbuf, ahead[k].len); ahead[k].s[ahead[k].len] = 0;
+            nahead++;
+        }
+        if (ahead[k].tok != W_ON && ahead[k].tok != W_AT) break;
+    }
+    tok = W_NOT; tlen = l; line = at1; strcpy(tbuf, s);
+    if (k == 2) return 0;
+    if (ahead[k].tok != T_NAME) return ahead[k].tok == t;
+    return (a && strcmp(ahead[k].s, a) == 0) || (b && strcmp(ahead[k].s, b) == 0);
 }
 
 int have(int t)

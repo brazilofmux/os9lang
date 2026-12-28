@@ -91,14 +91,17 @@ static void resolve(void)
             if (found) more = 1;
             found = j;
         }
-        line = para(k)->line;
+        errorline = para(k)->line;
         if (!found) { warn("there is no paragraph of this name", s); continue; }
         if (more) { warn("there is more than one paragraph of this name; say in which section (OF)", s); continue; }
         para(k)->func = 0; para(k)->next = found; para(k)->last = para(found)->last;
     }
+    errorline = 0;
 }
 
 static int inproc = 0;
+static int declaring = 0;               /* in DECLARATIVES */
+static int begin = 0;                   /* the first paragraph behind them */
 
 static void startproc(int k)
 {
@@ -107,6 +110,7 @@ static void startproc(int k)
     if (here) para(here)->next = k;
     here = k;
     para(k)->func = ++things;
+    if (!declaring && !begin) begin = k;
     if (para(k)->name) fetch(para(k)->name, s); else strcpy(s, "...");
     beginproc(things, s);
     inproc = 1;
@@ -205,7 +209,7 @@ static void receivers(int edited)
 /* ON SIZE ERROR comes, or NOT: then what does not fit must be noticed */
 static int sizephrase(void)
 {
-    if (tok != W_ON && tok != W_SIZE && tok != W_NOT) return 0;
+    if (tok != W_ON && tok != W_SIZE && !notphrase(W_SIZE, 0, 0)) return 0;
     op1(O_con, 0); opg(O_stg, extvar("cb_ws"), 0);
     return 1;
 }
@@ -221,7 +225,7 @@ static void phrases(int is, int end)
         if (tok != W_NOT) { have(W_ON); want(W_SIZE, "SIZE is missing"); want(W_ERROR, "ERROR is missing"); statements(); }
         jump(O_jmp, done);
         label(no);
-        if (have(W_NOT)) { have(W_ON); want(W_SIZE, "SIZE is missing"); want(W_ERROR, "ERROR is missing"); statements(); }
+        if (notphrase(W_SIZE, 0, 0)) { next(); have(W_ON); want(W_SIZE, "SIZE is missing"); want(W_ERROR, "ERROR is missing"); statements(); }
         label(done);
     }
     have(end);
@@ -923,9 +927,15 @@ static int statement(void)
         if (!sentence) sentence = newlabel();
         jump(O_jmp, sentence);
         break;
-    case W_ALTER: case W_CALL: case W_CANCEL: case W_CLOSE: case W_DELETE: case W_GENERATE: case W_INITIALIZE: case W_INITIATE: case W_INSPECT: case W_MERGE:
-    case W_OPEN: case W_READ: case W_RELEASE: case W_RETURN: case W_REWRITE: case W_SEARCH: case W_SORT: case W_START: case W_STRING: case W_TERMINATE:
-    case W_UNSTRING: case W_USE: case W_WRITE: case W_REPLACE:
+    case W_OPEN: openfiles(); break;
+    case W_CLOSE: closefiles(); break;
+    case W_READ: readfile(); break;
+    case W_WRITE: writefile(0); break;
+    case W_REWRITE: writefile(1); break;
+    case W_USE: error("USE must be the first sentence of a section in DECLARATIVES", 0);
+    case W_ALTER: case W_CALL: case W_CANCEL: case W_DELETE: case W_GENERATE: case W_INITIALIZE: case W_INITIATE: case W_INSPECT: case W_MERGE:
+    case W_RELEASE: case W_RETURN: case W_SEARCH: case W_SORT: case W_START: case W_STRING: case W_TERMINATE:
+    case W_UNSTRING: case W_REPLACE:
         error("this statement is not known yet", tbuf);
     default: return 0;
     }
@@ -956,7 +966,7 @@ void procedures(void)
     want(W_PROCEDURE, "PROCEDURE DIVISION is missing"); want(W_DIVISION, "DIVISION is missing");
     if (tok == W_USING || tok == W_RETURNING) fatal("USING is not known yet", 0);
     want('.', "a period is missing");
-    if (tok == W_DECLARATIVES) fatal("DECLARATIVES are not known yet", 0);
+    if (have(W_DECLARATIVES)) { want('.', "a period is missing"); declaring = 1; }
     if (setjmp(again)) {
         depth = 0; loops = 0;
         while (tok != '.' && tok != T_END) next();
@@ -966,7 +976,9 @@ void procedures(void)
         used = 0; depth = 0; sentence = 0; loops = 0;
         localend(0);
         if (tok == W_END) {
-            next(); if (tok != W_PROGRAM) error("this cannot be here", "END");
+            next();
+            if (declaring && tok == W_DECLARATIVES) { next(); want('.', "a period is missing"); endsection(); declaring = 0; continue; }
+            if (tok != W_PROGRAM) error("this cannot be here", "END");
             next(); next(); if (tok == '.') next();
             if (tok != T_END) error("something is behind the program's end", tbuf);
             break;
@@ -974,7 +986,8 @@ void procedures(void)
         if (tok == T_NAME || tok == T_NUM) {
             strcpy(s, tbuf);
             next();
-            if (tok == W_SECTION) { next(); if (tok == T_NUM) next(); if (tok != '.') error("a period is missing", tbuf); next(); heading(s, 1); }
+            if (tok == W_SECTION) { next(); if (tok == T_NUM) next(); if (tok != '.') error("a period is missing", tbuf); next(); heading(s, 1);
+                if (declaring && tok == W_USE) { use(section); want('.', "a period is missing"); } }
             else if (tok == '.') { next(); heading(s, 0); }
             else error("this is no statement", s);
             topara = here;
@@ -989,6 +1002,8 @@ void procedures(void)
     }
     endsection();
     resolve();
+    if (declaring) warn("END DECLARATIVES is missing", 0);
+    writefiles();
     /* the table of all, and the beginning */
     table = ++things;
     begindata(table);
@@ -998,7 +1013,7 @@ void procedures(void)
     main1 = ++things;
     beginproc(main1, "main");
     opg(O_lag, beginning, 0); opg(O_lag, storage, 0); call("cb_init", 2, 0);
-    op1(O_con, 0); op1(O_con, 1); call("cb_perform", 2, 0);
+    op1(O_con, 0); op1(O_con, begin ? begin : 1); call("cb_perform", 2, 0);
     op1(O_con, 0); op0(O_retf);
     endproc();
     finish();
