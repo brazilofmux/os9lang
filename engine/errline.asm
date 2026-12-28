@@ -16,7 +16,10 @@ EBUF    equ     WORK
         std     <LFILE
         endc
         ldd     <IPSAV
+        ifdef   AUX
+        else                    (there it is done already)
         subd    <WBASE
+        endc
         std     <T0
         ldx     #PARMS
         lbsr    inexec
@@ -52,7 +55,11 @@ re1     cmpu    #0
         bcs     re8
         ldb     #24
 re2     lda     ,x
+        ifdef   AUX
+        cmpa    <FPGE
+        else
         cmpa    <PAGE
+        endc
         ifdef   CC
         blo     re2a            (a file's number counts for the pages after it, too)
         else

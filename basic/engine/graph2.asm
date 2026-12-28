@@ -8,12 +8,12 @@
         ifne    *-GENTRY2
         error   GENTRY2 is wrong
         endc
-        ldb     <STK
+        ldb     <STK            9: here
         leax    grafs,pcr
         abx
         ldd     ,x
         leax    d,x
-        jmp     ,x
+        jmp     ,x              9: go
 grafs   equ     *
         fdb     g_view-*
         fdb     g_wind-*
@@ -377,7 +377,15 @@ pop6    ldw     #6
 pop18   ldw     #18
 pop     puls    d
         std     <RET
+        ifdef   M6809
+        lsr     <W9+1
+pop1    puls    d
+        std     ,x++
+        dec     <W9+1
+        bne     pop1
+        else
         tfm     s+,x+
+        endc
         jmp     [RET]
 push6   puls    d
         std     <RET
@@ -613,13 +621,23 @@ ci25    ldd     <KX
         subd    <KX
         bra     ci27
 ci26    ldd     <KY
-ci27    tfr     d,w             the error grows by 2 D + 1
+        ifdef   M6809
+ci27    aslb                    the error grows by 2 D + 1
+        rola
+        incb
+        std     <W9
+        ldb     #0
+        sbcb    #0
+        tfr     b,a
+        else
+ci27    tfr     d,w
         sexw
         addr    w,w
         adcr    d,d
         incw
         bne     ci28
         incd
+        endc
 ci28    addw    <CERR+2
         adcd    <CERR
         stq     <CERR
@@ -1220,7 +1238,9 @@ to2     tfr     a,b
         andr    b,a
         bne     to8a
         ldd     <PNUM           a block for it
-        bitd    #$7FF
+        tstb
+        bne     to3
+        bita    #7
         bne     to3
         lsra
         lsra
@@ -1275,9 +1295,21 @@ ro2     pshsw
         puls    a
         tst     <PDIR
         bne     ro3
+        ifdef   M6809
+        pshs    y
+        tfr     d,y
+        tfm     x+,y+
+        bra     ro3a
+ro3     pshs    y
+        tfr     d,y
+        tfm     y+,x+
+ro3a    tfr     y,d
+        puls    y
+        else
         tfm     x+,d+
         bra     ro4
 ro3     tfm     d+,x+
+        endc
 ro4     std     <PDST
         lda     <OWN
         sta     ,u
@@ -1517,7 +1549,9 @@ us5     std     <X0             first all are looked at
 us6     cmpd    #63
         lbhi    gbad
         ldd     <Y1
-        bitd    #$C0C0
+        bita    #$C0
+        lbne    gbad
+        bitb    #$C0
         lbne    gbad
 us7     ldd     <X0
         incd
@@ -2797,4 +2831,9 @@ DEND    rmb     2
 SEEN    rmb     328             PAINT's table; GET's and PUT's row
 RBSIZE  equ     168
 RB      rmb     RBSIZE             a row of the picture
+        ifdef   AUX1            (for a 6809: this is two pages there, and in brun SINGLE's division is in a third)
+SBIAS   equ     $207F           as in single.asm
+        include srange.asm
+        include sdiv.asm
+        endc
         end

@@ -44,7 +44,7 @@ K50     equ     TURN*1997/100
         include links.asm
         rmb     GENTRY-*
 * music(what it needs, number): 0 SOUND, 1 PLAY, and what is not sound: 2 and 3 ndim, see far.asm, 4 DATE$, 5 TIME$
-        tst     fresh+1,pcr     the engine has just started: it filled that in
+        tst     fresh+1,pcr     9: here; the engine has just started: it filled that in
         bne     en1
         tst     fresh+2,pcr
         beq     en2
@@ -54,10 +54,17 @@ en1     lbsr    mreset
 en2     puls    d
         lslb
         leax    funcs,pcr
+        ifdef   M6809
+        pshs    b
+        ldd     b,x
+        leax    d,x
+        puls    b
+        else
         ldw     b,x
         leax    w,x
+        endc
         lsrb
-        jmp     ,x
+        jmp     ,x              9: go
 funcs   fdb     r_sound-funcs
         fdb     r_play-funcs
         fdb     r_ndim-funcs
@@ -75,7 +82,8 @@ MAT     rmb     2
 mreset  clrd
         std     MEK,pcr
         std     MEK+2,pcr
-        ldq     #120*16777216+4*65536+4*256+7
+        ldd     #120*256+4
+        ldw     #4*256+7
         stq     MST,pcr
         rts
 
@@ -507,7 +515,8 @@ lo9     rts
 time    lda     MST,pcr
         mul
         std     <MD
-        ldq     #15728640
+        ldd     #15728640/65536
+        ldw     #15728640&65535
         stq     <MN
         bsr     div1
         ldq     <MN

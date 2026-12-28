@@ -99,9 +99,18 @@ r_sav4  bsr     popl
         lbra    rtend
 r_rst4  ldq     YSAV,pcr
         lbra    putl
-r_sav10 ldw     #10
-        leax    YSAV,pcr
+r_sav10 leax    YSAV,pcr
+        ifdef   M6809
+        lda     #5
+        sta     <SCNT
+s10a    puls    d
+        std     ,x++
+        dec     <SCNT
+        bne     s10a
+        else
+        ldw     #10
         tfm     s+,x+
+        endc
         lbra    rtend
 r_rst10 leax    YSAV,pcr
         lbsr    dcon
@@ -119,10 +128,12 @@ r_lswp  lbsr    popl
 r_dswp  lbsr    dswp
         lbra    rtend
 * ldl(address), stl(address, value); ldd, std the same; stdt(value, address)
-r_ldl   ldq     [,s++]
+r_ldl   puls    x
+        ldq     ,x
         lbra    putl
 r_stl   lbsr    popl
-        stq     [,s++]
+        puls    x
+        stq     ,x
         lbra    rtend
 r_stlt  puls    x               a LONG to the address above it
         ldq     ,s

@@ -237,6 +237,17 @@ st4a    lsra
         adcb    #0
         tsta
         bne     st4a
+        ifdef   M6809           (see libs)
+        lda     WORK+22
+        incb
+        bita    #2
+        beq     st4f
+        incb
+st4f    bita    #$20
+        beq     st4g
+        incb
+st4g    equ     *
+        endc
         endc
         ifdef   CC
         ifdef   M6809

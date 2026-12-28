@@ -58,8 +58,13 @@ TRAPV   rmb     2               where a run-time error goes (0: the program ends
 BUSY    rmb     1               one is being handled
 ONPG    rmb     1               the handler: its page + 1 (0: none), its place
 ONPL    rmb     2
+        ifdef   M6809
+T8      rmb     2               a 6309's registers: see ../../engine/to9.py. ERR and ERL are elsewhere there
+P9      rmb     2
+        else
 ERRV    rmb     2               ERR, ERL
 ERLV    rmb     2
+        endc
 RDIP    rmb     2               IPSAV when an item of DATA was taken
 GRAFW   rmb     2               the window with graph.asm
 SCR     rmb     2               its hooks, while a screen is open: 0, a pause; 3, on; 6, the end; 9, CLS
@@ -115,6 +120,13 @@ LOW     equ     TEND+19         a part of the stack
 HIGH    equ     TEND+21
 RDEND   equ     TEND+23         IPSAV when that item is in its variable's form
 MAINU   equ     TEND+25         the main program's frame
+        ifdef   M6809
+W9      equ     FREEL           what is W on a 6309
+T9      equ     WWID            scratch, for a moment
+J       equ     OUTF            jmp [TAB+instruction]: NEXT puts it there (5 bytes)
+ERRV    equ     TEND+27
+ERLV    equ     TEND+29
+        endc
 E.OVF   equ     6               errors of the shared part, by QuickBASIC's
 E.ZERO  equ     11              numbers
 E.IDX   equ     9
@@ -137,7 +149,11 @@ C.CMD   equ     30              what to do next, after a pause: 1 a statement, 2
 C.NEW   equ     31
 C.BLKS  equ     32              the blocks of the pages, 2 bytes each: LIBPG of the program,
 C.DATA  equ     256             and brunlib's 7; the static data
+        ifdef   M6809
+LIBPG   equ     54              (it has ten)
+        else
 LIBPG   equ     56
+        endc
 FARX    equ     12              its entry for the end
 GENTRY  equ     126             where graph.asm goes on to its routines
 BLKS    equ     PARMS           (where we keep them: 128 bytes)
@@ -151,4 +167,20 @@ SLPT    equ     BLKS+88         SLEEP was interrupted
 STOPPED equ     254             (for basic, as BREAK)
 BRKAT   equ     253             Break, and the place is the next instruction
 LIBTMP  equ     $2000           (a program has at least 24K, and the stack is above)
+        ifdef   M6809           what a 6809's brun needs besides
+AUXR    equ     BLKS+90         where a routine in funcs.asm's page goes back to, its place in AUXF or AUXS, the page before
+AUXO    equ     BLKS+92
+AUXP    equ     BLKS+94
+LIBA    equ     BLKS+95         as LIBF: funcs.asm, DOUBLE's functions, and more of graph2.asm
+LIBD    equ     BLKS+96
+LIBH    equ     BLKS+97
+LMASK   equ     BLKS+98         the parts of brunlib still to be loaded
+AUXF    equ     114             behind the jumps of links.asm
+AUXS    equ     116
+AUXI    equ     118
+AUXZ    equ     120
+AUXE    equ     122
+LIBVER  equ     $0906
+        else
 LIBVER  equ     6               brunlib's first word; pasm.py puts it there
+        endc

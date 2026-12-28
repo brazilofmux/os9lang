@@ -816,8 +816,16 @@ cf7     pshs    a
         bsr     infile
         bcs     cf8
         clrd
+        ifdef   M6809
+        pshs    x
+        ldx     <W9
+        std     ,x
+        std     2,x
+        puls    x
+        else
         std     ,w
         std     2,w
+        endc
 cf8     puls    a
         deca
         bne     cf7
@@ -866,7 +874,12 @@ gc      ldw     F.IX,y
         cmpw    F.OCNT,y
         bhs     gc2
 gc1     leax    F.BUF,y
+        ifdef   M6809
+        ldd     <W9
+        lda     d,x             (B is lost)
+        else
         lda     w,x
+        endc
         incw
         stw     F.IX,y
         cmpa    #26
@@ -1284,9 +1297,16 @@ pl4     lsrd
         bcc     pl8             the last one says: up, or to even
         tst     <T0+1
         bne     pl5
+        ifdef   M6809
+        pshs    a
+        lda     <W9+1
+        bita    #1
+        puls    a
+        else
         pshsw
         tim     #1;1,s
         pulsw
+        endc
         beq     pl8
 pl5     addw    #1
         adcd    #0
@@ -1719,7 +1739,7 @@ sw8     ldy     F.NEXT,y
 sw9     rts
 * FREEFILE
 r_free  clrd
-fr1     incd
+fr1     addd    #1
         pshs    d
         lbsr    look
         puls    d

@@ -8,11 +8,12 @@
 # MEM=1 runs them from memory, as basic does, with tests/runner.pas.
 # LINES1=1 has them made by basic's compiler, line by line; lines get numbers if they have none.
 # With a NAME.val (from tests/sng.py) numbers are held to that, not to the .exp.
+# ENG=9: with the brun for a 6809 (tools/build9.sh); CPU=9: on a 6809, too, booted from the disk NOS9.
 # ORACLE=command also holds the .exp files to another BASIC, run on each program.
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 rm -f "$W"/r/*; mkdir -p "$W/o" "$W/r" "$W/x"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-[ -f build/brun ] || { echo "build it first"; exit 1; }
+[ "$CPU" = 9 ] && ENG=9; [ -f build/$ENG/brun ] || { echo "build it first"; exit 1; }
 run=; vals=; bad=0; good=0; fail() { echo "FAIL  $1"; bad=$((bad+1)); }
 for f in tests/*/*.bas ${EXTRA:+"$EXTRA"/*.bas}; do
     n=$(basename "$f" .bas); e=${f%.bas}
@@ -36,15 +37,17 @@ session() { # NUMBER TEST ...
     local d="$W/s$1"; shift; rm -rf "$d"; mkdir -p "$d/o" "$d/r"
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
-    cp build/brun build/brunlib ../c/build/crun ../c/build/crunlib "$d/"; cp build/runner.pc "$d/runner"; for n in "$@"; do cp "$W/o/$n" "$d/o/"; [ -f "$W/x/$n.in" ] && tr "\n" "\r" < "$W/x/$n.in" > "$d/o/$n.in"; done
+    [ "$CPU" = 9 ] && { cp "$NOS9" "$d/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$d/run.ini"; }
+    cp build/$ENG/brun build/$ENG/brunlib ../c/build/$ENG/crun ../c/build/$ENG/crunlib "$d/"; cp build/runner.pc "$d/runner"; for n in "$@"; do cp "$W/o/$n" "$d/o/"; [ -f "$W/x/$n.in" ] && tr "\n" "\r" < "$W/x/$n.in" > "$d/o/$n.in"; done
     { for n in "$@"; do i=; [ -f "$W/x/$n.in" ] && i="<$n.in "; if [ -n "$MEM" ]; then echo "crun runner $n @brunlib $i>$n.x >>$n.e"; else echo "brun $n $i>$n.x >>$n.e"; fi; done; echo "echo all done >done.x"; } > "$d/go"
     podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
         os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; os9 copy brun d1.dsk,CMDS/brun
         os9 copy brunlib d1.dsk,CMDS/brunlib; os9 copy crun d1.dsk,CMDS/crun; os9 copy crunlib d1.dsk,CMDS/crunlib; os9 copy runner d1.dsk,runner; for f in brun brunlib crun crunlib; do os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
         for f in o/*; do os9 copy $f d1.dsk,$(basename $f); done; true' || return
-    VCC_INI="$d/run.ini" VCC_DISK1="$d/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout 110 \
+    VCC_INI="$d/run.ini" VCC_DISK1="$d/d1.dsk" VCC_FRAMESKIP=100 VCC_SHOT_TEXT="$d/screen" timeout ${LIMIT:-110} \
         "$VCC/build/vcc-headless" ~/roms/coco3.rom "${FRAMES:-$([ -n "$MEM" ] && echo 90000 || echo 65000)}" "DOS
-$(p 60)chd /d1
+$(p 60)${CPU:+
+$(p 20)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)/dd/cmds/merge /dd/sys/stdfonts
 $(p 4)/dd/cmds/mfree

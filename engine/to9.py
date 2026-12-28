@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""to9.py [-D NAME]... [-I folder]... [-v] file.asm out.asm: the same program without 6309 instructions.
+"""to9.py [-D NAME]... [-I folder]... [-N file] [-R names | -r names] [-v] file.asm out.asm: the same program without 6309 instructions.
 
 The file is read with what it includes, macros and ifdefs are worked out (M6809 is defined), and each instruction that only a 6309 has
 becomes some of a 6809's. W (E and F) is a word in the direct page, W9; T8 and T9 there are scratch, and J is where NEXT jumps through:
@@ -9,15 +9,23 @@ a guess: the source then needs another way, or an ifdef. What the analysis takes
   - "jmp ,x", "jmp ,y" and "jmp [NAME]" return from the routine they are in, but for the names in OUT, which leave the program
   - "jmp d,x", "jmp b,x", "jmp f,x" and "jsr" to an address go to a label that a "leax label,pcr" or "fdb label-..." names, or to a row of lbra's
   - what nothing gets to is not needed
+  - "NAME jmp >0" is a routine of another part (brun's links.asm), which may use all registers. What is needed after it is written to the -N file; a part
+    with "fdb NAME-lfixt" has that routine, and gives at its end what the file says
   - a comment that begins with "9:" says more: "9: out ABU" leaves the program, with these registers of use; "9: in" comes from outside, "9: go" is a jump
-    to where a register says, "9: here" one of its targets, "9: run" is where the routines
+    to where a register says, "9: here" one of its targets, "9: gives c" what a routine must give at its end, "9: run" is where the routines
     that it adds must be, or before it
 """
 import re, sys
-args = sys.argv[1:]; defs = {"M6809"}; verbose = False; folders = []
+args = sys.argv[1:]; defs = {"M6809"}; verbose = False; folders = []; needs = None
+only = none = None                                # -R, -r: the routines that a table of "fdb r_...", or g_, has, or has not: 0 is in their places
 while args and args[0][0] == "-":
     if args[0] == "-D": defs.add(args[1]); args = args[2:]
     elif args[0] == "-I": folders.append(args[1]); args = args[2:]
+    elif args[0] in ("-R", "-r"):
+        if args[0] == "-R": only = args[1].split(",")
+        else: none = args[1].split(",")
+        args = args[2:]
+    elif args[0] == "-N": needs = args[1]; args = args[2:]
     elif args[0] == "-v": verbose = True; args = args[1:]
 import os
 src, out = args; here = os.path.dirname(os.path.abspath(src)); path = [here] + folders + [os.path.dirname(os.path.abspath(__file__)), os.path.join(here, "../build"), os.path.dirname(os.path.abspath(out))]
@@ -79,6 +87,8 @@ def feed(text, name, params=None):
         if op in macros and op not in ("NEXT", "NEXTE", "SYS"):
             if lab: lines.append(Line(lab, "equ", "*", "", f"{name}:{n}"))
             feed(macros[op], f"{name}:{n}", arg.split(",") if arg else []); continue
+        m = re.fullmatch(r"([rg]_\w+)(-\*)?", arg) if o == "fdb" else None
+        if m and (m[1] not in only if only else m[1] in (none or ())): arg = "0"
         lines.append(Line(lab, op, arg, note, f"{name}:{n}"))
 def read_shared(): return open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "defs.asm"), encoding="latin-1").read().splitlines()
 feed(read(os.path.basename(src)), os.path.basename(src))
@@ -87,7 +97,7 @@ feed(read(os.path.basename(src)), os.path.basename(src))
 R16 = {"d": "AB", "w": "EF", "x": "X", "y": "Y", "u": "U", "s": "S", "a": "A", "b": "B", "e": "E", "f": "F", "q": "ABEF", "cc": "", "dp": "", "pc": ""}
 R16["cc"] = "nzvc"; R16["0"] = ""
 FL = set("nzvc"); REGS = set("ABEFXYU"); ALL = REGS | FL
-PSEUDO = set("equ rmb zmb fcb fdb fcc fcs org mod emod end error opt pragma set fill nam ttl".split())
+PSEUDO = set("equ rmb zmb fcb fdb fqb fcc fcs org mod emod end error opt pragma set fill nam ttl".split())
 def operand(a):
     """(kind, offset, register, automatic)"""
     if a[:1] == "#": return ("imm", a[1:], "", "")
@@ -160,6 +170,7 @@ def effect(op, a):
     if o == "nop": return set(), set()
     if o == "orcc": return set(), {f for f, b in (("c", 1), ("v", 2), ("z", 4), ("n", 8)) if number(a) & b}
     if o == "andcc": return set(), {f for f, b in (("c", 1), ("v", 2), ("z", 4), ("n", 8)) if not number(a) & b}
+    if o == "rti": return set(), set()
     if o == "sys": return REGS - set("EF"), set("nzvc")
     return None
 def number(a):
@@ -184,18 +195,21 @@ def nxt(i):
     while i < N and not isop[i]: i += 1
     return i if i < N else None
 def first(i): return i if isop[i] else nxt(i)
-def target(a): return first(at[a]) if a in at else None
+def target(a): a = a.lstrip("<"); return first(at[a]) if a in at else None
 def HELP(a): return a in ("mulu9", "muls9", "divq9", "divd9") or a.startswith("tfm_")
+GONE = set("rterr rtend rtres oserr ftend ftres ftasg sasg rtr rtd rte".split())     # of another part's: these do not return
 OUT = {"LEND": "U", "LRET": "ABU", "LERR": "BU"}
+raw = not any(l.op.lower() == "mod" for l in code)  # from 0: "fdb label" is a routine in a table, if it is code
 kind = [None] * N; dest = [None] * N; taken = set(); entries = set()
 for i, l in enumerate(code):                        # labels whose address is taken
     if l.op.lower() == "fdb":
         for p in l.arg.split(","):
-            m = re.match(r"([A-Za-z_]\w*)-\w+$", p)
+            m = re.match(r"([A-Za-z_]\w*)-(?:\w+|\*)$", p)
             if m and m[1] in at: taken.add(first(at[m[1]]))
+            if not m and p in at and raw: taken.add(first(at[p]))
     if l.op.lower()[:3] == "lea" and l.arg.endswith(",pcr") and l.arg[:-4] in at:
         t = at[l.arg[:-4]]
-        if code[t].op.lower() not in ("fcb", "fdb", "fcc", "fcs", "rmb"): taken.add(first(t))
+        if code[t].op.lower() not in ("fcb", "fdb", "fqb", "fcc", "fcs", "rmb"): taken.add(first(t))
     if l.op.lower() == "lbra" and ((i + 1 < N and code[i + 1].op.lower() == "lbra" and not code[i + 1].label) or (i and code[i - 1].op.lower() == "lbra" and not l.label)): taken.add(i)
     if l.note.startswith("9: in"): entries.add(first(i))
     if l.note.startswith("9: here"): taken.add(first(i))
@@ -211,31 +225,41 @@ for i, l in enumerate(code):
     elif o in ("bsr", "lbsr"): kind[i] = ("call",)
     elif o == "jsr" and l.arg == "<NVEC+3": kind[i] = ("op",)
     elif o == "jsr": kind[i] = ("icall",)
+    elif o == "rti": kind[i] = ("out", set())
     elif o in ("rts",) or (o == "puls" and "pc" in l.arg.lower().split(",")): kind[i] = ("ret",)
     elif o == "jmp":
         m = re.match(r"\[(\w+)\]$", l.arg)
         if m and m[1] in OUT: kind[i] = ("out", set(OUT[m[1]]))
         elif re.match(r"<NVEC\+(6|9)$", l.arg): kind[i] = ("out", set("ABU" if l.arg[-1] == "9" else "U"))
+        elif l.arg == ">0" or l.arg.startswith("[V.J"): kind[i] = ("out", set(REGS)) if l.label in GONE else ("ext",)
+        elif re.match(r"(\d+|GENTRY),[xy]$", l.arg): kind[i] = ("out", set(REGS))
         elif re.match(r"[abdf],", l.arg.lower()): kind[i] = ("go",)
         elif m or l.arg.lower() in (",x", ",y"): kind[i] = ("ret",)
         else: errors.append(f"{l}: where does this go?")
     else: kind[i] = ("op",)
     if (o in ("bsr", "lbsr") and not HELP(l.arg)) or b in BR:
-        dest[i] = target(l.arg)
+        dest[i] = target(l.arg) if l.arg != "*+4" else nxt(nxt(i))       # (over an instruction of 2 bytes, which stays as it is)
         if dest[i] is None: errors.append(f"{l}: there is no {l.arg}")
 if errors: sys.exit("\n".join(errors))
 def succ(i):                                        # in the routine
     k = kind[i][0]
-    if k in ("out", "ret"): return []
+    if k in ("out", "ret", "ext"): return []
     if k == "go": return list(taken | entries)
     if k == "br": return [dest[i]] + ([nxt(i)] if kind[i][1] != "bra" else [])
     return [nxt(i)]
-seen, todo = set(), [first(0)] + list(entries) + list(taken)      # what nothing gets to is left out
+ext_ = [i for i in range(N) if kind[i] and code[i].arg == ">0"]                       # (brun fills all of them in)
+seen, todo = set(), [first(0)] + list(entries) + list(taken) + ext_      # what nothing gets to is left out
 while todo:
     i = todo.pop()
     if i is None or i in seen: continue
     seen.add(i); todo += succ(i)
     if kind[i][0] == "call": todo.append(dest[i])
+if "-X" in os.environ.get("TO9", ""): print("left out:", *(code[i].label for i in range(N) if isop[i] and i not in seen and code[i].label))
+labelled = False                                    # (code without a label that nothing gets to must be a mistake: mark it "9: here")
+for i in range(N):
+    if isop[i] and i not in seen and not code[i].label and not labelled: errors.append(f"{code[i]}: nothing gets here")
+    labelled = bool(code[i].label) and not isop[i] and code[i].op.lower() in ("", "equ") or isop[i] and i not in seen or labelled and not isop[i] and not code[i].label and code[i].op.lower() not in ("rmb", "fcb", "fdb")
+if errors: sys.exit("\n".join(errors))
 for i in range(N):
     if isop[i] and i not in seen: isop[i] = False; kind[i] = None; code[i].op = "" if not code[i].label else "equ"; code[i].arg = "*" if code[i].label else ""; taken.discard(i)
 callers = {}                                        # an entry: where its callers go on
@@ -251,18 +275,39 @@ for e in starts:
         i = todo.pop()
         if i is None or i in seen: continue
         seen.add(i)
-        if kind[i][0] == "ret":
+        if kind[i][0] in ("ret", "ext"):
             back.setdefault(i, set()).update(callers.get(e, set()))
-            if e in taken: back[i] |= ind
+            if e in taken and not needs: back[i] |= ind             # (else what is given says it)
             if e in entries: back[i].add(None)
         elif not (kind[i][0] == "go"): todo += succ(i)
         else: todo += succ(i)
+wanted = {}                                         # by other parts
+if needs and os.path.exists(needs):
+    for l in open(needs):
+        n, *v = l.split(); wanted.setdefault(n, set()).update(v[0] if v else "")
+given = {}                                          # a return: what other parts need after it
+def gives_to(e, what):
+    seen, todo = set(), [e]
+    while todo:
+        i = todo.pop()
+        if i is None or i in seen: continue
+        seen.add(i); todo += succ(i) if kind[i][0] != "go" else []
+        if kind[i][0] == "ret": given.setdefault(i, set()).update(what)
+for l in code:
+    m = re.match(r"(\w+)-(\w+|\*)$", l.arg) if l.op.lower() == "fdb" else None
+    if m and m[1] in wanted: gives_to(first(at[m[1]]), wanted[m[1]])
+if needs:
+    for i, l in enumerate(code):
+        if l.note.startswith("9: gives"): gives_to(first(i), l.note.split()[2])
+    for e in taken: gives_to(e, wanted.get("*", ""))        # (a routine that another part finds by a number)
 live = [set() for _ in range(N)]                    # before an instruction
 after = [set() for _ in range(N)]
 def flow(i):
     k = kind[i][0]; l = code[i]
+    if k == "ext":
+        b = back.get(i); return set() if not b else set().union(*(ALL if j is None else live[j] for j in b)), set(REGS)
     if k == "ret":
-        b = back.get(i); a = set(ALL) if not b else set().union(*(ALL if j is None else live[j] for j in b))
+        b = back.get(i); a = set(given[i]) if not b and i in given else set(ALL) if not b else set().union(*(ALL if j is None else live[j] for j in b)) | given.get(i, set())
         if l.op.lower() == "puls":
             u, d = effect("puls", ",".join(r for r in l.arg.lower().split(",") if r != "pc") or "dp"); return a, (a - d) | u
         if l.op.lower() == "jmp": a = a | addr_uses(operand(l.arg)); return a, a
@@ -284,6 +329,17 @@ while again:
         if a != after[i] or b != live[i]: after[i], live[i] = set(a), set(b); again = True
     if errors: sys.exit("\n".join(errors))
 
+if needs:
+    with open(needs, "a") as f:
+        a = set().union(*(live[j] for j in ind if j is not None))
+        for i in ops:
+            if kind[i][0] == "icall" and after[i] & FL - (set(code[i].note.split()[2]) if code[i].note.startswith("9: wants") else set()): errors.append(f"{code[i]}: flags {after[i] & FL} are needed")
+        a -= FL                                     # (a flag is a matter of "9: wants c" here, and "9: gives c" there)
+        if a: f.write(f"* {''.join(sorted(a))}\n")
+        for i in ops:
+            if kind[i][0] == "ext":
+                for n, k in at.items():
+                    if k == i: a = after[i]; f.write(f"{n} {''.join(sorted(a))}\n")
 # ------------------------------------------------------------------------------------------------------------------ writing it
 class No(Exception): pass
 need_tfm = set()
@@ -328,7 +384,7 @@ def translate(i):
             if r == "w":
                 if auto: raise No("W with + or -")
                 if q == "" and t == "idx": return [(o, "[W9]")] if o in LOADS or o in STORES or o in ONE or o in ARITH else bad(l)
-                f = free16("d")
+                f = free16("d" + (o[-1] if o in STORES or o[:3] == "cmp" else "")) or ("d" if o == "ldd" else None)    # (not what it stores)
                 if not f: raise No("no register for W")
                 gives("nzvc", "c")
                 if o == "ldw": return [("ld" + f, "<W9"), ("ld" + f, f"{off},{f}"), ("st" + f, "<W9")]
@@ -350,6 +406,8 @@ def translate(i):
                 gives("", "c"); return [("ldd", "<W9"), (o, f"d,{r}")] if dead("d") else [("std", "<T9"), ("ldd", "<W9"), (o, f"d,{r}"), ("ldd", "<T9")]
             if q == "w" and o == "addb":
                 gives("nzvc"); return [("pshs", "x"), ("pshs", "d"), ("ldd", "<W9"), ("leax", f"d,{r}"), ("puls", "d"), (o, ",x"), ("puls", "x")]
+            if q == "w" and o in ("ldd", "ldb") and "A" not in L - set(LOADS[o]):
+                gives("nzvc", "c"); return [("ldd", "<W9"), (o, br % f"d,{r}")]
             raise No(f"index {a}")
     if o in ("ldw", "stw", "ldf", "lde", "stf", "ste") or (o in ("addw", "subw", "cmpw")): pass
     if o == "ldw":
@@ -362,6 +420,7 @@ def translate(i):
     if o == "stw":
         gives("nzv"); f = free16()
         if f: return [("ld" + f, "<W9"), ("st" + f, a)]
+        if a.startswith("d,") and not L & set("ABX"): return [("leax", a), ("ldd", "<W9"), ("std", ",x")]
         if need_here:
             if not touches(a, "X"): return [("pshs", "x"), ("ldx", "<W9"), ("stx", up(a, 2)), ("puls", "x")]
             return [("pshs", "d"), ("ldd", "<W9"), ("std", up(a, 2)), ("puls", "d")]
@@ -415,6 +474,7 @@ def translate(i):
         return [("clr", "<W9"), ("clr", "<W9+1")]
     if o in ("clrf", "clre"): return [("clr", "<W9+1" if o == "clrf" else "<W9")]
     if o == "comw": gives("c"); return [("com", "<W9"), ("com", "<W9+1")]
+    if o in ("come", "comf"): gives("nzvc"); return [("com", "<W9" if o == "come" else "<W9+1")]
     if o in ("incw", "decw"):
         gives("nz"); f = free16("d"); m = [("ld" + (f or "x"), "<W9"), ("lea" + (f or "x"), ("1," if o == "incw" else "-1,") + (f or "x")), ("st" + (f or "x"), "<W9")]
         return m if f else [("pshs", "x")] + m + [("puls", "x")]
@@ -452,18 +512,27 @@ def translate(i):
         r, s = al.split(","); W = {"w": "<W9", "e": "<W9", "f": "<W9+1"}; gives("", "c")
         if s in W and r in W: f = free8(); return [("ld" + f, W[r]), ("st" + f, W[s])] if f else [("stb", "<T9"), ("ldb", W[r]), ("stb", W[s]), ("ldb", "<T9")]
         return [("st" + r, W[s])] if s in W else [("ld" + s, W[r])]
+    if o == "exg" and set(al.split(",")) & set("wef"):
+        r, w = al.split(","); gives("", "c")
+        if r in "wef": r, w = w, r
+        if w != "w": w = "<W9" if w == "e" else "<W9+1"; return [("st" + r, "<T8"), ("ld" + r, w), ("pshs", r), ("ld" + r, "<T8"), ("st" + r, w), ("puls", r)]
+        f = free16(r)
+        return [("ld" + f, "<W9"), ("st" + r, "<W9"), ("tfr", f"{f},{r}")] if f else [("st" + r, "<T8"), ("ld" + r, "<W9"), ("pshs", r), ("ld" + r, "<T8"), ("st" + r, "<W9"), ("puls", r)]
+    if o == "andr" and al == "e,b": gives("nzv"); return [("andb", "<W9")]
     if o in ("addr", "subr", "cmpr", "orr", "andr", "eorr", "adcr"):
         r, s = al.split(",")                        # s is changed
         if r in "ab" and s in "ab" and o in ("orr", "andr", "eorr"): gives("nzv"); return [("st" + r, "<T9"), (o[:-1] + s, "<T9")]
         if o == "adcr" and (r, s) == ("0", "w"): gives("nvc"); m = [("ldd", "<W9"), ("adcb", "#0"), ("adca", "#0"), ("std", "<W9")]; return (m if dead("d") else [("std", "<T9")] + m + [("ldd", "<T9")])
-        if o not in ("addr", "subr", "cmpr", "orr"): raise No("these registers")
-        if o == "orr": gives("nzv"); assert (r, s) == ("w", "d"); return [("ora", "<W9"), ("orb", "<W9+1")] + ([("std", "<T9")] if need_here else [])
+        if o not in ("addr", "subr", "cmpr", "orr", "eorr"): raise No("these registers")
+        if o in ("orr", "eorr"): gives("nzv"); assert (r, s) == ("w", "d"); return [(o[:2] + ("r" if o[0] == "e" else "") + "a", "<W9"), (o[:2] + ("r" if o[0] == "e" else "") + "b", "<W9+1")] + ([("std", "<T9")] if need_here else [])
         if o == "cmpr" and "e" not in (r, s):
             gives("nzvc"); c = "<T9" if len(r) == 1 and r in "ab" else "<T8"
+            if r == "w": return [("cmp" + s, "<W9")]
+            if s == "w" and r == "d": return [("std", "<T8"), ("pshs", "x"), ("ldx", "<W9"), ("cmpx", "<T8"), ("puls", "x")]
             if s == "w" or r == "w": raise No("W")
             return [("st" + r, c), ("cmp" + s, c)]
         if r in "ab" and s in "ab": gives("nzvc"); return [("st" + r, "<T9"), (o[:3] + s, "<T9")]
-        if r == "e" and s in "ab" and o != "orr": gives("nzvc"); return [(o[:3] + s, "<W9")]
+        if r in "ef" and s in "ab": gives("nzvc"); return [(o[:3] + s, "<W9" if r == "e" else "<W9+1")]
         if s == "e" and r in "ab" and o != "orr":
             gives("nzvc" if o == "cmpr" else "nzc"); f = "a" if r == "b" else "b"; m = [("ld" + f, "<W9"), (o[:3] + f, "<T9")] + ([] if o == "cmpr" else [("st" + f, "<W9")])
             return [("st" + r, "<T9")] + (m if dead(f) else [("pshs", f)] + m + [("puls", f)])
@@ -485,7 +554,7 @@ def translate(i):
         return m if dead("d") else [("std", "<T9")] + m + [("ldd", "<T9")]
     if o == "tfm":
         gives("", ""); t = al.replace("+", "p").replace("-", "m").replace(",", "")
-        if re.fullmatch(r"([xyu][pm])([xyu][pm])|yxp|sup", t): need_tfm.add(t); return [("lbsr", "tfm_" + t)]
+        if re.fullmatch(r"([xyu][pm])([xyu][pm])|[usxy][xyu]p", t): need_tfm.add(t); return [("lbsr", "tfm_" + t)]
         raise No("a move with these registers")
     if o in LOADS or o in STORES or o in ARITH:
         if set(LOADS.get(o, STORES.get(o, ARITH.get(o, ("",))[0] if o in ARITH else ""))) & set("EF"): raise No("no way")
@@ -533,6 +602,10 @@ while i < N:
         else:
             try: t = translate(i)
             except No as e: errors.append(f"{l.where}: {l.op} {l.arg}: {e}"); t = []
+        ix = o not in NOIDX and re.match(r"\[?([abd]),", l.arg.lower())      # an index of A, B or D must still be what it was
+        if t and ix:
+            for k, (x, y) in enumerate(t):
+                if y == l.arg and any(re.match(r"(ld|clr|tfr|puls|add|sub|and|or|lsr|asl|rol|ror|com|neg)", u) and (u[-1] in R16[ix[1]].lower() + ix[1] or v.lower() in ("d", "a", "b")) for u, v in t[:k]): errors.append(f"{l.where}: {l.op} {l.arg}: its index is lost")
         if t is None: put(l.label, l.op, l.arg)
         elif not t:
             count += 1
@@ -614,8 +687,8 @@ for x in ("muls9", "divq9", "divd9"):
     if any(x == l.arg for l in code): need_run.add(x)
 if "muls9" in need_run: need_run.add("mulu9")
 def tfm(t):
-    if t in ("yxp", "sup"):
-        what, at, to, n = ("the byte at Y", ",y", "x", "tf") if t == "yxp" else ("the byte that S points to", "4,s", "u", "ts")
+    if len(t) == 3:
+        what, at = ("the byte that S points to", "4,s") if t[0] == "s" else (f"the byte at {t[0].upper()}", "," + t[0]); to = t[1]; n = {"yxp": "tf", "sup": "ts"}.get(t, "tf" + t)
         return f"""* {what}, W times to {to.upper()}
 tfm_{t} pshs    d
         lda     {at}
@@ -650,6 +723,7 @@ def size(l):
     if o in ("equ", "org", "error", "pragma", "endc", "mod", "emod", "end", "else", "macro") or o.startswith("if"): return 0
     if o == "fcb": return len(a.split(","))
     if o == "fdb": return 2 * len(a.split(","))
+    if o == "fqb": return 4 * len(a.split(","))
     if o in STR: return len(a) - 2
     if o in ("rmb", "zmb", "fill"): return 200
     if o in NOARG: return 1
@@ -669,7 +743,7 @@ def branches(res):
         if m and m[2] == "pragma": row = m[3].startswith("no")
         w = re.match(r"^([\w@$?.]+)", l)
         if w: place[w[1]] = i
-        if m and (m[2][1:] if m[2][0] == "l" else m[2]) in list(BR) + ["bsr"] and not row: br[i] = (m[2][1:] if m[2][0] == "l" else m[2], m[3])
+        if m and (m[2][1:] if m[2][0] == "l" else m[2]) in list(BR) + ["bsr"] and not row and m[3] != "*+4": br[i] = (m[2][1:] if m[2][0] == "l" else m[2], m[3].lstrip("<"))
     for i, l in enumerate(res):                     # (another name)
         m = re.match(r"^(\S+)\s+equ\s+([A-Za-z_]\w*)\s*$", l)
         if m and m[2] in place: place[m[1]] = place[m[2]]
@@ -685,7 +759,7 @@ def branches(res):
     for i, l in enumerate(res):
         if l.split()[:1] == ["pragma"]: continue
         if i in br:
-            m = re.match(r"^([\w@$?.]*)(\s+)(\S+)(.*)$", l); l = f"{m[1]:<7} {('l' if n[i] != 2 else '') + br[i][0]:<7} {m[4].strip()}"
+            m = re.match(r"^([\w@$?.]*)(\s+)(\S+)(.*)$", l); l = f"{m[1]:<7} {('l' if n[i] != 2 else '') + br[i][0]:<7} {m[4].strip().lstrip('<')}"
         out.append(l)
     return out
 text = "\n".join(result) + "\n"

@@ -25,7 +25,11 @@ o_sub   tfr     d,w
         NEXTE
 o_sqr   pshs    d
 o_mul   muld    ,s++
+        ifdef   M6809
+        tst     <W9
+        else
         tstw
+        endc
         bmi     mul1
         cmpd    #0
         lbne     ovf
@@ -35,6 +39,45 @@ mul1    cmpd    #-1
         lbne     ovf
         tfr     w,d
         NEXTE
+        ifdef   M6809           (this is BASIC's: prun is not made for a 6809)
+o_div   bsr     sgdiv
+        ldd     <W9
+        NEXT
+o_mod   bsr     sgdiv
+        NEXT
+* the word under the return place by D: W9, and D is what is left. -32768 by -1 is an error, as on a PC
+sgdiv   puls    x
+        std     <T0
+        lbeq    badzero
+        lda     ,s              the signs: of what is left, of the quotient
+        sta     <STMP
+        eora    <T0
+        sta     <STMP+1
+        ldd     <T0
+        bpl     sv1
+        negd
+        std     <T0
+sv1     ldd     ,s++
+        bpl     sv2
+        negd
+sv2     std     <W9
+        clrd
+        divq    <T0
+        tst     <STMP+1
+        bpl     sv3
+        com     <W9
+        com     <W9+1
+        inc     <W9+1
+        bne     sv4
+        inc     <W9
+        bra     sv4
+sv3     tst     <W9
+        lbmi    badzero
+sv4     tst     <STMP
+        bpl     sv5
+        negd
+sv5     jmp     ,x
+        else
 o_div   std     <T0
         lbeq     badzero
         ldw     ,s++
@@ -67,6 +110,7 @@ o_mod   std     <T0
         addd    <T0
 mod1    lde     #TAB/256
         NEXT
+        endc
         endc
 o_abs   tsta
         bpl     abs1
@@ -152,7 +196,7 @@ rterr   stb     <ERRNO
 rterr2  lbsr    fback
 rterr0  ldx     <TRAPV          ON ERROR
         beq     rterr1
-        jmp     ,x
+        jmp     ,x              9: out BYU
 rterr1  tst     <INMEM          a program in memory: who started us will tell
         beq     rterr3
         tst     PARNT
@@ -161,6 +205,13 @@ rterr1  tst     <INMEM          a program in memory: who started us will tell
 rterr2a lbra    pend
 rterr3  lbsr    closeall        while the stack still holds them
         lds     <STOP
+        ifdef   M6809
+        ldd     <IPSAV          the rest is in funcs.asm's page
+        subd    <WBASE
+        std     <IPSAV
+        ldb     #AUXE
+        lbra    auxrt
+        else
         ldu     <LIBB           the rest is in strs.asm
         bne     rterr4
         leax    libname,pcr     the program uses none of brunlib: its first part comes now,
@@ -183,7 +234,8 @@ rterr3  lbsr    closeall        while the stack still holds them
         stx     <IPSAV
 rterr4  leax    ,u
         ldd     RLINE,x
-        jmp     d,x
+        jmp     d,x             9: out ABXYU
+        endc
         else
         lbsr    closeall        while the stack still holds them
         lds     <STOP

@@ -541,7 +541,7 @@ def brunlib(out):
     are, and each routine: its place, + $8000 in dbls.asm, $C000 in files.asm, $E000 in
     extra.asm. pcode.txt has them in order, and a program knows only a routine's number
     there: a new one must be the last"""
-    links = 3 * sum("jmp" in l for l in open(ENGINE + "links.asm"))
+    links = 3 * sum("jmp" in l and l[0] != "x" for l in open(ENGINE + "links.asm"))
     part = {k: open(HERE + "/../../basic/build/" + k, "rb").read() for k in mods}
     part["funcs"] = part["funcs"][:-links]      # strs.asm's are behind it, and serve both
     n = LIB1 + len(NATIVE) + 5; at = dict(funcs=2 * n, strs=2 * n + len(part["funcs"]), dbls=0x8000, files=0xC000, extra=0xE000)
@@ -559,6 +559,28 @@ def brunlib(out):
         if len(p) > PAGE: sys.exit(f"pasm: part {k} of brunlib is too large: {len(p)} bytes")
     open(out, "wb").write(b"".join(p.ljust(PAGE, b"\0") for p in pages))
     print("brunlib:", *(PAGE - len(p) for p in pages), "bytes free in its parts")
+
+def brunlib9(out):
+    """the same for a 6809, from basic/build/9. The code is larger, so there are ten pages: funcs.asm and what brun has no place for are in the 8th,
+    DOUBLE's functions in the 9th, DRAW and PALETTE USING in the 10th; a routine's place in the table is + $2000 in the 8th, + $4000 in the 9th"""
+    links = 3 * sum("jmp" in l and l[0] != "x" for l in open(ENGINE + "links.asm"))
+    names = "strs dbls files extra graph graph2 music funcs dfun graph3".split()
+    part = {k: open(HERE + "/../../basic/build/9/" + k, "rb").read() for k in names}
+    word = lambda k, i: int.from_bytes(part[k][links + 2 * i:][:2], "big")
+    n = 2 * (LIB1 + len(NATIVE) + 5); table = [LIBVER | 0x900, n, n]; aux = 5           # (what brun wants of the 8th is first there)
+    place = lambda i: n + word("strs", len(mods["strs"]) + i)
+    for k in mods:
+        if k in ("graph", "graph2", "music"): table.append(place(3 + (k == "music")))
+        elif k == "strs": table += [n + word(k, i) for i in range(len(mods[k]))]
+        elif k == "funcs": table += [0x2000 + word(k, aux + i) for i in range(len(mods[k]))]
+        elif k == "dbls": table += [0x8000 + word(k, i) if word(k, i) else 0x4000 + word("dfun", i) for i in range(len(mods[k]))]
+        else: table += [{"files": 0xC000, "extra": 0xE000}[k] + word(k, i) for i in range(len(mods[k]))]
+    table += [0] + [place(i) for i in (1, 2, 5, 6)]
+    part["strs"] = b"".join(t.to_bytes(2, "big") for t in table) + part["strs"]; part["extra"] = part["extra"].ljust(PAGE - 1536, b"\0") + ERRORS
+    for k in names:
+        if len(part[k]) > PAGE: sys.exit(f"pasm: {k} of brunlib for a 6809 is too large: {len(part[k])} bytes")
+    open(out, "wb").write(b"".join(part[k].ljust(PAGE, b"\0") for k in names))
+    print("brunlib for a 6809:", *(PAGE - len(part[k]) for k in names), "bytes free in its parts")
 
 def number(s):
     """BASIC's, exactly: also &H and &O, LONGs of 32 bits"""
@@ -1086,6 +1108,7 @@ def bcasm(out):
 a = sys.argv[1:]
 if len(a) == 2 and a[0] == "--inc": tables(a[1])
 elif len(a) == 2 and a[0] == "--lib": (brunlib if BASIC else mathlib)(a[1])
+elif len(a) == 2 and a[0] == "--lib9" and BASIC: brunlib9(a[1])
 elif len(a) == 2 and a[0] == "--codes": open(a[1], "w").write(codetable())
 elif len(a) == 3 and a[0] == "--text": print("\n".join(decode(a[1], a[2])))
 elif len(a) == 2 and a[0] == "--pas": (bcasm if BASIC else pascal)(a[1])

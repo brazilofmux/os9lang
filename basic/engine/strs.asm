@@ -9,7 +9,11 @@ OUTS    equ     WORK+100        as in fops.asm
         include links.asm
 * the routines, as in pcode.txt after %rr strs
         include strs.inc
+        ifdef   M6809
+        fdb     0               (there it is in funcs.asm's page)
+        else
         fdb     errline         brun knows its place in the table, RLINE, and these are behind it
+        endc
         fdb     pend
         fdb     pstop
         fdb     r_graf
@@ -1168,7 +1172,7 @@ ik9     lbra    sret
 r_cls   puls    d
         ldx     <SCR
         beq     cl1
-        jsr     9,x
+        jsr     9,x             9: wants c
         bcs     cl3
         bra     cl2
 cl1     decb
@@ -1251,8 +1255,14 @@ sp0a    equ     *
         bls     sp1
         cmpd    <SPTR
         bhs     sp1
+        ifdef   M6809
+        tfr     d,x
+        sty     -2,x
+        ldx     ,s
+        else
         tfr     d,w
         sty     -2,w
+        endc
 sp1     ldd     ,y
         cmpd    <SBOT
         bls     sp2
@@ -1550,7 +1560,7 @@ trap    clrd
         lbsr    fileh
         clra
         ldb     <ERRNO
-        std     <ERRV
+        std     ERRV
         clr     <ERRNO
         ldd     <RDIP           in reading DATA?
         beq     tr0
@@ -1571,7 +1581,7 @@ tr1     decd                    in the instruction before
         ldd     STABP,x
         leax    d,x
         clrd
-        std     <ERLV
+        std     ERLV
         leay    ,x
 tr2     ldd     ,x
         cmpd    #$FFFF
@@ -1587,7 +1597,7 @@ tr2     ldd     ,x
 tr3     bita    #S.ERL
         beq     tr4
         ldw     ,x++
-        stw     <ERLV
+        stw     ERLV
 tr4     bita    #S.FROM
         beq     tr2
         leax    3,x
@@ -1717,7 +1727,7 @@ r_onoff clr     <ONPG
         bsr     arm
         tst     <BUSY
         lbeq    rtend
-        ldb     <ERRV+1         in the handler: now it ends the program
+        ldb     ERRV+1         in the handler: now it ends the program
         lbra    rterr
 arm     clrd
         tst     CONTS           not while a stopped program waits: the handler would use its frame
@@ -1758,7 +1768,7 @@ hd1     pshs    a,x
         ldd     TM2
         std     -2,x
         clrd
-        std     <ERRV
+        std     ERRV
         puls    a,x,pc
 r_error puls    d
         tsta
@@ -1767,9 +1777,9 @@ r_error puls    d
         bne     er6
 er5     ldb     #5
 er6     lbra    rterr
-r_err   ldd     <ERRV
+r_err   ldd     ERRV
         lbra    rtres
-r_erl   ldd     <ERLV
+r_erl   ldd     ERLV
         bmi     el1
         lbsr    i2fs
         lbra    rtend
@@ -1790,10 +1800,12 @@ r_music lda     <PAGE           SOUND and PLAY: their page comes in place of one
 r_graf  ldx     <GRAFW
 gr1     jmp     GENTRY,x
 * a run-time error, where brun has not been told to leave that to another
+        ifndef  M6809
 errline equ     *
         include errline.asm
         include inexec.asm
         include digits.asm
+        endc
 
 * ------------------------------------------ for basic: we pause, and it tells what comes next
 * STOP, or Break: D is on the stack, Y the next instruction. What CONT needs goes there, too.
@@ -1881,7 +1893,12 @@ pn5     lbsr    mapcb
         adda    #2              (as with files.asm and extra.asm)
         sta     <T2
         lda     WORK+22         parts of brunlib that we do not have yet
+        ifdef   M6809
+        tfr     a,b
+        tstb
+        else
         sta     <T0
+        endc
         beq     pn6
         lbsr    libs2
 pn6     ldx     <SCR

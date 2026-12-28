@@ -181,6 +181,29 @@ o_incl  ldf     ,y+             a constant added to a variable
         leax    f,u
         bra     inc1
 o_incg  ldx     ,y++
+        ifdef   M6809
+inc1    std     <T9
+        ldd     ,x
+        addd    ,y++
+        lbvs    ovf
+        std     ,x
+        ldd     <T9
+        NEXT
+o_addl  std     <T9
+        ldb     ,y+
+        leax    b,u
+        ldd     <T9
+        addd    ,x
+        lbvs    ovf
+        NEXT
+o_subl  std     <T9
+        ldb     ,y+
+        leax    b,u
+        ldd     <T9
+        subd    ,x
+        lbvs    ovf
+        NEXT
+        else
 inc1    ldw     ,x
         addw    ,y++
         lbvs    ovf
@@ -194,6 +217,7 @@ o_subl  ldf     ,y+
         subd    f,u
         lbvs    ovf
         NEXT
+        endc
 o_addg  addd    [,y++]
         lbvs    ovf
         NEXT
@@ -238,8 +262,18 @@ o_nil   cmpd    #0
         endc
 o_mov   tfr     d,x
         puls    d
+        ifdef   M6809
+        pshs    d
+        ldd     ,y++
+        std     <W9
+        sty     <IPSAV
+        puls    y
+        lbsr    tfm_xpyp
+        ldy     <IPSAV
+        else
         ldw     ,y++
         tfm     x+,d+
+        endc
         puls    d
         NEXTE
 

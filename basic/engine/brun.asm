@@ -6,6 +6,9 @@
 * In a frame -2 has what S is with none of those, -4 what it is now, -6 TSP; ON ERROR
 * needs the last two
 BASIC   equ     1
+        ifdef   M6809
+NODIV   equ     1
+        endc
         include defs.asm
         include bdefs.asm
 MAGIC   equ     $6263           bcP3: the file's first bytes
@@ -62,6 +65,37 @@ o_rdrop cmps    -2,u            RETURN to a line: the place is dropped
         sts     -4,u
         NEXT
 * NEXT for a step of 1: the variable, its limit, the loop's start
+        ifdef   M6809
+o_nxti  ldx     ,y++
+        std     <T9
+        ldd     ,x
+        addd    #1
+        lbvs    ovf
+        std     ,x
+        cmpd    [,y++]
+        bra     nxl2
+o_nxtl  std     <T9
+        ldb     ,y+
+        leax    b,u
+        ldd     ,x
+        addd    #1
+        lbvs    ovf
+        std     ,x
+        std     <T8
+        ldb     ,y+
+        ldd     b,u
+        cmpd    <T8
+        bge     nxl3
+        bra     nxi1
+nxl2    bgt     nxi1
+nxl3    ldd     ,y
+        leay    d,y
+        ldd     <T9
+        NEXT
+nxi1    leay    2,y
+        ldd     <T9
+        NEXT
+        else
 o_nxti  ldx     ,y++
         ldw     ,x
         incw
@@ -93,6 +127,7 @@ nxl1    cmpw    d,u
         ldw     ,y
         leay    w,y
         NEXTE
+        endc
 * variable, limit, step: is the variable past the limit?
 o_past  tsta
         bmi     past1
@@ -134,6 +169,15 @@ startup ldx     #OCNT
 sup1    clr     ,x+
         cmpx    #ENDDP
         blo     sup1
+        ifdef   M6809
+        ldd     #0
+        std     ERRV
+        std     ERLV
+        ldd     #$6E9F          jmp []
+        std     <J
+        lda     #TAB/256
+        sta     <J+2
+        endc
         rts
 * enter: a procedure's frame, all 0
 r_enter leax    2,s
@@ -150,48 +194,25 @@ r_enter leax    2,s
         stx     -6,u
         bra     rtend
 * init(how much stack); the terminal's kind and width
-r_init  leax    -6,u
-        stx     -2,u
-        stx     -4,u
-        stu     MAINU
-        ldx     #OUTBUF
-        stx     <OUTA
-        inc     <OUTP
-        clrd
-        std     <SEED+1
-        lda     #5
-        sta     <SEED
-        ldx     #WORK
-        lda     #1
-        clrb                    SS.Opt
-        SYS     I$GetStt
-        bcs     in9
-        tst     WORK            0: a terminal
-        bne     in8
-        inc     <TTY
-        lda     #1
-        ldb     #$26            SS.ScSiz: X columns
-        SYS     I$GetStt
-        bcs     in8
-        cmpx    #1
-        bhi     in9
-in8     ldx     #80
-in9     stx     <WID
-        ldd     #TEMPS
-        std     <TSP
-        std     -6,u
-        ldd     <HTOP
-        std     <SBOT
-        std     <SPTR
-        ldd     <STOP           what is between that and the stack is for strings
-        subd    ,s              and, from the top, arrays
-        std     <ARRB
-        std     <ATOP
-        cmpd    <SBOT
-        lblo    nospace
-        addd    #256            an expression and an interrupt have room under S
-        std     <HLIM
-        lbra    drop2
+        ifdef   M6809
+r_init  ldb     #AUXI           (these are in funcs.asm's page)
+        bra     auxrt
+r_prz   ldb     #AUXZ
+* to such a routine; it ends with ftend
+auxrt   lda     <PAGE
+        sta     <FPGE
+auxj    clra
+        pshs    d
+        lda     LIBA
+        deca
+        lbsr    setpage
+        puls    d
+        ldx     <WBASE
+        ldd     d,x
+        jmp     d,x             9: out XYU
+        else
+        include init.asm
+        endc
 r_done  tst     <INMEM
         beq     dn1
         tst     DIRF            (a statement without a line leaves files open)
@@ -220,11 +241,15 @@ brk     pshs    d
         beq     brk2
         leax    optab,pcr
         clra
+        ifdef   M6809
+        ldb     <J+3            the instruction, as NEXT left it
+        else
         tfr     f,b
+        endc
         ldd     d,x
         leax    d,x
         puls    d
-        jmp     ,x
+        jmp     ,x              9: out ABYU
 brk2    leay    -1,y
         lde     #BRKAT
         ldd     SLPT
@@ -238,7 +263,7 @@ brk3    ste     <ERRNO
         ldd     #RLINE+4
 inlib   ldx     <LIBB
         ldd     d,x
-        jmp     d,x
+        jmp     d,x             9: out ABXYU
 * a line that was begun is ended, on a terminal
 goodbye clra
         bsr     echo
@@ -312,6 +337,31 @@ fl9     puls    d,x,y,pc
 * what files.asm does for the engine: B = 0 closes all files (B: an error, or 0), 1 puts
 * what waits, Y characters, in a record, 2 makes standard output the output again, 3
 * gives BASIC's number for ERRNO
+        ifdef   M6809
+fileh   lda     <LIBF
+        beq     fh9
+        pshs    u
+        pshs    b
+        deca
+        ldb     <PAGE
+        pshs    b
+        cmpa    ,s
+        beq     fh1
+        cmpb    LPG             if a part of brunlib prints, FPGE is the program's already
+        bhs     fh2
+        stb     <FPGE
+fh2     lbsr    setpage
+fh1     ldx     <WBASE
+        ldd     lfixe-lfixt+(lfixe-lfixt)/2,x
+        leax    d,x
+        ldb     1,s
+        jsr     ,x
+        puls    a
+        lbsr    setpage
+        leas    1,s
+        puls    u
+fh9     rts
+        else
 fileh   lda     <LIBF
         beq     fh9
         pshs    u
@@ -334,6 +384,7 @@ fh1     ldx     <WBASE
         lbsr    setpage
         puls    u
 fh9     rts
+        endc
 * character A to the output; all registers stay
 putc    pshs    d,x
         ldx     <OUTA
@@ -374,13 +425,29 @@ co1     lda     ,s
         bsr     putc
         ldd     <POS
         incd
+        ifdef   M6809
+        tst     <WID
+        bne     co2
+        tst     <WID+1
+        bne     co2
+        else
         ldw     <WID
         bne     co2
+        endc
         clra                    in a file a column is a byte
 co2     equ     *
         std     <POS
         puls    d,pc
 * an item of D characters is not split if it can begin a line
+        ifdef   M6809
+fit     addd    <POS
+        cmpd    <WID
+        bls     ft9
+        ldd     <WID
+        beq     ft9
+        ldd     <POS
+        beq     ft9
+        else
 fit     ldw     <WID
         beq     ft9
         ldw     <POS
@@ -388,15 +455,22 @@ fit     ldw     <WID
         addr    d,w
         cmpw    <WID
         bls     ft9
+        endc
         bsr     newline
 ft9     rts
 * WLEN characters from X
 putstr  ldd     <WLEN
         beq     ps9
         bsr     fit
+        ifdef   M6809
+        ldd     <WLEN
+        pshs    d
+ps1     lda     ,x+
+        else
         ldw     <WLEN
 ps1     lda     ,x+
         pshsw
+        endc
         cmpa    #32             other control characters take no room
         blo     ps2
         bsr     putcol
@@ -408,8 +482,13 @@ ps2     ldb     <OUTP
         beq     ps2e
         cmpa    #13
         bne     ps2c
+        ifdef   M6809
+ps2e    clr     <POS
+        clr     <POS+1
+        else
 ps2e    clrw
         stw     <POS
+        endc
         bra     ps2c
 ps2d    cmpa    #13
         beq     ps2a
@@ -432,9 +511,17 @@ ps2c    equ     *
         lbsr    putc
         bra     ps3
 ps2a    lbsr    newline
+        ifdef   M6809
+ps3     ldd     ,s
+        subd    #1
+        std     ,s
+        bne     ps1
+        leas    2,s
+        else
 ps3     pulsw
         decw
         bne     ps1
+        endc
 ps9     rts
 * pri(n): an integer, a blank or the sign before, a blank after
 r_pri   puls    d
@@ -460,27 +547,9 @@ pi2     sta     ,-x
         rts
 r_prnl  lbsr     newline
         lbra    rtend
-* a comma: on to the next zone, or the next line if that is not whole
-r_prz   ldx     #0
-pz1     leax    ZONE,x
-        cmpx    <POS
-        bls     pz1
-        ldd     <WID
-        beq     pz2
-        subr    x,d             what is left from there
-        blo     pz3
-        cmpd    #ZONE
-        blo     pz3
-pz2     lda     #32
-        lbsr     putc
-        ldd     <POS
-        incd
-        std     <POS
-        cmpr    x,d
-        bne     pz2
-        lbra    rtend
-pz3     lbsr     newline
-        lbra    rtend
+        ifndef  M6809
+        include prz.asm
+        endc
 * the end of a PRINT that ends no line: a terminal shows it now
 r_pre   tst     <TTY
         beq     pe1
@@ -511,9 +580,22 @@ libs    lda     WORK+23
         sta     <T2
         sta     LPG
         ldb     WORK+22
+        ifdef   M6809           three more: 7, always, 8 with 1, and 9 with 5
+libs2   lda     #0
+        bitb    #2
+        beq     li7
+        inca
+li7     bitb    #$20
+        beq     li8
+        adda    #2
+li8     orb     #$80
+        std     LMASK
+        clr     <T0+1
+        else
         stb     <T0
         lbeq    li9
 libs2   clr     <T0+1
+        endc
         tst     <INMEM
         beq     li0
         lda     #LIBPG          (basic adds pages before them)
@@ -525,8 +607,17 @@ li0     leax    libname,pcr
         SYS     I$Open
         lbcs    oserr
         pshs    a
+        ifdef   M6809
+li1     lsr     LMASK
+        ror     LMASK+1
+        else
 li1     lsr     <T0
+        endc
+        ifdef   M6809
+        lbcc    li6
+        else
         bcc     li6
+        endc
         tst     <INMEM
         beq     li1a
         lda     <T0+1           in memory: each has its page
@@ -538,10 +629,20 @@ li1     lsr     <T0
 li1a    lda     <T0+1
         ldb     #PGSIZE/256
         mul
+        ifdef   M6809
+        std     <W9
+        tfr     a,b
+        clra
+        tfr     d,x
+        lda     <W9+1
+        clrb
+        tfr     d,u
+        else
         tfr     b,a
         clrb
         tfr     d,u
         ldx     #0
+        endc
         lda     ,s
         SYS     I$Seek
         lda     <T1
@@ -572,6 +673,12 @@ li3g    stu     <GRAFW
 li3     cmpb    #3
         beq     li3g
         ldx     #LIBF-1
+        ifdef   M6809
+        cmpb    #6
+        blo     li3a
+        ldx     #LIBA-6
+li3a    equ     *
+        endc
         abx
         lda     <T1             (its page + 1)
         sta     ,x
@@ -584,7 +691,11 @@ li3     cmpb    #3
 li4a    clrd
 li4     bsr     link
 li6     inc     <T0+1
+        ifdef   M6809
+        ldd     LMASK
+        else
         tst     <T0
+        endc
         lbne    li1
         puls    a
         tst     <INMEM
@@ -598,6 +709,16 @@ link    leax    d,u
         leax    1,x
         leay    lfixt,pcr
         sty     <IPSAV
+        ifdef   M6809
+        lda     #(lfixe-lfixt)/2
+        sta     <W9
+lk1     ldd     ,y++
+        addd    <IPSAV
+        std     ,x
+        leax    3,x
+        dec     <W9
+        bne     lk1
+        else
         lda     #(lfixe-lfixt)/2
 lk1     ldw     ,y++
         addw    <IPSAV
@@ -605,6 +726,7 @@ lk1     ldw     ,y++
         leax    3,x
         deca
         bne     lk1
+        endc
         rts
 fback   lda     <FPGE
         lbra    setpage
@@ -655,6 +777,7 @@ lfixt   equ     *               as in links.asm
         fdb     ca2-lfixt
 lfixe   equ     *
 * one of its routines
+        ifdef   M6809           (the table says $2000, too, for funcs.asm, and $4000 for DOUBLE's functions)
 o_rtl   pshs    d
         ldb     ,y+             its number
         sty     <IPSAV
@@ -664,12 +787,79 @@ o_rtl   pshs    d
         ldx     <LIBB
         ldd     d,x
         bmi     rtl2
-        jmp     d,x
+        bita    #$60
+        bne     rtl5
+        jmp     d,x             9: out ABXYU
 rtl2    bita    #$40
         bne     rtl3
         anda    #$7F            in dbls.asm
         ldx     <LIBC
-        jmp     d,x
+        jmp     d,x             9: out ABXYU
+rtl3    stb     <W9+1
+        ldb     <LIBF           in files.asm
+        bita    #$20
+        beq     rtl4
+        ldb     <LIBX           in extra.asm
+        bra     rtl4
+rtl5    stb     <W9+1
+        ldb     LIBA
+        bita    #$40
+        beq     rtl4
+        ldb     LIBD
+rtl4    anda    #$1F
+        sta     <W9
+        ldx     <W9
+        lda     <PAGE
+        sta     <FPGE
+        tfr     b,a
+        deca
+        lbsr    setpage
+        ldd     <WBASE
+        jmp     d,x             9: out ABXYU
+* what is in that page, too. Their arguments are on the stack, and U stays
+fmtf    bsr     aux1
+        fcb     AUXF
+sdiv    bsr     aux1
+        fcb     AUXS
+aux1    puls    x
+        ldb     ,x
+        puls    x
+        stx     AUXR
+        clra
+        std     AUXO
+        lda     <PAGE
+        sta     AUXP
+        cmpa    LPG
+        bhs     aux2
+        sta     <FPGE           (for an error there)
+aux2    lda     LIBA
+        deca
+        lbsr    setpage
+        ldx     <WBASE
+        ldd     AUXO
+        ldd     d,x
+        jsr     d,x             9: wants nzvc
+        pshs    cc
+        lda     AUXP
+        lbsr    setpage
+        puls    cc
+        jmp     [AUXR]
+        else
+o_rtl   pshs    d
+        ldb     ,y+             its number
+        sty     <IPSAV
+        clra
+        lslb
+        rola
+        ldx     <LIBB
+        ldd     d,x
+        bmi     rtl2
+        jmp     d,x             9: out ABXYU
+rtl2    bita    #$40
+        bne     rtl3
+        anda    #$7F            in dbls.asm
+        ldx     <LIBC
+        jmp     d,x             9: out ABXYU
 rtl3    lde     <LIBF           in files.asm
         bita    #$20
         beq     rtl4
@@ -682,7 +872,8 @@ rtl4    anda    #$1F
         deca
         lbsr    setpage
         ldd     <WBASE
-        jmp     d,x
+        jmp     d,x             9: out ABXYU
+        endc
 
         include inexec.asm
         include digits.asm

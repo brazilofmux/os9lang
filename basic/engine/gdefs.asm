@@ -206,4 +206,5 @@ VSIZE   equ     .
 MSIZE   equ     V.FG-V.MODE
 GENTRY2 equ     114
 PUSING  equ     15              PALETTE USING's number
+DRAW    equ     8               DRAW's number in graph2.asm's table
 SECOND  equ     6               the first routine of graph2.asm

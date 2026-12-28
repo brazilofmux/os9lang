@@ -12,7 +12,21 @@ BASIC   equ     1
         include defs.asm
         include bdefs.asm
 SBIAS   equ     $207F           as in single.asm
+ZONE    equ     14              a print zone
         org     0
+        ifdef   AUX
+* For a 6809 this is a page of its own, that comes into one of the program's windows; with what does not fit in
+* brun there: these two are at AUXF and AUXS, see brun.asm
+        include links.asm
+        ifne    *-AUXF
+        error   AUXF is wrong
+        endc
+        fdb     fmtf
+        fdb     sdiv
+        fdb     r_init
+        fdb     r_prz
+        fdb     errline
+        endc
 * the functions, as in pcode.txt after %rr funcs
         include funcs.inc
 
@@ -172,8 +186,8 @@ mh2     rts
 * signs take turns if PSGN is not 0
 poly    lda     ,x+
         sta     <SCNT
-        ldq     ,x++
-        leax    2,x
+        ldq     ,x
+        leax    4,x
 po1     pshs    x
         ldx     #FZ
         bsr     mulh
@@ -956,4 +970,16 @@ r_timer ldx     #WORK
 
 * the jumps into the engine. pasm.py leaves them out: strs.asm's come right behind this, and
 * they are the same ones
+        ifdef   AUX
+        include fmtf.asm
+        include init.asm
+        include prz.asm
+errline equ     *
+        include errline.asm
+        include inexec.asm
+        include digits.asm
+        include srange.asm
+        include sdiv.asm
+        else
         include links.asm
+        endc

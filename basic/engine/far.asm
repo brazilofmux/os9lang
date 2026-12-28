@@ -732,7 +732,7 @@ xq3     std     XP,pcr
         adcd    #0
         bra     xq2
 xq9     rts
-RESLEN  equ     *-res
+RESLEN  equ     *-res           9: run (a 6809: what stands for its instructions must be copied, too)
 
 * DATE$ and TIME$
 now     ldx     #WORK

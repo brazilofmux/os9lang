@@ -21,7 +21,7 @@ entry   equ     *
         ifne    *-GENTRY
         error   GENTRY is wrong
         endc
-        ldx     <OCNT           what was printed comes first
+        ldx     <OCNT           9: here; what was printed comes first
         beq     en1
         lbsr    flush
 en1     puls    d
@@ -49,12 +49,19 @@ en3     clrd
         lda     <PAGE
         sta     <FPGE
         lda     <LIBG
+        ifdef   M6809
+        ldb     <STK
+        cmpb    #2*DRAW         (that and the last one have a page of their own there)
+        blo     en4
+        lda     LIBH
+en4     equ     *
+        endc
         deca
         lbsr    setpage
         ldd     <WBASE
         addd    #GENTRY2
         tfr     d,x
-        jmp     ,x
+        jmp     ,x              9: out BXYU
 grafs   fdb     g_screen
         fdb     g_pset
         fdb     g_line
@@ -736,8 +743,8 @@ rw1     std     <NDOT
 rw2     cmpd    #FILLED
         bls     rw3
         ldd     #FILLED
-rw3     tfr     d,w
-        pshs    cc,d
+rw3     pshs    cc,d
+        tfr     d,w
         orcc    #$50
         lda     <BLK
         sta     ,u
@@ -802,6 +809,20 @@ ln1     clr     <YMAJ
         lda     V.BPR,y         a row on
         tfr     a,b
         clra
+        ifdef   M6809
+        std     <SB
+        ldd     <BY
+        subd    <AY
+        bge     ln2
+        negd
+        std     <W9
+        clrd
+        subd    <SB
+        bra     ln2a
+ln2     std     <W9
+        ldd     <SB
+ln2a    std     <SB
+        else
         ldw     <BY
         subw    <AY
         bge     ln2
@@ -809,6 +830,7 @@ ln1     clr     <YMAJ
         comw
         incw
 ln2     std     <SB             W: how high, D: how wide
+        endc
         ldd     <BX
         subd    <AX
         cmpr    w,d
@@ -1758,7 +1780,9 @@ pl5     ldd     <X1             blue, green and red, 6 bits each: we have 2
         cmpd    #63
         lbhi    gbad
         ldd     <Y1
-        bitd    #$C0C0
+        bita    #$C0
+        lbne    gbad
+        bitb    #$C0
         lbne    gbad
         lda     <Y1+1           red
         bsr     two
