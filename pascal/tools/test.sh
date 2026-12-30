@@ -6,6 +6,7 @@
 # of the tests at a time, or the disk is full: PART=1/2 and PART=2/2
 # A NAME.err is what the compiler must say instead.  EXTRA=folder has more.
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i" "$W/x"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 run=; bad=0; good=0; skip=; k=0
@@ -40,7 +41,7 @@ sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|
 cp $eng "$W/"
 { for n in $run; do i=; [ -f "$W/x/$n.inp" ] && i="$W/x/$n.inp"; [ -n "$i" ] && cp "$i" "$W/i/$n.i"
        echo "$RUN $n ${i:+<$n.i }>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
+"$BOX" "$W" sh -c 'rm -f d1.dsk
     os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; for f in prun crun crunlib; do [ -f $f ] && os9 copy $f d1.dsk,CMDS/$f &&
     os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
     for f in o/*; do os9 copy $f d1.dsk,$(basename $f); done
@@ -55,9 +56,9 @@ $(p 4)/dd/cmds/mfree
 $(p 4)shell <go >>go.e
 $(p 60)/dd/cmds/mfree
 " > "$W/log" 2>&1
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null' "$run"
+"$BOX" "$W" sh -c 'for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null' "$run"
 # each prompt of the shell in go.e is followed by what the command ended with
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest os9 copy -l /w/d1.dsk,go.e /w/go.e
+"$BOX" "$W" os9 copy -l d1.dsk,go.e go.e
 python3 - "$W" $run <<'EOF'
 import re, sys
 r = re.split(r"\{Term\|\d+\}/D1:", open(sys.argv[1] + "/go.e", errors="replace").read())[1:]
@@ -72,6 +73,6 @@ for n in $run; do
     t=; [ -f "$W/x/$n.rte" ] && t="$W/x/$n.rte"
     if cmp -s "$W/r/$n.got" "$x" && { [ -z "$t" ] || cmp -s "$W/r/$n.e" "$t"; }; then good=$((good+1)); else bad=$((bad+1)); echo "FAIL  $n  $(head -1 "$W/r/$n.e" 2>/dev/null)"; [ -n "$V" ] && diff "$x" "$W/r/$n.got" | head -${V}; fi
 done
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest os9 dir /w/d1.dsk | tr -s ' \t' '\n' | grep '^p7t[0-9a-f]*$' && echo 'temporary files are left' && bad=$((bad+1))
+"$BOX" "$W" os9 dir d1.dsk | tr -s ' \t' '\n' | grep '^p7t[0-9a-f]*$' && echo 'temporary files are left' && bad=$((bad+1))
 sed '/^ *$/d' "$W/screen" | grep -i "free\|total" | tail -4
 echo "$good passed, $bad failed; not compiled yet:${skip:- none}"; [ $bad = 0 ] && [ -z "$EXTRA" -o $good != 0 ]

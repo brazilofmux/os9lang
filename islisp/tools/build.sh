@@ -2,6 +2,7 @@
 # Build ISLISP: build/islisp for this computer, with model.c for the machine, and build/islisp.pc for the CoCo: C's P-code, made
 # by our C (build that first), with machine.asm in it, and build/command, which starts it
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1; C=../c
+export BOX="$PWD/../tools/box.sh"
 rm -f build/islisp build/islisp.pc build/command build/machine build/texts1 build/texts2 build/bigs build/fetch build/store build/cons build/*.o build/*.mo
 S="cells run num seq objects read print stream image draw compile main"
 N=$(cat src/*.[ch] | cksum | awk '{ print $1 % 32000 + 1 }')      # an image is only for the islisp that made it
@@ -38,8 +39,8 @@ w.write("CL_INT\tequ\t%d\nCL_CONS\tequ\t%d\n" % (2 * no["C_INTEGER"] + 1, 2 * no
 w.write("opsend\tequ\t*\n" + "".join("OP_%s\tequ\t%d\n" % (n, k) for k, n in enumerate(o)))
 EOF
 printf 'NAME\tmacro\n\tfcs\t/islisp/\n\tendm\nPROG\tmacro\n\tfcc\t"@islisp0 "\n\tendm\n' > build/command.inc
-podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
-    cd /w/islisp/build && lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -l -o machine ../src/machine.asm > machine.lst
+"$BOX" "$PWD/.." sh -c '
+    cd islisp/build && lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -l -o machine ../src/machine.asm > machine.lst
     lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -o texts1 ../src/texts.asm
     lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -D SECOND=1 -I . -I ../../c/engine -I ../../engine -o texts2 ../src/texts.asm
     lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../../c/engine -I ../../engine -o bigs ../src/bigs.asm
@@ -54,7 +55,7 @@ $C/build/c3 $([ -f src/pages ] && echo -p src/pages) $o build/lm.o build/fetch.o
 mkdir -p build/9 && rm -f build/9/*
 nine() { a=$1; b=$2; shift 2; python3 ../engine/to9.py "$@" -I ../c/engine src/$a.asm build/9/$b.asm || exit 1; }
 nine machine machine; nine bigs bigs; nine texts texts1; nine texts texts2 -D SECOND; nine fetch fetch; nine fetch store -D STORE; nine fetch cons -D CONS
-(cd build/9 && tar cf - *.asm) | podman run -i --rm localhost/cmoc:latest sh -c 'mkdir /tmp/9 && cd /tmp/9 && tar xf - && for f in *.asm; do timeout 60 lwasm -9 -f raw --pragma=nodollarlocal -l -o ${f%.asm} $f > ${f%.asm}.lst; done; rm *.asm; tar cf - *' | tar xf - -C build/9
+(cd build/9 && tar cf - *.asm) | "$BOX" - sh -c 'tar xf - && for f in *.asm; do timeout 60 lwasm -9 -f raw --pragma=nodollarlocal -l -o ${f%.asm} $f > ${f%.asm}.lst; done; rm *.asm; tar cf - *' | tar xf - -C build/9
 q=; for x in "lm machine" "text1 texts1" "text2 texts2" "big bigs" "fetch fetch near" "store store near" "cons cons near cons1"; do set -- $x; n=$1; b=$2; shift 2
     [ -s build/9/$b ] && python3 $C/tools/asmobj.py $n build/9/$b build/9/a_$n.o "$@" || { echo "$b failed for the 6809"; exit 1; }; q="$q build/9/a_$n.o"; done
 o=; for f in $S os9; do $C/build/c1 -DOS9 -DBUILD=$N -I$C/include src/$f.c build/t.p && $C/build/c2n -9 build/t.p build/9/$f.o || { echo "in $f.c"; exit 1; }; o="$o build/9/$f.o"; done

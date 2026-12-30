@@ -2,6 +2,7 @@
 # Build the compiler (build/bc here, bc.pc for the CoCo) and the engine (build/brun).
 # Pascal and C must have been built, and pascal/tools/rt.sh: the compilers and basic are programs in Pascal, for crun.
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
+export BOX="$PWD/../tools/box.sh"
 P=../pascal; [ -f $P/build/p7 ] || { echo "build Pascal first: pascal/tools/build.sh"; exit 1; }
 [ -f $P/build/p7lib ] || { echo "build C, and then pascal/tools/rt.sh"; exit 1; }
 # forcrun FILE.pas PROGRAM [PAGES]: with PROGRAM's list of native routines, if there is one (what is there is P-code otherwise)
@@ -13,8 +14,8 @@ awk '/^ *{codes}$/ {while ((getline l < "build/codes") > 0) print l; next} {prin
 (cd build && fpc -Miso -Sa -Cr -Co -O1 -gl -vew -obc bc.pas > fpc.log 2>&1) || { grep -i "error\|fatal" build/fpc.log; exit 1; }
 forcrun build/bc.pas build/bc.pc src/bc || exit 1
 python3 $P/tools/pasm.py -B --inc build/tables.inc || exit 1
-podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
-    cd /w/basic/build && for m in funcs strs dbls files extra graph graph2 music; do timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I . -I ../engine -I ../../engine -l -o $m ../engine/$m.asm > $m.lst || exit; done; ls -l funcs strs dbls files extra graph graph2 music &&
+"$BOX" "$PWD/.." sh -c '
+    cd basic/build && for m in funcs strs dbls files extra graph graph2 music; do timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I . -I ../engine -I ../../engine -l -o $m ../engine/$m.asm > $m.lst || exit; done; ls -l funcs strs dbls files extra graph graph2 music &&
     timeout 60 lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o brun ../engine/brun.asm > brun.lst && os9 ident brun &&
     timeout 60 lwasm -3 -f os9 -o bccmd ../engine/bc.asm && timeout 60 lwasm -f os9 -o basiccmd ../engine/basic.asm' | grep -a "size\|rror\|root"
 # a module can be at $E000, and from $FE00 on is not its own

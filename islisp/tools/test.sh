@@ -6,6 +6,7 @@
 # RANDOM_FROM=n: 16 more programs by randomlisp.py, from number n. FRAMES says how long a session may be
 # ENG=9: what a 6809 gets; CPU=9: on a 6809, too, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; export W MallocNanoZone=0
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; [ "$CPU" = 9 ] && ENG=9; export VCC INI CPU NOS9 FRAMES=${FRAMES:-$((${CPU:+2 *} 14000))}
 [ -f build/islisp ] && [ -f build/islisp.pc ] || { echo "build it first"; exit 1; }
@@ -34,7 +35,7 @@ one() { n=$1; cd "$W/$n" || exit; n=${n%.c}
     f=$(sed -n '1s/.*(FRAMES=\([0-9]*\))$/\1/p' t); [ -n "$f" ] && FRAMES=$((f * ${SLOW:-1}))         # it says so if it takes long
     [ $1 != $n ] && FRAMES=$((FRAMES * 2)) && c=$(printf 'crun islisp c >x\ncrun islisp t.o >x2')
     printf '%s\n' "$c" "echo done >y" > go
-    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
+    "$BOX" "$W" sh -c 'cd $0; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
         for f in crun crunlib islisp.img; do os9 copy ../$f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy ../islisp.pc d.dsk,islisp; os9 copy -l t d.dsk,t; os9 copy -l go d.dsk,go; [ ! -f c ] || os9 copy -l c d.dsk,c' $1
     VCC_INI=run.ini VCC_DISK1=d.dsk VCC_FRAMESKIP=100 VCC_SHOT_TEXT=screen timeout 100 "$VCC/build/vcc-headless" ~/roms/coco3.rom "$FRAMES" "DOS
 $(p 60)${CPU:+$(date +%Y/%m/%d) 12:00:00
@@ -43,7 +44,7 @@ $(p 4)chx /d1/cmds
 $(p 4)shell <go
 $(p 30)/dd/cmds/mfree
 " > log 2>&1; rm -f hd.vhd
-    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w/$0; os9 copy -l d.dsk,x got; os9 copy d.dsk,y y; [ ! -f c ] || os9 copy -l d.dsk,x2 x2' $1; [ $1 != $n ] && { cmp -s got $n.exp && mv x2 got; n=$1; cp ${n%.c}.exp $n.exp; } > /dev/null 2>&1
+    "$BOX" "$W" sh -c 'cd $0; os9 copy -l d.dsk,x got; os9 copy d.dsk,y y; [ ! -f c ] || os9 copy -l d.dsk,x2 x2' $1; [ $1 != $n ] && { cmp -s got $n.exp && mv x2 got; n=$1; cp ${n%.c}.exp $n.exp; } > /dev/null 2>&1
     if [ ! -f y ]; then echo "FAIL  $n did not finish: $(sed '/^ *$/d' screen | tail -5)"; elif cmp -s got $n.exp; then echo "ok $n"; else echo "FAIL  $n: $(diff got $n.exp | head -6)"; fi; }
 export -f one
 printf '%s\n' "$@" | xargs -P 8 -I{} bash -c 'one {}' > "$W/all"

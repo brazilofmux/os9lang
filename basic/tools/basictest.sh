@@ -4,6 +4,7 @@
 #   tools/basictest.sh [NAME ...]    JOBS=8 sessions at once, FRAMES=90000 each at most, KEEP=folder, V=n shows n lines; RAM=1: with 512K
 # CPU=9: on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 N=; [ "$CPU" = 9 ] && N=9
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/f" "$W/x"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; run=; skip=; long=; typed=
@@ -45,7 +46,7 @@ session() { # NUMBER TEST ...
     for n in "$@"; do [ -f "$n" ] || [ "$1" = keys ] && continue; cp "$W/f/$n.bas" "$d/f/"; i=$(ls tests/s*/"$n".in "$EXTRA/$n.in" 2>/dev/null | head -1)
         printf 'new\n1 print "==%s"\nrun\nnew\ny\nload %s\nrun\n' "$n" "$n" >> "$d/script"; [ -n "$i" ] && cat "$i" >> "$d/script"; done
     printf "new\nsystem\n" >> "$d/script"; [ -f "$1" ] && { cp "$1" "$d/script"; cp tests/prompt/disk/*.bas "$d/f/"; }
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 copy -l script d.dsk,script
+    "$BOX" "$d" sh -c 'os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 copy -l script d.dsk,script
         for f in c/*; do os9 copy $f d.dsk,CMDS/${f#c/}; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/${f#c/}; done; for f in f/*; do [ ! -f $f ] || os9 copy -l $f d.dsk,${f#f/}; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" -e "s|^RamSize=.*|RamSize=${RAM:-2}|" "$INI" > "$d/run.ini"
@@ -62,7 +63,7 @@ $(p 4)$keys
 $(p ${WAIT:-60})$last
 $(p ${WAIT:-60})echo all done >done.x
 " > "$d/log" 2>&1; rm -f "$d/hd.vhd"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; for f in out out.e done.x; do os9 copy -l d.dsk,$f $f; done' > /dev/null 2>&1
+    "$BOX" "$d" sh -c 'for f in out out.e done.x; do os9 copy -l d.dsk,$f $f; done' > /dev/null 2>&1
 }
 # (WAIT: what is typed while a program shows its picture is lost, so these two come late)
 # (a program that looks for keys eats the script: that one is last, in a session of its own)

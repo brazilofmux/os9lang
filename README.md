@@ -52,7 +52,7 @@ Each language has its tests, which run under NitrOS-9 on both processors: standa
 | `docs/6809.md`, `docs/one-runner.md` | how the 6809 and the one runner came about |
 | `tools/` | tests and disks |
 
-They are built on a Mac, with `clang`, Python, `podman` and the container `cmoc` for `lwasm` and the disk tools; Pascal's compiler also needs Free Pascal. The tests need VCC's `vcc-headless`, NitrOS-9 and the CoCo 3's ROM, which are not here. C comes first, as most others are written in it:
+They are built on a Mac, with `clang`, Python, and `lwasm` and `os9` from [lwtools](http://www.lwtools.ca) and [ToolShed](https://github.com/nitros9project/toolshed): those installed here or, if there are none, those in the container `cmoc`, with `podman` (`tools/box.sh`); Pascal's compiler also needs Free Pascal. The tests need VCC's `vcc-headless`, NitrOS-9 and the CoCo 3's ROM, which are not here. C comes first, as most others are written in it:
 
     c/tools/build.sh
     cobol/tools/build.sh                     xbase, islisp and sort in the same way

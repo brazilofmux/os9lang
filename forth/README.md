@@ -18,7 +18,7 @@ A Forth with 16-bit cells, for a CoCo 3 with NitrOS-9 Level 2, a 6309 or a 6809.
 - `system.f`: loads all of it and saves the command `forth`.
 - `stub.asm`: what starts a saved module.
 - `../tools/build.sh`: assembles `build/forth63`, and `build/9/forth63` for a 6809
-  (lwasm, in the cmoc container).
+  (with lwasm; `../tools/box.sh` finds it).
 - `../tools/run.sh FRAMES FILE...`: runs Forth source under NitrOS-9 in VCC.
 - `../tools/test.sh`: runs all the tests; with `CPU=9` on a 6809.
 - `../tools/disk.sh [DISK]`: makes an OS-9 disk with the command `forth` on it.

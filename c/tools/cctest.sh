@@ -3,6 +3,7 @@
 # with "self" (and one of these names) compiles itself: c1, c2, c2n, c3 and cc0 must be what tools/build.sh made of them here.
 # CPU=9: all that on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 if [ "$1" = self ] && [ -z "$2" ]; then     # each at the same time
     bad=0; j=; for p in cc0 c3 c2 c2n c1; do tools/cctest.sh self $p & j="$j $!"; done; for k in $j; do wait $k || bad=1; done; exit $bad; fi
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
@@ -23,7 +24,7 @@ if [ "$1" = self ]; then case $2 in cc0) L="-n ${N:+-DM6809 }cc0.c|-o xcc0";; c2
 else L="queens.c|;-DN=21 a.c b.c|;-c b.c|;-DN=4 a.c b.o|-o ab4;-n -DN=5 a.c b.c|-o na;-f names -DN=6 a.c b.c|-o fa;-n queens.c|-o nq;-g cknull.c|-o ck;-g -n cknull.c|-o nck;lib_str.c|;long.c|;-n long.c|-o nlong;toolong.c|;bad.c|;bad2.c|;nothere.c|;|"; fi
 { IFS=';'; for c in $L; do c="c89 ${c%|*} ${c#*|}"; echo "echo ==$c"; echo "$c"; done
   if [ "$1" != self ]; then for c in queens a ab4 na fa nq lib_str long nlong ck nck; do echo "echo ==$c"; echo "crun $c"; done; fi; echo "echo ==dir"; echo "/dd/cmds/dir"; } | sed 's/ *$//' > "$W/go"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC
+"$BOX" "$W" sh -c 'rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC
     for f in crun crunlib c89 cc0 c1 c2 c2n c3; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy clib d.dsk,CC/clib
     for f in *.h; do os9 copy -l $f d.dsk,CC/$f; done; for f in go names *.pages *.c; do os9 copy -l $f d.dsk,$f; done' || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
@@ -37,7 +38,7 @@ $(p 5)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >out >>out.e
 " > "$W/log" 2>&1; rm -f "$W/hd.vhd"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; os9 copy -r -l d.dsk,out out; os9 copy -r -l d.dsk,out.e out.e; for f in xcc0 xc1 xc2 xc2n xc3; do os9 copy -r d.dsk,$f $f 2>/dev/null; done; true'
+"$BOX" "$W" sh -c 'os9 copy -r -l d.dsk,out out; os9 copy -r -l d.dsk,out.e out.e; for f in xcc0 xc1 xc2 xc2n xc3; do os9 copy -r d.dsk,$f $f 2>/dev/null; done; true'
 part() { sed -n "/^==$1\$/,/^==/p" "$W/out" | grep -v '^=='; }; bad=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1: $3"; bad=1; fi; }
 if [ "$1" = self ]; then cmp "$W/x$2" build/$N/$2.pc && echo "PASS  $2 makes itself" || bad=1; cat "$W/out.e" | tr '\r' '\n' | grep -v "^ *$" | head -5; exit $bad; fi

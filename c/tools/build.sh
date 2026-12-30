@@ -3,6 +3,7 @@
 # for c3, build/c.lib for pasm.py, which does what c2 and c3 do. Then the same programs for the CoCo
 # (build/*.pc), with the command c89.
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
+export BOX="$PWD/../tools/box.sh"
 rm -f build/gfx build/far build/c1 build/c2 build/c2n build/c3 build/crun build/crunlib build/crunerr build/c89 build/c.lib build/clib build/*.pc
 python3 ../pascal/tools/pasm.py -C --inc build/tables.inc || exit 1
 CF="-std=c89 -pedantic -Wall -Wextra -Wno-comment -Wno-sign-compare -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
@@ -10,8 +11,8 @@ for p in c1 c2 c3; do
     clang $CF -o build/$p -Isrc -Ibuild src/$p.c || exit 1
 done
 clang -DNATIVE $CF -o build/c2n -Isrc -Ibuild src/c2.c || exit 1       # c2 that makes native code
-podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
-    cd /w/c/build && timeout 60 lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o crun ../engine/crun.asm > crun.lst && os9 ident crun && lwasm -3 -f os9 -o c89 ../engine/cc.asm &&
+"$BOX" "$PWD/.." sh -c '
+    cd c/build && timeout 60 lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o crun ../engine/crun.asm > crun.lst && os9 ident crun && lwasm -3 -f os9 -o c89 ../engine/cc.asm &&
     timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I . -I ../engine -I ../../engine -l -o crunlib ../engine/crunlib.asm > crunlib.lst &&
     timeout 60 lwasm -3 -f raw --pragma=nodollarlocal -I . -I ../engine -I ../../engine -l -o crunerr ../engine/crunerr.asm > crunerr.lst &&
     timeout 60 lwasm -3 -f raw --pragma=nodollarlocal,autobranchlength -I . -I ../engine -I ../../engine -l -o gfx ../lib/gfx.asm > gfx.lst &&
@@ -24,8 +25,8 @@ python3 tools/versions.py || exit 1
 mkdir -p build/9 && rm -f build/9/* && python3 ../engine/to9.py engine/crun.asm build/9/crun.asm && python3 ../engine/to9.py engine/crunerr.asm build/9/crunerr.asm || exit 1
 for k in 1 2 3; do python3 ../engine/to9.py -D LIB$k engine/crunlib.asm build/9/crunlib$k.asm || exit 1; done
 for f in gfx far; do python3 ../engine/to9.py -I engine lib/$f.asm build/9/$f.asm || exit 1; done
-(cd build/9 && tar cf - *.asm) | podman run -i --rm localhost/cmoc:latest sh -c '
-    mkdir /tmp/9 && cd /tmp/9 && tar xf - && timeout 60 lwasm -9 -f os9 -l -o crun crun.asm > crun.lst
+(cd build/9 && tar cf - *.asm) | "$BOX" - sh -c '
+    tar xf - && timeout 60 lwasm -9 -f os9 -l -o crun crun.asm > crun.lst
     for f in crunlib1 crunlib2 crunlib3 crunerr gfx far; do timeout 60 lwasm -9 -f raw --pragma=nodollarlocal -l -o $f $f.asm > $f.lst; done; tar cf - crun crun*[123r] gfx far *.lst' | tar xf - -C build/9
 python3 -c 'import sys
 r = lambda f: open("build/9/" + f, "rb").read()

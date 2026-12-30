@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the compiler (build/p7, with Free Pascal) and the engine (build/prun).
 cd "$(dirname "$0")/.." && mkdir -p build || exit 1
+export BOX="$PWD/../tools/box.sh"
 S=src; rm -f build/prun build/reals
 # G: the generator, pcode (for prun) or crun (for C's engine: build/p7n; ../docs/one-runner.md)
 parts() { cat $S/head.pas $S/$1 $S/$G/const.pas $2 $S/types.pas $S/$G/type.pas $S/vars.pas \
@@ -15,8 +16,8 @@ for f in p7 p7n; do
 done
 build/p7 lib/math.pas build/math.p && build/p7 build/p7c.pas build/p7c.p || exit 1
 python3 tools/pasm.py --inc build/tables.inc && python3 tools/pasm.py --lib build/mathlib.p || exit 1
-podman run --rm --user 0:0 -v "$PWD/..":/w localhost/cmoc:latest sh -c '
-    cd /w/pascal/build && lwasm -3 -f raw -I ../engine -I ../../engine -l -o reals ../engine/reals.asm > reals.lst &&
+"$BOX" "$PWD/.." sh -c '
+    cd pascal/build && lwasm -3 -f raw -I ../engine -I ../../engine -l -o reals ../engine/reals.asm > reals.lst &&
     lwasm -3 -f os9 -I . -I ../engine -I ../../engine -l -o prun ../engine/prun.asm > prun.lst && os9 ident prun' | grep -a "size\|rror\|CRC"
 for f in reals prun; do [ -s build/$f ] || { echo "build: no build/$f"; exit 1; }; done
 # p7 and the assembler for the CoCo, compiled by p7; and the assembler for here

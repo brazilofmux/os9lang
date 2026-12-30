@@ -4,6 +4,7 @@
 # ONLY="names": these programs of tests and examples. Without it there are seven sessions at once, as a disk has no room for more
 # CPU=9: all that on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 if [ -z "$ONLY$PROGS" ]; then
     A=$(mktemp -d); trap 'rm -rf "$A"' EXIT; k=0
     for t in "flow evaluate tables copy arith cond edit decl" "flow display screens screens2 files print rc" "flow altkey fromxb" "flow roster longfile" "flow sorts locks" "flow reports1 reports2 reports3" "flow funcs strings parts init searches calls"; do
@@ -15,7 +16,7 @@ N=; [ "$CPU" = 9 ] && N=9; C=../c/build; cp $C/$N/{crun,crunlib} build/cobol "$W
 T=${ONLY:-flow}; for n in $T; do cp $(ls tests/$n.cob examples/$n.cob 2>/dev/null) "$W/p/"; done; cp tests/*.cpy "$W/p/"; cp tests/wrong.cob tests/several.cob tests/several.w/*.cob "$W/p/"
 [ -n "$PROGS" ] && for f in "$PROGS"/*.cob; do n=$(basename "$f" .cob); build/cob1 "-I$PROGS" "$f" "$W/x/t" > /dev/null 2>&1 && cp "$f" "$W/p/" && T="$T $n"; done; [ -n "$PROGS" ] && cp "$PROGS"/*.cpy "$W/p/" 2>/dev/null
 { echo "cobol wrong"; for n in $T; do echo "cobol $n"; done; echo "crun flow >flow.x"; echo "cobol -c others"; echo "cobol several logger others.o"; echo "crun several >sev.x"; echo "/dd/cmds/del sev.log"; echo "cobol nothere"; echo cobol; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC; os9 copy coblib d.dsk,CC/coblib
+"$BOX" "$W" sh -c 'rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS; os9 makdir d.dsk,CC; os9 copy coblib d.dsk,CC/coblib
     for f in crun crunlib cobol cc0 cob1 c2n c3; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy -l go d.dsk,go; os9 copy -l p/* d.dsk, ' || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
 cp -c "$(get VHDImage)" "$W/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$W/hd.vhd"; cp "$(get 'Disk#0')" "$W/boot.dsk"
@@ -28,7 +29,7 @@ $(p 5)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >out >>out.e
 " > "$W/log" 2>&1; rm -f "$W/hd.vhd"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; os9 copy -r -l d.dsk,out out; os9 copy -r -l d.dsk,out.e out.e; os9 copy -r -l d.dsk,flow.x flow.x; os9 copy -r -l d.dsk,sev.x sev.x; for f in $0; do os9 copy -r d.dsk,$f x/$f; done' "$T"
+"$BOX" "$W" sh -c 'os9 copy -r -l d.dsk,out out; os9 copy -r -l d.dsk,out.e out.e; os9 copy -r -l d.dsk,flow.x flow.x; os9 copy -r -l d.dsk,sev.x sev.x; for f in $0; do os9 copy -r d.dsk,$f x/$f; done' "$T"
 tr '\r' '\n' < "$W/out.e" > "$W/oe"; bad=0
 for n in $T; do
     d=tests; [ -f tests/$n.cob ] || d=examples; [ -f $d/$n.cob ] || d=$PROGS

@@ -81,7 +81,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAN = os.path.join(ROOT, "docs", "manuals")
 OUT = os.path.join(ROOT, "build", "manuals")
 HOME = os.path.expanduser("~")
-IMAGE = "localhost/cmoc:latest"
 BATCH = 24                      # examples on one machine
 WIDTH = 76                      # what fits a line of the book
 
@@ -130,9 +129,8 @@ def lines(text):
     return r
 
 
-def podman(folder, script):
-    return subprocess.run(["podman", "run", "--rm", "--user", "0:0", "-v", folder + ":/w", IMAGE, "sh", "-c", "cd /w; " + script],
-                          capture_output=True, text=True)
+def os9tools(folder, script):
+    return subprocess.run([ROOT + "/tools/box.sh", folder, "sh", "-c", script], capture_output=True, text=True)
 
 
 def ini(cpu, w):
@@ -214,7 +212,7 @@ class Basic:
             w = tempfile.mkdtemp()
             for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
             t = " ".join(files.values())
-            r = podman(w, f"os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in {t}; do os9 copy $f d.dsk,CMDS/$f && os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f || exit 1; done")
+            r = os9tools(w, f"os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in {t}; do os9 copy $f d.dsk,CMDS/$f && os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f || exit 1; done")
             if r.returncode: sys.exit("manual: no disk with BASIC: " + r.stderr)
             shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
         return d
@@ -294,7 +292,7 @@ class C:
         if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
             w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS"); os.mkdir(w + "/CC")
             for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
-            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; "
+            r = os9tools(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; "
                           "for f in CC/*; do case $f in *.h) os9 copy -l $f d.dsk,$f;; *) os9 copy $f d.dsk,$f;; esac || exit 1; done")
             if r.returncode: sys.exit("manual: no disk with C: " + r.stderr)
             shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
@@ -390,7 +388,7 @@ class Pascal:
         if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
             w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS"); os.mkdir(w + "/CC")
             for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
-            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; os9 copy CC/p7lib d.dsk,CC/p7lib")
+            r = os9tools(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; os9 copy CC/p7lib d.dsk,CC/p7lib")
             if r.returncode: sys.exit("manual: no disk with Pascal: " + r.stderr)
             shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
         return d
@@ -471,7 +469,7 @@ class Cobol:
         if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
             w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS"); os.mkdir(w + "/CC")
             for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
-            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; [ ! -f CC/coblib ] || os9 copy CC/coblib d.dsk,CC/coblib")
+            r = os9tools(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && os9 makdir d.dsk,CC && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done; [ ! -f CC/coblib ] || os9 copy CC/coblib d.dsk,CC/coblib")
             if r.returncode: sys.exit("manual: no disk with COBOL: " + r.stderr)
             shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
         return d
@@ -589,7 +587,7 @@ class Xbase:
         if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
             w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS")
             for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
-            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done")
+            r = os9tools(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done")
             if r.returncode: sys.exit("manual: no disk with xBase: " + r.stderr)
             shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
         return d
@@ -671,7 +669,7 @@ class Xbase:
 
     def copy(w):
         "The folders of the examples go onto the disk"
-        r = podman(w, "cd folders; for d in *; do os9 makdir ../d.dsk,$d || exit 1; for f in $d/*; do case $f in *.dbf|*.dbt|*.ndx|*.frm|*.lbl|*.mem) os9 copy $f ../d.dsk,$f;; *) os9 copy -l $f ../d.dsk,$f;; esac || exit 1; done; done")
+        r = os9tools(w, "cd folders; for d in *; do os9 makdir ../d.dsk,$d || exit 1; for f in $d/*; do case $f in *.dbf|*.dbt|*.ndx|*.frm|*.lbl|*.mem) os9 copy $f ../d.dsk,$f;; *) os9 copy -l $f ../d.dsk,$f;; esac || exit 1; done; done")
         if r.returncode: sys.exit("manual: files not copied: " + r.stdout + r.stderr)
 
     def words():
@@ -749,7 +747,7 @@ class Islisp:
         if not os.path.exists(d) or os.path.getmtime(d) < max(map(os.path.getmtime, files)):
             w = tempfile.mkdtemp(); os.mkdir(w + "/CMDS")
             for f, t in files.items(): shutil.copy(f, f"{w}/{t}")
-            r = podman(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done")
+            r = os9tools(w, "os9 format -e -t80 -ds -dd -q d.dsk && os9 makdir d.dsk,CMDS && for f in CMDS/*; do os9 copy $f d.dsk,$f && os9 attr -q -e -r -w -pe -pr d.dsk,$f || exit 1; done")
             if r.returncode: sys.exit("manual: no disk with ISLISP: " + r.stderr)
             shutil.copy(w + "/d.dsk", d); shutil.rmtree(w)
         return d
@@ -914,7 +912,7 @@ def machine(lang, cpu, batch):
             for f in e.attrs.get("needs", "").split(): shutil.copy(f"{ROOT}/{f}", w + "/in/")
         if not go: return [said[n] for n in range(len(batch))]
         write(w + "/in/go", lang.first + "\n".join(go) + "\necho x >zz\n")
-        r = podman(w, "for f in in/*; do os9 copy -l $f d.dsk,$(basename $f) || exit 1; done; for f in bin/*; do [ ! -f $f ] || os9 copy $f d.dsk,$(basename $f) || exit 1; done")
+        r = os9tools(w, "for f in in/*; do os9 copy -l $f d.dsk,$(basename $f) || exit 1; done; for f in bin/*; do [ ! -f $f ] || os9 copy $f d.dsk,$(basename $f) || exit 1; done")
         if r.returncode: sys.exit("manual: files not copied: " + r.stderr)
         if os.path.isdir(w + "/folders"): lang.copy(w)
         p = lambda n: "~" * n
@@ -924,7 +922,7 @@ def machine(lang, cpu, batch):
         vcc = os.environ.get("VCC", HOME + "/vcc")
         with open(w + "/log", "w") as log:
             subprocess.run([vcc + "/build/vcc-headless", HOME + "/roms/coco3.rom", str(frames), keys], env=env, stdout=log, stderr=log, timeout=300)
-        podman(w, "mkdir o; for f in $(os9 dir d.dsk | tail -n +3); do case $f in o[0-9]*|z*|errs) os9 copy -l d.dsk,$f o/$f;; esac; done" + "".join(f"; os9 copy d.dsk,o{n}a o/r{n}" for n, e in enumerate(batch) if "screen" in e.classes))
+        os9tools(w, "mkdir o; for f in $(os9 dir d.dsk | tail -n +3); do case $f in o[0-9]*|z*|errs) os9 copy -l d.dsk,$f o/$f;; esac; done" + "".join(f"; os9 copy d.dsk,o{n}a o/r{n}" for n, e in enumerate(batch) if "screen" in e.classes))
         res = []
         for n in range(len(batch)):
             if n in said: res.append(said[n]); continue
