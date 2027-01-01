@@ -3,7 +3,7 @@
 # the output must be NAME.exp, then "exit" and the status if that is not 0.
 #   tools/test.sh [NAME ...]      (KEEP=folder keeps everything, V=n shows n lines of a difference)
 # A NAME.err is what the compiler must say instead, NAME.inp the input, NAME.arg the
-# parameters, and the folder NAME.d has the other files of the program. EXTRA=folder has more tests.
+# parameters, and the folder NAME.d has the other files of the program, also in assembler. EXTRA=folder has more tests.
 # NATIVE=1: the programs in native code, by c2n; NATIVE=2: the library, too; NATIVE=9: both without 6309 instructions.
 # CHECK=1: all with -g, the checks of pointers; NAME.opt has c1's options for one program.
 # ENG=9: with the crun for a 6809; CPU=9: on a 6809, too, with the NitrOS-9 disk that NOS9 names (80 tracks, two sides).
@@ -11,7 +11,7 @@
 cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
-[ "$NATIVE" = 9 ] && ENG=9; run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib; [ "$CPU$ENG" ] && lib=build/clib9; [ "$NATIVE" = 9 ] && { c2="build/c2n -9"; lib=build/lib9; }
+[ "$NATIVE" = 9 ] || [ "$CPU" = 9 ] && ENG=9; run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib; [ "$CPU$ENG" ] && lib=build/clib9; [ "$NATIVE" = 9 ] && { c2="build/c2n -9"; lib=build/lib9; }
 [ -f build/c.lib ] || { echo "build it first"; exit 1; }
 for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     n=$(basename "$f" .c); e=${f%.c}
@@ -25,10 +25,11 @@ for f in tests/*.c ${EXTRA:+"$EXTRA"/*.c}; do
     fi
     mkdir -p "$W/2"; two=        # c2 and c3 must make the same of it as pasm.py
     for g in "$f" "$e.d"/*.c; do [ -f "$g" ] && { m="$W/2/$(basename "$g" .c)"; build/c1 $opt -Iinclude "$g" "$m.p" > /dev/null 2>&1 && $c2 "$m.p" "$m.o" >> "$W/$n.msg2" 2>&1; two="$two $m.o"; }; done
+    for g in "$e.d"/*.asm; do [ -f "$g" ] && { m="$W/2/$(basename "$g")"; python3 tools/asm.py ${ENG:+-9} "$g" "$m.o" >> "$W/$n.msg2" 2>&1; two="$two $m.o"; }; done
     build/c3 $two $lib "$W/2/prog" >> "$W/$n.msg2" 2>&1
     more=                       # the other files of a program are in a folder
     for g in "$e.d"/*.c; do [ -f "$g" ] && { m="$W/$n.$(basename "$g" .c).p"; build/c1 -S $opt -Iinclude "$g" "$m" >> "$W/$n.msg" 2>&1 || st=$?; more="$more $m"; }; done
-    if grep -q '<far.h>' "$f"; then cp "$W/2/prog" "$W/o/$n"        # (pasm.py does not know functions in assembler)
+    if grep -q '<far.h>' "$f" || ls "$e.d"/*.asm > /dev/null 2>&1; then cp "$W/2/prog" "$W/o/$n"        # (pasm.py does not know functions in assembler)
     elif [ $st != 0 ] || ! python3 ../pascal/tools/pasm.py -C "$W/$n.p" $more build/c.lib "$W/o/$n" >> "$W/$n.msg" 2>&1; then
         echo "FAIL  $n: $(head -3 "$W/$n.msg")"; bad=$((bad+1)); continue; fi
     if [ "$CPU" = 9 ] || [ -n "$NATIVE" ]; then grep -q . "$W/$n.msg2" && { echo "FAIL  $n: $(head -2 "$W/$n.msg2")"; bad=$((bad+1)); continue; }; cp "$W/2/prog" "$W/o/$n"; fi

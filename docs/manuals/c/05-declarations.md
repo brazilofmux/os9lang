@@ -148,7 +148,7 @@ int main(void)
 ```
 
 An array's size is a constant, and at least 1. It can be left out if values follow, or for an `extern` or a
-parameter. An array cannot be larger than 65535 bytes, and all variables together must fit into the memory (section 19.1).
+parameter. An array cannot be larger than 65535 bytes, and all variables together must fit into the memory (section 20.1).
 
 ## Values at the beginning {#initializers}
 

@@ -21,6 +21,7 @@ chapters:
   - 16-graphics.md
   - 17-checks.md
   - 18-native.md
-  - 19-limits.md
-  - 20-messages.md
-  - 21-index.md
+  - 19-assembler.md
+  - 20-limits.md
+  - 21-messages.md
+  - 22-index.md

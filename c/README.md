@@ -25,6 +25,8 @@ other. The compiler itself is native code.
   and what `math.h` needs: a file `crunlib` beside `crun`, read only for a program that needs it.
 - `lib/` and `include/` are the library.
 - `tools/build.sh` builds all three, `tools/test.sh` runs the tests under NitrOS-9 in VCC (`NATIVE=1`: in native code, `CHECK=1`: with `-g`), `tools/cctest.sh` tests `c89` there; with `self`, it compiles itself.
+- `tools/cc.sh prog.c fast.asm` also takes functions in assembler, for the loops that must be fast: `tools/asm.py` makes an object file of them, which `c89` on the CoCo links as well. Chapter 19 of the manual
+  describes it; `tools/asmtest.sh` tests what it says of mistakes. It needs `lwasm`, or podman with a container that has it (`ASM_IMAGE`).
 - `tools/pictest.sh` compares pictures: what the emulated CoCo 3 shows with what the same drawing code makes on the Mac (`pictures/`, `tools/gmodel.c`).
 - `tools/randomc.py`, `randomreal.py`, `randompp.py` and `randomprintf.py` make random programs to compare with `clang`.
 - `tools/pages.sh` looks for the best way to put the compiler's functions into pages: `src/*.pages`.

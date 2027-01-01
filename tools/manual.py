@@ -27,7 +27,7 @@ and with attributes, for .run:
 For C an example is a program, or, if it has no main, what stands in main:
   ```{.c .run .shell}      commands for the shell; the files before it are there
   opt="-g -n"  args="a b"  the compiler's options, the program's arguments
-  also="two.c"             compiled and linked with it, a file="" from before
+  also="two.c"             compiled and linked with it, a file="" from before; also in assembler, "two.asm"
   .whole                   a whole file, though it has no main
   .differs, .noqb          clang, the referee, writes something else; not for it
   NATIVE=1 in the environment: all in native code
@@ -316,7 +316,9 @@ class C:
         native = "-n" in opts or os.environ.get("NATIVE"); opts = [o for o in opts if o != "-n"]
         sh = lambda *a: subprocess.run(a, capture_output=True, text=True, cwd=d, encoding="latin-1")
         for f in C.folder(e, d):
-            o = f[:-2] + ".o"
+            o = os.path.splitext(f)[0] + ".o"
+            if f.endswith(".asm"):
+                r = sh("python3", C.DIR + "/tools/asm.py", *(["-9"] if nine else []), f, o); said += r.stdout + r.stderr; objs.append(o); continue
             r = sh(b + "c1", *opts, "-I" + C.DIR + "/include", f, "t.p"); said += r.stdout + r.stderr
             if r.returncode: continue
             r = sh(b + ("c2n" if native else "c2"), *(["-9"] if native and nine else []), "t.p", o); said += r.stdout + r.stderr; objs.append(o)

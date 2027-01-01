@@ -12,7 +12,7 @@ The language is that of the standard of 1989, ANSI X3.159-1989, which is also
 ISO 9899:1990: "C89" for short, and so the command is `c89`. What the standard says
 decides what is right here. It leaves many things to each compiler; this manual says
 what they are here. Where this C has less than the standard, or something
-else, this manual names it; chapter 19 has all of it in one list. A difference that
+else, this manual names it; chapter 20 has all of it in one list. A difference that
 is not named is a defect: please report it at `github.com/brazilofmux/os9lang`.
 
 ## How this manual is checked {-}

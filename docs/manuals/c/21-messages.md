@@ -9,7 +9,7 @@ There is only one at a time: the compiler stops at the first mistake. It says wh
 |----------------------|----------------------|
 | a quote is missing | `"` or `'` before the end of the line |
 | a comment does not end | |
-| a string is too long, a word is too long | section 19.1 |
+| a string is too long, a word is too long | section 20.1 |
 | a bad digit in a number, a number's exponent is missing | |
 | this number is too large, this number is too long | |
 | this cannot be: ... | a character that C does not have |
@@ -49,7 +49,7 @@ There is only one at a time: the compiler stops at the first mistake. It says wh
 | this is an enum: ..., this is a struct: ... | the tag belongs to the other kind |
 | a parameter's name is missing, this is not a parameter: ... | |
 | the variables are too large | |
-| the program is too large | too many names for the compiler's memory (section 19.1) |
+| the program is too large | too many names for the compiler's memory (section 20.1) |
 
 ## About expressions {#messages-expressions}
 
