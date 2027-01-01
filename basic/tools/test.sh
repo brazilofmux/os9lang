@@ -11,6 +11,7 @@
 # ENG=9: with the brun for a 6809 (tools/build9.sh); CPU=9: on a 6809, too, booted from the disk NOS9.
 # ORACLE=command also holds the .exp files to another BASIC, run on each program.
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 rm -f "$W"/r/*; mkdir -p "$W/o" "$W/r" "$W/x"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 [ "$CPU" = 9 ] && ENG=9; [ -f build/$ENG/brun ] || { echo "build it first"; exit 1; }
@@ -40,7 +41,7 @@ session() { # NUMBER TEST ...
     [ "$CPU" = 9 ] && { cp "$NOS9" "$d/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$d/run.ini"; }
     cp build/$ENG/brun build/$ENG/brunlib ../c/build/$ENG/crun ../c/build/$ENG/crunlib "$d/"; cp build/$ENG/runner.pc "$d/runner"; for n in "$@"; do cp "$W/o/$n" "$d/o/"; [ -f "$W/x/$n.in" ] && tr "\n" "\r" < "$W/x/$n.in" > "$d/o/$n.in"; done
     { for n in "$@"; do i=; [ -f "$W/x/$n.in" ] && i="<$n.in "; if [ -n "$MEM" ]; then echo "crun runner $n @brunlib $i>$n.x >>$n.e"; else echo "brun $n $i>$n.x >>$n.e"; fi; done; echo "echo all done >done.x"; } > "$d/go"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
+    "$BOX" "$d" sh -c 'rm -f d1.dsk
         os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; os9 copy brun d1.dsk,CMDS/brun
         os9 copy brunlib d1.dsk,CMDS/brunlib; os9 copy crun d1.dsk,CMDS/crun; os9 copy crunlib d1.dsk,CMDS/crunlib; os9 copy runner d1.dsk,runner; for f in brun brunlib crun crunlib; do os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
         for f in o/*; do os9 copy $f d1.dsk,$(basename $f); done; true' || return
@@ -54,7 +55,7 @@ $(p 4)/dd/cmds/mfree
 $(p 4)shell <go >>go.e
 $(p 60)/dd/cmds/mfree
 " > "$d/log" 2>&1; rm -f "$d/hd.vhd"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; for f in "$@"; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 free d1.dsk | sed -n "s/ Free sectors.*//p" > free' sh "$@"
+    "$BOX" "$d" sh -c 'for f in "$@"; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 free d1.dsk | sed -n "s/ Free sectors.*//p" > free' sh "$@"
 }
 if [ -n "$run" ]; then
 set -- $run; JOBS=${JOBS:-$(($# > 120 ? ($# + 29) / 30 : 4))}      # about 40 fill a disk

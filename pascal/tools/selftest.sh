@@ -6,6 +6,7 @@
 # RUN=crun: the same for crun, with p7n, c2n and c3; with CPU=9 on a 6809, booted from the disk NOS9.
 # The programs are shared out over JOBS sessions of NitrOS-9 at once.
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 export W VCC="${VCC:-$HOME/vcc}" INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}" FRAMES="${FRAMES:-150000}" RUN CPU NOS9 N= NINE=; [ "$CPU" = 9 ] && N=9 && NINE=-9
 JOBS=${JOBS:-10}; [ $# -gt 0 ] || set -- tests/*/*.pas; k=0
@@ -29,7 +30,7 @@ one() {
         echo "prun p7 $n.pas $n.p >$n.m"
         [ "$s" = "$W/s$n" ] && echo "/dd/cmds/del p7 $n.pas"        # room for more
         [ -f "$s/mac/$n.x" ] && echo "prun pasm $n.p $n.x mathlib reals >$n.pm"; done; echo "echo all done >done.x"; } > "$s/go"
-    podman run --rm --user 0:0 -v "$s":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null
+    "$BOX" "$s" sh -c 'rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null
         os9 makdir d.dsk,CMDS; for f in cmds/*; do os9 copy $f d.dsk,CMDS/${f#*/}; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/${f#*/}; done
         for f in data/*; do os9 copy $f d.dsk,${f#*/}; done; os9 copy -l go d.dsk,go; for f in in/*; do os9 copy -l $f d.dsk,$(basename $f); done' || exit 1
     get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
@@ -43,7 +44,7 @@ $(p 5)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >>go.e
 " > "$s/log" 2>&1; rm -f "$s/hd.vhd"
-    podman run --rm --user 0:0 -e T="$T" -v "$s":/w localhost/cmoc:latest sh -c 'cd /w; for f in in/*; do n=$(basename $f .pas); os9 copy $T d.dsk,$n.p out/$n.p; os9 copy -l d.dsk,$n.m out/$n.m; os9 copy d.dsk,$n.x out/$n.x; os9 copy -l d.dsk,$n.pm out/$n.pm; done 2>/dev/null; os9 copy -l d.dsk,go.e go.e; os9 copy -l d.dsk,done.x done.x' 2>/dev/null
+    "$BOX" "$s" sh -c 'for f in in/*; do n=$(basename $f .pas); os9 copy $0 d.dsk,$n.p out/$n.p; os9 copy -l d.dsk,$n.m out/$n.m; os9 copy d.dsk,$n.x out/$n.x; os9 copy -l d.dsk,$n.pm out/$n.pm; done 2>/dev/null; os9 copy -l d.dsk,go.e go.e; os9 copy -l d.dsk,done.x done.x' "$T" 2>/dev/null
     [ -f "$s/done.x" ] || echo "FAIL  $(basename "$s"): the session did not finish"
     for f in "$s"/in/*; do n=$(basename "$f" .pas)
         if cmp -s "$s/mac/$n.p" "$s/out/$n.p" && cmp -s "$s/mac/$n.m" "$s/out/$n.m" &&

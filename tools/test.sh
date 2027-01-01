@@ -3,6 +3,7 @@
 # (FORTH2012_DIR has its src folder; it is not kept here) and our own.
 # CPU=9 or ENG=9: as for run.sh.
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/tools/box.sh"
 D="${FORTH2012_DIR:-$HOME/refs/forth/forth2012-test-suite/src}"
 W="${KEEP:-$(mktemp -d)}"; [ -n "$KEEP" ] || trap 'rm -rf "$W"' EXIT
 [ -f build/9/forth63 ] || tools/build.sh >/dev/null || exit 1
@@ -109,7 +110,7 @@ SECOND LINE
 ~~" KEEPDISK="$W/ed.dsk" tools/run.sh 16000 forth/tests/editing.f forth/core.f forth/save.f forth/overlay.f \
         forth/ovsave.f forth/block.f forth/edit.f > "$W/editor.out" 2>&1
     bad=; grep -aq '^729  ok' "$W/editor.out" || bad=" [729]"
-    podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest os9 copy /w/ed.dsk,blocks /w/edited 2>/dev/null
+    "$BOX" "$W" os9 copy ed.dsk,blocks edited 2>/dev/null
     tools/blocks.py unpack "$W/edited" "$W/edited.txt"
     printf '\n\f\n: sq dup * ;\n: cube dup sq * ;\n9 cube .\n\n\n: lxyast ;\n\f\nblock two\n' |
         cmp -s - "$W/edited.txt" || bad="$bad [the text]"

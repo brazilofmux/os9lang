@@ -2,6 +2,7 @@
 # brun and brunlib for a 6809, in build/9: ../engine/to9.py writes the sources without the 6309's instructions. build.sh has run.
 # A part must know what the others need after a call of its routines, so they are translated until that stays the same (needs)
 cd "$(dirname "$0")/../engine" || exit 1
+export BOX="$PWD/../../tools/box.sh"
 B=../build/9; mkdir -p $B && rm -f $B/brun $B/brunlib $B/*.asm $B/needs*; W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 L="brun funcs strs dbls dfun files extra graph graph2 graph3 music"
 D=r_dsin,r_dcos,r_dtan,r_datn,r_dexp,r_dlog,r_dpow,r_dsqr           # these are a page of their own
@@ -19,8 +20,8 @@ for n in sorted(d): print(n, "".join(sorted(d[n])))' > "$W/new"
     cmp -s "$W/new" "$W/needs" && break; mv "$W/new" "$W/needs"
 done
 [ $pass = 6 ] && { echo "brun for a 6809: the parts do not agree"; exit 1; }
-(cd $B && tar cf - $(for f in $L; do echo $f.asm; done)) | podman run -i --rm localhost/cmoc:latest sh -c '
-    mkdir /tmp/9 && cd /tmp/9 && tar xf - && timeout 60 lwasm -9 -f os9 -l -o brun brun.asm > brun.lst
+(cd $B && tar cf - $(for f in $L; do echo $f.asm; done)) | "$BOX" - sh -c '
+    tar xf - && timeout 60 lwasm -9 -f os9 -l -o brun brun.asm > brun.lst
     for f in "$@"; do [ $f = brun ] || timeout 60 lwasm -9 -f raw --pragma=nodollarlocal -l -o $f $f.asm > $f.lst; done; tar cf - *.lst $(ls | grep -v "[.]")' sh $L | tar xf - -C $B
 for f in $L; do [ -s $B/$f ] || { echo "$f for a 6809 is missing"; exit 1; }; done
 [ "$(wc -c < $B/brun)" -le 7680 ] || { echo "brun for a 6809 is too large"; exit 1; }

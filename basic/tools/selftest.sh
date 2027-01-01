@@ -5,6 +5,7 @@
 # bcasm has no room for must be refused there as here.
 # CPU=9: on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 N=; [ "$CPU" = 9 ] && N=9
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/p" "$W/r"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"; run=; JOBS=${JOBS:-8}; k=0
@@ -22,7 +23,7 @@ session() { # NUMBER
     local d="$W/$1" names; names=$(cd "$d/s" && ls | sed 's/\.[a-z]*$//' | sort -u); cp build/$N/bc.pc "$d/bc"; cp build/$N/bcasm.pc "$d/bcasm"; cp ../c/build/$N/crun ../c/build/$N/crunlib "$d/"
     { for n in $names; do [ -f "$d/s/$n.bas" ] && echo "crun bc $n.bas $n.p $n.q >$n.m"
         [ -f "$W/p/$n.a" ] && echo "crun bcasm $n.p $n.q $n.x >$n.a"; done; echo "echo all done >done.x"; } > "$d/go"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
+    "$BOX" "$d" sh -c 'rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
         for f in crun crunlib; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy bc d.dsk,bc; os9 copy bcasm d.dsk,bcasm; os9 copy -l go d.dsk,go
         for f in s/*; do case $f in *.bas) os9 copy -l $f d.dsk,$(basename $f);; *) os9 copy $f d.dsk,$(basename $f);; esac; done' || return
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
@@ -35,7 +36,7 @@ $(p 20)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >>go.e
 " > "$d/log" 2>&1; rm -f "$d/hd.vhd"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; for n in $0; do os9 copy d.dsk,$n.p r/$n.p; os9 copy d.dsk,$n.q r/$n.q; os9 copy -l d.dsk,$n.m r/$n.m; os9 copy d.dsk,$n.x r/$n.x; os9 copy -l d.dsk,$n.a r/$n.a; done 2>/dev/null
+    "$BOX" "$d" sh -c 'for n in $0; do os9 copy d.dsk,$n.p r/$n.p; os9 copy d.dsk,$n.q r/$n.q; os9 copy -l d.dsk,$n.m r/$n.m; os9 copy d.dsk,$n.x r/$n.x; os9 copy -l d.dsk,$n.a r/$n.a; done 2>/dev/null
         os9 copy -l d.dsk,done.x r/done.x 2>/dev/null; os9 free d.dsk | sed -n "s/ Free sectors.*//p" > free' "$names"
 }
 for j in $(seq "$JOBS"); do session "$j" & done; wait

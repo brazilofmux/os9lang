@@ -8,6 +8,7 @@
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
 # ENG=9: what a 6809 gets (without the 6309's instructions); CPU=9: on a 6809, too, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1; C=../c; T=${TESTS:-tests}; [ "$CPU" = 9 ] && ENG=9
+export BOX="$PWD/../tools/box.sh"
 if [ $# = 0 ] && [ -z "$KEEP" ]; then              # all of them: in four sessions at once
     A=$(mktemp -d) || exit 1; trap 'rm -rf "$A"' EXIT; bad=0
     for k in 0 1 2 3; do SHARE=$k bash tools/test.sh $(ls "$T"/*.exp "$T"/*.err 2>/dev/null | sed 's|.*/||; s|\.[a-z]*$||' | sort -u | awk "NR % 4 == $k") > "$A/$k" 2>&1 & done; wait
@@ -38,7 +39,7 @@ sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|
 [ "$CPU" = 9 ] && { cp "$NOS9" "$W/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$W/run.ini"; }
 cp $C/build/${ENG:+9/}crun $C/build/${ENG:+9/}crunlib "$W/"
 { echo "-x"; for n in $run; do i=; [ -f "$W/i/$n.i" ] && i="<$n.i "; echo "crun $n $i>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
+"$BOX" "$W" sh -c 'rm -f d1.dsk
     os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; for f in crun crunlib; do os9 copy $f d1.dsk,CMDS/$f
     os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
     os9 copy o/* d1.dsk, ; for f in i/*; do [ -f $f ] && os9 copy $f d1.dsk,$(basename $f); done; true' || exit 1
@@ -53,7 +54,7 @@ $(p 4)shell <go >>go.e
 $(p 60)/dd/cmds/mfree
 " > "$W/log" 2>&1
 rm -f "$W/hd.vhd"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy d1.dsk,$f.x r/$f.b; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 copy -l d1.dsk,go.e go.e' "$run"
+"$BOX" "$W" sh -c 'for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy d1.dsk,$f.x r/$f.b; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 copy -l d1.dsk,go.e go.e' "$run"
 python3 - "$W" $run <<'EOF'
 import re, sys
 r = re.split(r"\{Term\|\d+\}/D1:", open(sys.argv[1] + "/go.e", errors="replace").read())[2:]
@@ -66,7 +67,7 @@ for n in $run; do
     p=$T/$n.prg; [ -f "$p" ] || p=examples/$n.prg
     if [ "$T" = tests ] && [ -f "$p" ]; then      # xBase reads what the program wrote
         mkdir -p "$W/x/$n"; cp "$p" "$W/x/$n/$n.prg"
-        podman run -i --rm localhost/cmoc:latest sh -c 'cat > /tmp/d; mkdir /tmp/o; cd /tmp/o; for e in .dbf .ndx 1.dbf 1.ndx 2.ndx 3.ndx; do os9 copy /tmp/d,$0$e $0$e 2>/dev/null; done; tar cf - .' $n < "$W/d1.dsk" | tar xf - -C "$W/x/$n"
+        "$BOX" - sh -c 'cat > d; mkdir o; cd o; for e in .dbf .ndx 1.dbf 1.ndx 2.ndx 3.ndx; do os9 copy ../d,$0$e $0$e 2>/dev/null; done; tar cf - .' $n < "$W/d1.dsk" | tar xf - -C "$W/x/$n"
         (cd "$W/x/$n"; "$OLDPWD/../xbase/build/xbase" $n | grep -v "Date of last update") > "$W/r/$n.xb" 2>&1 < /dev/null
     fi
     cat "$W/r/$n.x" "$W/r/$n.s" "$W/r/$n.e" "$W/r/$n.xb" > "$W/r/$n.got" 2>/dev/null

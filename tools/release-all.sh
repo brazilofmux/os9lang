@@ -5,6 +5,7 @@
 # prun, for Pascal's older P-code, is only for tests here and on no disk
 [ -n "$1" ] || { echo "release-all: into which folder?"; exit 1; }
 mkdir -p "$1" && OUT=$(cd "$1" && pwd) && cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/tools/box.sh"
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 ok() { n=$1; shift; "$@" > "$W/log.$n" 2>&1 || { cat "$W/log.$n"; echo "release-all: $n failed"; touch "$W/bad"; }; }
 crunside() { ok c c/tools/build.sh; ok islisp islisp/tools/build.sh & ok xbase xbase/tools/build.sh & wait; }
@@ -53,15 +54,15 @@ text c "$e"; text islisp "$e"; text pascal "$f"; text xbase "$f"; text cobol "$h
 # (0.10 and 0.11 had no texts on os9lang-6809-2)
 has() { d=$1; shift; for x in readme license "$@"; do [ -s "$W/$d/$x" ] || { echo "release-all: disk $d has no $x"; exit 1; }; done; }
 has 1 c.txt islisp.txt; has 2 basic.txt xbase.txt forth.txt; has 3 pascal.txt; has 4 c.txt islisp.txt; has 5 pascal.txt xbase.txt; has 6 cobol.txt dsort.txt; has 7 cobol.txt dsort.txt; has 8 basic.txt forth.txt
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c '
-    cd /w; for f in forth forth.ovl forth63; do os9 copy forth.dsk,CMDS/$f 2/CMDS/$f || exit 1; done; os9 copy forth.dsk,blocks 2/blocks || exit 1
+"$BOX" "$W" sh -c '
+    for f in forth forth.ovl forth63; do os9 copy forth.dsk,CMDS/$f 2/CMDS/$f || exit 1; done; os9 copy forth.dsk,blocks 2/blocks || exit 1
     for f in forth forth.ovl forth63; do os9 copy forth9.dsk,CMDS/$f 8/CMDS/$f || exit 1; done; os9 copy forth9.dsk,blocks 8/blocks || exit 1
-    make() { d=/w/$1; cd /w/$2 || exit 1; os9 format -e -t80 -ds -dd -q $d -n"$3" > /dev/null || exit 1
+    w=$PWD; make() { d=$w/$1; cd $w/$2 || exit 1; os9 format -e -t80 -ds -dd -q $d -n"$3" > /dev/null || exit 1
         for f in *; do [ -d $f ] && { os9 makdir $d,$f || exit 1; }; done
         for f in CMDS/*; do os9 copy $f $d,$f && os9 attr -q -e -r -w -pe -pr $d,$f || exit 1; done
         for f in * CC/*; do case $f in CMDS|CC|"CC/*") ;; */clib|*/p7lib|*/coblib|*.frm|blocks) os9 copy $f $d,$f || exit 1;; *) os9 copy -l $f $d,$f || exit 1;; esac; done
-        for f in $(find * -type f); do os9 copy $d,$f /w/back || exit 1; case $f in CMDS/*|*/clib|*/p7lib|*/coblib|*.frm|blocks) ;; *) tr "\r" "\n" < /w/back > /w/back2; mv /w/back2 /w/back;; esac
-            cmp $f /w/back || exit 1; rm -f /w/back; done    # read back
+        for f in $(find * -type f); do os9 copy $d,$f $w/back || exit 1; case $f in CMDS/*|*/clib|*/p7lib|*/coblib|*.frm|blocks) ;; *) tr "\r" "\n" < $w/back > $w/back2; mv $w/back2 $w/back;; esac
+            cmp $f $w/back || exit 1; rm -f $w/back; done    # read back
         os9 dcheck $d | tail -3; os9 free $d | tail -2; }
     make os9lang-1.dsk 1 "os9lang 1 C ISLISP"; make os9lang-2.dsk 2 "os9lang 2 BASIC xBase Forth"; make os9lang-3.dsk 3 "os9lang 3 Pascal"
     make os9lang-6809-1.dsk 4 "os9lang 6809 1 C ISLISP"; make os9lang-6809-2.dsk 5 "os9lang 6809 2 Pascal xBase"

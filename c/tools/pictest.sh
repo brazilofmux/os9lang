@@ -4,6 +4,7 @@
 #   tools/pictest.sh [NAME ...]    JOBS=6 at once, KEEP=folder, LIST=another list, NATIVE=1
 #   ENG=9: what a 6809 gets; CPU=9: on a 6809, too, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1; T=$PWD; LIST=${LIST:-pictures/list}
+export BOX="$PWD/../tools/box.sh"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W/inc"
 VCC=${VCC:-$HOME/vcc}; INI=${INI:-$HOME/.config/vcc/vcc.ini}; [ "$CPU" = 9 ] && ENG=9; export W VCC INI T LIST NATIVE CPU ENG NOS9
 cp include/graph.h lib/gfx.h "$W/inc/"
@@ -15,7 +16,7 @@ one() { # NAME
     want=$(python3 "$T/../basic/tools/picture.py" "$d/mac.ppm")
     "$T/tools/cc.sh" ${ENG:+-9} ${NATIVE:+-n} ${l#* } "$T/pictures/${l%% *}" -o "$d/out" > "$d/msg" 2>&1 || { echo "FAIL  $n: $(head -3 "$d/msg")"; return; }
     cp "$T/build/${ENG:+9/}crun" "$T/build/${ENG:+9/}crunlib" "$d/"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
+    "$BOX" "$d" sh -c 'os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
         for f in crun crunlib; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy out d.dsk,out'
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"

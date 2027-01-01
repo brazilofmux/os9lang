@@ -9,6 +9,7 @@
 # ENG=9: with the crun for a 6809; CPU=9: on a 6809, too, with the NitrOS-9 disk that NOS9 names (80 tracks, two sides).
 # FRAMES says how long the session may be, VCC_CONFIG names another vcc.ini.
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 mkdir -p "$W/o" "$W/r" "$W/i"; VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
 [ "$NATIVE" = 9 ] || [ "$CPU" = 9 ] && ENG=9; run=; bad=0; good=0; c2=build/c2; lib=build/clib; [ -n "$NATIVE" ] && c2=build/c2n; [ "$NATIVE" = 2 ] && lib=build/nlib; [ "$CPU$ENG" ] && lib=build/clib9; [ "$NATIVE" = 9 ] && { c2="build/c2n -9"; lib=build/lib9; }
@@ -51,7 +52,7 @@ sed -e "s|^VHDImage=.*|VHDImage=$W/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$W/boot.dsk|
 [ "$CPU" = 9 ] && { ENG=9; cp "$NOS9" "$W/boot.dsk"; sed -i '' -e 's|^VHDImage=.*|VHDImage=|' -e 's|^CpuType=.*|CpuType=0|' "$W/run.ini"; }
 cp build/${ENG:+9/}crun build/${ENG:+9/}crunlib "$W/"
 { echo "-x"; for n in $run; do i=; [ -f "$W/i/$n.i" ] && i="<$n.i "; echo "crun $n $(cat "$W/$n.arg" 2>/dev/null) $i>$n.x >>$n.e"; done; echo "echo all done >done.x"; } > "$W/go"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d1.dsk
+"$BOX" "$W" sh -c 'rm -f d1.dsk
     os9 format -e -t80 -ds -dd -q d1.dsk >/dev/null; os9 makdir d1.dsk,CMDS; for f in crun crunlib; do os9 copy $f d1.dsk,CMDS/$f
     os9 attr -q -e -r -w -pe -pr d1.dsk,CMDS/$f; done; os9 copy -l go d1.dsk,go
     os9 copy o/* d1.dsk, ; for f in i/*; do [ -f $f ] && os9 copy $f d1.dsk,$(basename $f); done; true' || exit 1
@@ -66,7 +67,7 @@ $(p 4)shell <go >>go.e
 $(p 60)/dd/cmds/mfree
 " > "$W/log" 2>&1
 rm -f "$W/hd.vhd"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 copy -l d1.dsk,go.e go.e' "$run"
+"$BOX" "$W" sh -c 'for f in $0; do os9 copy -l d1.dsk,$f.x r/$f.x; os9 copy -l d1.dsk,$f.e r/$f.e; done 2>/dev/null; os9 copy -l d1.dsk,done.x r/done.x 2>/dev/null; os9 copy -l d1.dsk,go.e go.e' "$run"
 # each prompt of the shell in go.e is followed by what the command ended with
 python3 - "$W" $run <<'EOF'
 import re, sys

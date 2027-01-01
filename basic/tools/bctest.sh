@@ -3,6 +3,7 @@
 # behind, and stops at an error.
 # CPU=9: on a 6809, booted from the disk NOS9
 cd "$(dirname "$0")/.." || exit 1
+export BOX="$PWD/../tools/box.sh"
 N=; [ "$CPU" = 9 ] && N=9
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT; mkdir -p "$W"
 VCC="${VCC:-$HOME/vcc}"; INI="${VCC_CONFIG:-$HOME/.config/vcc/vcc.ini}"
@@ -10,7 +11,7 @@ cp ../c/build/$N/crun{,lib} build/$N/{brun,brunlib} "$W/"; cp build/bccmd "$W/bc
 cp tests/s2/data.bas "$W/s.bas" 2>/dev/null || cp tests/*/data.bas "$W/s.bas"; cp tests/s3/strings.bas "$W/r.bas"; cp tests/s7/gfxkinds.bas "$W/g.bas"; cp tests/s7/gfxmore.bas "$W/h.bas"
 printf 'PRINT "a"\nPRINT (1\n' > "$W/bad.bas"
 { for c in "bc s" "brun s" "bc bad.bas" "bc r.BAS" "brun r" "bc g" "brun g" "bc h" "brun h" "bc nothere" "bc"; do echo "echo ==$c"; echo "$c"; done; echo "echo ==dir"; echo "/dd/cmds/dir"; } > "$W/go"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
+"$BOX" "$W" sh -c 'rm -f d.dsk; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
     for f in crun crunlib brun brunlib bc bc1 bcasm; do os9 copy $f d.dsk,CMDS/$f; done
     for f in crun crunlib brun brunlib bc bc1 bcasm; do os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; for f in go s.bas r.bas g.bas h.bas bad.bas; do os9 copy -l $f d.dsk,$f; done' || exit 1
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
@@ -24,7 +25,7 @@ $(p 20)}chd /d1
 $(p 4)chx /d1/cmds
 $(p 4)shell <go >out >>out.e
 " > "$W/log" 2>&1; rm -f "$W/hd.vhd"
-podman run --rm --user 0:0 -v "$W":/w localhost/cmoc:latest sh -c 'cd /w; os9 copy -r -l d.dsk,out out; os9 copy -r -l d.dsk,out.e out.e'
+"$BOX" "$W" sh -c 'os9 copy -r -l d.dsk,out out; os9 copy -r -l d.dsk,out.e out.e'
 part() { sed -n "/^==$1\$/,/^==/p" "$W/out" | grep -v '^=='; }; bad=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1: $3"; bad=1; fi; }
 check "bc s says nothing" "" "$(part 'bc s')"

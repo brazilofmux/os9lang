@@ -3,6 +3,7 @@
 # shows must be, dot for dot, what the islisp of this computer draws with ../c/tools/gmodel.c.
 #   tools/pictest.sh [NAME ...]    JOBS=8 at once, KEEP=folder
 cd "$(dirname "$0")/.." || exit 1; T=$PWD; LIST=pictures/list
+export BOX="$PWD/../tools/box.sh"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; [ -n "$KEEP" ] && W=$KEEP && trap - EXIT
 VCC=${VCC:-$HOME/vcc}; INI=${INI:-$HOME/.config/vcc/vcc.ini}; export W VCC INI T LIST MallocNanoZone=0
 get() { sed -n "s|^$1=||p" "$INI" | tr -d '\r' | head -1; }; p() { printf '~%.0s' $(seq "$1"); }
@@ -12,7 +13,7 @@ one() { # NAME
     GPICTURE=1 ISLISP=build/islisp.img build/islisp "$d/t.lsp" > "$d/mac.ppm" 2> "$d/msg" || { echo "FAIL  $n, on the Mac: $(head -3 "$d/msg" "$d/mac.ppm")"; return; }
     want=$(python3 "$T/../basic/tools/picture.py" "$d/mac.ppm")
     cp ../c/build/crun ../c/build/crunlib build/islisp.img "$d/"; cp build/islisp.pc "$d/islisp"
-    podman run --rm --user 0:0 -v "$d":/w localhost/cmoc:latest sh -c 'cd /w; os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
+    "$BOX" "$d" sh -c 'os9 format -e -t80 -ds -dd -q d.dsk >/dev/null; os9 makdir d.dsk,CMDS
         for f in crun crunlib islisp islisp.img; do os9 copy $f d.dsk,CMDS/$f; os9 attr -q -e -r -w -pe -pr d.dsk,CMDS/$f; done; os9 copy -l t.lsp d.dsk,t.lsp'
     cp -c "$(get VHDImage)" "$d/hd.vhd" 2>/dev/null || cp "$(get VHDImage)" "$d/hd.vhd"; cp "$(get 'Disk#0')" "$d/boot.dsk"
     sed -e "s|^VHDImage=.*|VHDImage=$d/hd.vhd|" -e "s|^Disk#0=.*|Disk#0=$d/boot.dsk|" "$INI" > "$d/run.ini"
